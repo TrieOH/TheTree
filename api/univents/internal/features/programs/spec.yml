@@ -13,8 +13,7 @@ paths:
         Lists the programs (schedule items: activities and checkpoints)
         of the edition. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list Program
@@ -26,8 +25,7 @@ paths:
       description: |
         Creates a program (activity or checkpoint) for the edition. The
         actor must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       requestBody: !body CreateProgramRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -42,13 +40,7 @@ paths:
       summary: Get a program
       description: Fetches a single program. Public.
       security: []
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json Program
@@ -61,13 +53,7 @@ paths:
         Updates program details. A field you leave out keeps its value;
         send `null` to clear one that can be empty. The actor must be an
         owner or admin of the event.
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body PatchProgramRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -80,13 +66,7 @@ paths:
       description: |
         Soft-deletes a program and its occurrences. The actor must be an
         owner or admin of the event.
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Program
@@ -101,13 +81,7 @@ paths:
       description: |
         Lists the occurrences (dated sessions) of a program. Public.
       security: []
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list ProgramOccurrence
@@ -119,13 +93,7 @@ paths:
       description: |
         Adds a dated occurrence to a program. The actor must be an owner
         or admin of the event.
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body CreateProgramOccurrenceRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -141,8 +109,7 @@ paths:
       description: |
         Lists all occurrences across the edition's programs. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list ProgramOccurrence
@@ -156,13 +123,7 @@ paths:
       summary: Get an occurrence
       description: Fetches a single program occurrence. Public.
       security: []
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json ProgramOccurrence
@@ -175,13 +136,7 @@ paths:
         Updates occurrence times and capacity. A field you leave out
         keeps its value; send `null` in `max_capacity` to make it
         unlimited. The actor must be an owner or admin of the event.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body PatchProgramOccurrenceRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -194,13 +149,7 @@ paths:
       description: |
         Soft-deletes an occurrence. The actor must be an owner or admin
         of the event.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json ProgramOccurrence
@@ -223,13 +172,7 @@ paths:
         (`uniq_program_participations_active_per_occurrence_attendee`) is
         the concurrency backstop. Registering is always a fresh row: the
         participation ledger is append-only, cancelled rows free the slot.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [register-for-checkpoint, access-level, insufficient-role, ticket-required-for-activity, not-found, already-registered, occurrence-full, occurrence-registration-taken]
       responses:
         201: !json ProgramParticipation
@@ -244,13 +187,7 @@ paths:
         update only flips rows still in `registered`, so an
         `attended`/`no_show` participation returns 409. Unknown occurrence
         or not signed up is 404.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found, not-registered, occurrence-registration-taken, registration-locked]
       responses:
         200: !json ProgramParticipation
@@ -265,13 +202,7 @@ paths:
         attendee's name/email from their registration. Any event staff
         (owner/admin/staff) may read it. Cancelled rows are history and are
         never listed — staff mark the people who are coming.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list ProgramParticipant
@@ -294,13 +225,7 @@ paths:
         when that is null.
         Only checkpoint occurrences are accepted — activities keep the
         mark-attended flow (400 otherwise).
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body CheckInRequest
       x-problems: [check-in-not-checkpoint, access-level, insufficient-role, ticket-required-for-checkpoint, not-found, occurrence-registration-taken, ticket-payment-pending]
       responses:
@@ -318,13 +243,7 @@ paths:
         a cancelled participation (refunded purchase, or the attendee
         dropped out) is 409 — a cancelled spot cannot be marked attended.
         Once attended, the attendee's own de-registration is locked (409).
-      parameters:
-        - name: participation_id
-          in: path
-          required: true
-          description: Participation ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, occurrence-registration-taken, participation-cancelled]
       responses:
         200: !json ProgramParticipation
@@ -341,8 +260,7 @@ paths:
         participations joined with their program and occurrence; cancelled
         rows are ledger history and never shown. `data` is `null` when the
         caller holds no ticket.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !list MyParticipation

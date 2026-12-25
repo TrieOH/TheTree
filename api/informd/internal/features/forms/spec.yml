@@ -57,8 +57,7 @@ paths:
         the public submission flow. NOTE: the path keeps the original
         spelling `asnwerable`, which is part of the interface.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [form-not-answerable, not-found]
       responses:
         200: !json FormAnswerable
@@ -72,8 +71,7 @@ paths:
         Returns the form with its steps, fields, and all submitted
         answers — the editing/analytics view. The actor must be a member
         of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json FullForm
@@ -86,8 +84,7 @@ paths:
       description: |
         Lists the members of a form. The actor must be a member of the
         form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list FormMember
@@ -99,8 +96,7 @@ paths:
         Adds an actor (by user ID) to the form with the given role. The
         actor must be an admin or owner of the form, and an owner to
         grant the `owner` role.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       requestBody: !body AddFormMemberRequest
       x-problems: [add-self-to-form, already-form-member, form-owner-already-member, insufficient-role, not-found]
       responses:
@@ -113,8 +109,7 @@ paths:
         Removes an actor (by user ID) from the form. The actor must be
         an admin or owner of the form, and an owner to remove a member
         with the `owner` role. The form's owner can't be removed.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       requestBody: !body RemoveFormMemberRequest
       x-problems: [not-form-member, remove-form-owner, remove-self-from-form, insufficient-role, not-found]
       responses:
@@ -128,8 +123,7 @@ paths:
       description: |
         Moves a draft form to `open`, allowing public submissions. The
         actor must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [open-not-draft, insufficient-role, not-found]
       responses:
         200: !json Form
@@ -142,8 +136,7 @@ paths:
       description: |
         Moves an open form to `closed`, stopping submissions. The actor
         must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [close-not-open, insufficient-role, not-found]
       responses:
         200: !json Form
@@ -156,8 +149,7 @@ paths:
       description: |
         Archives a closed form, moving it out of active listings. The
         actor must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [archive-not-closed, insufficient-role, not-found]
       responses:
         200: !json Form
@@ -170,8 +162,7 @@ paths:
       description: |
         Moves an archived (or closed) form back to `draft` for editing.
         The actor must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [redraft-not-open, redraft-with-responses, insufficient-role, not-found]
       responses:
         200: !json Form
@@ -184,8 +175,7 @@ paths:
       description: |
         Returns the number of responses submitted to the form. The actor
         must be a member of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         '200':

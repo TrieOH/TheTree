@@ -13,8 +13,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !list Group
@@ -32,8 +31,7 @@ paths:
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/GroupID'
+        - !path
         - name: sandbox
           in: query
           required: false
@@ -52,9 +50,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/GroupID'
+      parameters: !path
       requestBody: !body SaveGroupRequest
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:

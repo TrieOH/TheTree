@@ -58,8 +58,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+      parameters: !path
       requestBody: !body ConnectRequest
       x-problems: [invalid-flow, seller-flow-needs-wallet, unsupported-provider, insufficient-role, not-found, collector-needed, provider-mismatch, provider-conflict, provider-not-found, provider-rate-limited, provider-rejected, provider-request-failed, provider-unauthorized, provider-unavailable, sandbox-keys-needed, seller-connected, seller-has-another-account, wallet-deleted]
       responses:
@@ -78,7 +77,7 @@ paths:
         cannot send an Authorization header.
       security: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+        - !path
         - name: code
           in: query
           required: true
@@ -105,8 +104,7 @@ paths:
         the provider. Their open payments are cancelled first. One that
         can't be is marked `unfollowed`. The app gets
         `seller.disconnected`.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+      parameters: !path
       requestBody: !body RevokeRequest
       x-problems: [invalid-flow, provider-mismatch, insufficient-role, not-found, seller-connected, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:

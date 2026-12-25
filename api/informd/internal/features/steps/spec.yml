@@ -10,8 +10,7 @@ paths:
       description: |
         Lists the steps (sections) of a form in positional order. The
         actor must be a member of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list Step
@@ -22,8 +21,7 @@ paths:
       description: |
         Adds a step (section) to the form. The actor must be an admin or
         owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       requestBody: !body CreateStepRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -37,8 +35,7 @@ paths:
         carries its `id` (existing steps are updated) plus title,
         description, and position hint. The actor must be an admin or
         owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       requestBody: !body BulkEditStepsRequest
       x-problems: [batch-failed, insufficient-role, not-found]
       responses:

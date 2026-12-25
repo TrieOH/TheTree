@@ -17,8 +17,7 @@ paths:
         not retry; bad signatures return an error. Public — providers
         cannot send an Authorization header.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.
@@ -39,8 +38,7 @@ paths:
         The same as `POST /webhooks/{provider}`, for payments made in
         sandbox. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.
@@ -61,13 +59,7 @@ paths:
         The same as `POST /webhooks/{provider}`, for a client's own app. The
         address says which secret the signature is checked with. Public.
       security: []
-      parameters:
-        - name: collector_id
-          in: path
-          required: true
-          description: Collector ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.
@@ -89,13 +81,7 @@ paths:
         test mode. The
         address says which secret the signature is checked with. Public.
       security: []
-      parameters:
-        - name: collector_id
-          in: path
-          required: true
-          description: Collector ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.

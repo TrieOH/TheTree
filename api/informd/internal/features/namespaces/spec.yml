@@ -33,8 +33,7 @@ paths:
       description: |
         Lists the members of a namespace. The actor must be a member of
         the namespace.
-      parameters:
-        - $ref: '#/components/parameters/NamespaceID'
+      parameters: !path
       x-problems: [insufficient-role]
       responses:
         200: !list NamespaceMember
@@ -46,8 +45,7 @@ paths:
         Adds an actor (by user ID) to the namespace with the given role.
         The actor must be an admin or owner of the namespace, and an
         owner to grant the `owner` role.
-      parameters:
-        - $ref: '#/components/parameters/NamespaceID'
+      parameters: !path
       requestBody: !body AddNamespaceMemberRequest
       x-problems: [add-owner-to-namespace, add-self-to-namespace, already-namespace-member, insufficient-role, not-found]
       responses:
@@ -61,8 +59,7 @@ paths:
         be an admin or owner of the namespace, and an owner to remove a
         member with the `owner` role. The namespace's owner can't be
         removed.
-      parameters:
-        - $ref: '#/components/parameters/NamespaceID'
+      parameters: !path
       requestBody: !body RemoveNamespaceMemberRequest
       x-problems: [not-namespace-member, remove-namespace-owner, insufficient-role, not-found]
       responses:
@@ -117,12 +114,3 @@ components:
         status: 400
         description: "Cannot remove owner of the namespace."
         detail: "the namespace's owner can't be removed from it"
-
-  parameters:
-    NamespaceID:
-      name: namespace_id
-      in: path
-      required: true
-      description: Namespace ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'

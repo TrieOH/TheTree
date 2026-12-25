@@ -83,8 +83,7 @@ paths:
         Updates event details. A field you leave out keeps its value; send
         `null` to clear one that can be empty. The actor must be an owner
         or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       requestBody: !body PatchEventRequest
       x-problems: [insufficient-role, not-found, event-slug-taken]
       responses:
@@ -99,8 +98,7 @@ paths:
       description: |
         Moves the event from `draft` to `active`. Requires an owner or
         admin role.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: [event-not-draft, insufficient-role, not-found]
       responses:
         204: !empty
@@ -114,8 +112,7 @@ paths:
       description: |
         Discontinues an active event (status becomes `discontinued`).
         Requires an owner or admin role.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: [event-not-active, insufficient-role, not-found]
       responses:
         204: !empty
@@ -128,8 +125,7 @@ paths:
       description: |
         Lists the members of an event with their roles. Requires an
         owner, admin, or staff role.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list EventMember
@@ -142,8 +138,7 @@ paths:
         authenticated actor must be an owner or admin, and an owner to
         grant the `owner` role. The person needs a Univents account
         first; without one the answer is `member-account-not-found`.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       requestBody: !body AddEventMemberRequest
       x-problems: [insufficient-role, not-found, event-member-exists, member-account-not-found]
       responses:
@@ -159,14 +154,7 @@ paths:
         actor must be an owner or admin, and an owner to remove a member
         with the `owner` role. The event's owner can't be removed;
         removing someone who isn't a member is a no-op.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-        - name: user_id
-          in: path
-          required: true
-          description: User (actor) ID of the member to remove.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [remove-event-owner, insufficient-role, not-found, event-member-exists]
       responses:
         204: !empty

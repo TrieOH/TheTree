@@ -21,8 +21,7 @@ paths:
       summary: Create a step
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       requestBody: !body CreateStepRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -37,10 +36,22 @@ A word that starts with `!` is ours, not OpenAPI's. It stands for a block we wou
 
 | Marker | What it stands for |
 | --- | --- |
+| `parameters: !path` | The URL's own parameters, like `{form_id}` |
 | `requestBody: !body CreateStepRequest` | A required JSON body with that schema |
 | `201: !json Step` | A JSON answer with that schema |
 | `200: !list Step` | `{ "items": [...] }`, each one with that schema |
 | `204: !empty` | An answer with no body |
+
+`!path` stands for every `{name}` of the URL that isn't declared next to it. It takes the parameter that a spec declares with that name, the feature's own first. An `{..._id}` that no spec declares is a UUID. When a route has other parameters too, the marker is an item of the list:
+
+```yaml
+parameters:
+  - !path
+  - name: status
+    in: query
+```
+
+`just gen` fails when the URL has a parameter that nothing declares and the route has no `!path`, so you always see that it's there.
 
 The answer's description is the route's summary. When a route needs something else, like a CSV or two kinds of body, write the normal OpenAPI block for that part. Both can be in the same route.
 

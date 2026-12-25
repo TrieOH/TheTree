@@ -10,8 +10,7 @@ paths:
       description: |
         Says what is erased and when, and what has to finish first. On a
         deleted one, `erased_at` is the real date. Only for the owner.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Deletion
@@ -25,8 +24,7 @@ paths:
         is erased except the audit log. Until then its name stays taken and
         its provider connected, so late refunds and disputes are recorded.
         A real payment or refund in progress blocks it. Only for the owner.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, payments-in-progress, wallet-deleted]
       responses:
         204: !empty
@@ -37,8 +35,7 @@ paths:
       description: |
         Brings everything back as it was, for 30 days after it was
         deleted. Only for the owner.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -51,8 +48,7 @@ paths:
       description: |
         Says what is erased and when, and what has to finish first. On a
         deleted one, `erased_at` is the real date. Only for the owner.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Deletion
@@ -65,8 +61,7 @@ paths:
         can restore them for 30 days, and then everything is erased except
         the audit log. A real payment or refund in progress in any of the
         wallets blocks it. Only for the owner.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, organization-deleted, payments-in-progress]
       responses:
         204: !empty
@@ -77,8 +72,7 @@ paths:
       description: |
         Brings everything back as it was, its wallets too, for 30 days after it was
         deleted. Only for the owner.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty

@@ -11,8 +11,7 @@ paths:
         Lists the wallet's keys, revoked ones included, with when each was
         last used (to the hour). The keys themselves are never shown again.
         The actor must own the wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !list WalletKey
@@ -26,8 +25,7 @@ paths:
         `can_refund` is sent. It can never change the fee, webhooks, other
         keys or the organization. The same key works while the wallet is in
         sandbox. `key` is shown only in this answer.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       requestBody: !body CreateWalletKeyRequest
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
@@ -41,9 +39,7 @@ paths:
       description: |
         Switches refunds on or off for one key. The actor must own the
         wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/KeyID'
+      parameters: !path
       requestBody: !body UpdateWalletKeyRequest
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
@@ -57,23 +53,12 @@ paths:
         stopping the app, create the new one first and revoke the old one
         after. The actor must own the wallet or be an admin of its
         organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/KeyID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         204: !empty
 
 components:
-  parameters:
-    KeyID:
-      name: key_id
-      in: path
-      required: true
-      description: Wallet key ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
   schemas:
     WalletKey: { x-go-type: models.WalletKey }
     CreatedWalletKey: { x-go-type: models.CreatedWalletKey }

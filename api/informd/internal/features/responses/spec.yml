@@ -13,8 +13,7 @@ paths:
         this is the submission endpoint embedded in the public form
         flow. Responders are identified by email when provided.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       requestBody: !body SubmitRequest
       x-problems: [batch-failed, form-not-open-for-responses, not-found, responder-email-taken]
       responses:

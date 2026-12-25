@@ -252,22 +252,6 @@ components:
       bearerFormat: JWT
       description: JWT issued by IdentityX, signed with Ed25519
 
-  parameters:
-    EventID:
-      name: event_id
-      in: path
-      required: true
-      description: Event ID.
-      schema:
-        $ref: '#/components/schemas/UUID'
-    EditionID:
-      name: edition_id
-      in: path
-      required: true
-      description: Edition ID.
-      schema:
-        $ref: '#/components/schemas/UUID'
-
   schemas:
     UUID:
       type: string

@@ -13,8 +13,7 @@ paths:
         provider OAuth flow for a seller on that wallet. Returns the provider
         consent URL to send the user to, plus the event's wallet id. The
         actor must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       requestBody: !body ConnectEventPaymentsRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -31,8 +30,7 @@ paths:
         callback (seller_id is payssage's credential_id) on the event, after
         verifying the seller belongs to the event's wallet. The actor must be
         an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       requestBody: !body CompleteEventPaymentsRequest
       x-problems: [seller-not-in-platform-wallet, insufficient-role, not-found]
       responses:
@@ -48,8 +46,7 @@ paths:
         Clears the seller and provider public key from the event. The wallet
         is kept — it is the event's permanent payment container — and can be
         reconnected later. The actor must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
