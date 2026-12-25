@@ -122,36 +122,31 @@ func assertPixReservationShape(t *testing.T, fs *seams, purchaserID uuid.UUID, r
 // returns a succeeded intent, but the purchase stays pending — only the
 // webhook confirms.
 func TestCheckout_CardStaysPending(t *testing.T) {
+	var editionID uuid.UUID
 	ops, fs := newOps(t, func(_ uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error) {
-		if req.CheckoutProviderData["payment_method_id"] != "visa" {
-			t.Errorf("provider payment_method_id = %v, want visa", req.CheckoutProviderData["payment_method_id"])
+		if req.Method != payssage.PaymentMethodCard || req.Card == nil {
+			t.Fatalf("method = %q, card = %v, want a card", req.Method, req.Card)
 		}
-		if req.CheckoutProviderData["token"] != "mp-token-1" {
-			t.Errorf("provider token = %v, want mp-token-1", req.CheckoutProviderData["token"])
-		}
-		if req.CheckoutProviderData["installments"] != 1 {
-			t.Errorf("provider installments = %v, want default 1", req.CheckoutProviderData["installments"])
+		if want := (payssage.Card{Token: "mp-token-1", Brand: "visa", Installments: 1}); *req.Card != want {
+			t.Errorf("card = %+v, want %+v (1 installment by default)", *req.Card, want)
 		}
 		// The intent must carry the real product lines so the provider's
 		// payment screen/risk engine see what's being paid for — a nameless
 		// item ("Produto sem nome") reads as a high-risk payment.
-		additional, ok := req.CheckoutProviderData["additional_info"].(map[string]any)
-		if !ok {
-			t.Fatal("provider additional_info missing from checkout_provider_data")
+		if len(req.Items) != 1 || req.Items[0].Name != "Standard" || req.Items[0].Quantity != 1 {
+			t.Fatalf("items = %+v, want one ticket named after its type", req.Items)
 		}
-		items, ok := additional["items"].([]map[string]any)
-		if !ok || len(items) == 0 {
-			t.Fatalf("additional_info.items = %T %v, want at least one item", additional["items"], additional["items"])
+		// Payssage refuses items that don't add up to the amount.
+		if req.Items[0].UnitPriceCents != req.AmountCents {
+			t.Errorf("the item costs %d and the payment is %d", req.Items[0].UnitPriceCents, req.AmountCents)
 		}
-		if items[0]["title"] != "Standard" {
-			t.Errorf("additional_info.items[0].title = %v, want the ticket type name", items[0]["title"])
-		}
-		if items[0]["quantity"] != 1 {
-			t.Errorf("additional_info.items[0].quantity = %v, want 1", items[0]["quantity"])
+		if req.Group == nil || req.Group.ID != editionID.String() {
+			t.Errorf("group = %v, want the edition", req.Group)
 		}
 		return cardIntent(), nil
 	})
 	fx := fs.Store()
+	editionID = fx.Edition.ID
 
 	buyerID := uuid.New()
 	fs.Account("buyer@example.com", buyerID)

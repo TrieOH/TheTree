@@ -25,7 +25,8 @@ type PayssageClient interface {
 
 	Checkout(ctx context.Context, walletID uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error)
 	CancelIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
-	RefundIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
+	ListRefunds(ctx context.Context, intentID uuid.UUID) ([]payssage.Refund, error)
+	CreateRefund(ctx context.Context, intentID uuid.UUID, req payssage.RefundRequest) (*payssage.Refund, error)
 }
 
 type Deps struct {
@@ -234,9 +235,9 @@ func (o *Operations) RefundPurchase(ctx context.Context, purchaseID uuid.UUID) (
 		return nil, errs.ErrFreeOrderRefund
 	}
 
-	_, err = o.Payssage.RefundIntent(ctx, *purchase.PayssageIntentID)
+	err = o.refund(ctx, purchase)
 	if err != nil {
-		return nil, mapPayssageError(err)
+		return nil, err
 	}
 	return new(purchasing.View(purchase, nil)), nil
 }
