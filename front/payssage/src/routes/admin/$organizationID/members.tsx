@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PaginatedContainer, useLayoutHeader } from "@trieoh/ui-react";
-import { Crown, Plus, Shield, User2 } from "lucide-react";
+import { Plus, Shield, User2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/shared/ui/shadcn/button";
@@ -165,7 +165,6 @@ function RouteComponent() {
             options: [
               { value: "member", label: "Member", icon: User2 },
               { value: "admin", label: "Admin", icon: Shield },
-              { value: "owner", label: "Owner", icon: Crown },
             ],
           },
         ]}

@@ -26,10 +26,10 @@ export type OrganizationMemberRoleI = "member" | "admin" | "owner";
 
 export const memberAddToOrganizationSchema = z.object({
   actor_email: z.email({ error: "Must be a valid email address" }),
-  role: z.enum(
-    [OrganizationRole.member, OrganizationRole.admin, OrganizationRole.owner],
-    { error: "Invalid role" },
-  ),
+  // The API refuses owner: ownership is transferred.
+  role: z.enum([OrganizationRole.member, OrganizationRole.admin], {
+    error: "Invalid role",
+  }),
 }) satisfies z.ZodType<AddOrganizationMemberRequest>;
 
 export type MemberAddToOrganizationI = AddOrganizationMemberRequest;
