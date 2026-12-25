@@ -258,7 +258,7 @@ function DialogSurface(surfaceProps: {
                   <button
                     type="button"
                     aria-label="Fechar"
-                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    class="inline-flex size-[var(--control-sm,2rem)] shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     onClick={handleCloseBtnClick}
                   >
                     <XIcon class="size-4" aria-hidden="true" />
@@ -294,7 +294,7 @@ function DialogSurface(surfaceProps: {
                     <button
                       type="button"
                       aria-label="Fechar"
-                      class="-mr-1.5 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                      class="-mr-1.5 -mt-1 inline-flex size-[var(--control-sm,2rem)] shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                       onClick={handleCloseBtnClick}
                     >
                       <XIcon class="size-4" aria-hidden="true" />

@@ -9,6 +9,7 @@ import ArrowUpDown from "~icons/lucide/arrow-up-down";
 import List from "~icons/lucide/list";
 import LayoutGrid from "~icons/lucide/layout-grid";
 import { cn } from "./lib/cn";
+import { controlSquare } from "./lib/control";
 
 export interface CollectionToolbarProps {
   search?: string;
@@ -84,7 +85,8 @@ export function CollectionToolbar(props: CollectionToolbarProps) {
                   size="sm"
                   variant="ghost"
                   class={cn(
-                    "size-8 px-0 text-muted-foreground",
+                    controlSquare.sm,
+                    "px-0 text-muted-foreground",
                     props.layout === layout && "bg-muted text-foreground",
                   )}
                   shape="soft"

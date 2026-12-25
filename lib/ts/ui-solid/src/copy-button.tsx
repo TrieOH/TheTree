@@ -3,6 +3,7 @@ import CopyIcon from "~icons/lucide/copy";
 import { createSignal, onCleanup } from "solid-js";
 import { Button } from "./button";
 import { cn } from "./lib/cn";
+import { controlSquare } from "./lib/control";
 import { type Shape } from "./lib/shape";
 import { toast } from "./toast";
 
@@ -19,8 +20,8 @@ export interface CopyButtonProps {
 }
 
 const sizes = {
-  sm: { button: "size-7", icon: "size-3.5" },
-  md: { button: "size-8", icon: "size-4" },
+  sm: { button: controlSquare.xs, icon: "size-3.5" },
+  md: { button: controlSquare.sm, icon: "size-4" },
 };
 
 /** Copies to the clipboard and shows a check for a moment. */
@@ -53,7 +54,7 @@ export function CopyButton(props: CopyButtonProps) {
       aria-label={label()}
       title={label()}
       class={cn(
-        "shrink-0 bg-transparent text-muted-foreground hover:bg-transparent hover:text-accent active:bg-transparent",
+        "touch-target shrink-0 bg-transparent text-muted-foreground hover:bg-transparent hover:text-accent active:bg-transparent",
         size().button,
         props.class,
       )}

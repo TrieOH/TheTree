@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 import { cn } from "./lib/cn";
+import { controlHeight } from "./lib/control";
 import { shapeClass, type Shape } from "./lib/shape";
 
 export interface ToggleGroupItem<T extends string = string> {
@@ -20,8 +21,8 @@ export interface ToggleGroupProps<T extends string = string> {
 }
 
 const sizes = {
-  sm: "h-7 px-3 text-[12.5px]",
-  md: "h-8 px-3.5 text-[13px]",
+  sm: cn(controlHeight.xs, "px-3 text-[12.5px]"),
+  md: cn(controlHeight.sm, "px-3.5 text-[13px]"),
 };
 
 /** A row of chips where one is picked, like a filter. Each chip is a pressed or unpressed button. */

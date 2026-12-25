@@ -101,7 +101,7 @@ export function Checkbox(props: CheckboxProps) {
           }
           onChange={(event) => props.onChange(event.currentTarget.checked)}
           class={cn(
-            "peer m-0 shrink-0 appearance-none rounded border-2 border-muted-foreground bg-background transition-colors checked:border-accent-foreground dark:checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:border-muted-foreground dark:disabled:border-muted-foreground disabled:bg-muted forced-colors:appearance-auto",
+            "peer m-0 shrink-0 cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-muted-foreground bg-background transition-[background-color,border-color] duration-150 enabled:hover:border-foreground checked:border-accent-foreground dark:checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:border-muted-foreground dark:disabled:border-muted-foreground disabled:bg-muted forced-colors:appearance-auto",
             sizes[props.size ?? "md"],
             props.indeterminate &&
               "border-accent-foreground dark:border-accent bg-accent",
@@ -113,9 +113,9 @@ export function Checkbox(props: CheckboxProps) {
           fallback={
             <CheckIcon
               class={cn(
-                "pointer-events-none absolute inset-0 p-0.5 text-accent-foreground peer-checked:opacity-100 peer-disabled:text-muted-foreground forced-colors:hidden",
+                "pointer-events-none absolute inset-0 scale-75 p-0.75 text-accent-foreground transition-[opacity,scale] duration-150 peer-checked:scale-100 peer-checked:opacity-100 motion-reduce:transition-none [&_path]:stroke-3 peer-disabled:text-muted-foreground forced-colors:hidden",
                 sizes[props.size ?? "md"],
-                props.indeterminate ? "opacity-100" : "opacity-0",
+                props.indeterminate ? "scale-100 opacity-100" : "opacity-0",
               )}
               aria-hidden="true"
             />
@@ -123,9 +123,9 @@ export function Checkbox(props: CheckboxProps) {
         >
           <MinusIcon
             class={cn(
-              "pointer-events-none absolute inset-0 p-0.5 text-accent-foreground peer-checked:opacity-100 peer-disabled:text-muted-foreground forced-colors:hidden",
+              "pointer-events-none absolute inset-0 scale-75 p-0.75 text-accent-foreground transition-[opacity,scale] duration-150 peer-checked:scale-100 peer-checked:opacity-100 motion-reduce:transition-none [&_path]:stroke-3 peer-disabled:text-muted-foreground forced-colors:hidden",
               sizes[props.size ?? "md"],
-              props.indeterminate ? "opacity-100" : "opacity-0",
+              props.indeterminate ? "scale-100 opacity-100" : "opacity-0",
             )}
             aria-hidden="true"
           />

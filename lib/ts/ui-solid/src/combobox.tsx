@@ -5,11 +5,14 @@ import ChevronsUpDownIcon from "~icons/lucide/chevrons-up-down";
 import SearchIcon from "~icons/lucide/search";
 import CheckIcon from "~icons/lucide/check";
 import { cn } from "./lib/cn";
+import { controlHeight, controlSquare } from "./lib/control";
 
 export interface ComboboxOption {
   value: string;
   label: string;
   description?: string;
+  /** Extra text the search box matches, like an id. Not shown. */
+  keywords?: string;
   disabled?: boolean;
 }
 
@@ -27,6 +30,19 @@ export interface ComboboxProps {
   searchPlaceholder?: string;
   searchable?: boolean;
   emptyMessage?: string;
+  /** Shown before each option, and before the chosen one. */
+  renderLeading?: (option: ComboboxOption) => JSX.Element;
+  /** Shows the description of the chosen option next to its label. */
+  describeSelected?: boolean;
+  /** Called as the person types, to load more `options`. They are still filtered by what was typed. */
+  onSearch?: (query: string) => void;
+  /** Results are on their way. */
+  loading?: boolean;
+  loadingMessage?: string;
+  /** Draws only the first options, for lists that can be long. */
+  limit?: number;
+  /** Told under a list cut by `limit`. */
+  limitMessage?: string;
   disabled?: boolean;
   icon?: JSX.Element;
   iconOnly?: boolean;
@@ -62,7 +78,8 @@ export function Combobox(props: ComboboxProps): JSX.Element {
       Math.min(rect.width, window.innerWidth - margin * 2),
     );
     const height = Math.min(
-      dropdownRef?.getBoundingClientRect().height || 280,
+      // Not the bounding rect: the opening animation scales it down.
+      dropdownRef?.offsetHeight || 280,
       window.innerHeight - margin * 2,
     );
     const below = window.innerHeight - rect.bottom - margin;
@@ -119,6 +136,12 @@ export function Combobox(props: ComboboxProps): JSX.Element {
       window.removeEventListener("resize", handleScrollOrResize);
       window.addEventListener("scroll", handleScrollOrResize, true);
       window.addEventListener("resize", handleScrollOrResize);
+      // Results change the height, and a list opened upwards hangs from its bottom.
+      const resized =
+        typeof ResizeObserver === "undefined"
+          ? undefined
+          : new ResizeObserver(updatePosition);
+      queueMicrotask(() => dropdownRef && resized?.observe(dropdownRef));
 
       // Read once on open; the highlight is local state from here on.
       untrack(() => {
@@ -130,6 +153,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
       setTimeout(() => inputRef?.focus(), 0);
 
       return () => {
+        resized?.disconnect();
         document.removeEventListener("pointerdown", handlePointerDown);
         document.removeEventListener("keydown", handleKeyDown);
         window.removeEventListener("scroll", handleScrollOrResize, true);
@@ -142,15 +166,23 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     props.options.find((option) => option.value === props.value),
   );
 
-  const visible = createMemo(() => {
+  const matches = createMemo(() => {
     const q = query().trim().toLowerCase();
     if (!q) return props.options;
-    return props.options.filter(
-      (opt) =>
-        opt.label.toLowerCase().includes(q) ||
-        (opt.description && opt.description.toLowerCase().includes(q)),
+    return props.options.filter((opt) =>
+      [opt.label, opt.description, opt.keywords].some((text) =>
+        text?.toLowerCase().includes(q),
+      ),
     );
   });
+  const visible = createMemo(() =>
+    props.limit ? matches().slice(0, props.limit) : matches(),
+  );
+  const search = (text: string) => {
+    setQuery(text);
+    setHighlightedIndex(0);
+    props.onSearch?.(text);
+  };
 
   const showSearch = () =>
     props.searchable ??
@@ -160,7 +192,9 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     if (!option || option.disabled) return;
     props.onChange(option.value);
     setOpen(false);
-    setQuery("");
+    if (query()) search("");
+    // The search box had the focus and is gone now.
+    if (showSearch()) containerRef?.querySelector("button")?.focus();
   };
 
   // Without a search box focus stays on the trigger: arrows move the
@@ -238,14 +272,20 @@ export function Combobox(props: ComboboxProps): JSX.Element {
       underlined()
         ? [
             "peer rounded-t-md border-b border-input bg-transparent px-3 enabled:hover:bg-muted focus:border-primary focus:shadow-[inset_0_-1px_var(--primary)] aria-expanded:border-primary",
-            props.label ? "h-16 pt-6 pb-2" : isSm() ? "h-8 text-xs" : "h-9",
+            props.label
+              ? "h-16 pt-6 pb-2"
+              : isSm()
+                ? cn(controlHeight.sm, "text-xs")
+                : controlHeight.md,
             shapeClass(props.shape ?? "soft"),
             "rounded-b-none",
           ]
         : [
             "border border-border bg-background hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
             shapeClass(props.shape ?? "soft"),
-            isSm() ? "h-8 px-2.5 text-xs" : "h-9 px-3 text-sm",
+            isSm()
+              ? cn(controlHeight.sm, "px-2.5 text-xs")
+              : cn(controlHeight.md, "px-3 text-sm"),
           ],
       props.triggerClass ?? props.triggerClassName,
     ),
@@ -280,7 +320,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
               "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               "disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
               shapeClass(props.shape ?? "soft"),
-              isSm() ? "size-8" : "size-9",
+              isSm() ? controlSquare.sm : controlSquare.md,
               props.triggerClass ?? props.triggerClassName,
             )}
           >
@@ -307,6 +347,11 @@ export function Combobox(props: ComboboxProps): JSX.Element {
             <Show when={props.icon}>
               <span class="shrink-0">{props.icon}</span>
             </Show>
+            <Show when={props.renderLeading && selectedOption()}>
+              {(option) => (
+                <span class="shrink-0">{props.renderLeading?.(option())}</span>
+              )}
+            </Show>
             <span
               class={cn(
                 "block truncate",
@@ -315,6 +360,11 @@ export function Combobox(props: ComboboxProps): JSX.Element {
             >
               {selectedOption()?.label ?? props.placeholder}
             </span>
+            <Show when={props.describeSelected && selectedOption()?.description}>
+              <span class="hidden truncate text-xs text-muted-foreground sm:block">
+                {selectedOption()?.description}
+              </span>
+            </Show>
           </span>
           <ChevronsUpDownIcon class="size-4 shrink-0 text-muted-foreground opacity-50" />
         </button>
@@ -358,10 +408,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                 <input
                   ref={(el) => (inputRef = el)}
                   value={query()}
-                  onInput={(event) => {
-                    setQuery(event.currentTarget.value);
-                    setHighlightedIndex(0);
-                  }}
+                  onInput={(event) => search(event.currentTarget.value)}
                   placeholder={props.searchPlaceholder ?? "Buscar…"}
                   onKeyDown={(event) => {
                     if (event.key === "ArrowDown") {
@@ -377,7 +424,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                       choose(visible()[highlightedIndex()]);
                     }
                   }}
-                  class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                  class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none pointer-coarse:h-9 pointer-coarse:text-base placeholder:text-muted-foreground"
                 />
               </div>
             </Show>
@@ -390,7 +437,9 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                 when={visible().length > 0}
                 fallback={
                   <li class="px-3 py-2 text-center text-xs text-muted-foreground">
-                    {props.emptyMessage ?? "Nenhum resultado"}
+                    {props.loading
+                      ? (props.loadingMessage ?? "Buscando…")
+                      : (props.emptyMessage ?? "Nenhum resultado")}
                   </li>
                 }
               >
@@ -404,7 +453,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                       onMouseEnter={() => setHighlightedIndex(idx())}
                       onClick={() => choose(option)}
                       class={cn(
-                        "relative flex w-full items-center justify-between gap-2 rounded-sm cursor-pointer select-none",
+                        "relative flex w-full items-center justify-between gap-2 rounded-sm cursor-pointer select-none pointer-coarse:min-h-11",
                         isSm() ? "px-2 py-1.5 text-xs" : "px-3 py-2 text-sm",
                         option.disabled && "pointer-events-none opacity-50",
                         option.value === props.value
@@ -414,10 +463,22 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                             : "hover:bg-muted text-foreground",
                       )}
                     >
-                      <span class="min-w-0">
+                      <Show when={props.renderLeading}>
+                        <span class="shrink-0">
+                          {props.renderLeading?.(option)}
+                        </span>
+                      </Show>
+                      <span class="min-w-0 flex-1">
                         <span class="block truncate">{option.label}</span>
                         <Show when={option.description}>
-                          <span class="block truncate text-xs text-muted-foreground">
+                          <span
+                            class={cn(
+                              "block truncate text-xs",
+                              option.value === props.value
+                                ? "opacity-80"
+                                : "text-muted-foreground",
+                            )}
+                          >
                             {option.description}
                           </span>
                         </Show>
@@ -430,6 +491,11 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                 </For>
               </Show>
             </ul>
+            <Show when={props.limitMessage && matches().length > visible().length}>
+              <p class="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+                {props.limitMessage}
+              </p>
+            </Show>
           </div>
         </Portal>
       </Show>

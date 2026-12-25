@@ -119,6 +119,7 @@ export { SearchInput, DebouncedSearchInput, type SearchInputProps, type Debounce
 export { CodeBlock, type CodeBlockProps } from "./code-block";
 export { CopyButton, type CopyButtonProps } from "./copy-button";
 export { Callout, type CalloutProps, type CalloutTone } from "./callout";
+export { Markdown, type MarkdownProps } from "./markdown";
 export { StatusDot, type StatusDotProps, type StatusDotTone } from "./status-dot";
 export {
   PageHeader,
@@ -136,6 +137,7 @@ export { Table, type TableProps, type TableColumn } from "./table";
 export { shapes, shapeClass, type Shape } from "./lib/shape";
 export { Badge, type BadgeProps } from "./badge";
 export { Avatar, type AvatarProps } from "./avatar";
+export { preloadImage } from "./lib/preload-image";
 export { Loading, type LoadingProps } from "./loading";
 export { Spinner, type SpinnerProps } from "./spinner";
 export { DesktopOnly, type DesktopOnlyProps } from "./desktop-only";
@@ -213,3 +215,4 @@ export { createHotkeys, type HotkeyItem, type CreateHotkeysOptions } from "./hot
 export { Kbd, type KbdProps } from "./kbd";
 
 export { parseHotkey, hotkeyKeys, type Hotkey, type HotkeyKey, type HotkeyModifier, type HotkeyString, type HotkeyInput } from "./hotkey-definition";
+export { withoutTransitions } from "./lib/without-transitions";

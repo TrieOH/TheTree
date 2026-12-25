@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Show, createUniqueId } from "solid-js";
 import { Input, type InputProps, underlineFieldClass } from "./input";
 import { cn } from "./lib/cn";
+import { controlHeight } from "./lib/control";
 import { shapeClass } from "./lib/shape";
 
 export type InputLabelVariant =
@@ -28,12 +29,12 @@ export interface InputLabelProps extends InputProps {
 }
 
 const inputClasses: Record<InputLabelVariant, string> = {
-  underline: cn(underlineFieldClass, "h-10 rounded-none py-2"),
+  underline: cn(underlineFieldClass, controlHeight.lg, "rounded-none py-2"),
   outlined: "h-12 placeholder:opacity-0 focus:placeholder:opacity-100",
   "outlined-top": "order-2 h-12",
   "outlined-contained": "h-16 pt-6 pb-2",
   filled:
-    "h-13 border-secondary/20 bg-muted/40 px-3.5 pt-4 pb-1 selection:bg-primary/20 selection:text-foreground outline-none transition-all duration-200 placeholder:text-transparent focus:bg-muted/60 focus-visible:ring-0 focus-visible:ring-offset-0 aria-invalid:border-destructive/50 aria-invalid:bg-destructive/5 aria-invalid:ring-1 aria-invalid:ring-destructive/20 aria-invalid:focus:bg-destructive/5 aria-invalid:focus-visible:ring-1 aria-invalid:focus-visible:ring-destructive/20",
+    "h-13 border-secondary/20 bg-muted/40 px-3.5 pt-4 pb-1 selection:bg-primary/20 selection:text-foreground outline-none transition-[background-color,border-color,box-shadow] duration-200 placeholder:text-transparent focus:bg-muted/60 focus-visible:ring-0 focus-visible:ring-offset-0 aria-invalid:border-destructive/50 aria-invalid:bg-destructive/5 aria-invalid:ring-1 aria-invalid:ring-destructive/20 aria-invalid:focus:bg-destructive/5 aria-invalid:focus-visible:ring-1 aria-invalid:focus-visible:ring-destructive/20",
 };
 
 const labelClasses: Record<InputLabelVariant, string> = {
@@ -124,7 +125,7 @@ export function InputLabel(props: InputLabelProps) {
           </Show>
         </label>
         <Show when={props.endAdornment}>
-          <div class={cn("absolute end-1 flex items-center", variant() === "outlined-top" ? "bottom-0 h-12" : variant() === "underline" ? "bottom-0 h-10" : "inset-y-0")}>
+          <div class={cn("absolute end-1 flex items-center", variant() === "outlined-top" ? "bottom-0 h-12" : variant() === "underline" ? cn("bottom-0", controlHeight.lg) : "inset-y-0")}>
             {props.endAdornment}
           </div>
         </Show>

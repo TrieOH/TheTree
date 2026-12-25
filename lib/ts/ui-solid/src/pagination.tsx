@@ -6,6 +6,7 @@ import { For, Show, Switch, Match, createMemo } from "solid-js";
 import { Button } from "./button";
 import { Combobox } from "./combobox";
 import { cn } from "./lib/cn";
+import { controlHeight, controlSquare } from "./lib/control";
 
 export interface PaginationProps {
   locale?: "pt-BR" | "en";
@@ -130,7 +131,7 @@ export function Pagination(props: PaginationProps) {
             size="sm"
             variant="outline"
             shape="subtle"
-            class="size-7 p-0 text-muted-foreground"
+            class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
             aria-label={en() ? "First page" : "Primeira página"}
             disabled={props.disabled || current() === 1}
             onClick={() => go(1)}
@@ -143,7 +144,7 @@ export function Pagination(props: PaginationProps) {
           variant="outline"
           shape="subtle"
           disabled={props.disabled || !previous()}
-          class="size-7 p-0 text-muted-foreground"
+          class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
           aria-label={en() ? "Previous page" : "Página anterior"}
           onClick={() => go(current() - 1)}
         >
@@ -166,7 +167,8 @@ export function Pagination(props: PaginationProps) {
                     variant="outline"
                     shape="subtle"
                     class={cn(
-                      "h-7 min-w-7 px-1.5 text-xs text-muted-foreground",
+                      controlHeight.xs,
+                      "min-w-7 px-1.5 text-xs text-muted-foreground",
                       entry === current() &&
                         "border-primary/30 bg-primary/10 text-primary",
                     )}
@@ -190,7 +192,7 @@ export function Pagination(props: PaginationProps) {
           variant="outline"
           shape="subtle"
           disabled={props.disabled || !next()}
-          class="size-7 p-0 text-muted-foreground"
+          class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
           aria-label={en() ? "Next page" : "Próxima página"}
           onClick={() => go(current() + 1)}
         >
@@ -201,7 +203,7 @@ export function Pagination(props: PaginationProps) {
             size="sm"
             variant="outline"
             shape="subtle"
-            class="size-7 p-0 text-muted-foreground"
+            class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
             aria-label={en() ? "Last page" : "Última página"}
             disabled={props.disabled || current() === pages()}
             onClick={() => go(pages())}
