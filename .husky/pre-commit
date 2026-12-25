@@ -15,7 +15,7 @@
 # Workspace-level files fan out by what they can actually break:
 #   go.work / go.work.sum / .golangci.yml → all Go members
 #   bun.lock / bunfig.toml / package.json / patches → all TS members
-#   api/<svc>/api-spec.yml, its problems.yml or a feature's spec.yml
+#   api/<svc>/api-spec.yml, its problems.yml, its models or a feature's spec.yml
 #     → also lib/ts/<svc> + the fronts importing
 #   @trieoh/<svc>-api; the gitignored orval clients are regenerated first.
 
@@ -163,11 +163,11 @@ for tool in golangci-lint gotestsum bun; do
 done
 
 # The orval TS clients are gitignored (`just gen-ts`): TS checks need them
-# present and in step with any staged api-spec.yml, problems.yml or feature
-# spec.yml, so regenerate first.
+# present and in step with any staged api-spec.yml, problems.yml, models or
+# feature spec.yml, so regenerate first.
 if [ -s "$ENGINE_TMP/ts_targets" ]; then
     stale=0
-    grep -Eq '^api/[^/]*/(api-spec|problems|internal/features/[^/]*/spec)\.yml$' "$ENGINE_TMP/staged" && stale=1
+    grep -Eq '^api/[^/]*/((api-spec|problems|internal/features/[^/]*/spec)\.yml|models/.*\.go)$' "$ENGINE_TMP/staged" && stale=1
     for d in lib/ts/*/; do
         [ -f "${d}package.json" ] && grep -q '"./client/endpoints.ts"' "${d}package.json" \
             && [ ! -d "${d}client" ] && stale=1
@@ -196,6 +196,15 @@ if [ -s "$ENGINE_TMP/ts_targets" ]; then
             exit 1
         fi
     fi
+fi
+
+# API types are Go structs (ADR-0052), so a commit can change an API without
+# touching its spec: show what clients would notice. It never fails the commit.
+contracts=$(sed -nE 's#^(api/[^/]+)/((api-spec|problems|internal/features/[^/]+/spec)\.yml|models/.*\.go)$#\1#p' "$ENGINE_TMP/staged" | sort -u)
+if [ -n "$contracts" ]; then
+    printf '▶ ts contract — what this branch changes for clients\n'
+    # shellcheck disable=SC2086 # one argument per backend
+    just ts contract $contracts || printf '  (could not compare it with origin/main)\n'
 fi
 
 if [ -s "$ENGINE_TMP/go_targets" ]; then

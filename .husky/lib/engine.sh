@@ -76,8 +76,9 @@ engine_targets() {
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         case "$f" in
-            api/*/api-spec.yml|api/*/problems.yml|api/*/internal/features/*/spec.yml)
-                # the spec (with its problems and features' spec.yml) also
+            api/*/api-spec.yml|api/*/problems.yml|api/*/internal/features/*/spec.yml|api/*/models/*.go)
+                # the spec (with its problems, features' spec.yml and the Go
+                # types its schemas come from) also
                 # feeds the orval TS client: check it and every front that
                 # imports it (@trieoh/<svc>-api)
                 rest=${f#api/}; name=${rest%%/*}
