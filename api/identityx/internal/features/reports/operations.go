@@ -163,8 +163,9 @@ func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, 
 	if note != nil {
 		note = new(plaintext.Clean(*note))
 	}
+	event := audit.Event{Action: models.AuditReportHandled, Target: &reportID}
 	var after *models.Report
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		before, err := o.DB.GetProjectReport(ctx, reportID)
 		if err != nil {
 			return err
@@ -177,11 +178,9 @@ func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, 
 		if err != nil {
 			return err
 		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action: models.AuditReportHandled, Target: &reportID,
-			Before: audit.Fields{"status": before.Status, "note": before.Note},
-			After:  audit.Fields{"status": after.Status, "note": after.Note},
-		})
+		event.Before = audit.Fields{"status": before.Status, "note": before.Note}
+		event.After = audit.Fields{"status": after.Status, "note": after.Note}
+		return nil
 	})
 	return after, err
 }

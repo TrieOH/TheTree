@@ -115,7 +115,7 @@ func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid
 }
 
 func (o *Operations) delete(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.LockWallets(ctx, sqlc.LockWalletsParams{WalletID: walletID, OrganizationID: orgID})
 		if err != nil {
 			return err
@@ -127,14 +127,8 @@ func (o *Operations) delete(ctx context.Context, event audit.Event, walletID, or
 		if contents.OpenPayments+contents.OpenRefunds > 0 {
 			return &errs.PaymentsInProgressError{Payments: int(contents.OpenPayments), Refunds: int(contents.OpenRefunds)}
 		}
-		err = o.setDeleted(ctx, walletID, orgID, new(time.Now()))
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return o.setDeleted(ctx, walletID, orgID, new(time.Now()))
 	})
-	o.Audit.FailedIf(ctx, err, event)
-	return err
 }
 
 func (o *Operations) RestoreWallet(ctx context.Context, walletID uuid.UUID) error {
@@ -154,12 +148,8 @@ func (o *Operations) RestoreOrganization(ctx context.Context, organizationID uui
 }
 
 func (o *Operations) restore(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
-	return o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.setDeleted(ctx, walletID, orgID, nil)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.setDeleted(ctx, walletID, orgID, nil)
 	})
 }
 

@@ -51,13 +51,7 @@ func (o *Operations) UpdateWalletSeller(ctx context.Context, walletID, sellerID 
 		return err
 	}
 	event := audit.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit.Fields{"paused": paused}}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.PauseSeller(ctx, sqlc.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.PauseSeller(ctx, sqlc.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
 	})
-	o.Audit.FailedIf(ctx, err, event)
-	return err
 }

@@ -82,13 +82,15 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 	if err != nil {
 		return nil, err
 	}
+	event := audit.Event{Action: models.AuditUserBanned, Target: &actorID, ProjectID: actor.ProjectID}
 	var ban *models.Ban
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
 		ban, err = o.banUser(ctx, caller, actor, reason)
 		if err != nil {
 			return err
 		}
+		event = userEvent(models.AuditUserBanned, ban)
 		return o.takeBackOffers(ctx, actorID)
 	})
 	if err != nil {
@@ -118,11 +120,16 @@ func (o *Operations) BanProjectUser(ctx context.Context, caller *models.Identity
 	if err != nil {
 		return nil, err
 	}
+	event := audit.Event{Action: models.AuditUserBanned, Target: &actorID, ProjectID: actor.ProjectID}
 	var ban *models.Ban
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
 		ban, err = o.banUser(ctx, caller, actor, reason)
-		return err
+		if err != nil {
+			return err
+		}
+		event = userEvent(models.AuditUserBanned, ban)
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -168,11 +175,7 @@ func (o *Operations) banUser(ctx context.Context, caller *models.Identity, actor
 	if err != nil {
 		return nil, err
 	}
-	ban, err := o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ProjectID: actor.ProjectID, ActorID: &actor.ID})
-	if err != nil {
-		return nil, err
-	}
-	return ban, o.Audit.Record(ctx, userEvent(models.AuditUserBanned, ban))
+	return o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ProjectID: actor.ProjectID, ActorID: &actor.ID})
 }
 
 func userEvent(action models.AuditAction, ban *models.Ban) audit.Event {
@@ -215,12 +218,8 @@ func (o *Operations) unbanUser(ctx context.Context, caller *models.Identity, pro
 	if err != nil {
 		return err
 	}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.lift(ctx, caller, ban)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, userEvent(models.AuditUserUnbanned, ban))
+	err = o.Audit.Change(ctx, o.DB, new(userEvent(models.AuditUserUnbanned, ban)), func(ctx context.Context) error {
+		return o.lift(ctx, caller, ban)
 	})
 	if err != nil {
 		return err
@@ -282,8 +281,9 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 	if err != nil {
 		return nil, err
 	}
+	event := audit.Event{Action: models.AuditProjectBanned, Target: &projectID}
 	var ban *models.Ban
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		id, err := o.DB.CreateBan(ctx, sqlc.CreateBanParams{
 			Kind:      models.BanOfProject,
 			ProjectID: &projectID,
@@ -302,11 +302,8 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 		if err != nil {
 			return err
 		}
-		err = o.notifyOwner(ctx, owner, project, models.NotificationProjectBanned, models.NotificationCategoryAlert, id, map[string]any{"reason": reason})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{Action: models.AuditProjectBanned, Target: &projectID, After: audit.Fields{"ban_id": id}})
+		event.After = audit.Fields{"ban_id": id}
+		return o.notifyOwner(ctx, owner, project, models.NotificationProjectBanned, models.NotificationCategoryAlert, id, map[string]any{"reason": reason})
 	})
 	if err != nil {
 		return nil, err
@@ -339,18 +336,13 @@ func (o *Operations) UnbanProject(ctx context.Context, caller *models.Identity, 
 			return err
 		}
 	}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	event := audit.Event{Action: models.AuditProjectUnbanned, Target: &projectID, After: audit.Fields{"ban_id": ban.ID}}
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.lift(ctx, caller, ban)
-		if err != nil {
+		if err != nil || project == nil {
 			return err
 		}
-		if project != nil {
-			err = o.notifyOwner(ctx, owner, project, models.NotificationProjectUnbanned, models.NotificationCategoryInfo, ban.ID, nil)
-			if err != nil {
-				return err
-			}
-		}
-		return o.Audit.Record(ctx, audit.Event{Action: models.AuditProjectUnbanned, Target: &projectID, After: audit.Fields{"ban_id": ban.ID}})
+		return o.notifyOwner(ctx, owner, project, models.NotificationProjectUnbanned, models.NotificationCategoryInfo, ban.ID, nil)
 	})
 	if err != nil || project == nil {
 		return err
@@ -394,8 +386,9 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 	if err != nil {
 		return nil, err
 	}
+	event := audit.Event{Action: models.AuditProjectWarned, Target: &projectID}
 	var warning *models.ProjectWarning
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
 		warning, err = o.DB.CreateProjectWarning(ctx, sqlc.CreateProjectWarningParams{
 			ProjectID: projectID,
@@ -406,14 +399,9 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 		if err != nil {
 			return err
 		}
-		err = o.notifyOwner(ctx, owner, project, models.NotificationProjectWarned, models.NotificationCategoryAlert, warning.ID,
+		event.After = audit.Fields{"warning_id": warning.ID, "deadline": deadline}
+		return o.notifyOwner(ctx, owner, project, models.NotificationProjectWarned, models.NotificationCategoryAlert, warning.ID,
 			map[string]any{"reason": reason, "deadline": deadline})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action: models.AuditProjectWarned, Target: &projectID, After: audit.Fields{"warning_id": warning.ID, "deadline": deadline},
-		})
 	})
 	if err != nil {
 		return nil, err

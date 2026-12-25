@@ -29,16 +29,14 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, payload models.Cr
 		return nil, err
 	}
 
-	var product *models.Product
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		product, err = o.DB.CreateProduct(ctx, sqlc.CreateProductParams{
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Product, error) {
+		product, err := o.DB.CreateProduct(ctx, sqlc.CreateProductParams{
 			EditionID:            payload.EditionID,
 			VendorCode:           string(payload.VendorCode),
 			RequiresRegistration: payload.RequiresRegistration != nil && *payload.RequiresRegistration,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		_, err = o.DB.CreateProductVariant(ctx, sqlc.CreateProductVariantParams{
 			EditionID:   payload.EditionID,
@@ -49,12 +47,8 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, payload models.Cr
 			Price:       int64(payload.Price),
 			Stock:       payload.Stock,
 		})
-		return err
+		return product, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return product, nil
 }
 
 func (o *Operations) CreateProductVariant(ctx context.Context, payload models.CreateProductVariantInput) (*models.ProductVariant, error) {

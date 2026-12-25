@@ -32,7 +32,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 	}
 	event := audit.Event{Action: models.AuditMemberInvited, OrganizationID: &organizationID, After: audit.Fields{"role": role}}
 	var invitation *models.Invitation
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		recent, err := o.DB.CountRecentInvitations(ctx, organizationID)
 		if err != nil {
 			return err
@@ -52,9 +52,8 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 			return err
 		}
 		event.Target = &invitation.ID // and never the address
-		return o.Audit.Record(ctx, event)
+		return nil
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
@@ -89,15 +88,9 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 		return errs.ErrInvitationNotFound
 	}
 	event := audit.Event{Action: models.AuditMemberUninvited, OrganizationID: &organizationID, Target: &invitationID}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
 	})
-	o.Audit.FailedIf(ctx, err, event)
-	return err
 }
 
 // myEmail is the caller's own address. It has to be verified, or anyone could
@@ -143,18 +136,13 @@ func (o *Operations) AcceptInvitation(ctx context.Context, caller *idx.Identity,
 		return err
 	}
 	event := audit.Event{Action: models.AuditMemberJoined, OrganizationID: &invitation.OrganizationID, Target: &me, After: audit.Fields{"role": invitation.Role}}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
 		if err != nil {
 			return err
 		}
-		err = o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return err
 	}

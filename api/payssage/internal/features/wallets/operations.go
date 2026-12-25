@@ -44,15 +44,14 @@ func (o *Operations) CreateWallet(ctx context.Context, caller *idx.Identity, pay
 
 	event := audit.Event{Action: models.AuditWalletCreated, OrganizationID: payload.OrganizationID, After: audit.Fields{"name": payload.Name}}
 	var created *models.Wallet
-	err := o.DB.WithTx(ctx, func(ctx context.Context) (err error) {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateWallet(ctx, sqlc.CreateWalletParams{OwnerID: ownerID, OrganizationID: payload.OrganizationID, Name: payload.Name})
 		if err != nil {
 			return err
 		}
 		event.Target, event.WalletID = &created.ID, &created.ID
-		return o.Audit.Record(ctx, event)
+		return nil
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	return created, err
 }
 
@@ -110,15 +109,9 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 		Action: models.AuditWalletSandbox, WalletID: &wallet.ID, Target: &wallet.ID,
 		Before: audit.Fields{"sandbox": wallet.Sandbox}, After: audit.Fields{"sandbox": payload.Sandbox},
 	}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.SetWalletSandboxState(ctx, sqlc.SetWalletSandboxStateParams{ID: wallet.ID, Sandbox: payload.Sandbox})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.SetWalletSandboxState(ctx, sqlc.SetWalletSandboxStateParams{ID: wallet.ID, Sandbox: payload.Sandbox})
 	})
-	o.Audit.FailedIf(ctx, err, event)
-	return err
 }
 
 // PreviewSandboxSwitch says what switching the wallet to its other side would
@@ -175,7 +168,7 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 	}
 	event := audit.Event{Action: models.AuditWalletSettings, WalletID: &before.ID, Target: &before.ID, Before: settingsOf(before)}
 	var after *models.Wallet
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		after, err = o.DB.UpdateWalletSettings(ctx, sqlc.UpdateWalletSettingsParams{
 			ID: payload.WalletID, Name: payload.Name, FeeBps: (*int)(payload.FeeBps), RefundsAllowed: payload.RefundsAllowed, DonationsAllowed: payload.DonationsAllowed,
 			Notify: payload.Notify, CardAttemptLimit: payload.CardAttemptLimit, DefaultDeadlineMinutes: payload.DefaultDeadlineMinutes,
@@ -184,9 +177,8 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 			return err
 		}
 		event.After = settingsOf(after)
-		return o.Audit.Record(ctx, event)
+		return nil
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	return after, err
 }
 

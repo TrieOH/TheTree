@@ -38,7 +38,7 @@ These packages boot and serve every backend. [From main to the first request](/d
 
 | Package | Reach for it when |
 | --- | --- |
-| `kit/database` | Checking for a missing row (`ErrNotFound`). The generated DB is built on it, `WithTx` included. Also `Notifier`, for Postgres LISTEN/NOTIFY. |
+| `kit/database` | Checking for a missing row (`ErrNotFound`). The generated DB is built on it, `WithTx` and `InTx` included. Also `Notifier`, for Postgres LISTEN/NOTIFY. |
 | `kit/patch` | A PATCH body: `patch.Field[T]` tells a field left out from one sent as `null` |
 | `kit/cache` | Keeping something in memory for a while (`cache.New`), with one load at a time for each key. It wraps [Otter](https://github.com/maypok86/otter). |
 | `kit/validator` | Validating a domain value in an operation (`validator.Validate`). Its errors are answered as the shared `validation` problem. |
@@ -49,7 +49,7 @@ These packages boot and serve every backend. [From main to the first request](/d
 | `kit/telemetry` | `Log()` and `StartSpan`, for the rare span worth adding by hand |
 | `kit/xslices` | `MapSlice`, for mapping rows to models and inputs to rows |
 | `kit/authz` | The role checks backends share. Each backend's access checks are built on it. |
-| `kit/audit` | Writing an audit log: `Record` in the transaction of the change, `Observe` after it, and only the values an action allows. IdentityX and Payssage say what an entry holds in their `internal/audit`. |
+| `kit/audit` | Writing an audit log: `Change` makes a change and records it, or the failed try. `Record` is for a transaction that is already open, and `Observe` for after the fact. It keeps only the values an action allows. IdentityX and Payssage say what an entry holds in their `internal/audit`. |
 | `kit/email` | Building and sending messages, with header injection checks, and rendering their templates (`Renderer`) |
 
 ## Kit packages for builds and tests
