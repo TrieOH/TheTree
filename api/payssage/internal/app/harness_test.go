@@ -52,6 +52,7 @@ type world struct {
 	identityX  func(http.ResponseWriter, uuid.UUID) // answers for it, when set
 	owner      uuid.UUID
 	unverified uuid.UUID // who has an address nobody checked
+	unknown    uuid.UUID // IdentityX has no such account
 	shops      int64
 
 	mu    sync.Mutex

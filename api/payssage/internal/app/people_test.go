@@ -23,6 +23,27 @@ func (w *world) newPeople() (client *idx.Client, address string) {
 	t := w.t
 	t.Helper()
 	mux := http.NewServeMux()
+	answer := func(actor uuid.UUID) object {
+		return object{"id": actor, "email": addressOf(actor), "verified_at": w.verified(actor), "deactivated_at": w.closedAt(actor)}
+	}
+	mux.HandleFunc("POST /projects/{project}/actors:batch", func(rw http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ActorIDs []uuid.UUID `json:"actor_ids"`
+		}
+		err := json.NewDecoder(r.Body).Decode(&body)
+		if err != nil {
+			rw.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		items := []object{}
+		for _, actor := range body.ActorIDs {
+			if actor != w.unknown {
+				items = append(items, answer(actor))
+			}
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(object{"items": items})
+	})
 	mux.HandleFunc("GET /projects/{project}/actors/{actor}", func(rw http.ResponseWriter, r *http.Request) {
 		id, _, _ := strings.Cut(strings.TrimSuffix(r.PathValue("actor"), ":by_email"), "@")
 		actor, err := uuid.Parse(id)
@@ -31,7 +52,7 @@ func (w *world) newPeople() (client *idx.Client, address string) {
 			return
 		}
 		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(object{"id": actor, "email": addressOf(actor), "verified_at": w.verified(actor), "deactivated_at": w.closedAt(actor)})
+		_ = json.NewEncoder(rw).Encode(answer(actor))
 	})
 	mux.HandleFunc("POST /auth/deactivate", func(rw http.ResponseWriter, r *http.Request) {
 		actor, err := uuid.Parse(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
