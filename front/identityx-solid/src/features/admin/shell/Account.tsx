@@ -16,7 +16,6 @@ import {
   Badge,
   Button,
   cn,
-  Dialog,
   Popover,
   toast,
 } from "@trieoh/ui-solid";
@@ -26,10 +25,9 @@ import Settings from "~icons/lucide/settings";
 import LogOut from "~icons/lucide/log-out";
 import User from "~icons/lucide/user-round-pen";
 import { appQueryClient } from "@/shared/lib/query-client";
-import {
-  profileDisplayLabel,
-  ProfileEditorDialog,
-} from "./ProfileEditorDialog";
+import { EditProfile } from "./EditProfile";
+import { LoadError } from "./LoadError";
+import { profileDisplayLabel } from "./ProfileEditorDialog";
 
 const ROLE_VARIANTS = {
   owner: "accent",
@@ -93,9 +91,8 @@ export function Account(props: {
   }
 
   const [editing, setEditing] = createSignal(false);
-  const { query, updated } = useAccountProfile();
+  const { query } = useAccountProfile();
   const profile = () => query().data;
-  const load = () => void query().refetch();
 
   return (
     <>
@@ -213,9 +210,12 @@ export function Account(props: {
                   </p>
                 </Show>
                 <Show when={organizations().isError}>
-                  <p role="alert" class="p-3">
-                    Could not load organizations.
-                  </p>
+                  <LoadError
+                    variant="row"
+                    what="organizations"
+                    error={organizations().error}
+                    onRetry={() => void organizations().refetch()}
+                  />
                 </Show>
                 <For each={matches()}>
                   {(org) => {
@@ -322,39 +322,8 @@ export function Account(props: {
           </>
         )}
       </Popover>
-      <Show when={editing() && subject()} keyed>
-        {(actor) => (
-          <Show
-            when={profile()}
-            keyed
-            fallback={
-              <Dialog
-                open
-                title="Edit profile"
-                onOpenChange={(open) => setEditing(open)}
-              >
-                <Show
-                  when={query().isError}
-                  fallback={<p role="status">Loading profile…</p>}
-                >
-                  <p role="alert" class="mb-3">
-                    Could not load your profile.
-                  </p>
-                  <Button onClick={load}>Try again</Button>
-                </Show>
-              </Dialog>
-            }
-          >
-            {(data) => (
-              <ProfileEditorDialog
-                data={data}
-                actorId={actor.id}
-                close={() => setEditing(false)}
-                saved={updated}
-              />
-            )}
-          </Show>
-        )}
+      <Show when={editing()}>
+        <EditProfile close={() => setEditing(false)} />
       </Show>
     </>
   );

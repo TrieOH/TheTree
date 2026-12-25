@@ -1,11 +1,13 @@
-import { Button } from "@trieoh/ui-solid";
+import { Button, withoutTransitions } from "@trieoh/ui-solid";
 import Sun from "~icons/lucide/sun";
 import Moon from "~icons/lucide/moon";
 
 function toggleTheme() {
   const root = document.documentElement;
   const next = root.dataset.theme === "light" ? "dark" : "light";
-  root.dataset.theme = next;
+  withoutTransitions(() => {
+    root.dataset.theme = next;
+  });
   try {
     localStorage.setItem("identityx-theme", next);
   } catch {
