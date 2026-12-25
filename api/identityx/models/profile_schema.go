@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
@@ -47,10 +49,10 @@ type UpsertProfileInput struct {
 	ActorID uuid.UUID `json:"-"`
 	// @ Optional unique handle for the profile. Setting a handle that is already in
 	// @ use fails; sending null or omitting the field leaves the handle unchanged.
-	Handle *string `json:"handle"`
+	Handle *Handle `json:"handle"`
 	// @ Profile picture URL, first-class column. Sending null or omitting the field
 	// @ leaves it unchanged.
-	PfpURL *string `json:"pfp_url"`
+	PfpURL *values.Image `json:"pfp_url"`
 	// @ Optional profile visibility (`public` or `private`). When omitted on insert,
 	// @ defaults to `private` for platform actors and `public` for project actors.
 	// @ When omitted on update, preserves the existing visibility.

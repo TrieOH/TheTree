@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
@@ -110,8 +112,11 @@ func TestPostLogoutAllRevokesAllSessions(t *testing.T) {
 }
 
 func (f *fixture) changeEmail(ctx context.Context, to string) error {
-	return f.ops.PostChangeEmail(ctx, testseed.Caller(ctx), models.ChangeEmailInput{NewEmail: to})
+	return f.ops.PostChangeEmail(ctx, testseed.Caller(ctx), models.ChangeEmailInput{NewEmail: sentEmail(to)})
 }
+
+// sentEmail is an address as the server hands it over: normalized.
+func sentEmail(s string) values.Email { return values.Email(s).Normalize() }
 
 func TestPostChangeEmailValidations(t *testing.T) {
 	t.Run("rejects non-human", func(t *testing.T) {

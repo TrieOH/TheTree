@@ -8,6 +8,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
@@ -93,7 +95,7 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 
 	orgPfp := new("https://cdn.example.com/org.png")
 	org, err := f.orgOps.CreateOrganization(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateOrganizationInput{
-		Name: "Invite Co", Slug: "invite-co", PfpURL: orgPfp,
+		Name: "Invite Co", Slug: "invite-co", PfpURL: (*values.Image)(orgPfp),
 	})
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
@@ -102,7 +104,7 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 
 	projLogo := new("https://cdn.example.com/project-logo.png")
 	proj, err := f.projOps.CreateProject(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateProjectInput{
-		Name: "Invite Project", BrandSlug: "inviteproj", LogoURL: projLogo,
+		Name: "Invite Project", BrandSlug: "inviteproj", LogoURL: (*values.Image)(projLogo),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
@@ -356,7 +358,7 @@ func TestInvitationBackfillOnVerifyAndExpiryCleanupRealDB(t *testing.T) {
 
 	unknownEmail := "future-user@trieoh.com"
 	inv, err := f.invOps.CreateOrganizationInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInvitationInput{
-		OrganizationID: f.org.ID, Email: unknownEmail, Role: models.InvitationRoleMember,
+		OrganizationID: f.org.ID, Email: values.Email(unknownEmail), Role: models.InvitationRoleMember,
 	})
 	if err != nil || inv.Email != unknownEmail || inv.Status != models.InvitationStatusPending {
 		t.Fatalf("invite unknown email: %+v (err=%v)", inv, err)
@@ -710,7 +712,7 @@ func TestProjectInvitationBackfillAndExpiryCleanupRealDB(t *testing.T) {
 
 	unknownEmail := "future-proj-user@trieoh.com"
 	inv, err := f.invOps.CreateProjectInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateProjectInvitationInput{
-		ProjectID: f.project.ID, Email: unknownEmail, Role: models.InvitationRoleMember,
+		ProjectID: f.project.ID, Email: values.Email(unknownEmail), Role: models.InvitationRoleMember,
 	})
 	if err != nil || inv.Email != unknownEmail || inv.Status != models.InvitationStatusPending {
 		t.Fatalf("invite unknown email to project: %+v (err=%v)", inv, err)

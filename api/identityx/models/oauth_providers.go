@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -16,7 +18,7 @@ type CreateOAuthProviderInput struct {
 	ClientSecret string `json:"client_secret" validate:"required"`
 	// @ The provider redirect URI this project registered in the
 	// @ provider console. Called back after consent.
-	CallbackURL string `json:"callback_url" validate:"required,url"`
+	CallbackURL values.URL `json:"callback_url" validate:"required"`
 }
 
 // UpdateOAuthProviderInput is the partial payload for editing a provider.
@@ -29,7 +31,7 @@ type UpdateOAuthProviderInput struct {
 	// @ The provider-side client secret. Omitted keeps the stored value.
 	ClientSecret *string `json:"client_secret" validate:"omitempty,min=1"`
 	// @ The provider redirect URI. Omitted keeps the stored value.
-	CallbackURL *string `json:"callback_url" validate:"omitempty,min=1,url"`
+	CallbackURL *values.URL `json:"callback_url"`
 }
 
 // OAuthLoginState is one connect attempt: the opaque state token handed to

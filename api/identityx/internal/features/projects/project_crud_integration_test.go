@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
@@ -60,8 +62,8 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 	logo1 := "https://cdn.example.com/logo1.png"
 	created, err := ops.CreateProject(ownerCtx, testseed.Caller(ownerCtx), models.CreateProjectInput{
 		Name:      "Logo Project",
-		BrandSlug: randLettersSlug(),
-		LogoURL:   &logo1,
+		BrandSlug: models.BrandSlug(randLettersSlug()),
+		LogoURL:   (*values.Image)(&logo1),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
@@ -102,7 +104,7 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 	updated, err := ops.UpdateProject(ownerCtx, models.UpdateProjectInput{
 		ProjectID: created.ID,
 		Name:      &newName,
-		LogoURL:   &logo2,
+		LogoURL:   (*values.Image)(&logo2),
 	})
 	if err != nil {
 		t.Fatalf("UpdateProject as owner: %v", err)

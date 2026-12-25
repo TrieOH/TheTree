@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
@@ -167,9 +169,9 @@ type CreateProjectInput struct {
 	// @ Hostname to register, unverified. A URL is stripped to its host.
 	Domain *string `json:"domain"`
 	// @ Unique slug used in branding and URLs.
-	BrandSlug string `json:"brand_slug" validate:"required"`
+	BrandSlug BrandSlug `json:"brand_slug" validate:"required"`
 	// @ Optional project logo URL.
-	LogoURL *string `json:"logo_url"`
+	LogoURL *values.Image `json:"logo_url"`
 	// @ What the project is. It's public.
 	Description *string `json:"description" validate:"omitempty,max=500"`
 	// @ Where the project's users can write to.
@@ -193,9 +195,9 @@ type CreateProjectInput struct {
 
 // @ Request body for updating a project.
 type UpdateProjectInput struct {
-	ProjectID uuid.UUID `json:"-"`
-	Name      *string   `json:"name"     validate:"omitempty,min=3"`
-	LogoURL   *string   `json:"logo_url"`
+	ProjectID uuid.UUID     `json:"-"`
+	Name      *string       `json:"name"     validate:"omitempty,min=3"`
+	LogoURL   *values.Image `json:"logo_url"`
 	// @ What the project is, in public. An empty text clears it.
 	Description *string `json:"description" validate:"omitempty,max=500"`
 	// @ Where the project's users can write to.
@@ -310,8 +312,8 @@ type PublicOrgProjects struct {
 
 // @ Request body for removing a project member.
 type RemoveProjectMemberInput struct {
-	ActorEmail string    `json:"actor_email" validate:"required,email"`
-	ProjectID  uuid.UUID `json:"-"`
+	ActorEmail values.Email `json:"actor_email" validate:"required"`
+	ProjectID  uuid.UUID    `json:"-"`
 }
 
 // @ Request body for updating a project member's role.

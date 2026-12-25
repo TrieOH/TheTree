@@ -107,7 +107,7 @@ func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 	}
 
 	proj, err := projOps.CreateProject(aliceCtx, testseed.Caller(aliceCtx), models.CreateProjectInput{
-		Name: "Transferable Project", BrandSlug: randLettersSlug(),
+		Name: "Transferable Project", BrandSlug: models.BrandSlug(randLettersSlug()),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
@@ -346,7 +346,7 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 
 	// Verified domain is immediately reusable by a new project.
 	proj2, err := f.projOps.CreateProject(f.bobCtx, testseed.Caller(f.bobCtx), models.CreateProjectInput{
-		Name: "Replacement Project", BrandSlug: randLettersSlug(),
+		Name: "Replacement Project", BrandSlug: models.BrandSlug(randLettersSlug()),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject 2: %v", err)

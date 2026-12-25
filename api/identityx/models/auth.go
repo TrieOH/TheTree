@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -16,9 +18,9 @@ const (
 // @ Request body for `/auth/register`.
 type IDXRegisterInput struct {
 	// @ User's email address.
-	Email string `json:"email" validate:"required,email,min=3,max=254"`
+	Email values.Email `json:"email" validate:"required"`
 	// @ User's password.
-	Password string `json:"password" validate:"required,passwd,min=8,max=72"`
+	Password values.Password `json:"password" validate:"required"`
 	// Documents are the checkboxes of the scope's legal documents.
 	// @ The checkboxes of the scope's legal documents, one per document.
 	Documents []DocumentTick `json:"documents,omitempty" validate:"omitempty,max=10"`
@@ -29,10 +31,10 @@ type IDXRegisterInput struct {
 // @ `/auth/login`.
 type IDXLoginInput struct {
 	// @ User's email address.
-	Email string `json:"email" validate:"required,email,min=3,max=254"`
+	Email values.Email `json:"email" validate:"required"`
 	// @ User's password.
-	Password  string     `json:"password" validate:"required,passwd,min=8,max=72"`
-	ProjectID *uuid.UUID `json:"-"`
+	Password  values.Password `json:"password" validate:"required"`
+	ProjectID *uuid.UUID      `json:"-"`
 }
 
 // @ Request body for `POST /auth/verify-email`.
@@ -44,7 +46,7 @@ type VerifyEmailInput struct {
 // @ Request body for `POST /auth/resend-verification`.
 type ResendVerificationInput struct {
 	// @ Email address to (re)send the verification link to.
-	Email string `json:"email" validate:"required,email,min=3,max=254"`
+	Email values.Email `json:"email" validate:"required"`
 	// @ Project the actor belongs to. Omit for IdentityX itself.
 	ProjectID *uuid.UUID `json:"project_id"`
 }
@@ -52,7 +54,7 @@ type ResendVerificationInput struct {
 // @ Request body for `POST /auth/forgot-password`.
 type ForgotPasswordInput struct {
 	// @ Email address to send the reset link to.
-	Email string `json:"email" validate:"required,email,min=3,max=254"`
+	Email values.Email `json:"email" validate:"required"`
 	// @ Project the actor belongs to. Omit for IdentityX itself.
 	ProjectID *uuid.UUID `json:"project_id"`
 }
@@ -62,7 +64,7 @@ type ResetPasswordInput struct {
 	// @ The HMAC JWT from the reset link.
 	Token string `json:"token" validate:"required"`
 	// @ New password.
-	Password string `json:"password" validate:"required,passwd,min=8,max=72"`
+	Password values.Password `json:"password" validate:"required"`
 }
 
 // EmailChangeTTL is how long dual-confirmation email change links stay valid.
@@ -73,13 +75,13 @@ type ChangePasswordInput struct {
 	// @ The actor's current password.
 	CurrentPassword string `json:"current_password" validate:"required"`
 	// @ The new password to set.
-	NewPassword string `json:"new_password" validate:"required,passwd,min=8,max=72"`
+	NewPassword values.Password `json:"new_password" validate:"required"`
 }
 
 // @ Request body for `POST /auth/set-password`.
 type SetPasswordInput struct {
 	// @ The password to set.
-	Password string `json:"password" validate:"required,passwd,min=8,max=72"`
+	Password values.Password `json:"password" validate:"required"`
 	// Documents are the checkboxes of the scope's legal documents. Only
 	// what the account hasn't accepted yet needs one.
 	// @ The checkboxes of the scope's legal documents, one per document.
@@ -89,7 +91,7 @@ type SetPasswordInput struct {
 // @ Request body for `POST /auth/change-email`.
 type ChangeEmailInput struct {
 	// @ The new email address to change to.
-	NewEmail string `json:"new_email" validate:"required,email,min=3,max=254"`
+	NewEmail values.Email `json:"new_email" validate:"required"`
 }
 
 // @ Request body for `POST /auth/change-email:confirm`.

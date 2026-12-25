@@ -9,6 +9,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
@@ -218,8 +220,8 @@ func TestUpsertProfilePfpUrlRoundTrips(t *testing.T) {
 	handle := "jane"
 	upserted, err := ops.UpsertPlatformProfile(testIdentityFor(actor.ID), testseed.Caller(testIdentityFor(actor.ID)), models.UpsertProfileInput{
 		ActorID: actor.ID,
-		Handle:  &handle,
-		PfpURL:  &pfp,
+		Handle:  (*models.Handle)(&handle),
+		PfpURL:  (*values.Image)(&pfp),
 		// no active schema: the blob is stored unvalidated, untouched by pfp_url
 		Profile: json.RawMessage(`{"preferredName":"Jane"}`),
 	})

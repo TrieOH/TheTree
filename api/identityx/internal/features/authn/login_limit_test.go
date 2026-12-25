@@ -3,10 +3,13 @@ package authn
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/values"
 
 	"IdentityX/errs"
 	"IdentityX/models"
@@ -191,14 +194,14 @@ func TestPostLoginIsLimited(t *testing.T) {
 	ops := f.ops
 
 	for _, email := range []string{*actor.Email, "nobody@trieoh.com"} {
-		in := models.IDXLoginInput{Email: email, Password: "wrong"}
+		in := models.IDXLoginInput{Email: values.Email(email), Password: "wrong"}
 		for i := range 10 {
 			_, err := ops.PostLogin(t.Context(), in)
 			if !errors.Is(err, errs.ErrInvalidCredentials) {
 				t.Fatalf("%s, attempt %d: %v", email, i, err)
 			}
 		}
-		in.Email = " " + email // the same account
+		in.Email = sentEmail(" " + strings.ToUpper(email)) // the same account
 		_, err := ops.PostLogin(t.Context(), in)
 		if !errors.Is(err, httpserver.ErrRateLimited) {
 			t.Errorf("%s, attempt 11: %v, want rate limited", email, err)

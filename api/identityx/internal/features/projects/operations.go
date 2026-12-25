@@ -83,8 +83,8 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 		Name:           in.Name,
 		Description:    details.description,
 		SupportEmail:   details.supportEmail,
-		LogoURL:        in.LogoURL,
-		BrandSlug:      in.BrandSlug,
+		LogoURL:        (*string)(in.LogoURL),
+		BrandSlug:      string(in.BrandSlug),
 		Domain:         domain,
 		DomainToken:    token,
 		Metadata:       json.RawMessage("{}"),
@@ -177,7 +177,7 @@ func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectI
 	updated, err := o.DB.UpdateProject(ctx, sqlc.UpdateProjectParams{
 		ID:            in.ProjectID,
 		Name:          in.Name,
-		LogoUrl:       in.LogoURL,
+		LogoUrl:       (*string)(in.LogoURL),
 		Description:   in.Description,
 		SupportEmail:  in.SupportEmail,
 		ShowOnProfile: in.ShowOnProfile,
@@ -282,7 +282,7 @@ func (o *Operations) inProjectOrg(ctx context.Context, project *models.Project, 
 }
 
 func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Identity, payload models.RemoveProjectMemberInput) error {
-	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: payload.ActorEmail})
+	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: string(payload.ActorEmail)})
 	if err != nil {
 		return err
 	}

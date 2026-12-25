@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
@@ -132,16 +134,16 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 	newPass := "N3wS3curePass!"
 	mustNoErr(t, "PostChangePassword (platform)", f.authnOps.PostChangePassword(platformCtx, testseed.Caller(platformCtx), models.ChangePasswordInput{
 		CurrentPassword: testLGPDPassword,
-		NewPassword:     newPass,
+		NewPassword:     values.Password(newPass),
 	}))
 
 	mustErrIs(t, "access token revoked after change-password", f.tokensMgr.Verify(ctx, toksBefore.AccessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 	mustErrIs(t, "refresh token revoked after change-password", f.tokensMgr.Verify(ctx, toksBefore.RefreshToken, &models.RefreshClaims{}), errs.ErrTokenRevoked)
 
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: *platformUser.Email, Password: testLGPDPassword})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*platformUser.Email), Password: testLGPDPassword})
 	mustErrIs(t, "old password login fails", err, errs.ErrInvalidCredentials)
 
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: *platformUser.Email, Password: newPass})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*platformUser.Email), Password: values.Password(newPass)})
 	mustNoErr(t, "new password login succeeds", err)
 
 	// Project actor: change-password + logout-all
@@ -167,9 +169,9 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 	// Project actor change-password
 	mustNoErr(t, "PostChangePassword (project)", f.authnOps.PostChangePassword(projUserCtx, testseed.Caller(projUserCtx), models.ChangePasswordInput{
 		CurrentPassword: testLGPDPassword,
-		NewPassword:     newPass,
+		NewPassword:     values.Password(newPass),
 	}))
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: *projUser.Email, Password: newPass, ProjectID: &proj.ID})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*projUser.Email), Password: values.Password(newPass), ProjectID: &proj.ID})
 	mustNoErr(t, "project actor login with new password", err)
 }
 
@@ -209,7 +211,7 @@ func TestChangeEmailDualConfirmationRealDB(t *testing.T) {
 
 	// A taken address is accepted at request time (no enumeration) but
 	// refused at completion; the account email stays put.
-	mustNoErr(t, "taken email request", f.authnOps.PostChangeEmail(aliceCtx, testseed.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: *bob.Email}))
+	mustNoErr(t, "taken email request", f.authnOps.PostChangeEmail(aliceCtx, testseed.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: values.Email(*bob.Email)}))
 	takenOld, takenNew := extractEmailChangeTokens(t, f.enqueued)
 	_, err := f.authnOps.PostConfirmEmailChange(ctx, models.ConfirmEmailChangeInput{Token: takenOld.Token})
 	mustNoErr(t, "confirm old (taken)", err)

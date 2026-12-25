@@ -46,7 +46,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d, limit: newLimit()} }
 // ReportProject keeps a report and tells the platform's admins. Whether the
 // project exists changes neither the answer nor the work done for it.
 func (o *Operations) ReportProject(ctx context.Context, in models.ReportProjectInput) error {
-	report := sqlc.CreateProjectReportParams{ID: uuid.NewV7(), ProjectID: in.ProjectID, Reason: in.Reason, ContactEmail: in.ContactEmail}
+	report := sqlc.CreateProjectReportParams{ID: uuid.NewV7(), ProjectID: in.ProjectID, Reason: in.Reason, ContactEmail: (*string)(in.ContactEmail)}
 	if in.Details != nil {
 		report.Details = plaintext.Clean(*in.Details)
 	}

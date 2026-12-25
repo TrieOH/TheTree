@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -91,7 +93,7 @@ type ExpiredInvitation struct {
 // @ Request body for creating an organization invitation.
 type CreateOrganizationInvitationInput struct {
 	OrganizationID uuid.UUID      `json:"-"`
-	Email          string         `json:"email" validate:"required,email"`
+	Email          values.Email   `json:"email" validate:"required"`
 	Role           InvitationRole `json:"role"  validate:"required,oneof=member admin owner"`
 }
 
@@ -113,7 +115,7 @@ type ResendOrganizationInvitationInput struct {
 // @ Request body for creating a project invitation.
 type CreateProjectInvitationInput struct {
 	ProjectID uuid.UUID      `json:"-"`
-	Email     string         `json:"email" validate:"required,email"`
+	Email     values.Email   `json:"email" validate:"required"`
 	Role      InvitationRole `json:"role"  validate:"required,oneof=member admin owner"`
 }
 

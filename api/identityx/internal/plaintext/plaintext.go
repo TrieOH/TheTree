@@ -2,9 +2,10 @@
 package plaintext
 
 import (
-	"net/mail"
 	"strings"
 	"unicode"
+
+	"github.com/TrieOH/ts/kit/values"
 )
 
 // Clean trims s and drops what plain text doesn't have: broken UTF-8, control
@@ -26,7 +27,6 @@ func Clean(s string) string {
 // EmailAddress is s trimmed, and whether it's a bare email address. The
 // parser also reads `Help <help@example.com>`, which isn't one.
 func EmailAddress(s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	addr, err := mail.ParseAddress(s)
-	return s, err == nil && addr.Address == s
+	email, ok := values.ParseEmail(s)
+	return string(email), ok
 }
