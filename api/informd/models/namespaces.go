@@ -5,6 +5,7 @@ import (
 	"uuid"
 )
 
+// @ A tenant grouping for forms.
 type Namespace struct {
 	ID        uuid.UUID `json:"id"`
 	OwnerID   uuid.UUID `json:"owner_id"   validate:"required"`
@@ -36,6 +37,7 @@ func (r NamespaceMemberRole) Rank() int {
 
 func (r NamespaceMemberRole) String() string { return string(r) }
 
+// @ Membership of a user in a namespace.
 type NamespaceMember struct {
 	UserID      uuid.UUID           `json:"user_id"`
 	NamespaceID uuid.UUID           `json:"namespace_id"`
@@ -44,13 +46,15 @@ type NamespaceMember struct {
 	AddedBy     uuid.UUID           `json:"added_by"`
 }
 
+// @ Request body for adding a namespace member.
 type AddNamespaceMemberInput struct {
-	UserID      uuid.UUID           `json:"user_id"`
-	Role        NamespaceMemberRole `json:"role"`
-	NamespaceID uuid.UUID           `json:"namespace_id"`
+	UserID      uuid.UUID           `json:"user_id" validate:"required"`
+	Role        NamespaceMemberRole `json:"role"    validate:"required,oneof=member admin owner"`
+	NamespaceID uuid.UUID           `json:"-"`
 }
 
+// @ Request body for removing a namespace member.
 type RemoveNamespaceMemberInput struct {
-	UserID      uuid.UUID `json:"user_id"`
-	NamespaceID uuid.UUID `json:"namespace_id"`
+	UserID      uuid.UUID `json:"user_id" validate:"required"`
+	NamespaceID uuid.UUID `json:"-"`
 }

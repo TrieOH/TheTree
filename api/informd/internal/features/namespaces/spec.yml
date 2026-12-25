@@ -131,26 +131,7 @@ paths:
 
 components:
   schemas:
-    Namespace:
-      x-go-type: models.Namespace
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: A tenant grouping for forms. Mirrors `models.Namespace`.
-      required: [id, owner_id, name, created_at, updated_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        owner_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
+    Namespace: { x-go-type: models.Namespace }
 
     CreateNamespaceRequest:
       type: object
@@ -162,56 +143,10 @@ components:
             validate: "required"
           type: string
 
-    NamespaceMemberRole:
-      x-go-type: models.NamespaceMemberRole
-      x-go-type-import:
-        path: Informd/models
-      type: string
-      enum: [member, admin, owner]
-
-    NamespaceMember:
-      x-go-type: models.NamespaceMember
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: Membership of a user in a namespace. Mirrors `models.NamespaceMember`.
-      required: [user_id, namespace_id, role, added_at, added_by]
-      properties:
-        user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        namespace_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        role:
-          $ref: '#/components/schemas/NamespaceMemberRole'
-        added_at:
-          type: string
-          format: date-time
-        added_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
-    AddNamespaceMemberRequest:
-      type: object
-      description: Request body for adding a namespace member.
-      required: [user_id, role]
-      properties:
-        user_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
-          $ref: '#/components/schemas/NamespaceMemberRole'
-
-    RemoveNamespaceMemberRequest:
-      type: object
-      description: Request body for removing a namespace member.
-      required: [user_id]
-      properties:
-        user_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    NamespaceMemberRole: { x-go-type: models.NamespaceMemberRole }
+    NamespaceMember: { x-go-type: models.NamespaceMember }
+    AddNamespaceMemberRequest: { x-go-type: models.AddNamespaceMemberInput }
+    RemoveNamespaceMemberRequest: { x-go-type: models.RemoveNamespaceMemberInput }
 
     AddSelfToNamespace:
       x-problem:
