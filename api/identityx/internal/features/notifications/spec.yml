@@ -41,12 +41,7 @@ paths:
             minimum: 0
       x-problems: [not-found]
       responses:
-        '200':
-          description: Notifications list and unread count
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationList'
+        200: !json NotificationList
 
   /me/notifications/{notification_id}:read:
     post:
@@ -63,12 +58,7 @@ paths:
         - $ref: '#/components/parameters/NotificationID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: Updated notification
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Notification'
+        200: !json Notification
 
   /me/notifications:read-all:
     post:
@@ -82,8 +72,7 @@ paths:
         - bearerAuth: []
       x-problems: []
       responses:
-        '204':
-          description: All notifications marked as read
+        204: !empty
 
 components:
   parameters:

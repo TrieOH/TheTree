@@ -23,12 +23,7 @@ paths:
         - bearerAuth: []
       x-problems: [human-only, not-found]
       responses:
-        '200':
-          description: The documents, and whether the caller is blocked
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MyLegalDocuments'
+        200: !json MyLegalDocuments
 
   /legal-documents/{kind}:
     get:
@@ -47,12 +42,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The newest published version
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDocument'
+        200: !json LegalDocument
 
   /legal-documents/{kind}/versions:
     get:
@@ -68,18 +58,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/LegalDocumentKind'
       responses:
-        '200':
-          description: The published versions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/LegalDocumentVersion'
+        200: !list LegalDocumentVersion
 
   /legal-documents/{kind}/versions/{version}:
     get:
@@ -95,12 +74,7 @@ paths:
         - $ref: '#/components/parameters/LegalVersion'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The version
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDocument'
+        200: !json LegalDocument
 
   /legal-documents/{kind}/acceptances:
     get:
@@ -116,18 +90,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role]
       responses:
-        '200':
-          description: The acceptances
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/LegalAcceptance'
+        200: !list LegalAcceptance
     post:
       tags: [platform]
       operationId: acceptPlatformLegalDocument
@@ -144,20 +107,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/LegalDocumentKind'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AcceptLegalDocumentRequest'
+      requestBody: !body AcceptLegalDocumentRequest
       x-problems: [actor-not-in-project, human-only, not-found, legal-version-outdated, legal-already-accepted]
       responses:
-        '200':
-          description: The acceptance on record
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalAcceptance'
+        200: !json LegalAcceptance
 
   /legal-documents/{kind}/stats:
     get:
@@ -175,12 +128,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The numbers per version, newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalStats'
+        200: !json LegalStats
 
   /legal-documents/{kind}/acceptances.csv:
     get:
@@ -225,12 +173,7 @@ paths:
         - $ref: '#/components/parameters/LegalVersion'
       x-problems: [insufficient-role, not-found, legal-document-in-effect, legal-document-withdrawn]
       responses:
-        '200':
-          description: The version, withdrawn
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDocument'
+        200: !json LegalDocument
 
   /legal-documents/{kind}:test-email:
     post:
@@ -247,8 +190,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, human-only]
       responses:
-        '204':
-          description: Queued
+        204: !empty
 
   /projects/{project_id}/agreement:
     get:
@@ -265,12 +207,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The project's standing
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectAgreement'
+        200: !json ProjectAgreement
 
   /projects/{project_id}/legal-documents/{kind}:
     get:
@@ -293,12 +230,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The newest published version
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDocument'
+        200: !json LegalDocument
 
   /projects/{project_id}/legal-documents/{kind}/versions:
     get:
@@ -315,18 +247,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
       responses:
-        '200':
-          description: The published versions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/LegalDocumentVersion'
+        200: !list LegalDocumentVersion
     post:
       tags: [projects]
       operationId: publishProjectLegalDocument
@@ -357,20 +278,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PublishLegalDocumentRequest'
+      requestBody: !body PublishLegalDocumentRequest
       x-problems: [insufficient-role, human-only, not-found, legal-affected-users-mismatch, legal-document-unchanged, legal-version-taken]
       responses:
-        '200':
-          description: Published
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDocument'
+        200: !json LegalDocument
 
   /projects/{project_id}/legal-documents/{kind}/versions/{version}:
     get:
@@ -387,12 +298,7 @@ paths:
         - $ref: '#/components/parameters/LegalVersion'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The version
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDocument'
+        200: !json LegalDocument
 
   /projects/{project_id}/legal-documents/{kind}/acceptances:
     get:
@@ -407,18 +313,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The acceptances
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/LegalAcceptance'
+        200: !list LegalAcceptance
     post:
       tags: [projects]
       operationId: acceptProjectLegalDocument
@@ -436,20 +331,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AcceptLegalDocumentRequest'
+      requestBody: !body AcceptLegalDocumentRequest
       x-problems: [actor-not-in-project, human-only, not-found, legal-version-outdated, legal-already-accepted]
       responses:
-        '200':
-          description: The acceptance on record
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalAcceptance'
+        200: !json LegalAcceptance
 
   /projects/{project_id}/legal-documents/{kind}/versions/{version}:withdraw:
     post:
@@ -474,12 +359,7 @@ paths:
         - $ref: '#/components/parameters/LegalVersion'
       x-problems: [insufficient-role, human-only, not-found, legal-document-in-effect, legal-document-withdrawn]
       responses:
-        '200':
-          description: The version, withdrawn
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDocument'
+        200: !json LegalDocument
 
   /projects/{project_id}/legal-documents/{kind}/draft:
     get:
@@ -494,12 +374,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The draft
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDraft'
+        200: !json LegalDraft
     put:
       tags: [projects]
       operationId: saveProjectLegalDraft
@@ -513,20 +388,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SaveLegalDraftRequest'
+      requestBody: !body SaveLegalDraftRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The draft
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDraft'
+        200: !json LegalDraft
     delete:
       tags: [projects]
       operationId: deleteProjectLegalDraft
@@ -538,8 +403,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Deleted
+        204: !empty
 
   /projects/{project_id}/legal-documents/{kind}/draft:schedule:
     post:
@@ -558,20 +422,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ScheduleLegalDraftRequest'
+      requestBody: !body ScheduleLegalDraftRequest
       x-problems: [insufficient-role, human-only, not-found, legal-draft-changed, legal-document-unchanged, legal-affected-users-mismatch]
       responses:
-        '200':
-          description: The draft, scheduled
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDraft'
+        200: !json LegalDraft
 
   /projects/{project_id}/legal-documents/{kind}/draft:unschedule:
     post:
@@ -585,12 +439,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The draft
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalDraft'
+        200: !json LegalDraft
 
   /projects/{project_id}/legal-documents/{kind}/draft:test-email:
     post:
@@ -608,8 +457,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, human-only, not-found]
       responses:
-        '204':
-          description: Queued
+        204: !empty
 
   /projects/{project_id}/legal-documents/{kind}/stats:
     get:
@@ -627,12 +475,7 @@ paths:
         - $ref: '#/components/parameters/LegalDocumentKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The numbers per version, newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LegalStats'
+        200: !json LegalStats
 
   /projects/{project_id}/legal-documents/{kind}/acceptances.csv:
     get:

@@ -19,18 +19,7 @@ paths:
         - $ref: '#/components/parameters/BannedEmail'
       x-problems: [insufficient-role]
       responses:
-        '200':
-          description: The bans
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Ban'
+        200: !list Ban
 
   /actors/{actor_id}/ban:
     post:
@@ -61,20 +50,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BanRequest'
+      requestBody: !body BanRequest
       x-problems: [insufficient-role, not-found, not-bannable, already-banned, transfer-already-pending, invitation-already-pending]
       responses:
-        '201':
-          description: Banned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ban'
+        201: !json Ban
     delete:
       tags: [moderation]
       operationId: unbanPlatformUser
@@ -91,8 +70,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
       x-problems: [insufficient-role, not-found, already-banned]
       responses:
-        '204':
-          description: Lifted
+        204: !empty
 
   /projects/{project_id}/ban:
     get:
@@ -110,12 +88,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The ban
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ban'
+        200: !json Ban
     post:
       tags: [moderation]
       operationId: banProject
@@ -138,20 +111,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BanRequest'
+      requestBody: !body BanRequest
       x-problems: [insufficient-role, not-found, already-banned, transfer-already-pending]
       responses:
-        '201':
-          description: Banned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ban'
+        201: !json Ban
     delete:
       tags: [moderation]
       operationId: unbanProject
@@ -166,8 +129,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found, already-banned]
       responses:
-        '204':
-          description: Lifted
+        204: !empty
 
   /projects/{project_id}/bans:
     get:
@@ -184,18 +146,7 @@ paths:
         - $ref: '#/components/parameters/BannedEmail'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The bans
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Ban'
+        200: !list Ban
 
   /projects/{project_id}/actors/{actor_id}/ban:
     post:
@@ -220,20 +171,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BanRequest'
+      requestBody: !body BanRequest
       x-problems: [insufficient-role, not-found, not-bannable, already-banned]
       responses:
-        '201':
-          description: Banned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ban'
+        201: !json Ban
     delete:
       tags: [moderation]
       operationId: unbanProjectUser
@@ -247,8 +188,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
       x-problems: [insufficient-role, not-found, already-banned]
       responses:
-        '204':
-          description: Lifted
+        204: !empty
 
   /projects/{project_id}/warnings:
     get:
@@ -265,18 +205,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The warnings
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProjectWarning'
+        200: !list ProjectWarning
     post:
       tags: [moderation]
       operationId: warnProject
@@ -291,20 +220,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/WarnProjectRequest'
+      requestBody: !body WarnProjectRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '201':
-          description: Warned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectWarning'
+        201: !json ProjectWarning
 
 components:
   parameters:

@@ -37,9 +37,9 @@ type ProjectProfileSchema struct {
 type UpsertProfileSchemaInput struct {
 	ProjectID *uuid.UUID `json:"-"`
 	// @ The JSON Schema to store.
-	Schema json.RawMessage `json:"schema" validate:"required"`
+	Schema json.RawMessage `json:"schema" validate:"required" example:"{\"type\": \"object\", \"properties\": {\"full_name\": {\"type\": \"string\"}}}"`
 	// @ Whether the schema should become active immediately.
-	Active bool `json:"active"`
+	Active bool `json:"active" example:"true"`
 }
 
 // UpsertProfileInput is the input for upserting an actor's profile.
@@ -58,5 +58,5 @@ type UpsertProfileInput struct {
 	// @ When omitted on update, preserves the existing visibility.
 	Visibility *ProfileVisibility `json:"visibility"`
 	// @ Profile data to store, validated against the active schema.
-	Profile json.RawMessage `json:"profile" validate:"required"`
+	Profile json.RawMessage `json:"profile" validate:"required" example:"{\"full_name\": \"Jane Doe\"}"`
 }

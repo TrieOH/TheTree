@@ -15,18 +15,7 @@ paths:
         - bearerAuth: []
       x-problems: []
       responses:
-        '200':
-          description: Organizations the actor belongs to
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/MyOrganization'
+        200: !list MyOrganization
 
   /organizations:
     post:
@@ -39,23 +28,10 @@ paths:
         actor. The actor becomes the organization owner.
       security:
         - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateOrganizationRequest'
-            example:
-              name: TrieOH Labs
-              slug: trieoh-labs
+      requestBody: !body CreateOrganizationRequest
       x-problems: [not-found, org-slug-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '201':
-          description: Organization created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Organization'
+        201: !json Organization
 
   /organizations/{organization_id}:
     get:
@@ -72,12 +48,7 @@ paths:
         - $ref: '#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Organization
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Organization'
+        200: !json Organization
     patch:
       tags: [organizations]
       operationId: updateOrganization
@@ -91,20 +62,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateOrganizationRequest'
+      requestBody: !body UpdateOrganizationRequest
       x-problems: [insufficient-role, not-found, org-slug-taken]
       responses:
-        '200':
-          description: Updated organization
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Organization'
+        200: !json Organization
     delete:
       tags: [organizations]
       operationId: deleteOrganization
@@ -123,8 +84,7 @@ paths:
         - $ref: '#/components/parameters/OrganizationID'
       x-problems: [org-has-active-projects, insufficient-role, not-found, handle-taken, invitation-already-pending, transfer-already-pending]
       responses:
-        '204':
-          description: Organization deleted
+        204: !empty
 
   /organizations/{organization_id}:leave:
     post:
@@ -141,8 +101,7 @@ paths:
         - $ref: '#/components/parameters/OrganizationID'
       x-problems: [owner-cannot-leave-org, insufficient-role, not-found]
       responses:
-        '204':
-          description: Left organization
+        204: !empty
 
   /organizations/{organization_id}:transfer-ownership:
     post:
@@ -164,20 +123,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TransferOrganizationOwnershipRequest'
+      requestBody: !body TransferOrganizationOwnershipRequest
       x-problems: [cannot-transfer-to-self, not-org-member, transfer-already-pending, owner-unavailable, insufficient-role, not-found]
       responses:
-        '200':
-          description: Ownership transferred, or offered to the new owner
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TransferredOrganization'
+        200: !json TransferredOrganization
 
   /organizations/{organization_id}/profile:
     put:
@@ -195,20 +144,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertOrganizationProfileRequest'
+      requestBody: !body UpsertOrganizationProfileRequest
       x-problems: [profile-schema-violation, insufficient-role, not-found]
       responses:
-        '200':
-          description: Organization profile updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrganizationProfile'
+        200: !json OrganizationProfile
 
   /organizations/{organization_id}/members:
     get:
@@ -225,18 +164,7 @@ paths:
         - $ref: '#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Organization members
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OrganizationMember'
+        200: !list OrganizationMember
     delete:
       tags: [organizations]
       operationId: removeOrganizationMember
@@ -250,18 +178,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RemoveOrganizationMemberRequest'
-            example:
-              actor_email: user@example.com
+      requestBody: !body RemoveOrganizationMemberRequest
       x-problems: [not-org-member, remove-org-owner, remove-self-from-org, insufficient-role, not-found]
       responses:
-        '204':
-          description: Member removed
+        204: !empty
 
   /organizations/{organization_id}/members/{actor_id}:
     patch:
@@ -279,20 +199,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateOrganizationMemberRoleRequest'
+      requestBody: !body UpdateOrganizationMemberRoleRequest
       x-problems: [cannot-change-own-role, cannot-demote-org-owner, not-org-member, insufficient-role, not-found]
       responses:
-        '200':
-          description: Updated organization member
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrganizationMember'
+        200: !json OrganizationMember
 
 components:
   schemas:

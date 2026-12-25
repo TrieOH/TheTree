@@ -23,12 +23,7 @@ paths:
             $ref: '#/components/schemas/SupportedOAuthProviders'
       x-problems: [provider-not-configured, unsupported-provider, not-found, duplicate-oauth-state]
       responses:
-        '200':
-          description: Redirect URL for the provider consent screen
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthConnectURL'
+        200: !json OAuthConnectURL
 
   /auth/{provider}/callback:
     get:
@@ -89,12 +84,7 @@ paths:
             type: string
       x-problems: [project-agreement-overdue, project-banned, account-banned, sign-ups-closed, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
       responses:
-        '201':
-          description: Social login concluded; token pair issued
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/UserTokensOutput'
+        201: !json UserTokensOutput
 
   /auth/identities:
     get:
@@ -109,18 +99,7 @@ paths:
         - bearerAuth: []
       x-problems: [human-only, not-found]
       responses:
-        '200':
-          description: Linked providers
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/LinkedIdentity'
+        200: !list LinkedIdentity
 
   /auth/identities/{provider}/connect:
     get:
@@ -146,12 +125,7 @@ paths:
             $ref: '#/components/schemas/SupportedOAuthProviders'
       x-problems: [human-only, provider-not-configured, provider-disabled, unsupported-provider, not-found, duplicate-oauth-state]
       responses:
-        '200':
-          description: Redirect URL for the provider consent screen
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthConnectURL'
+        200: !json OAuthConnectURL
 
   /auth/identities/{provider}/callback:
     post:
@@ -179,20 +153,10 @@ paths:
           description: Social identity provider
           schema:
             $ref: '#/components/schemas/SupportedOAuthProviders'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LinkIdentityRequest'
+      requestBody: !body LinkIdentityRequest
       x-problems: [human-only, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, provider-disabled, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, identity-linked-to-another-account, provider-already-linked, external-identity-taken, account-banned, not-found]
       responses:
-        '201':
-          description: Provider linked
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LinkedIdentity'
+        201: !json LinkedIdentity
 
   /auth/identities/{provider}:
     delete:
@@ -214,8 +178,7 @@ paths:
             $ref: '#/components/schemas/SupportedOAuthProviders'
       x-problems: [human-only, last-sign-in-method, not-found]
       responses:
-        '204':
-          description: Provider unlinked
+        204: !empty
 
   /auth/oauth-providers:
     get:
@@ -235,18 +198,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
       x-problems: [not-found]
       responses:
-        '200':
-          description: Enabled providers for the scope
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OAuthProviderDiscoveryItem'
+        200: !list OAuthProviderDiscoveryItem
 
   /projects/{project_id}/oauth-providers:
     get:
@@ -261,18 +213,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Configured OAuth providers
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OAuthProviderOutput'
+        200: !list OAuthProviderOutput
     post:
       tags: [oauthproviders]
       operationId: createProjectOAuthProvider
@@ -285,25 +226,10 @@ paths:
         `/oauth-providers/{oauth_provider_id}/enable|disable`.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateOAuthProviderRequest'
-            example:
-              provider: google
-              client_id: 1234567890-abc.apps.googleusercontent.com
-              client_secret: GOCSPX-example
-              callback_url: https://myapp.example.com/auth/callback
+      requestBody: !body CreateOAuthProviderRequest
       x-problems: [insufficient-role, not-found, oauth-provider-configured]
       responses:
-        '201':
-          description: Provider configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthProviderOutput'
+        201: !json OAuthProviderOutput
 
   /oauth-providers/{oauth_provider_id}:
     patch:
@@ -318,22 +244,10 @@ paths:
         owner.
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateOAuthProviderRequest'
-            example:
-              client_secret: GOCSPX-new-secret
+      requestBody: !body UpdateOAuthProviderRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Provider updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthProviderOutput'
+        200: !json OAuthProviderOutput
     delete:
       tags: [oauthproviders]
       operationId: deleteOAuthProvider
@@ -346,8 +260,7 @@ paths:
         - $ref: '#/components/parameters/OAuthProviderID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Provider removed
+        204: !empty
 
   /oauth-providers/{oauth_provider_id}/disable:
     post:
@@ -363,12 +276,7 @@ paths:
         - $ref: '#/components/parameters/OAuthProviderID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Provider disabled
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthProviderOutput'
+        200: !json OAuthProviderOutput
 
   /oauth-providers/{oauth_provider_id}/enable:
     post:
@@ -383,12 +291,7 @@ paths:
         - $ref: '#/components/parameters/OAuthProviderID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Provider enabled
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OAuthProviderOutput'
+        200: !json OAuthProviderOutput
 
 components:
   schemas:

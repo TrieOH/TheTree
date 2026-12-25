@@ -64,12 +64,9 @@ type Project struct {
 // DomainRecord is the DNS record a project creates to prove its domain.
 // @ A DNS record to create.
 type DomainRecord struct {
-	// @example TXT
-	Type string `json:"type"`
-	// @example _identityx-challenge.payssage.trieoh.com
-	Name string `json:"name"`
-	// @example idx-verify=3q2-7w...
-	Value string `json:"value"`
+	Type  string `json:"type"  example:"TXT"`
+	Name  string `json:"name"  example:"_identityx-challenge.payssage.trieoh.com"`
+	Value string `json:"value" example:"idx-verify=3q2-7w..."`
 }
 
 // The challenge record's label never clashes with the host's own records (a
@@ -165,17 +162,17 @@ type ProjectOAuthProviders struct {
 type CreateProjectInput struct {
 	// @ Organization to create the project in. Omit for a project of your own.
 	OrganizationID *uuid.UUID `json:"organization_id"`
-	Name           string     `json:"name"            validate:"required,min=3"`
+	Name           string     `json:"name"            validate:"required,min=3" example:"My Project"`
 	// @ Hostname to register, unverified. A URL is stripped to its host.
-	Domain *string `json:"domain"`
+	Domain *string `json:"domain" example:"my-project.example.com"`
 	// @ Unique slug used in branding and URLs.
-	BrandSlug BrandSlug `json:"brand_slug" validate:"required"`
+	BrandSlug BrandSlug `json:"brand_slug" validate:"required" example:"myproject"`
 	// @ Optional project logo URL.
 	LogoURL *values.Image `json:"logo_url"`
 	// @ What the project is. It's public.
-	Description *string `json:"description" validate:"omitempty,max=500"`
+	Description *string `json:"description" validate:"omitempty,max=500" example:"What it does, in a sentence."`
 	// @ Where the project's users can write to.
-	SupportEmail *string `json:"support_email"`
+	SupportEmail *string `json:"support_email" example:"help@my-project.example.com"`
 	// LegalName and TaxID say who answers for the project. They come
 	// together.
 	// @ The person or company that answers for the project. Goes with `tax_id`.
@@ -187,7 +184,7 @@ type CreateProjectInput struct {
 	// caller ticked.
 	// @ The version of the project agreement whose box the caller ticked,
 	// @ like `1.0`. Never send it without a tick.
-	AgreementVersion *string `json:"agreement_version"`
+	AgreementVersion *string `json:"agreement_version" example:"1.0"`
 	// AgreementLanguage is the one they read it in; nil is Portuguese.
 	// @ The language the agreement was shown in, `pt` when left out.
 	AgreementLanguage *LegalLanguage `json:"agreement_language"`
@@ -312,7 +309,7 @@ type PublicOrgProjects struct {
 
 // @ Request body for removing a project member.
 type RemoveProjectMemberInput struct {
-	ActorEmail values.Email `json:"actor_email" validate:"required"`
+	ActorEmail values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
 	ProjectID  uuid.UUID    `json:"-"`
 }
 

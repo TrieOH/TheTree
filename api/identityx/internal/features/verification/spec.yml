@@ -32,12 +32,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The checklist
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectVerification'
+        200: !json ProjectVerification
 
   /projects/{project_id}/support-email:send-confirmation:
     post:
@@ -57,8 +52,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found, support-email-not-set, rate-limited]
       responses:
-        '204':
-          description: Sent, or already confirmed
+        204: !empty
 
   /support-email:confirm:
     post:
@@ -71,16 +65,10 @@ paths:
         it confirmed is still the project's. A link to an address the project
         doesn't have any more answers 400 action-token-invalid.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConfirmSupportEmailRequest'
+      requestBody: !body ConfirmSupportEmailRequest
       x-problems: [action-token-expired, action-token-invalid, action-token-used]
       responses:
-        '204':
-          description: Confirmed
+        204: !empty
 
   /projects/{project_id}/data-protection-contact:
     put:
@@ -101,23 +89,10 @@ paths:
         deletes it. Requires an admin or owner of the project.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetDataProtectionContactRequest'
-            example:
-              name: Data protection team
-              email: privacy@my-project.example.com
+      requestBody: !body SetDataProtectionContactRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The project with its contact
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+        200: !json Project
     delete:
       tags: [projects]
       operationId: removeDataProtectionContact
@@ -131,8 +106,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Removed
+        204: !empty
 
 components:
   schemas:
