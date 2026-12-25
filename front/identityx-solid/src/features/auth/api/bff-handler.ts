@@ -9,6 +9,7 @@ export interface BffEnv {
 }
 
 const authPaths = new Set([
+  "/.well-known/jwks.json",
   "/auth/change-email",
   "/auth/change-email:confirm",
   "/auth/change-password",
@@ -23,6 +24,9 @@ const authPaths = new Set([
   "/invitations:preview",
   "/invitations:accept-token",
   "/profiles:batch",
+  "/directory/projects",
+  "/reports",
+  "/support-email:confirm",
   ...["github", "google"].flatMap((provider) =>
     ["", "/connect", "/callback"].map((suffix) => `/auth/identities/${provider}${suffix}`),
   ),
@@ -43,7 +47,7 @@ function allowProxyRequest({ path, headers }: ServerProxyRequest): boolean {
   return (
     Object.keys(headers ?? {}).every((name) => proxyHeaders.has(name.toLowerCase())) &&
     (authPaths.has(pathname) ||
-      /^\/(?:actors|health|invitations|me|oauth-providers|organizations|profile-schema|profiles|projects)(?:\/|$)/.test(pathname))
+      /^\/(?:actors|health|invitations|legal-documents|me|oauth-providers|organizations|profile-schema|profiles|projects|transfers)(?:\/|$)/.test(pathname))
   );
 }
 
