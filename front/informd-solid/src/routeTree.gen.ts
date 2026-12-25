@@ -10,10 +10,15 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminNamespaceIDRouteImport } from './routes/admin/$namespaceID'
 import { Route as AdminKeysRouteImport } from './routes/admin/keys'
+import { Route as AuthResetRouteImport } from './routes/auth/reset'
+import { Route as AuthVerifyRouteImport } from './routes/auth/verify'
 import { Route as ViewFormIDRouteImport } from './routes/view/$formID'
 import { Route as AdminNamespaceIDIndexRouteImport } from './routes/admin/$namespaceID/index'
 import { Route as AdminNamespaceIDMembersRouteImport } from './routes/admin/$namespaceID/members'
@@ -28,9 +33,24 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -47,6 +67,16 @@ const AdminKeysRoute = AdminKeysRouteImport.update({
   id: '/keys',
   path: '/keys',
   getParentRoute: () => AdminRoute,
+} as any)
+const AuthResetRoute = AuthResetRouteImport.update({
+  id: '/auth/reset',
+  path: '/auth/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthVerifyRoute = AuthVerifyRouteImport.update({
+  id: '/auth/verify',
+  path: '/auth/verify',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ViewFormIDRoute = ViewFormIDRouteImport.update({
   id: '/view/$formID',
@@ -92,9 +122,14 @@ const AdminFormFormIDSubmissionsRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/$namespaceID': typeof AdminNamespaceIDRouteWithChildren
   '/admin/keys': typeof AdminKeysRoute
+  '/auth/reset': typeof AuthResetRoute
+  '/auth/verify': typeof AuthVerifyRoute
   '/view/$formID': typeof ViewFormIDRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/$namespaceID/members': typeof AdminNamespaceIDMembersRoute
@@ -107,7 +142,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/keys': typeof AdminKeysRoute
+  '/auth/reset': typeof AuthResetRoute
+  '/auth/verify': typeof AuthVerifyRoute
   '/view/$formID': typeof ViewFormIDRoute
   '/admin': typeof AdminIndexRoute
   '/admin/$namespaceID/members': typeof AdminNamespaceIDMembersRoute
@@ -120,9 +160,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/$namespaceID': typeof AdminNamespaceIDRouteWithChildren
   '/admin/keys': typeof AdminKeysRoute
+  '/auth/reset': typeof AuthResetRoute
+  '/auth/verify': typeof AuthVerifyRoute
   '/view/$formID': typeof ViewFormIDRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/$namespaceID/members': typeof AdminNamespaceIDMembersRoute
@@ -137,9 +182,14 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
     | '/admin'
+    | '/privacy'
+    | '/terms'
     | '/admin/$namespaceID'
     | '/admin/keys'
+    | '/auth/reset'
+    | '/auth/verify'
     | '/view/$formID'
     | '/admin/'
     | '/admin/$namespaceID/members'
@@ -152,7 +202,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
+    | '/privacy'
+    | '/terms'
     | '/admin/keys'
+    | '/auth/reset'
+    | '/auth/verify'
     | '/view/$formID'
     | '/admin'
     | '/admin/$namespaceID/members'
@@ -164,9 +219,14 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/account'
     | '/admin'
+    | '/privacy'
+    | '/terms'
     | '/admin/$namespaceID'
     | '/admin/keys'
+    | '/auth/reset'
+    | '/auth/verify'
     | '/view/$formID'
     | '/admin/'
     | '/admin/$namespaceID/members'
@@ -180,7 +240,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRouteWithChildren
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
+  AuthResetRoute: typeof AuthResetRoute
+  AuthVerifyRoute: typeof AuthVerifyRoute
   ViewFormIDRoute: typeof ViewFormIDRoute
 }
 
@@ -193,11 +258,32 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin': {
       id: '/admin'
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -220,6 +306,20 @@ declare module '@tanstack/solid-router' {
       fullPath: '/admin/keys'
       preLoaderRoute: typeof AdminKeysRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/auth/reset': {
+      id: '/auth/reset'
+      path: '/auth/reset'
+      fullPath: '/auth/reset'
+      preLoaderRoute: typeof AuthResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/verify': {
+      id: '/auth/verify'
+      path: '/auth/verify'
+      fullPath: '/auth/verify'
+      preLoaderRoute: typeof AuthVerifyRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/view/$formID': {
       id: '/view/$formID'
@@ -329,7 +429,12 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
   AdminRoute: AdminRouteWithChildren,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
+  AuthResetRoute: AuthResetRoute,
+  AuthVerifyRoute: AuthVerifyRoute,
   ViewFormIDRoute: ViewFormIDRoute,
 }
 export const routeTree = rootRouteImport

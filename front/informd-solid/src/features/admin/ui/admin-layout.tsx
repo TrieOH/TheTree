@@ -12,9 +12,10 @@ import { Breadcrumb } from "@/shared/ui/breadcrumb";
 
 type NavIcon = (props: { class?: string }) => JSX.Element;
 
-const navItems: { to: "/admin" | "/admin/form"; icon: NavIcon; label: string }[] = [
+const navItems: { to: "/admin" | "/admin/form" | "/account"; icon: NavIcon; label: string }[] = [
   { to: "/admin", icon: FolderKanban, label: "Namespaces" },
   { to: "/admin/form", icon: FileText, label: "Forms" },
+  { to: "/account", icon: FolderKanban, label: "Account" },
   // { to: "/admin/keys", icon: KeySquare, label: "API Keys" },
 ];
 

@@ -9,6 +9,7 @@ import {
   createBffProxyFetchers,
 } from "@trieoh/front-core/auth/bff/client";
 import {
+  AccountGate,
   AuthenticatedPostHogProvider,
   TanStackQueryProvider,
 } from "@trieoh/front-core-solid";
@@ -33,6 +34,7 @@ const { publicFetcher } = createAppFetchers({
 });
 
 const { authFetcher } = createBffProxyFetchers(bffTransport, {
+  routeAccountRequests: true,
   projectId: authProjectId,
 });
 
@@ -85,7 +87,18 @@ export default function App() {
               host: import.meta.env.VITE_POSTHOG_HOST,
             }}
           >
-            <RouterHost />
+            <AccountGate
+              locale="en"
+              projectId={authProjectId}
+              legalUrls={{ terms: "/terms", privacy_policy: "/privacy" }}
+              subscribePath={(update) => router.subscribe("onResolved", update)}
+              publicPath={(path) =>
+                path.startsWith("/view/") || path.startsWith("/auth/")
+              }
+              onSignOut={() => window.location.replace("/")}
+            >
+              <RouterHost />
+            </AccountGate>
           </AuthenticatedPostHogProvider>
         </AuthProvider>
       </ThemeProvider>
