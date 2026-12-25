@@ -10,7 +10,8 @@ export function DirectoryEmptyState(props: {
   description: string;
   plural: string;
   actionLabel: string;
-  create: () => void;
+  /** Leave out when the person cannot create anything here. */
+  create?: () => void;
   clear?: () => void;
   clearLabel?: string;
 }) {
@@ -30,10 +31,12 @@ export function DirectoryEmptyState(props: {
               {props.clearLabel ?? "Clear search"}
             </Button>
           </Show>
-          <Button onClick={props.create}>
-            <Plus class="size-4" />
-            {props.actionLabel}
-          </Button>
+          <Show when={props.create}>
+            <Button onClick={props.create}>
+              <Plus class="size-4" />
+              {props.actionLabel}
+            </Button>
+          </Show>
         </div>
       }
     />

@@ -9,7 +9,7 @@ import {
 } from "@trieoh/identityx-api";
 import type { Organization } from "@trieoh/identityx-api/schemas";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { Button, cn, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
+import { Button, cn, Dialog, InputLabel, Skeleton, toast } from "@trieoh/ui-solid";
 import { createSignal, For, Show } from "solid-js";
 import ExternalLink from "~icons/lucide/external-link";
 import Github from "~icons/lucide/github";
@@ -21,6 +21,7 @@ import Youtube from "~icons/lucide/youtube";
 import { profileFields } from "@/features/profiles/api/fields";
 import { accessInput } from "@/features/admin/shell/AccessFields";
 import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
+import { LoadError } from "@/features/admin/shell/LoadError";
 import {
   checkHandle,
   Field,
@@ -254,11 +255,16 @@ export function OrganizationSettings(props: { org: Organization }) {
         <Show
           when={profile().data}
           fallback={
-            <p class="rounded-xl border border-border bg-card p-5 text-xs text-muted-foreground">
-              {profile().isError
-                ? "Could not load profile."
-                : "Loading profile…"}
-            </p>
+            <Show
+              when={profile().isError}
+              fallback={<Skeleton class="h-44 w-full rounded-xl" />}
+            >
+              <LoadError
+                what="the public profile"
+                error={profile().error}
+                onRetry={() => void profile().refetch()}
+              />
+            </Show>
           }
         >
           {(record) => (

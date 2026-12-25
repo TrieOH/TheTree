@@ -118,7 +118,7 @@ export function InvitePage() {
                       ? `@${item().inviter_handle} invited you`
                       : "You’re invited"}{" "}
                     to this {item().target_kind} · Expires{" "}
-                    {new Date(item().expires_at).toLocaleDateString()}
+                    {new Date(item().expires_at).toLocaleDateString("en")}
                   </p>
                 </div>
               </div>

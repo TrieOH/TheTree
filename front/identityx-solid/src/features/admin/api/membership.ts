@@ -60,4 +60,5 @@ export async function transferWorkspace(
       appQueryClient.invalidateQueries({ queryKey, exact: true }),
     ),
   );
+  return result.data;
 }

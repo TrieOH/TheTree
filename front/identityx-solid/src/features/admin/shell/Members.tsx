@@ -20,6 +20,7 @@ import {
   toast,
 } from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
+import Calendar from "~icons/lucide/calendar-days";
 import ChevronDown from "~icons/lucide/chevron-down";
 import Mail from "~icons/lucide/mail";
 import {
@@ -36,8 +37,12 @@ import Trash2 from "~icons/lucide/trash-2";
 import { RemoveMemberDialog } from "./RemoveMemberDialog";
 import { formatShortDate as date } from "@trieoh/shared-utils";
 import { Records } from "./Records";
+import { SectionTabs } from "./SectionTabs";
 
 type MemberItem = ProjectMember | OrganizationMember;
+
+// With the invite card, a full three by three grid. Past that a table reads faster.
+const MAX_CARDS = 8;
 
 const roleFilterOptions = [
   { value: "", label: "All roles" },
@@ -76,7 +81,6 @@ function RoleIcon(props: { role: string }) {
 }
 
 export function Members(props: {
-  organization?: boolean;
   ownerId?: string;
   organizationId?: string;
   projectId?: string;
@@ -88,9 +92,13 @@ export function Members(props: {
   const [tab, setTab] = createSignal<"members" | "invitations">("members");
   const [roleFilter, setRoleFilter] = createSignal("");
   const [removing, setRemoving] = createSignal<MemberItem>();
-  const [roleChange, setRoleChange] = createSignal<{
-    member: MemberItem;
-    role: "admin" | "member" | "owner";
+  const [confirming, setConfirming] = createSignal<{
+    title: string;
+    description: string;
+    note: string;
+    label: string;
+    destructive?: boolean;
+    run: () => void;
   }>();
   const isInherited = (item: MemberItem) =>
     "inherited" in item && Boolean(item.inherited);
@@ -110,16 +118,20 @@ export function Members(props: {
     props.onAdd?.();
   }
   const [busy, setBusy] = createSignal(false);
-  async function mutate(action: () => Promise<unknown>, redirect?: string) {
+  async function mutate<T>(
+    action: () => Promise<T>,
+    redirect?: string,
+    success?: (result: T) => string,
+  ) {
     if (busy()) return;
     setBusy(true);
     try {
-      await action();
+      const result = await action();
       if (redirect) {
         location.assign(redirect);
         return;
       }
-      toast.success("Membership updated.");
+      toast.success(success?.(result) ?? "Membership updated.");
     } catch (e) {
       toast.error(httpMessage(e) ?? "Could not update membership.");
     } finally {
@@ -143,6 +155,51 @@ export function Members(props: {
   const nameOf = (item: MemberItem) =>
     (item.handle ? "@" + item.handle : undefined) || item.email || undefined;
   const handleOf = (item: MemberItem) => item.handle;
+  const labelOf = (item: MemberItem) => nameOf(item) ?? item.actor_id;
+
+  const askRole = (item: MemberItem, role: "admin" | "member" | "owner") =>
+    setConfirming({
+      title: "Change member role?",
+      description: `Change ${labelOf(item)} to ${role}?`,
+      note: "Their permissions will update immediately.",
+      label: "Change role",
+      run: () => void mutate(() => changeMemberRole(props, item.actor_id, role)),
+    });
+  const askTransfer = (item: MemberItem, organizationId: string) =>
+    setConfirming({
+      title: "Transfer ownership?",
+      description: `${labelOf(item)} will own this organization and its projects.`,
+      note: "If it has projects, they may have to accept the project agreement first, within 7 days. You stay the owner until then.",
+      label: "Transfer ownership",
+      destructive: true,
+      run: () =>
+        void mutate(
+          () => transferWorkspace(organizationId, item.actor_id),
+          undefined,
+          (organization) =>
+            organization.pending_transfer
+              ? `Waiting for ${labelOf(item)} to accept.`
+              : "Ownership transferred.",
+        ),
+    });
+  const askLeave = () =>
+    setConfirming({
+      title: props.projectId ? "Leave this project?" : "Leave this organization?",
+      description: "You will lose access to it.",
+      note: "To come back, someone who manages it has to invite you again.",
+      label: "Leave",
+      destructive: true,
+      run: () => {
+        const { projectId, organizationId } = props;
+        void mutate<unknown>(
+          () =>
+            projectId
+              ? leaveProject(projectId)
+              : leaveOrganization(organizationId!),
+          "/admin/projects",
+        );
+      },
+    });
 
   const memberCell = (item: MemberItem) => (
     <MemberIdentity
@@ -161,6 +218,10 @@ export function Members(props: {
         props.ownerId !== item.actor_id &&
         (item.role !== "owner" || me()?.role === "owner"),
       );
+    const transferTo = () =>
+      props.ownerId === currentActorId() && item.actor_id !== currentActorId()
+        ? props.organizationId
+        : undefined;
     const roleOptions = () => [
       { value: "member", label: "Member" },
       { value: "admin", label: "Admin" },
@@ -170,7 +231,7 @@ export function Members(props: {
     return (
       <div class="flex flex-wrap items-center gap-1.5">
         <Show
-          when={canEditRole()}
+          when={canEditRole() || transferTo()}
           fallback={
             <Badge
               variant={roleVariant(item.role)}
@@ -184,7 +245,7 @@ export function Members(props: {
         >
           <Popover
             align="end"
-            width={148}
+            width={176}
             ariaLabel={"Change role for " + (item.email ?? item.actor_id)}
             class="p-1 font-body text-xs"
             trigger={(trigger) => (
@@ -192,7 +253,7 @@ export function Members(props: {
                 {...trigger}
                 type="button"
                 disabled={busy()}
-                class="inline-flex h-6.5 items-center gap-1.5 rounded-full border border-border bg-muted/70 px-2.5 text-xs font-medium capitalize text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                class="inline-flex h-6.5 items-center gap-1.5 rounded-full pointer-coarse:h-9 border border-border bg-muted/70 px-2.5 text-xs font-medium capitalize text-foreground transition-colors hover:bg-muted disabled:opacity-50"
               >
                 <RoleIcon role={item.role} />
                 {item.role}
@@ -205,11 +266,11 @@ export function Members(props: {
           >
             {(close) => (
               <div class="flex flex-col gap-0.5">
-                <For each={roleOptions()}>
+                <For each={canEditRole() ? roleOptions() : []}>
                   {(opt) => (
                     <button
                       type="button"
-                      class="flex items-center justify-between rounded-md px-2.5 py-1.5 text-left capitalize hover:bg-muted"
+                      class="flex min-h-8 items-center justify-between rounded-md px-2.5 text-left capitalize hover:bg-muted pointer-coarse:min-h-11"
                       onClick={() => {
                         close();
                         if (
@@ -218,7 +279,7 @@ export function Members(props: {
                             opt.value === "member" ||
                             opt.value === "owner")
                         ) {
-                          setRoleChange({ member: item, role: opt.value });
+                          askRole(item, opt.value);
                         }
                       }}
                     >
@@ -229,35 +290,27 @@ export function Members(props: {
                     </button>
                   )}
                 </For>
+                <Show when={canEditRole() && transferTo()}>
+                  <div class="my-0.5 h-px bg-border" />
+                </Show>
+                <Show when={transferTo()}>
+                  {(organizationId) => (
+                    <button
+                      type="button"
+                      class="flex min-h-8 items-center rounded-md px-2.5 text-left hover:bg-muted pointer-coarse:min-h-11"
+                      onClick={() => {
+                        const target = organizationId();
+                        close();
+                        askTransfer(item, target);
+                      }}
+                    >
+                      Transfer ownership…
+                    </button>
+                  )}
+                </Show>
               </div>
             )}
           </Popover>
-        </Show>
-        <Show
-          when={
-            props.organizationId &&
-            props.ownerId === currentActorId() &&
-            item.actor_id !== currentActorId()
-          }
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy()}
-            onClick={() => {
-              const orgId = props.organizationId!;
-              if (
-                confirm(
-                  "Transfer ownership of the organization and its projects to " +
-                    (item.email ?? item.actor_id) +
-                    "?",
-                )
-              )
-                void mutate(() => transferWorkspace(orgId, item.actor_id));
-            }}
-          >
-            Transfer ownership
-          </Button>
         </Show>
         <Show when={isInherited(item)}>
           <Badge variant="secondary" shape="soft">
@@ -268,9 +321,14 @@ export function Members(props: {
     );
   };
 
-  const showGrid = () => props.onAdd && props.organization && manager();
-  const memberGrid = {
-    leading: () => <NewEntryCard kind="member" onClick={invite} />,
+  const canInvite = () =>
+    Boolean(props.onAdd) && (manager() || !props.data.length);
+  // Counts everyone, so searching or filtering never swaps the layout.
+  const showCards = () => props.data.length <= MAX_CARDS;
+  const memberGrid = () => ({
+    leading: canInvite()
+      ? () => <NewEntryCard kind="member" onClick={invite} />
+      : undefined,
     empty: (clearSearch: () => void) => {
       const clear = () => {
         clearSearch();
@@ -280,10 +338,14 @@ export function Members(props: {
         <DirectoryEmptyState
           icon={<Users class="size-6 text-accent" />}
           title="No members yet"
-          description="Invite someone to this organization."
+          description={
+            canInvite()
+              ? "Invite someone to give them access."
+              : "Nobody has access yet."
+          }
           plural="members"
           actionLabel="Invite by email"
-          create={invite}
+          create={canInvite() ? invite : undefined}
           clearLabel={roleFilter() ? "Clear filters" : "Clear search"}
           clear={props.data.length ? clear : undefined}
         />
@@ -294,16 +356,22 @@ export function Members(props: {
         <div class="grid min-w-0 items-center px-4 py-2">
           {memberCell(item)}
         </div>
-        <div class={directoryCardFooter + " flex-wrap"}>
+        <div class={directoryCardFooter + " flex-wrap py-1"}>
           {roleCell(item)}
-          <div class="flex items-center gap-2">
-            <span>Joined {date(item.joined_at)}</span>
+          <div class="flex items-center gap-1">
+            <span class="flex items-center gap-1.5">
+              <Calendar class="size-3.5" aria-hidden="true" />
+              <span>
+                <span class="sr-only">Joined </span>
+                {date(item.joined_at)}
+              </span>
+            </span>
             <Show when={canRemove(item)}>
               <Button
                 size="sm"
                 variant="ghost"
                 aria-label="Remove member"
-                class="text-destructive hover:text-destructive"
+                class="-mr-2 px-2 text-destructive hover:text-destructive"
                 onClick={() => setRemoving(item)}
               >
                 <Trash2 class="size-4" aria-hidden="true" />
@@ -313,54 +381,33 @@ export function Members(props: {
         </div>
       </Card>
     ),
-  };
+  });
   return (
     <>
       <Show when={manager()}>
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 class="font-heading text-xl font-semibold tracking-tight">
-              {props.organization ? "Organization members" : "Members"}
+              Members
             </h1>
             <p class="mt-0.5 text-xs text-muted-foreground">
-              Manage workspace members and pending invitations.
+              Manage who has access and pending invitations.
             </p>
           </div>
-          <div class="grid w-full grid-cols-2 rounded-lg border border-border bg-card p-1 sm:inline-flex sm:w-auto">
-            <button
-              type="button"
-              class={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                tab() === "members"
-                  ? "bg-accent/15 text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              onClick={() => setTab("members")}
-            >
-              <Users
-                class={`size-3.5 ${tab() === "members" ? "text-accent" : ""}`}
-                aria-hidden="true"
-              />
-              Members
-              <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {props.data.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              class={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                tab() === "invitations"
-                  ? "bg-accent/15 text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              onClick={() => setTab("invitations")}
-            >
-              <Mail
-                class={`size-3.5 ${tab() === "invitations" ? "text-accent" : ""}`}
-                aria-hidden="true"
-              />
-              Invitations
-            </button>
-          </div>
+          <SectionTabs
+            ariaLabel="Members and invitations"
+            value={tab()}
+            onChange={setTab}
+            items={[
+              {
+                id: "members",
+                label: "Members",
+                icon: Users,
+                count: props.data.length,
+              },
+              { id: "invitations", label: "Invitations", icon: Mail },
+            ]}
+          />
         </div>
       </Show>
       <Show
@@ -373,18 +420,16 @@ export function Members(props: {
         }
       >
         <Records<MemberItem>
-          title={props.organization ? "Organization members" : "Members"}
+          title="Members"
           hideHeading={props.hideHeading || manager()}
           tableClass="ix-compact-records ix-members"
           createAction={
-            !props.organization &&
-            props.onAdd &&
-            (manager() || !props.data.length)
+            canInvite()
               ? { label: "Invite by email", onClick: invite }
               : undefined
           }
           data={filteredData()}
-          grid={showGrid() ? memberGrid : undefined}
+          grid={showCards() ? memberGrid() : undefined}
           filterKey={roleFilter()}
           filterFields={[
             "actor_id",
@@ -466,17 +511,9 @@ export function Members(props: {
       >
         <Button
           variant="outline"
+          class="mt-4"
           disabled={busy()}
-          onClick={() => {
-            const project = props.projectId;
-            const org = props.organizationId!;
-            if (confirm("Leave this workspace? You will lose member access."))
-              void mutate(
-                () =>
-                  project ? leaveProject(project) : leaveOrganization(org),
-                "/admin/projects",
-              );
-          }}
+          onClick={askLeave}
         >
           Leave {props.projectId ? "project" : "organization"}
         </Button>
@@ -492,45 +529,42 @@ export function Members(props: {
           />
         )}
       </Show>
-      <Show when={roleChange()}>
+      <Show when={confirming()}>
         {(pending) => (
           <Dialog
             open
             role="alertdialog"
             onOpenChange={(open) => {
-              if (!open) setRoleChange(undefined);
+              if (!open) setConfirming(undefined);
             }}
-            title="Change member role?"
-            description={`Change ${nameOf(pending().member) ?? pending().member.email ?? pending().member.actor_id} to ${pending().role}?`}
+            title={pending().title}
+            description={pending().description}
             footer={
               <>
                 <Button
                   type="button"
                   variant="ghost"
                   disabled={busy()}
-                  onClick={() => setRoleChange(undefined)}
+                  onClick={() => setConfirming(undefined)}
                 >
                   Cancel
                 </Button>
                 <Button
                   type="button"
+                  variant={pending().destructive ? "destructive" : undefined}
                   disabled={busy()}
                   onClick={() => {
-                    const { member, role } = pending();
-                    setRoleChange(undefined);
-                    void mutate(() =>
-                      changeMemberRole(props, member.actor_id, role),
-                    );
+                    const { run } = pending();
+                    setConfirming(undefined);
+                    run();
                   }}
                 >
-                  Confirm
+                  {pending().label}
                 </Button>
               </>
             }
           >
-            <p class="text-sm text-muted-foreground">
-              Their permissions will update immediately.
-            </p>
+            <p class="text-sm text-muted-foreground">{pending().note}</p>
           </Dialog>
         )}
       </Show>
