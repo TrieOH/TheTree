@@ -66,20 +66,27 @@ type AuditEntry struct {
 	ID         uuid.UUID   `json:"id"`
 	OccurredAt time.Time   `json:"occurred_at"`
 	Action     AuditAction `json:"action"`
-	// Important entries are kept for 5 years, the others for 6 months.
+	// @ Important entries are kept for 5 years, the others for 6 months.
 	Important bool           `json:"important"`
 	Failed    bool           `json:"failed"`
 	ActorKind AuditActorKind `json:"actor_kind"`
-	ActorID   *uuid.UUID     `json:"actor_id"` // the person, or the key
-	KeyName   string         `json:"key_name"`
+	// @ The person, or the key.
+	ActorID *uuid.UUID `json:"actor_id"` // the person, or the key
+	// @ The key's name at the time.
+	KeyName string `json:"key_name"`
 	// ClaimedUser is who the app says it acted for. Nothing proves it.
-	ClaimedUser    string           `json:"claimed_user"`
-	IP             string           `json:"ip"`
-	TargetID       *uuid.UUID       `json:"target_id"`
-	WalletID       *uuid.UUID       `json:"wallet_id"`
-	OrganizationID *uuid.UUID       `json:"organization_id"`
-	Before         *json.RawMessage `json:"before"`
-	After          *json.RawMessage `json:"after"`
+	// @ Who the app said it acted for, in `X-Acting-User`. Nothing proves it.
+	ClaimedUser string `json:"claimed_user"`
+	// @ Where the call came from. Empty when nobody knows.
+	IP string `json:"ip"`
+	// @ What it was done to. The action says what kind of thing it is.
+	TargetID       *uuid.UUID `json:"target_id"`
+	WalletID       *uuid.UUID `json:"wallet_id"`
+	OrganizationID *uuid.UUID `json:"organization_id"`
+	// @ What changed, as it was.
+	Before *json.RawMessage `json:"before"`
+	// @ What changed, as it is now. A value that is never saved shows as `[redacted]`.
+	After *json.RawMessage `json:"after"`
 }
 
 // LogValue is what the logs may show of an entry that was lost.

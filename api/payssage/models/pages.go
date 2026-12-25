@@ -9,6 +9,7 @@ import (
 type Page[T any] struct {
 	Items []T `json:"items"`
 	// NextCursor asks for the older ones. Nil when there are none.
+	// @ Send it as `cursor` for the older ones. Null when there are none.
 	NextCursor *uuid.UUID `json:"next_cursor"`
 }
 
@@ -72,11 +73,15 @@ type MoneyBackFilter struct {
 type TimelineEntry struct {
 	At time.Time `json:"at"`
 	// What is created, refund.requested, or the type of an event.
+	// @ `created`, `refund.requested`, or the type of an event, like
+	// @ `payment.succeeded`.
 	What         string  `json:"what"`
 	StatusDetail *string `json:"status_detail"`
 	// AmountCents and RefundID are about a refund, RequestedBy* who asked.
-	AmountCents     *int64     `json:"amount_cents"`
-	RefundID        *uuid.UUID `json:"refund_id"`
-	RequestedByKind string     `json:"requested_by_kind,omitempty"`
-	RequestedByID   string     `json:"requested_by_id,omitempty"`
+	// @ The refund's.
+	AmountCents *int64     `json:"amount_cents"`
+	RefundID    *uuid.UUID `json:"refund_id"`
+	// @ Who asked for the refund, as in the refund.
+	RequestedByKind string `json:"requested_by_kind,omitempty"`
+	RequestedByID   string `json:"requested_by_id,omitempty"`
 }

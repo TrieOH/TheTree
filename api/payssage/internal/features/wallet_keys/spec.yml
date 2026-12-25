@@ -120,51 +120,8 @@ components:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
   schemas:
-    WalletKey:
-      x-go-type: models.WalletKey
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: A key that lets an app use one wallet.
-      required: [id, wallet_id, name, prefix, can_refund, created_by, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        wallet_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        prefix:
-          type: string
-          description: The start of the key, to recognize it by.
-        can_refund:
-          type: boolean
-        created_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Who created it. The key doesn't act for them.
-        created_at:
-          type: string
-          format: date-time
-        last_used_at:
-          type: [ string, "null" ]
-          format: date-time
-        revoked_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    CreatedWalletKey:
-      x-go-type: models.CreatedWalletKey
-      x-go-type-import:
-        path: payssage/models
-      description: A new key. `key` is shown only here.
-      allOf:
-        - $ref: '#/components/schemas/WalletKey'
-        - type: object
-          required: [key]
-          properties:
-            key:
-              type: string
-              description: The key itself, to send in `X-API-Key`.
+    WalletKey: { x-go-type: models.WalletKey }
+    CreatedWalletKey: { x-go-type: models.CreatedWalletKey }
 
     CreateWalletKeyRequest:
       type: object

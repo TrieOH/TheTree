@@ -158,104 +158,11 @@ paths:
 
 components:
   schemas:
-    OAuthFlow:
-      x-go-type: models.OAuthFlow
-      x-go-type-import:
-        path: payssage/models
-      type: string
-      enum: [seller]
-
-    ConnectRequest:
-      type: object
-      description: Request body for starting a provider OAuth connection.
-      required: [flow, final_redirect_url]
-      properties:
-        flow:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '#/components/schemas/OAuthFlow'
-        final_redirect_url:
-          x-oapi-codegen-extra-tags:
-            validate: "required,url"
-          type: string
-          format: uri
-          description: Where the user lands after the OAuth flow completes.
-        wallet_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        seller_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: |
-            A seller of the wallet to add this connection to. Use it to give
-            a seller its sandbox connection, or its real one: the seller
-            keeps its ID. The side is the one the wallet is on.
-        business:
-          $ref: '#/components/schemas/SellerBusiness'
-        reference:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=200"
-          type: string
-          description: Your own label for this connection. It comes back in `seller.connected`.
-
-    SellerBusiness:
-      x-go-type: models.SellerBusiness
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: What you know about the seller, to fill in part of the provider's sign-up. MercadoPago needs none.
-      properties:
-        type:
-          type: string
-          enum: [person, organization]
-        name:
-          type: string
-        email:
-          type: string
-        url:
-          type: string
-          description: The seller's website. It has to be a real one.
-        category:
-          type: string
-          description: Merchant category code, 4 digits.
-
-    ProviderCapabilities:
-      x-go-type: models.ProviderCapabilities
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [provider, methods, installments, partial_refunds, can_keep_cut_on_refund, seller_signs_up]
-      properties:
-        provider:
-          type: string
-        methods:
-          type: array
-          items:
-            type: string
-            enum: [pix, card]
-        installments:
-          type: boolean
-        partial_refunds:
-          type: boolean
-        can_keep_cut_on_refund:
-          type: boolean
-          description: Whether the provider would let the wallet keep its cut on a refund. Payssage always gives it back.
-        seller_signs_up:
-          type: boolean
-          description: The seller makes a new account, with documents, instead of approving one they have.
-
-    RevokeRequest:
-      type: object
-      description: Request body for revoking a provider connection.
-      required: [flow, id]
-      properties:
-        flow:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '#/components/schemas/OAuthFlow'
-        id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Seller ID.
+    OAuthFlow: { x-go-type: models.OAuthFlow }
+    ConnectRequest: { x-go-type: models.ConnectInput }
+    SellerBusiness: { x-go-type: models.SellerBusiness }
+    ProviderCapabilities: { x-go-type: models.ProviderCapabilities }
+    RevokeRequest: { x-go-type: models.RevokeInput }
 
     # oauth
     InvalidFlow:

@@ -135,39 +135,7 @@ components:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
   schemas:
-    Transfer:
-      x-go-type: models.Transfer
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [id, name, offered_by, status, expires_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The organization that is handed over, or null.
-        wallet_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The wallet that is handed over, or null.
-        name:
-          type: string
-          description: The name of what is handed over.
-        to_actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        to_organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        offered_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        status:
-          type: string
-          enum: [pending, accepted, declined, cancelled, expired]
-        expires_at:
-          type: string
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
+    Transfer: { x-go-type: models.Transfer }
 
     TransferPending:
       x-problem:

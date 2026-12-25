@@ -59,54 +59,5 @@ paths:
 
 components:
   schemas:
-    EventPage:
-      x-go-type: models.EventPage
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/WebhookEvent'
-        next_cursor:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Send it as `cursor` for the older ones. Null when there are none.
-
-    WebhookEvent:
-      x-go-type: models.WebhookEvent
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: |
-        A normalized provider webhook event. `event_type` is normalized
-        (e.g. `payment.succeeded`), `payload` is the raw provider payload
-        as received, and `external_id` is the provider's own event id
-        used for deduplication. Mirrors `models.WebhookEvent`.
-      required: [id, wallet_id, sandbox, provider, external_id, event_type, payload, received_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        wallet_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        intent_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Null when the event is about a seller.
-        sandbox:
-          type: boolean
-        provider:
-          type: string
-        external_id:
-          type: string
-          description: Provider's own event/resource id.
-        event_type:
-          type: string
-          description: Normalized event type (e.g. `payment.succeeded`).
-        payload:
-          type: object
-          description: Raw provider event payload. A payment's is emptied after 90 days.
-          additionalProperties: true
-        received_at:
-          type: string
-          format: date-time
+    EventPage: { x-go-type: models.EventPage }
+    WebhookEvent: { x-go-type: models.WebhookEvent }

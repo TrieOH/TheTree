@@ -360,100 +360,11 @@ components:
         type: string
         format: email
   schemas:
-    Organization:
-      x-go-type: models.Organization
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: A Payssage organization. Mirrors `models.Organization`.
-      required: [id, owner_id, name, slug, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        owner_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        slug:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    CreateOrganizationRequest:
-      type: object
-      description: Request body for organization creation.
-      required: [name, slug]
-      properties:
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        slug:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-
-    OrganizationRole:
-      x-go-type: models.OrganizationRole
-      x-go-type-import:
-        path: payssage/models
-      type: string
-      enum: [member, finance, admin, owner]
-      description: |
-        Members see payments. Finance also refunds and reads reports. Admins
-        change everything but the ownership.
-
-    OrganizationMember:
-      x-go-type: models.OrganizationMember
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: Membership of an actor in an organization. Mirrors `models.OrganizationMember`.
-      required: [organization_id, member_id, role, joined_at]
-      properties:
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        member_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Actor ID of the member.
-        role:
-          $ref: '#/components/schemas/OrganizationRole'
-        joined_at:
-          type: string
-          format: date-time
-
-    Invitation:
-      x-go-type: models.Invitation
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [id, organization_id, organization_name, email, role, invited_by, status, expires_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        organization_name:
-          type: string
-        email:
-          type: string
-        role:
-          $ref: '#/components/schemas/OrganizationRole'
-        invited_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        status:
-          type: string
-          enum: [pending, accepted, declined, revoked, expired]
-        expires_at:
-          type: string
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
+    Organization: { x-go-type: models.Organization }
+    CreateOrganizationRequest: { x-go-type: models.CreateOrganizationInput }
+    OrganizationRole: { x-go-type: models.OrganizationRole }
+    OrganizationMember: { x-go-type: models.OrganizationMember }
+    Invitation: { x-go-type: models.Invitation }
 
     InvitationList:
       type: object
@@ -479,33 +390,8 @@ components:
             validate: "required,oneof=member finance admin"
           $ref: '#/components/schemas/OrganizationRole'
 
-    AddOrganizationMemberRequest:
-      type: object
-      description: Request body for adding an organization member.
-      required: [actor_email, role]
-      properties:
-        actor_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member finance admin"
-          $ref: '#/components/schemas/OrganizationRole'
-
-    RemoveOrganizationMemberRequest:
-      type: object
-      description: Request body for removing an organization member.
-      required: [actor_email]
-      properties:
-        actor_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
+    AddOrganizationMemberRequest: { x-go-type: models.AddOrganizationMemberInput }
+    RemoveOrganizationMemberRequest: { x-go-type: models.RemoveOrganizationMemberInput }
 
     # organization membership
     InvitationPending:

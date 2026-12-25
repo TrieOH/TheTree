@@ -39,31 +39,7 @@ paths:
 
 components:
   schemas:
-    Closing:
-      x-go-type: models.Closing
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [organizations, wallets_in_progress, wallets, erased_at]
-      properties:
-        organizations:
-          type: array
-          description: Names of the organizations you own. Hand them over or delete them first.
-          items:
-            type: string
-        wallets_in_progress:
-          type: array
-          description: Names of your wallets with payments or refunds that have to finish first.
-          items:
-            type: string
-        wallets:
-          type: array
-          description: Names of the wallets that go with your account.
-          items:
-            type: string
-        erased_at:
-          type: string
-          format: date-time
+    Closing: { x-go-type: models.Closing }
 
     AccountInUse:
       x-problem:

@@ -5,6 +5,7 @@ import (
 	"uuid"
 )
 
+// @ A Payssage organization.
 type Organization struct {
 	ID        uuid.UUID  `json:"id"`
 	OwnerID   uuid.UUID  `json:"owner_id"`
@@ -14,6 +15,8 @@ type Organization struct {
 	DeletedAt *time.Time `json:"deleted_at"`
 }
 
+// @ Members see payments. Finance also refunds and reads reports. Admins
+// @ change everything but the ownership.
 type OrganizationRole string
 
 const (
@@ -41,27 +44,32 @@ func (r OrganizationRole) Rank() int {
 
 func (r OrganizationRole) String() string { return string(r) }
 
+// @ Membership of an actor in an organization.
 type OrganizationMember struct {
-	OrganizationID uuid.UUID        `json:"organization_id"`
-	MemberID       uuid.UUID        `json:"member_id"`
-	Role           OrganizationRole `json:"role"`
-	JoinedAt       time.Time        `json:"joined_at"`
-}
-
-type CreateOrganizationInput struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-}
-
-type AddOrganizationMemberInput struct {
-	ActorEmail     string           `json:"actor_email"`
-	Role           OrganizationRole `json:"role"`
-	OrganizationID uuid.UUID        `json:"organization_id"`
-}
-
-type RemoveOrganizationMemberInput struct {
-	ActorEmail     string    `json:"actor_email"`
 	OrganizationID uuid.UUID `json:"organization_id"`
+	// @ Actor ID of the member.
+	MemberID uuid.UUID        `json:"member_id"`
+	Role     OrganizationRole `json:"role"`
+	JoinedAt time.Time        `json:"joined_at"`
+}
+
+// @ Request body for organization creation.
+type CreateOrganizationInput struct {
+	Name string `json:"name" validate:"required"`
+	Slug string `json:"slug" validate:"required"`
+}
+
+// @ Request body for adding an organization member.
+type AddOrganizationMemberInput struct {
+	ActorEmail     string           `json:"actor_email" validate:"required,email"`
+	Role           OrganizationRole `json:"role"        validate:"required,oneof=member finance admin"`
+	OrganizationID uuid.UUID        `json:"-"`
+}
+
+// @ Request body for removing an organization member.
+type RemoveOrganizationMemberInput struct {
+	ActorEmail     string    `json:"actor_email" validate:"required,email"`
+	OrganizationID uuid.UUID `json:"-"`
 }
 
 // Invitation asks whoever has the email address to join an organization.
@@ -72,7 +80,7 @@ type Invitation struct {
 	Email            string           `json:"email"`
 	Role             OrganizationRole `json:"role"`
 	InvitedBy        uuid.UUID        `json:"invited_by"`
-	Status           string           `json:"status"`
+	Status           string           `json:"status"          validate:"oneof=pending accepted declined revoked expired"`
 	ExpiresAt        time.Time        `json:"expires_at"`
 	CreatedAt        time.Time        `json:"created_at"`
 }
@@ -89,15 +97,18 @@ const (
 type Transfer struct {
 	ID uuid.UUID `json:"id"`
 	// One of these is what is handed over.
+	// @ The organization that is handed over, or null.
 	OrganizationID *uuid.UUID `json:"organization_id"`
-	WalletID       *uuid.UUID `json:"wallet_id"`
+	// @ The wallet that is handed over, or null.
+	WalletID *uuid.UUID `json:"wallet_id"`
 	// Name is what is handed over.
+	// @ The name of what is handed over.
 	Name string `db:",optional" json:"name"`
 	// One of these gets it. For an organization, its owner or an admin accepts.
 	ToActorID        *uuid.UUID `json:"to_actor_id"`
 	ToOrganizationID *uuid.UUID `json:"to_organization_id"`
 	OfferedBy        uuid.UUID  `json:"offered_by"`
-	Status           string     `json:"status"`
+	Status           string     `json:"status"             validate:"oneof=pending accepted declined cancelled expired"`
 	ExpiresAt        time.Time  `json:"expires_at"`
 	CreatedAt        time.Time  `json:"created_at"`
 }

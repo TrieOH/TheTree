@@ -26,24 +26,30 @@ type Charge struct {
 
 // Buyer is who pays. The more a provider knows, the better its fraud check
 // can tell a real buyer.
+// @ Who pays. Passed on to the provider, never saved.
 type Buyer struct {
-	Name     string        `json:"name"     validate:"max=200"`
-	Email    string        `json:"email"    validate:"required,email"`
-	Document string        `json:"document" validate:"required,max=20"`
-	Phone    string        `json:"phone"    validate:"max=30"`
-	Address  *BuyerAddress `json:"address"`
+	// @ Full name.
+	Name  string `json:"name,omitempty" validate:"max=200"`
+	Email string `json:"email"          validate:"required,email"`
+	// @ CPF or CNPJ, with or without punctuation.
+	Document string `json:"document" validate:"required,max=20"`
+	// @ Brazilian phone, with area code.
+	Phone   string        `json:"phone,omitempty" validate:"max=30"`
+	Address *BuyerAddress `json:"address"`
 	// CustomerSince is when the buyer signed up in the app.
+	// @ When the buyer signed up in your app.
 	CustomerSince *time.Time `json:"customer_since"`
-	IP            string     `json:"ip"             validate:"omitempty,ip"`
+	// @ The IP the buyer is paying from.
+	IP string `json:"ip" validate:"omitempty,ip"`
 }
 
 type BuyerAddress struct {
-	PostalCode string `json:"postal_code" validate:"max=20"`
-	Street     string `json:"street"      validate:"max=200"`
-	Number     string `json:"number"      validate:"max=20"`
-	District   string `json:"district"    validate:"max=100"`
-	City       string `json:"city"        validate:"max=100"`
-	State      string `json:"state"       validate:"max=100"`
+	PostalCode string `json:"postal_code,omitempty" validate:"max=20"`
+	Street     string `json:"street,omitempty"      validate:"max=200"`
+	Number     string `json:"number,omitempty"      validate:"max=20"`
+	District   string `json:"district,omitempty"    validate:"max=100"`
+	City       string `json:"city,omitempty"        validate:"max=100"`
+	State      string `json:"state,omitempty"       validate:"max=100"`
 }
 
 // DocumentType is CPF for a person and CNPJ for a company, or "" for
@@ -96,31 +102,45 @@ func digits(s string) string {
 // Card is a one-time token from the provider's own form in the browser.
 // Payssage never sees the card.
 type Card struct {
-	Token        string `json:"token"        validate:"required,max=200"`
-	Brand        string `json:"brand"        validate:"max=50"`
-	Installments int    `json:"installments" validate:"min=0,max=48"`
+	// @ The one-time token from the provider's form. After a refused try, make a new
+	// @ one.
+	Token string `json:"token" validate:"required,max=200"`
+	// @ The card's brand as the provider's form names it, like `visa`. MercadoPago
+	// @ needs it, and Stripe ignores it.
+	Brand string `json:"brand,omitempty" validate:"max=50"`
+	// @ 1 when left out.
+	Installments int `json:"installments,omitempty" validate:"min=0,max=48"`
 	// ThreeDSecure lets the buyer's bank ask them to confirm the purchase.
-	ThreeDSecure bool `json:"three_d_secure"`
+	// @ Lets the buyer's bank ask them to confirm. The answer can then carry
+	// @ `next_action`.
+	ThreeDSecure bool `json:"three_d_secure,omitempty"`
 	// ReturnURL is where the bank's page sends the buyer back to.
+	// @ Your page for the buyer to come back to from the bank's. Stripe uses it.
 	ReturnURL string `json:"return_url" validate:"omitempty,url"`
 }
 
 // MercadoPagoExtras is what only MercadoPago asks for.
+// @ What only MercadoPago asks for. Other providers ignore it.
 type MercadoPagoExtras struct {
-	DeviceID string `json:"device_id" validate:"max=500"`
-	IssuerID string `json:"issuer_id" validate:"max=50"`
+	// @ The device ID its fraud check makes in the browser.
+	DeviceID string `json:"device_id,omitempty" validate:"max=500"`
+	// @ The card's bank, from its form.
+	IssuerID string `json:"issuer_id,omitempty" validate:"max=50"`
 }
 
 // Item is one line of an order. Payssage keeps no catalog: it remembers what
 // was in that order.
 type Item struct {
-	ID uuid.UUID `json:"id"`
+	// @ Made by Payssage. Refunds name the item by it. Ignored in a checkout.
+	ID uuid.UUID `json:"id" validate:"omitempty"`
 	// ItemID is the app's own ID of it. It's a label: it can repeat.
-	ItemID           *string `json:"item_id"           validate:"omitempty,max=200"`
-	Name             string  `json:"name"              validate:"required,max=200"`
-	Quantity         int     `json:"quantity"          validate:"min=1,max=1000000"`
-	UnitPriceCents   int64   `json:"unit_price_cents"  validate:"min=0,max=100000000000"`
-	RefundedQuantity int     `json:"refunded_quantity"`
+	// @ Your own ID of it. A label only.
+	ItemID         *string `json:"item_id"          validate:"omitempty,max=200"`
+	Name           string  `json:"name"             validate:"required,max=200"`
+	Quantity       int     `json:"quantity"         validate:"min=1,max=1000000"`
+	UnitPriceCents int64   `json:"unit_price_cents" validate:"min=0,max=100000000000"`
+	// @ How many were refunded. Ignored in a checkout.
+	RefundedQuantity int `json:"refunded_quantity" validate:"omitempty"`
 }
 
 // AddUp reports whether the items cost amountCents together.
@@ -133,17 +153,23 @@ func AddUp(items []Item, amountCents int64) bool {
 }
 
 // Pix is what the buyer needs to pay one.
+// @ What the buyer needs to pay a Pix.
 type Pix struct {
-	QRCode       string     `json:"qr_code"`
+	// @ The code to copy and paste.
+	QRCode string `json:"qr_code"`
+	// @ The QR code as a PNG, in base64. Empty when the provider doesn't draw one.
 	QRCodeBase64 string     `json:"qr_code_base64"`
 	ExpiresAt    *time.Time `json:"expires_at"`
 }
 
 // NextAction is something the buyer has to do before the payment goes on.
+// @ Something the buyer has to do before the payment goes on.
+// @ `three_d_secure` is their bank asking them to confirm: show `url`,
+// @ sending `data` to it as a form when there is any.
 type NextAction struct {
 	// Type is three_d_secure: show the bank's page at URL, sending Data to it
 	// as a form when there is any.
-	Type string            `json:"type"`
+	Type string            `json:"type"           validate:"oneof=three_d_secure"`
 	URL  string            `json:"url"`
 	Data map[string]string `json:"data,omitempty"`
 }

@@ -24,9 +24,11 @@ const (
 // Notification is something one person should know. ReferenceID is what it is
 // about: the payment, the seller, the endpoint.
 type Notification struct {
-	ID          uuid.UUID           `json:"id"`
-	ActorID     uuid.UUID           `json:"actor_id"`
-	Kind        NotificationKind    `json:"kind"`
+	ID      uuid.UUID        `json:"id"`
+	ActorID uuid.UUID        `json:"actor_id"`
+	Kind    NotificationKind `json:"kind"`
+	// @ What it is about - the payment of a dispute, the seller, the webhook
+	// @ endpoint, the invitation, the offer, or what was deleted.
 	ReferenceID uuid.UUID           `json:"reference_id"`
 	Details     NotificationDetails `json:"details"`
 	// Occasion tells one time from the next, for things that can happen again.
