@@ -36,23 +36,4 @@ paths:
 
 components:
   schemas:
-    WsToken:
-      x-go-type: models.WsTokenView
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: |
-        A one-time WebSocket handshake token for one purchase (split 6):
-        the raw value is returned exactly once here and stored only as its
-        SHA-256 hash, valid 10 minutes, consumed by the first
-        `WS /ws?token=...` handshake. The front re-requests before
-        `expires_at` when it needs to reconnect.
-      required: [token, expires_at]
-      properties:
-        token:
-          type: string
-          description: The one-time token — pass to `WS /ws?token=...`.
-        expires_at:
-          type: string
-          format: date-time
-          description: When the token stops being valid.
+    WsToken: { x-go-type: models.WsTokenView }

@@ -423,104 +423,11 @@ paths:
 
 components:
   schemas:
-    CertificationTemplateKind:
-      x-go-type: models.CertificationTemplateKind
-      x-go-type-import:
-        path: univents/models
-      type: string
-      enum: [edition_attendance, program_attendance]
-
-    CertificationTemplate:
-      x-go-type: models.CertificationTemplate
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A certificate design template. Mirrors `models.CertificationTemplate`.
-      required: [id, edition_id, kind, name, design_data, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          $ref: '#/components/schemas/CertificationTemplateKind'
-        name:
-          type: string
-        description:
-          type: [ string, "null" ]
-        design_data:
-          type: object
-          description: Opaque design data consumed by the certificate renderer.
-          additionalProperties: true
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    CreateCertificationTemplateRequest:
-      type: object
-      description: Request body for certification template creation.
-      required: [kind, name]
-      properties:
-        kind:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=edition_attendance program_attendance"
-          $ref: '#/components/schemas/CertificationTemplateKind'
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 256
-        description:
-          type: [ string, "null" ]
-        design_data:
-          type: object
-          additionalProperties: true
-
-    UpdateCertificationTemplateRequest:
-      type: object
-      description: Request body for certification template updates.
-      required: [kind, name]
-      properties:
-        kind:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=edition_attendance program_attendance"
-          $ref: '#/components/schemas/CertificationTemplateKind'
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 256
-        description:
-          type: [ string, "null" ]
-        design_data:
-          type: object
-          additionalProperties: true
-
-    CertificationTemplateProgram:
-      x-go-type: models.CertificationTemplateProgram
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A program link on a certification template. Mirrors `models.CertificationTemplateProgram`.
-      required: [id, template_id, program_id, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        created_at:
-          type: string
-          format: date-time
+    CertificationTemplateKind: { x-go-type: models.CertificationTemplateKind }
+    CertificationTemplate: { x-go-type: models.CertificationTemplate }
+    CreateCertificationTemplateRequest: { x-go-type: models.CreateCertificationTemplateInput }
+    UpdateCertificationTemplateRequest: { x-go-type: models.UpdateCertificationTemplateInput }
+    CertificationTemplateProgram: { x-go-type: models.CertificationTemplateProgram }
 
     CertTemplateProgramRequest:
       type: object
@@ -532,84 +439,9 @@ components:
             validate: "required"
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
-    Certification:
-      x-go-type: models.Certification
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: An emitted certificate. Mirrors `models.Certification`.
-      required: [id, edition_id, registration_id, user_id, verification_hash, valid, email_sent, issued_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        registration_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Program the certificate was emitted for, when program-scoped.
-        verification_hash:
-          type: string
-          description: Public hash used by the /verify/{hash} endpoint.
-        valid:
-          type: boolean
-          description: Whether the certificate is currently valid.
-        invalid_reason:
-          type: [ string, "null" ]
-        email_sent:
-          type: boolean
-        issued_at:
-          type: string
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    ProgramCertEmissionResult:
-      x-go-type: models.ProgramCertEmissionResult
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: Result of enqueueing a program certification grant job.
-      required: [program_id, queued]
-      properties:
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        queued:
-          type: boolean
-          description: True when the cert grant job was enqueued.
-
-    CertEmissionError:
-      x-go-type: models.CertEmissionError
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A failed certificate emission attempt. Mirrors `models.CertEmissionError`.
-      required: [id, edition_id, user_id, error_message, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        error_message:
-          type: string
-        created_at:
-          type: string
-          format: date-time
+    Certification: { x-go-type: models.Certification }
+    ProgramCertEmissionResult: { x-go-type: models.ProgramCertEmissionResult }
+    CertEmissionError: { x-go-type: models.CertEmissionError }
 
     InvalidCertReason:
       type: object
@@ -621,22 +453,7 @@ components:
             validate: "required"
           type: string
 
-    VerifyCertResponse:
-      x-go-type: models.VerifyCertResponse
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: Result of certificate verification. Mirrors `models.VerifyCertResponse`.
-      required: [valid]
-      properties:
-        valid:
-          type: boolean
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        cert:
-          allOf:
-            - $ref: '#/components/schemas/Certification'
-          description: The certificate, when found.
+    VerifyCertResponse: { x-go-type: models.VerifyCertResponse }
 
     CertificationProgramLinked:
       x-problem:

@@ -4,6 +4,27 @@ import type { EditionI } from "@/features/editions/model";
 import { buildEventOverviewMetrics } from "@/features/events/model/event-overview";
 import { buildPurchaseMetrics } from "@/features/purchases/model/purchase-metrics";
 
+// What these purchases and editions have, and the metrics don't read.
+const noExtras = {
+  expires_at: "2026-03-01T10:10:00Z",
+  payer_email: null,
+  payment_method: null,
+  payssage_intent_id: null,
+  status_reason: null,
+};
+const noEditionExtras = {
+  tagline: null,
+  description: null,
+  registration_opens_at: null,
+  location_name: null,
+  location_description: null,
+  logo_url: null,
+  banner_url: null,
+  contact_email: null,
+  updated_at: null,
+  deleted_at: null,
+};
+
 describe("Event Overview & Purchase Metrics", () => {
   it("computes purchase metrics correctly for approved and refunded purchases", () => {
     const purchases: EditionPurchase[] = [
@@ -16,6 +37,7 @@ describe("Event Overview & Purchase Metrics", () => {
         created_at: "2026-03-01T10:00:00Z",
         items: [],
         attendees: [],
+        ...noExtras,
       },
       {
         purchase_id: "p2",
@@ -26,6 +48,7 @@ describe("Event Overview & Purchase Metrics", () => {
         created_at: "2026-03-02T12:00:00Z",
         items: [],
         attendees: [],
+        ...noExtras,
       },
       {
         purchase_id: "p3",
@@ -36,6 +59,7 @@ describe("Event Overview & Purchase Metrics", () => {
         created_at: "2026-03-03T14:00:00Z",
         items: [],
         attendees: [],
+        ...noExtras,
       },
       {
         purchase_id: "p4",
@@ -46,6 +70,7 @@ describe("Event Overview & Purchase Metrics", () => {
         created_at: "2026-03-04T15:00:00Z",
         items: [],
         attendees: [],
+        ...noExtras,
       },
     ];
 
@@ -71,6 +96,7 @@ describe("Event Overview & Purchase Metrics", () => {
       created_by: "u1",
       created_at: "2026-01-01T00:00:00Z",
       status: "future",
+      ...noEditionExtras,
     };
 
     const mockEdition2: EditionI = {
@@ -84,6 +110,7 @@ describe("Event Overview & Purchase Metrics", () => {
       created_by: "u1",
       created_at: "2026-01-02T00:00:00Z",
       status: "future",
+      ...noEditionExtras,
     };
 
     const purchasesEd1: EditionPurchase[] = [
@@ -96,6 +123,7 @@ describe("Event Overview & Purchase Metrics", () => {
         created_at: "2026-03-01T10:00:00Z",
         items: [],
         attendees: [],
+        ...noExtras,
       },
     ];
 
@@ -109,6 +137,7 @@ describe("Event Overview & Purchase Metrics", () => {
         created_at: "2026-03-02T10:00:00Z",
         items: [],
         attendees: [],
+        ...noExtras,
       },
     ];
 
