@@ -48,13 +48,13 @@ type NamespaceMember struct {
 
 // @ Request body for adding a namespace member.
 type AddNamespaceMemberInput struct {
-	UserID      uuid.UUID           `json:"user_id" validate:"required"`
-	Role        NamespaceMemberRole `json:"role"    validate:"required,oneof=member admin owner"`
+	UserID      uuid.UUID           `json:"user_id" validate:"required"                          example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	Role        NamespaceMemberRole `json:"role"    validate:"required,oneof=member admin owner" example:"member"`
 	NamespaceID uuid.UUID           `json:"-"`
 }
 
 // @ Request body for removing a namespace member.
 type RemoveNamespaceMemberInput struct {
-	UserID      uuid.UUID `json:"user_id" validate:"required"`
+	UserID      uuid.UUID `json:"user_id" validate:"required" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 	NamespaceID uuid.UUID `json:"-"`
 }

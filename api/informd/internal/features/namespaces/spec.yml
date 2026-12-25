@@ -12,18 +12,7 @@ paths:
         Requires a JWT.
       x-problems: []
       responses:
-        '200':
-          description: Namespaces the actor belongs to
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Namespace'
+        200: !list Namespace
     post:
       tags: [namespaces]
       operationId: createNamespace
@@ -31,22 +20,10 @@ paths:
       description: |
         Creates a namespace owned by the authenticated actor. The
         creator becomes the namespace owner.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateNamespaceRequest'
-            example:
-              name: My Workspace
+      requestBody: !body CreateNamespaceRequest
       x-problems: [not-found, namespace-name-taken]
       responses:
-        '201':
-          description: Namespace created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Namespace'
+        201: !json Namespace
 
   /namespaces/{namespace_id}/members:
     get:
@@ -60,18 +37,7 @@ paths:
         - $ref: '#/components/parameters/NamespaceID'
       x-problems: [insufficient-role]
       responses:
-        '200':
-          description: Namespace members
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/NamespaceMember'
+        200: !list NamespaceMember
     post:
       tags: [namespaces]
       operationId: addNamespaceMember
@@ -82,19 +48,10 @@ paths:
         owner to grant the `owner` role.
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddNamespaceMemberRequest'
-            example:
-              user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-              role: member
+      requestBody: !body AddNamespaceMemberRequest
       x-problems: [add-owner-to-namespace, add-self-to-namespace, already-namespace-member, insufficient-role, not-found]
       responses:
-        '201':
-          description: Member added
+        201: !empty
     delete:
       tags: [namespaces]
       operationId: removeNamespaceMember
@@ -106,18 +63,10 @@ paths:
         removed.
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RemoveNamespaceMemberRequest'
-            example:
-              user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+      requestBody: !body RemoveNamespaceMemberRequest
       x-problems: [not-namespace-member, remove-namespace-owner, insufficient-role, not-found]
       responses:
-        '204':
-          description: Member removed
+        204: !empty
 
 components:
   schemas:
@@ -129,6 +78,7 @@ components:
       required: [name]
       properties:
         name:
+          example: "My Workspace"
           x-oapi-codegen-extra-tags:
             validate: "required"
           type: string

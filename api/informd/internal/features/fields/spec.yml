@@ -15,18 +15,7 @@ paths:
         - $ref: '#/components/parameters/StepID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Step fields
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Field'
+        200: !list Field
     post:
       tags: [fields]
       operationId: createField
@@ -38,27 +27,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateFieldRequest'
-            example:
-              key: full_name
-              title: Full name
-              description: As on your ID.
-              position_hint: 1
-              required: true
-              type: string
+      requestBody: !body CreateFieldRequest
       x-problems: [insufficient-role, not-found, field-key-taken]
       responses:
-        '201':
-          description: Field created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Field'
+        201: !json Field
     put:
       tags: [fields]
       operationId: bulkEditFields
@@ -70,16 +42,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BulkEditFieldsRequest'
+      requestBody: !body BulkEditFieldsRequest
       x-problems: [batch-failed, insufficient-role, not-found]
       responses:
-        '204':
-          description: Fields updated
+        204: !empty
 
   /forms/{form_id}/steps/{step_id}/fields/{field_id}/select:
     get:
@@ -96,12 +62,7 @@ paths:
         - $ref: '#/components/parameters/FieldID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Select configuration
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/FieldSelectConfig'
+        200: !json FieldSelectConfig
     put:
       tags: [fields]
       operationId: editSelectConfig
@@ -113,28 +74,10 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
         - $ref: '#/components/parameters/FieldID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EditSelectConfigRequest'
-            example:
-              behaviour: dropdown-radio
-              value_type: string
-              options:
-                - label: Option A
-                  value: a
-                - label: Option B
-                  value: b
+      requestBody: !body EditSelectConfigRequest
       x-problems: [invalid-select-options, insufficient-role, not-found]
       responses:
-        '200':
-          description: Select configuration updated
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/FieldSelectConfig'
+        200: !json FieldSelectConfig
 
   /forms/{form_id}/steps/{step_id}/fields/{field_id}:
     delete:
@@ -150,8 +93,7 @@ paths:
         - $ref: '#/components/parameters/FieldID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Field deleted
+        204: !empty
 
 components:
   schemas:
