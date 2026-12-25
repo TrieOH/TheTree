@@ -15,18 +15,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
-          description: The pending transfers, newest first
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OwnershipTransfer'
+        200: !list OwnershipTransfer
 
   /transfers/{transfer_id}:accept:
     post:
@@ -48,20 +37,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TransferID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AcceptTransferRequest'
+      requestBody: !body AcceptTransferRequest
       x-problems: [not-found, human-only, transfer-not-pending, legal-acceptance-required, legal-version-outdated, legal-already-accepted, not-org-member, transfer-already-pending, owner-unavailable]
       responses:
-        '200':
-          description: The transfer, accepted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
 
   /transfers/{transfer_id}:decline:
     post:
@@ -78,12 +57,7 @@ paths:
         - $ref: '#/components/parameters/TransferID'
       x-problems: [not-found, human-only, transfer-not-pending, transfer-already-pending]
       responses:
-        '200':
-          description: The transfer, declined
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
 
   /projects/{project_id}/transfer:
     get:
@@ -96,12 +70,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The transfer
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
     delete:
       tags: [transfers]
       operationId: cancelProjectTransfer
@@ -114,8 +83,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, human-only, not-found, transfer-not-pending, transfer-already-pending]
       responses:
-        '204':
-          description: Cancelled
+        204: !empty
 
   /organizations/{organization_id}/transfer:
     get:
@@ -128,12 +96,7 @@ paths:
         - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The transfer
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
     delete:
       tags: [transfers]
       operationId: cancelOrganizationTransfer
@@ -146,8 +109,7 @@ paths:
         - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, human-only, not-found, transfer-not-pending, transfer-already-pending]
       responses:
-        '204':
-          description: Cancelled
+        204: !empty
 
 components:
   parameters:

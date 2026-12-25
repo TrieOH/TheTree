@@ -207,6 +207,7 @@ components:
       required: [title]
       properties:
         title:
+          example: "Registration Form"
           x-oapi-codegen-extra-tags:
             validate: "required"
           type: string

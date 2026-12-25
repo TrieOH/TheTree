@@ -31,16 +31,10 @@ paths:
         payment — checkout never self-approves (D3). Public: Payssage
         cannot send an Authorization header.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReceivePayssageWebhookRequest'
+      requestBody: !body ReceivePayssageWebhookRequest
       x-problems: [invalid-payssage-webhook-signature, invalid-request, not-found, badge-emitted, pending-purchase-exists, ticket-held]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
 components:
   schemas:

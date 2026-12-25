@@ -42,7 +42,7 @@ type UpdateWebhookEndpointInput struct {
 	Paused     *bool       `json:"paused"`
 	// @ The events to send, like `refund.failed`, or `payment.*` for a whole group.
 	// @ Left out or empty, all of them.
-	EventTypes *[]string `json:"event_types" validate:"omitempty,max=50,dive,max=100"`
+	EventTypes *[]string `json:"event_types" validate:"omitempty,max=50,dive,max=100" example:"[\"payment.*\", \"refund.failed\"]"`
 }
 
 // @ A normalized provider webhook event. `event_type` is normalized
@@ -129,8 +129,8 @@ type UpdateDeliveryParams struct {
 // @ Request body for webhook endpoint creation.
 type CreateWebhookEndpointInput struct {
 	WalletID uuid.UUID  `json:"-"`
-	Name     string     `json:"name" validate:"required"`
-	URL      values.URL `json:"url"  validate:"required"`
+	Name     string     `json:"name" validate:"required" example:"Payment events"`
+	URL      values.URL `json:"url"  validate:"required" example:"https://app.example.com/webhooks/payments"`
 	// @ The events to send, like `refund.failed`, or `payment.*` for a whole group.
 	// @ Left out or empty, all of them.
 	EventTypes *[]string `json:"event_types" validate:"omitempty,max=50,dive,max=100"`

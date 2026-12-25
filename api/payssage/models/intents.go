@@ -192,12 +192,12 @@ const (
 // @ `card` for a card.
 type CheckoutRequest struct {
 	WalletID uuid.UUID `json:"-"`
-	SellerID uuid.UUID `json:"seller_id" validate:"required"`
+	SellerID uuid.UUID `json:"seller_id" validate:"required" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 	// @ ISO 4217 currency code (e.g. `BRL`).
-	Currency string `json:"currency" validate:"required,iso4217"`
+	Currency string `json:"currency" validate:"required,iso4217" example:"BRL"`
 	// @ Amount in integer cents.
-	AmountCents int64          `json:"amount_cents" validate:"required,gt=0"`
-	Method      *PaymentMethod `json:"method"       validate:"omitempty,oneof=pix card"`
+	AmountCents int64          `json:"amount_cents" validate:"required,gt=0"            example:"10000"`
+	Method      *PaymentMethod `json:"method"       validate:"omitempty,oneof=pix card" example:"pix"`
 	Buyer       *Buyer         `json:"buyer"`
 	Card        *Card          `json:"card"`
 	// @ What is in the order. They must add up to `amount_cents`, and
@@ -216,20 +216,20 @@ type CheckoutRequest struct {
 	ExpiresAt *time.Time `json:"expires_at"`
 	// @ Your own order ID. It's only a label, unique to this wallet, and it comes
 	// @ back in every webhook as `order_id`.
-	ExternalID *string `json:"external_id" validate:"omitempty,max=200"`
+	ExternalID *string `json:"external_id" validate:"omitempty,max=200" example:"order-1234"`
 }
 
 // @ Request body for test-mode intent creation.
 type HardCreateIntentRequest struct {
-	WalletID     uuid.UUID       `json:"wallet_id"     validate:"required"`
-	SellerID     uuid.UUID       `json:"seller_id"     validate:"required"`
+	WalletID     uuid.UUID       `json:"wallet_id"     validate:"required" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	SellerID     uuid.UUID       `json:"seller_id"     validate:"required" example:"3fa85f64-5717-4562-b3fc-2c963f66afa7"`
 	CollectorID  *uuid.UUID      `json:"collector_id"`
-	AmountCents  int64           `json:"amount_cents"  validate:"required"`
-	Currency     string          `json:"currency"      validate:"required"`
-	Sandbox      *bool           `json:"sandbox"`
-	Provider     string          `json:"provider"      validate:"required"`
-	Status       IntentStatus    `json:"status"        validate:"required"`
-	ProviderData *map[string]any `json:"provider_data"`
+	AmountCents  int64           `json:"amount_cents"  validate:"required" example:"5000"`
+	Currency     string          `json:"currency"      validate:"required" example:"BRL"`
+	Sandbox      *bool           `json:"sandbox"       example:"true"`
+	Provider     string          `json:"provider"      validate:"required" example:"mercadopago"`
+	Status       IntentStatus    `json:"status"        validate:"required" example:"succeeded"`
+	ProviderData *map[string]any `json:"provider_data" example:"{}"`
 	Metadata     *map[string]any `json:"metadata"`
 	// @ Your own order ID.
 	ExternalID *string   `json:"external_id"`

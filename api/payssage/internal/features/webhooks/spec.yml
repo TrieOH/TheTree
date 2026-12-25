@@ -28,8 +28,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
   /webhooks/{provider}/sandbox:
     post:
@@ -51,8 +50,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
   /webhooks/collectors/{collector_id}:
     post:
@@ -79,8 +77,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
   /webhooks/collectors/{collector_id}/sandbox:
     post:
@@ -108,8 +105,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
 components:
   schemas:

@@ -14,12 +14,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: What would be erased
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Deletion'
+        200: !json Deletion
     post:
       tags: [deletion]
       operationId: deleteWallet
@@ -34,8 +29,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, payments-in-progress, wallet-deleted]
       responses:
-        '204':
-          description: Deleted
+        204: !empty
     delete:
       tags: [deletion]
       operationId: restoreWallet
@@ -47,8 +41,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Restored
+        204: !empty
 
   /organizations/{organization_id}/deletion:
     get:
@@ -62,12 +55,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: What would be erased
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Deletion'
+        200: !json Deletion
     post:
       tags: [deletion]
       operationId: deleteOrganization
@@ -81,8 +69,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, organization-deleted, payments-in-progress]
       responses:
-        '204':
-          description: Deleted
+        204: !empty
     delete:
       tags: [deletion]
       operationId: restoreOrganization
@@ -94,8 +81,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Restored
+        204: !empty
 
 components:
   schemas:

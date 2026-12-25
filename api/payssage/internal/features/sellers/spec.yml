@@ -18,18 +18,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
       x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
       responses:
-        '200':
-          description: Wallet sellers
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Seller'
+        200: !list Seller
 
   /wallets/{wallet_id}/sellers/{seller_id}:
     patch:
@@ -59,8 +48,7 @@ paths:
                   type: boolean
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '204':
-          description: Changed
+        204: !empty
 
 components:
   schemas:

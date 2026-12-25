@@ -21,12 +21,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The entries, the newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
   /organizations/{organization_id}/audit-log:
     get:
@@ -46,12 +41,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The entries, the newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
   /me/audit-log:
     get:
@@ -69,12 +59,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: []
       responses:
-        '200':
-          description: The entries, the newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
 components:
   parameters:

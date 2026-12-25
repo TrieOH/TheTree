@@ -57,20 +57,20 @@ type OrganizationMember struct {
 
 // @ Request body for organization creation.
 type CreateOrganizationInput struct {
-	Name string      `json:"name" validate:"required"`
-	Slug values.Slug `json:"slug" validate:"required"`
+	Name string      `json:"name" validate:"required" example:"TrieOH Labs"`
+	Slug values.Slug `json:"slug" validate:"required" example:"trieoh-labs"`
 }
 
 // @ Request body for adding an organization member.
 type AddOrganizationMemberInput struct {
-	ActorEmail     values.Email     `json:"actor_email" validate:"required"`
-	Role           OrganizationRole `json:"role"        validate:"required,oneof=member finance admin"`
+	ActorEmail     values.Email     `json:"actor_email" validate:"required"                            example:"user@example.com"`
+	Role           OrganizationRole `json:"role"        validate:"required,oneof=member finance admin" example:"member"`
 	OrganizationID uuid.UUID        `json:"-"`
 }
 
 // @ Request body for removing an organization member.
 type RemoveOrganizationMemberInput struct {
-	ActorEmail     values.Email `json:"actor_email" validate:"required"`
+	ActorEmail     values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
 	OrganizationID uuid.UUID    `json:"-"`
 }
 

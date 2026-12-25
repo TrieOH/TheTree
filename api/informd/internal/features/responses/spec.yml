@@ -15,22 +15,10 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SubmitRequest'
-            example:
-              email: respondent@example.com
-              answers:
-                - field_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-                  answer:
-                    value: Jane Doe
+      requestBody: !body SubmitRequest
       x-problems: [batch-failed, form-not-open-for-responses, not-found, responder-email-taken]
       responses:
-        '201':
-          description: Response submitted
+        201: !empty
 
 components:
   schemas:

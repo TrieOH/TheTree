@@ -14,16 +14,16 @@ type Step struct {
 
 // @ Entry for bulk step editing.
 type UpdateStepRequest struct {
-	Description  *string   `json:"description"`
-	ID           uuid.UUID `json:"id"            validate:"required"`
-	PositionHint Position  `json:"position_hint" validate:"required"`
-	Title        string    `json:"title"         validate:"required"`
+	Description  *string   `json:"description"   example:"Tell us about yourself."`
+	ID           uuid.UUID `json:"id"            validate:"required"               example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	PositionHint Position  `json:"position_hint" validate:"required"               example:"1"`
+	Title        string    `json:"title"         validate:"required"               example:"Personal Info"`
 }
 
 // @ Request body for step creation.
 type CreateFormStepInput struct {
 	FormID       uuid.UUID `json:"-"`
-	Title        string    `json:"title"         validate:"required"`
-	Description  *string   `json:"description"`
-	PositionHint Position  `json:"position_hint" validate:"required"`
+	Title        string    `json:"title"         validate:"required"               example:"Personal Info"`
+	Description  *string   `json:"description"   example:"Tell us about yourself."`
+	PositionHint Position  `json:"position_hint" validate:"required"               example:"1"`
 }

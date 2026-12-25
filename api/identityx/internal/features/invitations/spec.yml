@@ -16,20 +16,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/InvitationOrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateOrganizationInvitationRequest'
+      requestBody: !body CreateOrganizationInvitationRequest
       x-problems: [invite-self, already-org-member, invitation-already-pending, invitation-token-conflict, too-many-pending-invitations, insufficient-role, not-found]
       responses:
-        '201':
-          description: Invitation created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        201: !json Invitation
     get:
       tags: [invitations]
       operationId: listOrganizationInvitations
@@ -56,18 +46,7 @@ paths:
             enum: [pending, accepted, declined, expired, revoked]
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Organization invitations
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Invitation'
+        200: !list Invitation
 
   /organizations/{organization_id}/invitations/{invitation_id}:
     delete:
@@ -85,8 +64,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [invitation-already-pending, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
-        '204':
-          description: Invitation revoked
+        204: !empty
 
   /organizations/{organization_id}/invitations/{invitation_id}:resend:
     post:
@@ -105,12 +83,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [invitation-token-conflict, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
-        '200':
-          description: Invitation resent
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        200: !json Invitation
 
   /projects/{project_id}/invitations:
     post:
@@ -128,20 +101,10 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProjectInvitationRequest'
+      requestBody: !body CreateProjectInvitationRequest
       x-problems: [invite-self, already-project-member, org-member-already-in-project, invitation-already-pending, invitation-token-conflict, too-many-pending-invitations, insufficient-role, not-found]
       responses:
-        '201':
-          description: Invitation created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        201: !json Invitation
     get:
       tags: [invitations]
       operationId: listProjectInvitations
@@ -168,18 +131,7 @@ paths:
             enum: [pending, accepted, declined, expired, revoked]
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Project invitations
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Invitation'
+        200: !list Invitation
 
   /projects/{project_id}/invitations/{invitation_id}:
     delete:
@@ -197,8 +149,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [invitation-already-pending, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
-        '204':
-          description: Invitation revoked
+        204: !empty
 
   /projects/{project_id}/invitations/{invitation_id}:resend:
     post:
@@ -217,12 +168,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [invitation-token-conflict, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
-        '200':
-          description: Invitation resent
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        200: !json Invitation
 
   /invitations:preview:
     get:
@@ -245,12 +191,7 @@ paths:
             minLength: 1
       x-problems: [not-found]
       responses:
-        '200':
-          description: Invitation preview
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvitationPreview'
+        200: !json InvitationPreview
 
   /invitations/{invitation_id}:accept:
     post:
@@ -269,12 +210,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
       responses:
-        '200':
-          description: Invitation accepted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        200: !json Invitation
 
   /invitations/{invitation_id}:decline:
     post:
@@ -292,12 +228,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
       responses:
-        '200':
-          description: Invitation declined
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        200: !json Invitation
 
   /invitations:accept-token:
     post:
@@ -310,20 +241,10 @@ paths:
         verified-email acceptance flow as `POST /invitations/{invitation_id}:accept`.
       security:
         - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AcceptInvitationByTokenRequest'
+      requestBody: !body AcceptInvitationByTokenRequest
       x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
       responses:
-        '200':
-          description: Invitation accepted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        200: !json Invitation
 
 components:
   parameters:

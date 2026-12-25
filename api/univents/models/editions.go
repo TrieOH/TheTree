@@ -42,10 +42,10 @@ type Edition struct {
 // @ Request body for edition creation.
 type CreateEditionInput struct {
 	EventID  uuid.UUID `json:"-"`
-	Name     string    `json:"name"      validate:"required,min=2"`
-	Slug     Slug      `json:"slug"      validate:"required"`
-	StartsAt time.Time `json:"starts_at" validate:"required"`
-	EndsAt   time.Time `json:"ends_at"   validate:"required"`
+	Name     string    `json:"name"      validate:"required,min=2" example:"TrieOH Dev Conf 2026"`
+	Slug     Slug      `json:"slug"      validate:"required"       example:"2026"`
+	StartsAt time.Time `json:"starts_at" validate:"required"       example:"2026-05-04T09:00:00Z"`
+	EndsAt   time.Time `json:"ends_at"   validate:"required"       example:"2026-05-06T18:00:00Z"`
 }
 
 // @ Request body for edition updates.

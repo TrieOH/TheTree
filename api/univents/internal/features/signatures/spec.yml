@@ -15,18 +15,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: []
       responses:
-        '200':
-          description: Edition signatures
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Signature'
+        200: !list Signature
     post:
       tags: [signatures]
       operationId: createSignature
@@ -37,25 +26,10 @@ paths:
         must be an owner or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddSignatureRequest'
-            example:
-              signatory_name: Jane Doe
-              signatory_title: Head of Education
-              signatory_email: jane@trieoh.com
-              image_url: https://cdn.trieoh.com/signatures/jane.png
+      requestBody: !body AddSignatureRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '201':
-          description: Signature created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Signature'
+        201: !json Signature
 
   /signatures/{signature_id}:
     get:
@@ -73,12 +47,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested signature
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Signature'
+        200: !json Signature
     delete:
       tags: [signatures]
       operationId: deleteSignature
@@ -95,8 +64,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Signature deleted
+        204: !empty
 
   /editions/{edition_id}/signature-requests:
     get:
@@ -110,18 +78,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: []
       responses:
-        '200':
-          description: Edition signature requests
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/SignatureRequest'
+        200: !list SignatureRequest
     post:
       tags: [signatures]
       operationId: createSignatureRequest
@@ -134,25 +91,10 @@ paths:
         owner or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateSignatureRequestRequest'
-            example:
-              signatory_name: Jane Doe
-              signatory_title: Head of Education
-              signatory_email: jane@example.com
-              expires_in_days: 14
+      requestBody: !body CreateSignatureRequestRequest
       x-problems: [insufficient-role, not-found, idempotency-key-used]
       responses:
-        '201':
-          description: Signature request created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignatureRequest'
+        201: !json SignatureRequest
 
   /signature-requests/{request_id}:
     get:
@@ -170,12 +112,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested signature request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignatureRequest'
+        200: !json SignatureRequest
 
   /signature-requests/{request_id}/cancel:
     post:
@@ -192,16 +129,10 @@ paths:
           description: Signature request ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CancelSignatureRequestBody'
+      requestBody: !body CancelSignatureRequestBody
       x-problems: [insufficient-role, not-found, signature-request-handled, signature-request-not-pending]
       responses:
-        '204':
-          description: Signature request cancelled
+        204: !empty
 
   /signature-requests/fulfill:
     post:
@@ -221,22 +152,10 @@ paths:
           description: HMAC-signed signature-request token.
           schema:
             type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/FulfillSignatureRequestBody'
-            example:
-              image_url: https://cdn.trieoh.com/signatures/jane.png
+      requestBody: !body FulfillSignatureRequestBody
       x-problems: [invalid-signature-token, token-request-edition-mismatch, not-found, signature-request-completed, signature-request-not-pending]
       responses:
-        '201':
-          description: Signature created from the fulfilled request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Signature'
+        201: !json Signature
 
   /signature-requests/deny:
     post:
@@ -255,18 +174,10 @@ paths:
           description: HMAC-signed signature-request token.
           schema:
             type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DenySignatureRequestBody'
-            example:
-              reason: Signature image no longer available
+      requestBody: !body DenySignatureRequestBody
       x-problems: [invalid-signature-token, token-request-edition-mismatch, not-found, signature-request-handled, signature-request-not-pending]
       responses:
-        '204':
-          description: Signature request denied
+        204: !empty
 
   /signatures/revoke:
     post:
@@ -287,8 +198,7 @@ paths:
             type: string
       x-problems: [invalid-signature-token, token-signature-edition-mismatch, not-found]
       responses:
-        '204':
-          description: Signature revoked
+        204: !empty
 
 components:
   schemas:
@@ -345,6 +255,7 @@ components:
       required: [image_url]
       properties:
         image_url:
+          example: "https://cdn.trieoh.com/signatures/jane.png"
           x-oapi-codegen-extra-tags:
             validate: "required"
           x-go-type: values.Image
@@ -356,5 +267,6 @@ components:
       type: object
       properties:
         reason:
+          example: "Signature image no longer available"
           type: [ string, "null" ]
           description: Why the request was denied.

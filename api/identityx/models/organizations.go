@@ -64,8 +64,8 @@ type OrganizationMember struct {
 
 // @ Request body for organization creation.
 type CreateOrganizationInput struct {
-	Name string `json:"name" validate:"required,min=3"`
-	Slug Handle `json:"slug" validate:"required"`
+	Name string `json:"name" validate:"required,min=3" example:"TrieOH Labs"`
+	Slug Handle `json:"slug" validate:"required"       example:"trieoh-labs"`
 	// @ Optional profile picture URL.
 	PfpURL *values.Image `json:"pfp_url"`
 	// @ Optional initial visibility (defaults to `private`).
@@ -112,7 +112,7 @@ type MyOrganization struct {
 
 // @ Request body for removing an organization member.
 type RemoveOrganizationMemberInput struct {
-	ActorEmail     values.Email `json:"actor_email" validate:"required"`
+	ActorEmail     values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
 	OrganizationID uuid.UUID    `json:"-"`
 }
 

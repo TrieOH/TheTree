@@ -16,18 +16,7 @@ paths:
         - $ref: '#/components/parameters/NamespaceIDQuery'
       x-problems: [insufficient-role]
       responses:
-        '200':
-          description: Forms owned by the actor
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Form'
+        200: !list Form
     post:
       tags: [forms]
       operationId: createForm
@@ -37,22 +26,10 @@ paths:
         `namespace_id`, creates it inside that namespace instead: the
         namespace's owner owns it, and the actor must be an admin of the
         namespace.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '../../../api-spec.yml#/components/schemas/CreateFormRequest'
-            example:
-              title: Registration Form
+      requestBody: !body CreateFormRequest
       x-problems: [insufficient-role, not-found, form-name-taken]
       responses:
-        '201':
-          description: Form created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Form'
+        201: !json Form
 
   /forms/archived:
     get:
@@ -67,18 +44,7 @@ paths:
         - $ref: '#/components/parameters/NamespaceIDQuery'
       x-problems: [insufficient-role]
       responses:
-        '200':
-          description: Archived forms owned by the actor
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Form'
+        200: !list Form
 
   /forms/{form_id}/asnwerable:
     get:
@@ -95,12 +61,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [form-not-answerable, not-found]
       responses:
-        '200':
-          description: Answerable form view
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FormAnswerable'
+        200: !json FormAnswerable
 
   /forms/{form_id}/full:
     get:
@@ -115,12 +76,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Full form view
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FullForm'
+        200: !json FullForm
 
   /forms/{form_id}/members:
     get:
@@ -134,18 +90,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Form members
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/FormMember'
+        200: !list FormMember
     post:
       tags: [forms]
       operationId: addFormMember
@@ -156,19 +101,10 @@ paths:
         grant the `owner` role.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddFormMemberRequest'
-            example:
-              user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-              role: admin
+      requestBody: !body AddFormMemberRequest
       x-problems: [add-self-to-form, already-form-member, form-owner-already-member, insufficient-role, not-found]
       responses:
-        '201':
-          description: Member added
+        201: !empty
     delete:
       tags: [forms]
       operationId: removeFormMember
@@ -179,18 +115,10 @@ paths:
         with the `owner` role. The form's owner can't be removed.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RemoveFormMemberRequest'
-            example:
-              user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+      requestBody: !body RemoveFormMemberRequest
       x-problems: [not-form-member, remove-form-owner, remove-self-from-form, insufficient-role, not-found]
       responses:
-        '204':
-          description: Member removed
+        204: !empty
 
   /forms/{form_id}/open:
     post:
@@ -204,12 +132,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [open-not-draft, insufficient-role, not-found]
       responses:
-        '200':
-          description: Form opened
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Form'
+        200: !json Form
 
   /forms/{form_id}/close:
     post:
@@ -223,12 +146,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [close-not-open, insufficient-role, not-found]
       responses:
-        '200':
-          description: Form closed
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Form'
+        200: !json Form
 
   /forms/{form_id}/archive:
     post:
@@ -242,12 +160,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [archive-not-closed, insufficient-role, not-found]
       responses:
-        '200':
-          description: Form archived
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Form'
+        200: !json Form
 
   /forms/{form_id}/redraft:
     post:
@@ -261,12 +174,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [redraft-not-open, redraft-with-responses, insufficient-role, not-found]
       responses:
-        '200':
-          description: Form redrafted
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Form'
+        200: !json Form
 
   /forms/{form_id}/responses/count:
     get:

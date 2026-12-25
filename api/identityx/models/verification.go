@@ -42,9 +42,9 @@ type DataProtectionContact struct {
 type SetDataProtectionContactInput struct {
 	ProjectID uuid.UUID `json:"-"`
 	// @ A person or a team. Public.
-	Name string `json:"name" validate:"required,max=200"`
+	Name string `json:"name" validate:"required,max=200" example:"Data protection team"`
 	// @ Public.
-	Email string `json:"email" validate:"required"`
+	Email string `json:"email" validate:"required" example:"privacy@my-project.example.com"`
 }
 
 // ProjectRequirement is something a project needs to be verified.

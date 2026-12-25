@@ -18,41 +18,17 @@ paths:
             type: boolean
       x-problems: []
       responses:
-        '200':
-          description: Organizations the actor belongs to
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Organization'
+        200: !list Organization
     post:
       tags: [orgs]
       operationId: createOrganization
       summary: Create an organization
       description: |
         Creates an organization owned by the authenticated actor.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateOrganizationRequest'
-            example:
-              name: TrieOH Labs
-              slug: trieoh-labs
+      requestBody: !body CreateOrganizationRequest
       x-problems: [not-found, org-slug-taken]
       responses:
-        '201':
-          description: Organization created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Organization'
+        201: !json Organization
 
   /organizations/{organization_id}/members:
     get:
@@ -66,18 +42,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
-        '200':
-          description: Organization members
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OrganizationMember'
+        200: !list OrganizationMember
     post:
       tags: [orgs]
       operationId: addOrganizationMember
@@ -88,19 +53,10 @@ paths:
         accept.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddOrganizationMemberRequest'
-            example:
-              actor_email: user@example.com
-              role: member
+      requestBody: !body AddOrganizationMemberRequest
       x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, organization-deleted]
       responses:
-        '201':
-          description: Invitation sent
+        201: !empty
     delete:
       tags: [orgs]
       operationId: removeOrganizationMember
@@ -111,18 +67,10 @@ paths:
         owner to remove an admin.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RemoveOrganizationMemberRequest'
-            example:
-              actor_email: user@example.com
+      requestBody: !body RemoveOrganizationMemberRequest
       x-problems: [not-org-member, remove-org-owner, remove-self-from-org, insufficient-role, not-found, organization-deleted]
       responses:
-        '204':
-          description: Member removed
+        204: !empty
 
   /organizations/{organization_id}/leave:
     post:
@@ -134,8 +82,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, owner-cant-leave, organization-deleted]
       responses:
-        '204':
-          description: You left
+        204: !empty
 
   /organizations/{organization_id}/invitations:
     get:
@@ -146,12 +93,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
-        '200':
-          description: Open invitations
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvitationList'
+        200: !json InvitationList
     post:
       tags: [orgs]
       operationId: createInvitation
@@ -163,23 +105,10 @@ paths:
         owner.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateInvitationRequest'
-            example:
-              email: user@example.com
-              role: finance
+      requestBody: !body CreateInvitationRequest
       x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, organization-deleted]
       responses:
-        '201':
-          description: Invited
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Invitation'
+        201: !json Invitation
 
   /organizations/{organization_id}/invitations/{invitation_id}:
     delete:
@@ -191,8 +120,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [insufficient-role, not-found, invitation-pending, organization-deleted]
       responses:
-        '204':
-          description: Taken back
+        204: !empty
 
   /me/invitations:
     get:
@@ -202,12 +130,7 @@ paths:
       description: Lists the open invitations for your email address, which has to be verified.
       x-problems: [email-not-verified]
       responses:
-        '200':
-          description: Your invitations
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvitationList'
+        200: !json InvitationList
 
   /me/invitations/{invitation_id}/accept:
     post:
@@ -218,8 +141,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [not-found, email-not-verified, invitation-pending]
       responses:
-        '204':
-          description: You joined
+        204: !empty
 
   /me/invitations/{invitation_id}/decline:
     post:
@@ -230,8 +152,7 @@ paths:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [not-found, email-not-verified, invitation-pending]
       responses:
-        '204':
-          description: Declined
+        204: !empty
 
   /organizations/{organization_id}/member/{member_id}:
     patch:
@@ -263,12 +184,7 @@ paths:
                   $ref: '#/components/schemas/OrganizationRole'
       x-problems: [insufficient-role, not-found, not-org-member, remove-org-owner, remove-self-from-org, organization-deleted]
       responses:
-        '200':
-          description: The member
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrganizationMember'
+        200: !json OrganizationMember
     get:
       tags: [orgs]
       operationId: getOrganizationMemberByID
@@ -285,12 +201,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
-        '200':
-          description: The requested organization member row
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrganizationMember'
+        200: !json OrganizationMember
 
   /organizations/{organization_id}/member/{member_email}:by_email:
     get:
@@ -305,12 +216,7 @@ paths:
         - $ref: '#/components/parameters/MemberEmail'
       x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
-        '200':
-          description: The requested organization member row
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrganizationMember'
+        200: !json OrganizationMember
 
 components:
   parameters:
@@ -350,6 +256,7 @@ components:
       required: [email, role]
       properties:
         email:
+          example: "user@example.com"
           x-oapi-codegen-extra-tags:
             validate: "required"
           x-go-type: values.Email
@@ -359,6 +266,7 @@ components:
           minLength: 3
           maxLength: 254
         role:
+          example: "finance"
           x-oapi-codegen-extra-tags:
             validate: "required,oneof=member finance admin"
           $ref: '#/components/schemas/OrganizationRole'

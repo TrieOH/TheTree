@@ -21,12 +21,7 @@ paths:
         - bearerAuth: []
       x-problems: [human-only, not-found]
       responses:
-        '200':
-          description: Personal data export bundle
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AccountDataExport'
+        200: !json AccountDataExport
 
   /projects/{project_id}/actors:
     get:
@@ -41,18 +36,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Project actors
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !list Actor
     post:
       tags: [actors]
       operationId: createActor
@@ -67,24 +51,10 @@ paths:
         verified and is full answers 403 sign-ups-closed.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '../../../api-spec.yml#/components/schemas/CreateActorRequest'
-            example:
-              auth_method: api_key
-              type: service
-              email: checkout@example.com
+      requestBody: !body CreateActorRequest
       x-problems: [password-only-for-humans, insufficient-role, not-found, email-taken-for-scope, sign-ups-closed]
       responses:
-        '201':
-          description: Actor created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        201: !json Actor
 
   /projects/{project_id}/actors:batch:
     post:
@@ -98,26 +68,10 @@ paths:
         service/machine actor) or project member. Never public.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BatchGetActorsRequest'
+      requestBody: !body BatchGetActorsRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Matching project actors
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !list Actor
 
   /projects/{project_id}/actors/{actor_id}:
     get:
@@ -133,12 +87,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
       x-problems: [actor-outside-project, insufficient-role, not-found]
       responses:
-        '200':
-          description: The requested actor
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !json Actor
 
   /projects/{project_id}/actors/{actor_email}:by_email:
     get:
@@ -155,12 +104,7 @@ paths:
         - $ref: '#/components/parameters/ActorEmail'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The requested actor
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !json Actor
 components:
   schemas:
     BatchGetActorsRequest:

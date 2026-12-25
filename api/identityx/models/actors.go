@@ -164,10 +164,10 @@ type ActorExternalIdentities struct {
 // @ Request body for actor creation.
 type CreateActorInput struct {
 	ProjectID  *uuid.UUID `json:"-"`
-	AuthMethod AuthMethod `json:"auth_method" validate:"required,oneof=password api_key"`
-	Type       ActorType  `json:"type"        validate:"required,oneof=human service machine"`
+	AuthMethod AuthMethod `json:"auth_method" validate:"required,oneof=password api_key"      example:"api_key"`
+	Type       ActorType  `json:"type"        validate:"required,oneof=human service machine" example:"service"`
 	// @ Actor's email address.
-	Email *values.Email `json:"email"`
+	Email *values.Email `json:"email" example:"checkout@example.com"`
 }
 
 // AccountDataExport is the LGPD personal data portability bundle returned by

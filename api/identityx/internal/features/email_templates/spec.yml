@@ -16,18 +16,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Effective email templates
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/EffectiveEmailTemplate'
+        200: !list EffectiveEmailTemplate
 
   /projects/{project_id}/email-templates/{kind}:
     get:
@@ -43,12 +32,7 @@ paths:
         - $ref: '#/components/parameters/EmailTemplateKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Effective email template
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EffectiveEmailTemplate'
+        200: !json EffectiveEmailTemplate
     put:
       tags: [projects]
       operationId: putEmailTemplate
@@ -64,25 +48,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/EmailTemplateKind'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailTemplateBody'
-            example:
-              subject: Welcome to Acme — confirm your email
-              body: |
-                <p>Hi there!</p>
-                <p><a href="{{.ActionURL}}">Confirm my email</a></p>
+      requestBody: !body EmailTemplateBody
       x-problems: [template-render, insufficient-role, not-found, email-template-exists]
       responses:
-        '200':
-          description: Email template override saved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EffectiveEmailTemplate'
+        200: !json EffectiveEmailTemplate
     delete:
       tags: [projects]
       operationId: deleteEmailTemplate
@@ -97,8 +66,7 @@ paths:
         - $ref: '#/components/parameters/EmailTemplateKind'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Email template override removed (default restored)
+        204: !empty
 
 components:
   schemas:
@@ -109,6 +77,7 @@ components:
       required: [subject, body]
       properties:
         subject:
+          example: "Welcome to Acme — confirm your email"
           type: string
           minLength: 1
           maxLength: 200
@@ -117,6 +86,7 @@ components:
             as the body (`ActionURL`, `ProjectName`, `Expiry`,
             `ProjectDomain`, `Email`).
         body:
+          example: "<p>Hi there!</p>\n<p><a href=\"{{.ActionURL}}\">Confirm my email</a></p>\n"
           type: string
           minLength: 1
           description: |

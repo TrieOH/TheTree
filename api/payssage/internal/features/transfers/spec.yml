@@ -25,12 +25,7 @@ paths:
                   $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self, organization-deleted]
       responses:
-        '201':
-          description: Offered
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Transfer'
+        201: !json Transfer
 
   /wallets/{wallet_id}/transfer:
     post:
@@ -63,12 +58,7 @@ paths:
                   $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
       x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self, organization-deleted, wallet-deleted]
       responses:
-        '201':
-          description: Offered
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Transfer'
+        201: !json Transfer
 
   /me/transfers:
     get:
@@ -78,18 +68,7 @@ paths:
       description: Lists what you can accept, for yourself or an organization, and what you offered, that nobody answered yet.
       x-problems: []
       responses:
-        '200':
-          description: Open offers
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Transfer'
+        200: !list Transfer
 
   /me/transfers/{transfer_id}/accept:
     post:
@@ -100,8 +79,7 @@ paths:
         - $ref: '#/components/parameters/TransferID'
       x-problems: [not-found, personal-wallet-taken, transfer-pending, not-org-member, org-wallet-name-taken]
       responses:
-        '204':
-          description: It's yours
+        204: !empty
 
   /me/transfers/{transfer_id}:
     delete:
@@ -112,8 +90,7 @@ paths:
         - $ref: '#/components/parameters/TransferID'
       x-problems: [not-found, transfer-pending]
       responses:
-        '204':
-          description: Nothing moves
+        204: !empty
 
 components:
   parameters:

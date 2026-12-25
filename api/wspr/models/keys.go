@@ -6,17 +6,15 @@ import (
 )
 
 type ServiceKey struct {
-	ID uuid.UUID `json:"id"`
-	// @example informd
-	Name      string     `json:"name"`
+	ID        uuid.UUID  `json:"id"`
+	Name      string     `json:"name"                 example:"informd"`
 	CreatedAt time.Time  `json:"created_at"`
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 }
 
 type CreateServiceKeyInput struct {
 	// @ To tell the keys apart.
-	// @example informd
-	Name string `json:"name" validate:"required,max=100"`
+	Name string `json:"name" validate:"required,max=100" example:"informd"`
 }
 
 // CreatedServiceKey is the only time the key itself is shown.

@@ -16,18 +16,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: []
       responses:
-        '200':
-          description: Edition ticket types
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        200: !list TicketType
     post:
       tags: [ticket_types]
       operationId: createTicketType
@@ -39,26 +28,10 @@ paths:
         an owner or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateTicketTypeRequest'
-            example:
-              name: General Admission
-              description: Standard entry ticket.
-              access_level: 0
-              price_cents: 15000
-              max_quantity: 500
+      requestBody: !body CreateTicketTypeRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '201':
-          description: Ticket type created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        201: !json TicketType
 
   /ticket-types/{ticket_type_id}:
     get:
@@ -78,12 +51,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested ticket type
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        200: !json TicketType
     patch:
       tags: [ticket_types]
       operationId: patchTicketType
@@ -100,20 +68,10 @@ paths:
           description: Ticket type ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchTicketTypeRequest'
+      requestBody: !body PatchTicketTypeRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Ticket type updated
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        200: !json TicketType
 
 components:
   schemas:

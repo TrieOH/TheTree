@@ -36,8 +36,8 @@ type CreateBadgeTemplateInput struct {
 	EditionID    uuid.UUID            `json:"-"`
 	TicketTypeID *uuid.UUID           `json:"ticket_type_id"`
 	Origin       *BadgeTemplateOrigin `json:"origin"         validate:"omitempty,oneof=staff"`
-	Name         string               `json:"name"           validate:"required,max=256"`
-	DesignData   map[string]any       `json:"design_data"    validate:"required"`
+	Name         string               `json:"name"           validate:"required,max=256"      example:"Standard Badge"`
+	DesignData   map[string]any       `json:"design_data"    validate:"required"              example:"{\"background\": \"#1b2a4a\"}"`
 }
 
 // UpdateBadgeTemplateInput is the PATCH body: nil fields are left unchanged.
@@ -46,8 +46,8 @@ type CreateBadgeTemplateInput struct {
 // @ Request body for badge template update.
 type UpdateBadgeTemplateInput struct {
 	TemplateID uuid.UUID       `json:"-"`
-	Name       *string         `json:"name"        validate:"max=256"`
-	DesignData *map[string]any `json:"design_data"`
+	Name       *string         `json:"name"        validate:"max=256"                      example:"Standard Badge v2"`
+	DesignData *map[string]any `json:"design_data" example:"{\"background\": \"#123456\"}"`
 }
 
 type BadgeEmissionOrigin string
