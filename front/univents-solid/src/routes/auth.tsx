@@ -79,6 +79,7 @@ function AuthPage() {
             />
           </div>
         }
+        legalDocumentsState={signUp.state()}
         legalDocuments={signUp.documents()}
         onLegalDocumentsChanged={signUp.refresh}
         onLoginSuccess={handleLoginSuccess}

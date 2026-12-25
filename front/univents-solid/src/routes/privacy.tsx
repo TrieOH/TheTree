@@ -1,7 +1,7 @@
 import Shield from "~icons/lucide/shield";
 import { createFileRoute } from "@tanstack/solid-router";
-import { useQuery } from "@trieoh/front-core-solid";
-import { getProjectLegalDocument } from "@trieoh/identityx-api";
+import { fetchLegalDocument, useQuery } from "@trieoh/front-core-solid";
+import { Show } from "solid-js";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
 const fallbackSections = [
@@ -44,32 +44,38 @@ const fallbackSections = [
 
 function PrivacyRoute() {
   const projectId = import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID as
-    | string
-    | undefined;
+    string | undefined;
   const docQuery = useQuery(() => ({
     queryKey: ["univents-legal", "privacy_policy", projectId] as const,
     enabled: Boolean(projectId),
     queryFn: async ({ signal }) => {
       if (!projectId) return null;
-      try {
-        const res = await getProjectLegalDocument(projectId, "privacy_policy", {
-          signal,
-        });
-        return res.status === 200 ? res.data : null;
-      } catch {
-        return null;
-      }
+      return fetchLegalDocument("privacy_policy", projectId, signal);
     },
   }));
 
   return (
-    <LegalPage
-      icon={<Shield class="size-5" />}
-      title="Política de Privacidade"
-      description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
-      sections={fallbackSections}
-      document={docQuery().data}
-    />
+    <Show
+      when={!docQuery().isPending || !projectId}
+      fallback={<p>Carregando…</p>}
+    >
+      <Show
+        when={!docQuery().isError}
+        fallback={
+          <button onClick={() => void docQuery().refetch()}>
+            Não foi possível carregar o documento. Tentar novamente
+          </button>
+        }
+      >
+        <LegalPage
+          icon={<Shield class="size-5" />}
+          title="Política de Privacidade"
+          description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
+          sections={fallbackSections}
+          document={docQuery().data}
+        />
+      </Show>
+    </Show>
   );
 }
 

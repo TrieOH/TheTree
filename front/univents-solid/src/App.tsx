@@ -44,13 +44,17 @@ const { publicFetcher } = createAppFetchers({
 });
 
 const { authFetcher } = createBffProxyFetchers(bffTransport, {
+  routeAccountRequests: true,
   projectId: authProjectId,
 });
 
 configureApiClient({
   baseURL: "",
   transport: createOrvalTransport(authFetcher),
-  publicTransport: withApiResilience(createOrvalTransport(publicFetcher), "api"),
+  publicTransport: withApiResilience(
+    createOrvalTransport(publicFetcher),
+    "api",
+  ),
 });
 
 const authAdapter = createBffAuthAdapter(bffTransport, {
@@ -65,7 +69,7 @@ import WaveSpinnerLoading from "./shared/ui/loader/WaveSpinnerLoading";
 
 const router = createRouter({
   routeTree,
-  defaultPreload: 'intent',
+  defaultPreload: "intent",
   scrollRestoration: true,
   // Loaders are bounded (see shared/lib/route-data), so the pending screen is
   // for slow route chunks only. Show it late and keep it long enough to read,
@@ -139,6 +143,14 @@ function AuthenticatedApp() {
       locale="pt"
       projectId={import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID || undefined}
       legalUrls={legalUrls}
+      subscribePath={(update) => router.subscribe("onResolved", update)}
+      publicPath={(path) =>
+        ["/auth/verify", "/auth/reset", "/auth/forgot-password"].includes(
+          path,
+        ) ||
+        (!/^\/(?:admin|profile|checkouts|auth)(?:\/|$)/.test(path) &&
+          !/^\/events\/[^/]+\/checkout/.test(path))
+      }
       passwordPage={(props) => <AuthActionPage {...props} logoHome={false} />}
     >
       <RouterHost />

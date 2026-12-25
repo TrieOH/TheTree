@@ -23,6 +23,7 @@ import {
 import { Accordion } from "@/shared/ui/Accordion";
 
 // import { LogoutCard } from "./logout-card";
+import { AccountActions } from "@trieoh/front-core-solid";
 import { AccountSessionContent } from "@/features/profile/ui/config/AccountSessionContent";
 import { AppearancePreferencesContent } from "@/features/profile/ui/config/AppearancePreferencesContent";
 import { LogoutCard } from "@/features/profile/ui/config/LogoutCard";
@@ -102,7 +103,7 @@ function ProfileConfigPage() {
     {
       value: "account",
       title: <AccordionTitle icon={User} title="Conta e dados da sessão" />,
-      content: <AccountSessionContent />,
+      content: <><AccountSessionContent /><AccountActions locale="pt" /></>,
     },
     {
       value: "logout",
