@@ -147,7 +147,7 @@ func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventIn
 	}
 	return o.DB.PatchEvent(ctx, sqlc.PatchEventParams{
 		ID:       payload.EventID,
-		FullName: payload.FullName, Slug: string(payload.Slug),
+		FullName: payload.FullName, Slug: (*string)(payload.Slug),
 		SetAcronym: payload.Acronym.Set, Acronym: payload.Acronym.Value,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetLogoUrl: payload.LogoURL.Set, LogoUrl: (*string)(payload.LogoURL.Value),

@@ -124,9 +124,9 @@ paths:
       x-cache-purge: [Edition(res.id), EventEditions(res.event_id)]
       summary: Update an edition
       description: |
-        Updates edition details (dates, location, branding). An optional
-        field you leave out keeps its value; send `null` to clear it. The
-        actor must be an owner or admin of the event.
+        Updates edition details (dates, location, branding). A field you
+        leave out keeps its value; send `null` to clear one that can be
+        empty. The actor must be an owner or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody: !body PatchEditionRequest

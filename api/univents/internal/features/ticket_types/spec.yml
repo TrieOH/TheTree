@@ -58,9 +58,9 @@ paths:
       x-cache-purge: [TicketType(res.id), EditionTicketTypes(res.edition_id)]
       summary: Update a ticket type
       description: |
-        Updates ticket type details. An optional field you leave out
-        keeps its value; send `null` to clear it. The actor must be an
-        owner or admin of the event.
+        Updates ticket type details. A field you leave out keeps its
+        value; send `null` to clear one that can be empty. The actor must
+        be an owner or admin of the event.
       parameters:
         - name: ticket_type_id
           in: path

@@ -58,10 +58,9 @@ paths:
       x-cache-purge: [Program(res.id), EditionPrograms(res.edition_id)]
       summary: Update a program
       description: |
-        Updates program details. An optional field you leave out keeps
-        its value, except `description`, which is cleared; send `null` to
-        clear the others. The actor must be an owner or admin of the
-        event.
+        Updates program details. A field you leave out keeps its value;
+        send `null` to clear one that can be empty. The actor must be an
+        owner or admin of the event.
       parameters:
         - name: program_id
           in: path
@@ -173,9 +172,9 @@ paths:
       x-cache-purge: [Occurrence(res.id), ProgramOccurrences(res.program_id), EditionOccurrences(res.edition_id)]
       summary: Update an occurrence
       description: |
-        Updates occurrence times and capacity. Leaving `max_capacity` out
-        makes it unlimited. The actor must be an owner or admin of the
-        event.
+        Updates occurrence times and capacity. A field you leave out
+        keeps its value; send `null` in `max_capacity` to make it
+        unlimited. The actor must be an owner or admin of the event.
       parameters:
         - name: occurrence_id
           in: path

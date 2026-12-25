@@ -132,9 +132,9 @@ ORDER BY created_at;
 -- name: PatchProgram :one
 UPDATE programs
 SET
-    kind             = @kind,
-    name             = @name,
-    description      = @description,
+    kind             = COALESCE(sqlc.narg('kind')::text, kind),
+    name             = COALESCE(sqlc.narg('name'), name),
+    description      = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
     min_access_level = CASE WHEN @set_min_access_level::bool THEN sqlc.narg('min_access_level')::int ELSE min_access_level END,
     staff_only       = COALESCE(sqlc.narg('staff_only'), staff_only),
     banner_url       = CASE WHEN @set_banner_url::bool THEN sqlc.narg('banner_url')::text ELSE banner_url END,
@@ -190,9 +190,9 @@ ORDER BY starts_at;
 -- name: PatchProgramOccurrence :one
 UPDATE program_occurrences
 SET
-    starts_at    = @starts_at,
-    ends_at      = @ends_at,
-    max_capacity = @max_capacity,
+    starts_at    = COALESCE(sqlc.narg('starts_at'), starts_at),
+    ends_at      = COALESCE(sqlc.narg('ends_at'), ends_at),
+    max_capacity = CASE WHEN @set_max_capacity::bool THEN sqlc.narg('max_capacity')::int ELSE max_capacity END,
     updated_at   = now()
 WHERE id = @id
   AND deleted_at IS NULL
