@@ -1,3 +1,6 @@
+import { subscribePreference } from "@trieoh/front-core/analytics";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Switch } from "@base-ui/react/switch";
 import {
   useEffect,
   useState,
@@ -81,16 +84,30 @@ export function LegalPage({
   });
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-8">
-      <h1>{label(kind)}</h1>
+      <h1 className="font-heading text-2xl font-semibold">{label(kind)}</h1>
       {q.data ? (
         <>
           <p>Version {q.data.version}</p>
           <Markdown skipHtml>{q.data.content}</Markdown>
         </>
       ) : q.isPending ? (
-        "Loading…"
+        <div role="status" className="space-y-3">
+          <span className="sr-only">Loading document…</span>
+          <div className="h-6 w-1/3 animate-pulse rounded-md bg-muted" />
+          <div className="h-4 w-full animate-pulse rounded-md bg-muted" />
+          <div className="h-4 w-3/4 animate-pulse rounded-md bg-muted" />
+        </div>
       ) : q.isError ? (
-        "Document unavailable"
+        <div role="alert" className="space-y-3 rounded-xl border bg-card p-6">
+          <p>Could not load the document.</p>
+          <button
+            type="button"
+            className="rounded-md border px-4 py-2 text-sm"
+            onClick={() => void q.refetch()}
+          >
+            Try again
+          </button>
+        </div>
       ) : (
         "No published document."
       )}
@@ -104,12 +121,16 @@ export function AccountActions({
   request: AccountRequest;
   token?: string;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [enabled, setEnabled] = useState(() => !isAnalyticsOptedOut());
+  const enabled = !useSyncExternalStore(
+    subscribePreference,
+    isAnalyticsOptedOut,
+    () => true,
+  );
   async function run(close: boolean) {
-    if (close && !confirm("Close your account and sign out everywhere?"))
-      return;
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -119,33 +140,92 @@ export function AccountActions({
         location.replace("/auth");
       }
     } catch (e) {
+      setConfirming(false);
       setError(e instanceof Error ? e.message : "Request failed");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <section className="flex flex-col items-start gap-4 py-4">
+    <section className="w-full space-y-4 py-4">
       {!token && (
-        <label>
-          <input
-            type="checkbox"
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border bg-card p-4">
+          <span className="text-sm font-semibold">
+            Usage analytics
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">
+              {enabled
+                ? "After sign-in, we use your account ID without your email."
+                : "Off in this browser."}
+            </span>
+          </span>
+          <Switch.Root
+            aria-label="Usage analytics"
             checked={enabled}
-            onChange={(e) => {
-              setEnabled(e.target.checked);
-              setAnalyticsOptOut(!e.target.checked);
+            onCheckedChange={(next) => {
+              setAnalyticsOptOut(!next);
             }}
-          />{" "}
-          Allow usage analytics
+            className="flex h-6 w-11 shrink-0 items-center rounded-full bg-muted p-1 ring-1 ring-border data-checked:bg-primary"
+          >
+            <Switch.Thumb className="size-4 rounded-full bg-background shadow-sm transition-transform data-checked:translate-x-5" />
+          </Switch.Root>
         </label>
       )}
-      <button disabled={busy} onClick={() => void run(false)}>
-        Download my data
-      </button>
-      <button disabled={busy} onClick={() => void run(true)}>
-        Close account
-      </button>
-      <p role="alert">{error}</p>
+      <div className="flex flex-wrap gap-2 text-sm font-medium">
+        <button
+          type="button"
+          className="rounded-md border px-4 py-2 hover:bg-muted"
+          disabled={busy}
+          onClick={() => void run(false)}
+        >
+          Download my data
+        </button>
+        <AlertDialog.Root
+          open={confirming}
+          onOpenChange={(open) => {
+            if (!busy) setConfirming(open);
+          }}
+        >
+          <AlertDialog.Trigger
+            className="rounded-md px-4 py-2 text-destructive hover:bg-destructive/10"
+            disabled={busy}
+          >
+            Close account
+          </AlertDialog.Trigger>
+          <AlertDialog.Portal>
+            <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+            <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-2xl border bg-card p-6 shadow-lg">
+              <AlertDialog.Title className="font-heading text-lg font-semibold">
+                Close your account?
+              </AlertDialog.Title>
+              <AlertDialog.Description className="text-sm leading-relaxed text-muted-foreground">
+                You will be signed out everywhere. Download your data first if
+                you want a copy.
+              </AlertDialog.Description>
+              <div className="flex flex-wrap justify-end gap-2 text-sm">
+                <AlertDialog.Close
+                  disabled={busy}
+                  className="rounded-md border px-4 py-2"
+                >
+                  Cancel
+                </AlertDialog.Close>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void run(true)}
+                  className="rounded-md bg-destructive px-4 py-2 text-white"
+                >
+                  Close account
+                </button>
+              </div>
+            </AlertDialog.Popup>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
@@ -228,19 +308,36 @@ export function AccountGate({
     return children;
   if (block)
     return (
-      <main className="mx-auto max-w-lg space-y-4 p-8">
-        <h1>{blockMessage(block)}</h1>
-        <p>{block.reason}</p>
+      <main className="mx-auto mt-16 w-[calc(100%-2rem)] max-w-md space-y-5 rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
+        <h1 className="font-heading text-2xl font-semibold">
+          {blockMessage(block)}
+        </h1>
+        {block.error_id === "sign-ups-closed" && (
+          <p className="text-muted-foreground">
+            You can still sign in with an existing account.
+          </p>
+        )}
+        {block.reason && (
+          <p className="rounded-xl bg-muted p-4 text-sm wrap-anywhere">
+            {block.reason}
+          </p>
+        )}
         {block.contact_email && (
           <p>
             For appeals, a data copy or deletion, contact{" "}
-            <a href={"mailto:" + block.contact_email}>{block.contact_email}</a>
+            <a
+              className="underline underline-offset-4 wrap-anywhere"
+              href={"mailto:" + block.contact_email}
+            >
+              {block.contact_email}
+            </a>
           </p>
         )}
         {block.data_access_token && (
           <AccountActions request={request} token={block.data_access_token} />
         )}
         <button
+          className="w-full rounded-md bg-primary px-4 py-2 text-primary-foreground"
           onClick={() =>
             block.error_id === "sign-ups-closed" ? clearBlock() : void logout()
           }

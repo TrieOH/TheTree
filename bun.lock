@@ -414,6 +414,7 @@
       "name": "@trieoh/front-core-react",
       "version": "0.0.1",
       "dependencies": {
+        "@base-ui/react": "catalog:",
         "@trieoh/front-core": "workspace:*",
         "react-markdown": "10",
       },
