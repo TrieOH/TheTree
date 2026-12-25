@@ -52,7 +52,7 @@ CREATE TABLE labels (
 DROP TABLE labels;
 ```
 
-Add the same columns as fields of `models.Label`. Then add the queries the feature needs to `db/queries/labels.sql`:
+Add the same columns as fields of `models.Label`. The API's schema comes from that struct, so say there what clients should know: [Types come from Go](/docs/backend/spec-and-codegen#types-come-from-go) shows how. Then add the queries the feature needs to `db/queries/labels.sql`:
 
 ```sql
 -- name: GetLabel :one
