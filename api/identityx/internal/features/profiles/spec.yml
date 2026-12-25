@@ -35,9 +35,6 @@ paths:
         Sets (or replaces) the platform-scoped profile of the given
         actor, validating against the active platform profile schema.
         Requires a platform-level client.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
       requestBody:
@@ -92,9 +89,6 @@ paths:
         within the project, validating against the project's active
         profile schema. Project users may update their own profile;
         project admins/owners may update any profile in the project.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
@@ -178,9 +172,6 @@ paths:
         Reports whether a handle is valid, not reserved, and not currently
         claimed by any actor or organization profile. Invalid or reserved
         handles return `available: false` without leaking private owners.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/ProfileHandle'
       x-problems: []
@@ -235,9 +226,6 @@ paths:
         active platform schema version and are flagged as outdated. The
         admin resolves them manually (edit via the profile upsert, or fix
         the schema). Requires a platform admin.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       x-problems: [insufficient-role]
       responses:
         '200':
@@ -295,9 +283,6 @@ paths:
         Lists the project's actor profiles that failed to migrate to the
         active project schema version and are flagged as outdated. The
         admin resolves them manually. Requires a project admin.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]

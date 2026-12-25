@@ -92,9 +92,6 @@ paths:
       x-scope: platform-only
       summary: Get a project's pending transfer
       description: For the project's owner and admins. 404 when nothing is pending.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -127,9 +124,6 @@ paths:
       x-scope: platform-only
       summary: Get an organization's pending transfer
       description: For the organization's owner and admins. 404 when nothing is pending.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]

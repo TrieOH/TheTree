@@ -475,9 +475,6 @@ paths:
         says whether the account still has to set a password, and
         `legal_acceptance_required` whether it's blocked until it accepts the
         scope's legal documents; this route stays open meanwhile.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       x-problems: [not-found]
       responses:
         '200':

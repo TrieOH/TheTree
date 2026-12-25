@@ -13,9 +13,6 @@ paths:
         to service/machine actors in the project as well as keys created
         against the project. The authenticated actor must be an admin or
         owner of the project.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -43,9 +40,6 @@ paths:
         full raw key is returned exactly once in `data.raw_key` — store
         it, it cannot be retrieved again. The authenticated actor must be
         a platform-level client.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       requestBody:
@@ -79,9 +73,6 @@ paths:
         is immediately rejected by authentication. Idempotent if already
         revoked. The authenticated actor must be an admin or owner of the
         project.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/APIKeyID'

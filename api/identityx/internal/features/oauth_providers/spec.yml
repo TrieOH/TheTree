@@ -257,9 +257,6 @@ paths:
         Lists the OAuth providers configured for the project, including
         disabled ones and their status. The client secret is never
         returned. Requires a project membership (member or above).
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -286,9 +283,6 @@ paths:
         secret is encrypted at rest and never returned. Requires a project
         admin or owner. Enabling/disabling happens via
         `/oauth-providers/{oauth_provider_id}/enable|disable`.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       requestBody:
@@ -322,9 +316,6 @@ paths:
         field left out is kept as-is; the secret cannot be read back and is
         only replaced when a new one is sent. Requires a project admin or
         owner.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
       requestBody:
@@ -351,9 +342,6 @@ paths:
         Hard-deletes the project's OAuth provider configuration. Blocks
         new logins via this provider; already-linked external identities
         remain valid. Requires a project admin or owner.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
       x-problems: [insufficient-role, not-found]
@@ -371,9 +359,6 @@ paths:
         Blocks new logins via this provider for the project. Users who
         already linked an external identity with it can still log in.
         Requires a project admin or owner.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
       x-problems: [insufficient-role, not-found]
@@ -394,9 +379,6 @@ paths:
       description: |
         Re-enables an OAuth provider for the project, allowing new logins
         again. Requires a project admin or owner.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
       x-problems: [insufficient-role, not-found]

@@ -37,9 +37,6 @@ paths:
         Lists the actors registered in the project. The authenticated
         actor must be a user or member of the project (project-scoped
         service accounts included). Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -68,9 +65,6 @@ paths:
         client. The email of a user banned from the project stays taken.
         A `human` needs a place like a sign-up does: a project that isn't
         verified and is full answers 403 sign-ups-closed.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       requestBody:
@@ -102,9 +96,6 @@ paths:
         Actors outside the project or not found are omitted from `items`.
         The authenticated actor must be a project backend (API key or
         service/machine actor) or project member. Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       requestBody:
@@ -137,9 +128,6 @@ paths:
         Fetches a single actor from the project by ID. The authenticated
         actor must be a user or member of the project (project-scoped
         service accounts included). Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
@@ -162,9 +150,6 @@ paths:
         actor from the project by email address. The authenticated actor
         must be a user or member of the project (project-scoped service
         accounts included). Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/ActorEmail'

@@ -179,9 +179,6 @@ paths:
         The project's users with a ban in effect, newest first, for its owner
         and admins. A ban outlives a deleted account. To find whose it is,
         look for the person's email with `email`.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/BannedEmail'
@@ -220,9 +217,6 @@ paths:
         IdentityX refuses every session at once, and no refresh works. An app
         that verifies access tokens by itself still takes one until it
         expires, so end the person's session in your app too.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
@@ -248,9 +242,6 @@ paths:
       description: |
         For the project's owner and admins. The person can sign in or sign up
         again, and gets an email. Sessions from before don't come back.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'

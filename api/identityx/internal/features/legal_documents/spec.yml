@@ -261,9 +261,6 @@ paths:
         organization's owner) accepted the current project agreement, and
         until when they have. For the project's owner and admins. The owner
         accepts it at `POST /legal-documents/project_agreement/acceptances`.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -357,9 +354,6 @@ paths:
 
         A published version never changes, and its text stays public. A major
         can be withdrawn until it takes effect.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -408,9 +402,6 @@ paths:
       description: |
         Who accepted which version, when and how, newest first, for the project's owner and admins.
         The records of deleted accounts stay on the list, without an email.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -498,9 +489,6 @@ paths:
       description: |
         The text in progress, for the project's owner and admins. Each document
         has at most one draft.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -522,9 +510,6 @@ paths:
 
         Saving a scheduled draft takes it off its schedule, since what was
         approved for that day changed.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -548,9 +533,6 @@ paths:
       summary: Delete a project's draft
       description: |
         Deletes the draft, scheduled or not.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -573,9 +555,6 @@ paths:
         publish any more, or the text is already the current version, the
         draft stays, off its schedule, and the project's owner gets an in-app
         notification.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -601,9 +580,6 @@ paths:
       summary: Take a project's draft off its schedule
       description: |
         Keeps the draft and drops its day. A draft without one is answered as it is.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -646,9 +622,6 @@ paths:
         through a later major. For the project's owner and
         admins. `active_users` is the number to confirm when publishing a
         major.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -671,9 +644,6 @@ paths:
         project's owner and admins: `acceptance_id`, `user_id`, `email`,
         `document`, `version`, `language`, `content_hash`, `source`, `accepted_at`. The
         export is written to the audit log.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
