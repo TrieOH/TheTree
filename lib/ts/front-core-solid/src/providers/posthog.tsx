@@ -1,47 +1,20 @@
+import { cleanAnalyticsUrl } from "@trieoh/front-core/analytics"
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid"
 import type { CaptureResult, PostHog, PostHogConfig as SDKConfig } from "posthog-js"
-import { createEffect, onSettled, type ParentProps } from "solid-js"
+import { createEffect, createSignal, onCleanup, onSettled, type ParentProps } from "solid-js"
 
 export const ANALYTICS_OPT_OUT_KEY = "trieoh:analytics:opt-out"
-
-const SENSITIVE_PARAMS = new Set([
-  "token",
-  "code",
-  "state",
-  "access_token",
-  "refresh_token",
-  "data_access_token",
-])
-
-function stripSensitiveQueryParams(rawUrl: unknown): unknown {
-  if (typeof rawUrl !== "string" || !rawUrl.includes("?")) return rawUrl
-  try {
-    const parsed = new URL(rawUrl, "https://placeholder.local")
-    let changed = false
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (SENSITIVE_PARAMS.has(key.toLowerCase())) {
-        parsed.searchParams.delete(key)
-        changed = true
-      }
-    }
-    if (!changed) return rawUrl
-    return rawUrl.startsWith("http")
-      ? parsed.toString()
-      : `${parsed.pathname}${parsed.search}${parsed.hash}`
-  } catch {
-    return rawUrl
-  }
-}
 
 function sanitizeEvent(
   event: CaptureResult | null,
   userBeforeSend?: SDKConfig["before_send"],
 ): CaptureResult | null {
   if (!event) return null
+  if (isAnalyticsOptedOut()) return null
   if (event.properties) {
-    for (const key of ["$current_url", "$referrer", "$pathname"]) {
+    for (const key of ["$current_url", "$referrer", "$pathname", "$initial_current_url", "$initial_referrer", "$entry_current_url", "$entry_referrer", "$href"]) {
       if (key in event.properties) {
-        event.properties[key] = stripSensitiveQueryParams(event.properties[key])
+        event.properties[key] = cleanAnalyticsUrl(event.properties[key])
       }
     }
   }
@@ -77,6 +50,7 @@ export function setAnalyticsOptOut(optedOut: boolean): void {
       // Ignore storage failures in restricted contexts.
     }
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("trieoh:analytics"))
   if (!client?.__loaded) return
   if (optedOut) client.opt_out_capturing()
   else client.opt_in_capturing()
@@ -115,17 +89,23 @@ export function AuthenticatedPostHogProvider(
   props: ParentProps<{ config: PostHogConfig }>,
 ) {
   const { auth, isAuthenticated, isInitializing } = useAuth()
+  const [optedOut, setOptedOut] = createSignal(isAnalyticsOptedOut())
+  const update = () => setOptedOut(isAnalyticsOptedOut())
+  if (typeof window !== "undefined") {
+    window.addEventListener("trieoh:analytics", update)
+    onCleanup(() => window.removeEventListener("trieoh:analytics", update))
+  }
 
   createEffect(
     () => {
       if (isInitializing()) return undefined
-      const subject = isAuthenticated() ? auth.profile() : null
+      const subject = isAuthenticated() && !optedOut() ? auth.profile() : null
       return subject?.id ?? null
     },
     (id) => {
       if (id === undefined) return
       if (id && !isAnalyticsOptedOut()) {
-        initPostHog(props.config)
+        initPostHog(props.config, true)
       }
       identify(id ?? undefined)
     },
@@ -156,7 +136,7 @@ function whenIdle(task: () => void) {
   }
 }
 
-function initPostHog(config: PostHogConfig) {
+function initPostHog(config: PostHogConfig, authenticatedOnly = false) {
   // SSR renders the provider too, and a placeholder key means "not configured"
   if (
     typeof window === "undefined" ||
@@ -172,6 +152,7 @@ function initPostHog(config: PostHogConfig) {
 
   whenIdle(() => {
     void import("posthog-js").then(({ default: posthog }) => {
+      if (authenticatedOnly && (!identity || isAnalyticsOptedOut())) return
       if (!posthog.__loaded) {
         const userBeforeSend = config.options?.before_send
         posthog.init(config.key, {
@@ -180,7 +161,7 @@ function initPostHog(config: PostHogConfig) {
           capture_pageview: config.capturePageview ?? "history_change",
           defaults: "2026-05-30",
           ...config.options,
-          before_send: (event) => sanitizeEvent(event, userBeforeSend),
+          before_send: (event) => authenticatedOnly && !identity ? null : sanitizeEvent(event, userBeforeSend),
         })
       }
       client = posthog

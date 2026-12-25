@@ -5,6 +5,7 @@
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
+    "./analytics": "./src/analytics.ts",
     ".": "./src/index.ts",
     "./auth/bff/core": "./src/auth/bff/core.ts",
     "./auth/bff/client": "./src/auth/bff/client.ts",

@@ -112,3 +112,9 @@ describe("AuthenticatedPostHogProvider", () => {
     await vi.waitFor(() => expect(h.reset).toHaveBeenCalled());
   });
 });
+
+it("removes auth query and fragment credentials from analytics URLs", async () => {
+  const {cleanAnalyticsUrl}=await import("@trieoh/front-core/analytics");
+  expect(cleanAnalyticsUrl("/auth/verify?token=secret&keep=ok#access_token=also-secret")).toBe("/auth/verify?keep=ok");
+  expect(cleanAnalyticsUrl("https://app.test/auth?data_access_token=limited&state=a&code=b")).toBe("https://app.test/auth");
+});

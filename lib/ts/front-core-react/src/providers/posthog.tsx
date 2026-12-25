@@ -1,45 +1,18 @@
+import { cleanAnalyticsUrl } from "@trieoh/front-core/analytics"
 import { useAuth } from "@trieoh/identityx-sdk-ts-react"
 import posthog, { type CaptureResult } from "posthog-js"
 import { PostHogProvider as BasePostHogProvider } from "posthog-js/react"
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useSyncExternalStore, type ReactNode } from "react"
 
 export const ANALYTICS_OPT_OUT_KEY = "trieoh:analytics:opt-out"
 
-const SENSITIVE_PARAMS = new Set([
-  "token",
-  "code",
-  "state",
-  "access_token",
-  "refresh_token",
-  "data_access_token",
-])
-
-function stripSensitiveQueryParams(rawUrl: unknown): unknown {
-  if (typeof rawUrl !== "string" || !rawUrl.includes("?")) return rawUrl
-  try {
-    const parsed = new URL(rawUrl, "https://placeholder.local")
-    let changed = false
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (SENSITIVE_PARAMS.has(key.toLowerCase())) {
-        parsed.searchParams.delete(key)
-        changed = true
-      }
-    }
-    if (!changed) return rawUrl
-    return rawUrl.startsWith("http")
-      ? parsed.toString()
-      : `${parsed.pathname}${parsed.search}${parsed.hash}`
-  } catch {
-    return rawUrl
-  }
-}
-
 function sanitizeEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event) return null
+  if (isAnalyticsOptedOut()) return null
   if (event.properties) {
-    for (const key of ["$current_url", "$referrer", "$pathname"]) {
+    for (const key of ["$current_url", "$referrer", "$pathname", "$initial_current_url", "$initial_referrer", "$entry_current_url", "$entry_referrer", "$href"]) {
       if (key in event.properties) {
-        event.properties[key] = stripSensitiveQueryParams(event.properties[key])
+        event.properties[key] = cleanAnalyticsUrl(event.properties[key])
       }
     }
   }
@@ -64,6 +37,7 @@ export function setAnalyticsOptOut(optedOut: boolean): void {
       // Ignore storage failures in restricted contexts.
     }
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("trieoh:analytics"))
   if (!posthog.__loaded) return
   if (optedOut) posthog.opt_out_capturing()
   else posthog.opt_in_capturing()
@@ -79,7 +53,13 @@ export interface PostHogConfig {
   personProfiles?: "identified_only" | "always" | "never"
 }
 
-function initReactPostHog(config: PostHogConfig) {
+function subscribePreference(update: () => void) {
+  window.addEventListener("trieoh:analytics", update)
+  return () => window.removeEventListener("trieoh:analytics", update)
+}
+
+let signedIn = false
+function initReactPostHog(config: PostHogConfig, authenticatedOnly = false) {
   if (
     typeof window === "undefined" ||
     !config.key ||
@@ -94,7 +74,7 @@ function initReactPostHog(config: PostHogConfig) {
     person_profiles: config.personProfiles ?? "identified_only",
     capture_pageview: config.capturePageview ?? "history_change",
     defaults: "2026-05-30",
-    before_send: sanitizeEvent,
+    before_send: event => authenticatedOnly && !signedIn ? null : sanitizeEvent(event),
   })
 }
 
@@ -120,11 +100,13 @@ export function AuthenticatedPostHogProvider({
   children: ReactNode
 }) {
   const { auth, isAuthenticated } = useAuth()
-  const subject = isAuthenticated ? auth.profile() : null
+  const optedOut = useSyncExternalStore(subscribePreference, isAnalyticsOptedOut, () => true)
+  const subject = isAuthenticated && !optedOut ? auth.profile() : null
 
   useEffect(() => {
+    signedIn = !!subject?.id
     if (subject?.id && !isAnalyticsOptedOut()) {
-      initReactPostHog(config)
+      initReactPostHog(config, true)
       if (posthog.__loaded) {
         posthog.identify(subject.id)
       }
