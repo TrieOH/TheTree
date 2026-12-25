@@ -1,6 +1,10 @@
 import Shield from "~icons/lucide/shield";
 import { createFileRoute } from "@tanstack/solid-router";
-import { fetchLegalDocument, useQuery } from "@trieoh/front-core-solid";
+import {
+  fetchLegalDocument,
+  LegalDocumentState,
+  useQuery,
+} from "@trieoh/front-core-solid";
 import { Show } from "solid-js";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
@@ -56,25 +60,25 @@ function PrivacyRoute() {
 
   return (
     <Show
-      when={!docQuery().isPending || !projectId}
-      fallback={<p>Carregando…</p>}
+      when={!projectId || (!docQuery().isPending && !docQuery().isError)}
+      fallback={
+        <div class="mx-auto max-w-[76ch] px-4 py-8">
+          <LegalDocumentState
+            locale="pt"
+            loading={docQuery().isPending}
+            failed={docQuery().isError}
+            retry={() => void docQuery().refetch()}
+          />
+        </div>
+      }
     >
-      <Show
-        when={!docQuery().isError}
-        fallback={
-          <button onClick={() => void docQuery().refetch()}>
-            Não foi possível carregar o documento. Tentar novamente
-          </button>
-        }
-      >
-        <LegalPage
-          icon={<Shield class="size-5" />}
-          title="Política de Privacidade"
-          description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
-          sections={fallbackSections}
-          document={docQuery().data}
-        />
-      </Show>
+      <LegalPage
+        icon={<Shield class="size-5" />}
+        title="Política de Privacidade"
+        description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
+        sections={fallbackSections}
+        document={docQuery().data}
+      />
     </Show>
   );
 }

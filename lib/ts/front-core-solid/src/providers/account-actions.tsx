@@ -5,12 +5,24 @@ import {
   httpBffTransport,
   type IdentityProblem,
 } from "@trieoh/front-core/auth/bff/client";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { Button, Markdown } from "@trieoh/ui-solid";
-import { createSignal, Show } from "solid-js";
+import {
+  AuthLayout,
+  AuthUIProvider,
+  Heading,
+  useAuth,
+} from "@trieoh/identityx-sdk-ts-solid";
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  Markdown,
+  Skeleton,
+  Switch,
+} from "@trieoh/ui-solid";
+import { createSignal, createUniqueId, Show } from "solid-js";
 import { useQuery } from "./tanstack-query";
 import { fetchLegalDocument, legalText } from "../lib/legal-documents";
-import { isAnalyticsOptedOut, setAnalyticsOptOut } from "./posthog";
+import { useAnalyticsOptOut, setAnalyticsOptOut } from "./posthog";
 
 export function AccountActions(props: {
   locale: "pt" | "en";
@@ -20,17 +32,13 @@ export function AccountActions(props: {
   const pt = () => props.locale === "pt";
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
-  const [enabled, setEnabled] = createSignal(!isAnalyticsOptedOut());
+  const optedOut = useAnalyticsOptOut();
+  const enabled = () => !optedOut();
+  const [confirming, setConfirming] = createSignal(false);
+  const id = createUniqueId();
+  const closeLabel = () => (pt() ? "Encerrar conta" : "Close account");
   async function run(close: boolean) {
-    if (
-      close &&
-      !window.confirm(
-        pt()
-          ? "Encerrar sua conta e sair de todos os dispositivos?"
-          : "Close your account and sign out everywhere?",
-      )
-    )
-      return;
+    if (busy()) return;
     setBusy(true);
     setError("");
     try {
@@ -44,37 +52,99 @@ export function AccountActions(props: {
         (props.onSignOut ?? (() => location.replace("/")))();
       }
     } catch (e) {
+      setConfirming(false);
       setError(e instanceof Error ? e.message : "Request failed");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <section class="flex flex-col items-start gap-4 py-4">
+    <section class="w-full space-y-3 py-4">
       <Show when={!props.token}>
-        <label>
-          <input
-            type="checkbox"
+        <div class="relative flex items-center justify-between gap-5 rounded-2xl border border-border bg-card p-4">
+          <div class="min-w-0">
+            <label
+              for={id}
+              class="cursor-pointer text-sm font-semibold after:absolute after:inset-0"
+            >
+              {pt() ? "Análise de uso" : "Usage analytics"}
+            </label>
+            <p
+              id={id + "-description"}
+              class="mt-1 text-xs leading-relaxed text-muted-foreground"
+            >
+              {enabled()
+                ? pt()
+                  ? "Após o login, usamos o ID da conta para analisar o uso, sem enviar seu e-mail."
+                  : "After sign-in, usage analytics uses your account ID without your email."
+                : pt()
+                  ? "Desativada neste navegador."
+                  : "Off in this browser."}
+            </p>
+          </div>
+          <Switch
+            id={id}
+            aria-describedby={id + "-description"}
             checked={enabled()}
-            onChange={(e) => {
-              setEnabled(e.currentTarget.checked);
-              setAnalyticsOptOut(!e.currentTarget.checked);
+            onChange={(next) => {
+              setAnalyticsOptOut(!next);
             }}
-          />{" "}
-          {pt() ? "Permitir análise de uso" : "Allow usage analytics"}
-        </label>
+          />
+        </div>
       </Show>
-      <Button disabled={busy()} onClick={() => void run(false)}>
-        {pt() ? "Baixar meus dados" : "Download my data"}
-      </Button>
-      <Button
-        variant="outline"
-        disabled={busy()}
-        onClick={() => void run(true)}
-      >
-        {pt() ? "Encerrar conta" : "Close account"}
-      </Button>
-      <p role="alert">{error()}</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          disabled={busy()}
+          onClick={() => void run(false)}
+        >
+          {pt() ? "Baixar meus dados" : "Download my data"}
+        </Button>
+        <Button
+          variant="ghost"
+          class="text-destructive"
+          disabled={busy()}
+          onClick={() => setConfirming(true)}
+        >
+          {closeLabel()}
+        </Button>
+      </div>
+      <Show when={error()}>
+        <p class="text-sm text-destructive" role="alert">
+          {error()}
+        </p>
+      </Show>
+      <Dialog
+        open={confirming()}
+        role="alertdialog"
+        size="sm"
+        preventClose={busy()}
+        onOpenChange={setConfirming}
+        title={pt() ? "Encerrar sua conta?" : "Close your account?"}
+        description={
+          pt()
+            ? "Sua conta será desativada e você sairá de todos os dispositivos. Baixe seus dados antes de continuar se quiser guardar uma cópia."
+            : "Your account will be deactivated and you will be signed out everywhere. Download your data first if you want a copy."
+        }
+        footer={
+          <>
+            <Button
+              variant="outline"
+              disabled={busy()}
+              onClick={() => setConfirming(false)}
+            >
+              {pt() ? "Cancelar" : "Cancel"}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy()}
+              onClick={() => void run(true)}
+            >
+              {closeLabel()}
+            </Button>
+          </>
+        }
+      />
     </section>
   );
 }
@@ -87,41 +157,116 @@ export function BlockedAccount(props: {
   const { auth } = useAuth();
   const pt = () => props.locale === "pt";
   return (
-    <main class="mx-auto flex max-w-lg flex-col gap-4 p-8">
-      <h1 class="text-2xl font-semibold">
-        {blockMessage(props.problem, pt())}
-      </h1>
-      <p>{props.problem.reason}</p>
-      <Show when={props.problem.contact_email}>
-        {(email) => (
-          <p>
-            {pt()
-              ? "Para contestar, baixar dados ou pedir exclusão, escreva para "
-              : "For an appeal, data copy or deletion, contact "}
-            <a href={"mailto:" + email()}>{email()}</a>
-          </p>
-        )}
-      </Show>
-      <Show when={props.problem.data_access_token}>
-        {(token) => (
-          <AccountActions
-            locale={props.locale}
-            token={token()}
-            onSignOut={props.onSignOut}
+    <AuthUIProvider locale={pt() ? "pt-BR" : "en"}>
+      <AuthLayout>
+        <section class="relative z-10 w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
+          <Heading
+            compact={false}
+            title={blockMessage(props.problem, pt())}
+            subtitle={
+              props.problem.error_id === "sign-ups-closed"
+                ? pt()
+                  ? "Se já tem conta, você ainda pode entrar."
+                  : "You can still sign in with an existing account."
+                : pt()
+                  ? "O acesso a esta conta está indisponível."
+                  : "Access to this account is unavailable."
+            }
           />
-        )}
-      </Show>
-      <Button
-        onClick={async () => {
-          if (props.problem.error_id !== "sign-ups-closed")
-            await auth.logout({ forceLogout: true });
-          clearBlock();
-          (props.onSignOut ?? (() => location.replace("/auth")))();
-        }}
-      >
-        {pt() ? "Voltar ao login" : "Back to sign in"}
-      </Button>
-    </main>
+          <Show when={props.problem.reason}>
+            <p class="rounded-xl bg-muted p-4 text-sm wrap-anywhere">
+              {props.problem.reason}
+            </p>
+          </Show>
+          <Show when={props.problem.contact_email}>
+            {(email) => (
+              <p>
+                {pt()
+                  ? "Para contestar, baixar dados ou pedir exclusão, escreva para "
+                  : "For an appeal, data copy or deletion, contact "}
+                <a
+                  class="font-medium underline underline-offset-4 wrap-anywhere"
+                  href={"mailto:" + email()}
+                >
+                  {email()}
+                </a>
+              </p>
+            )}
+          </Show>
+          <Show when={props.problem.data_access_token}>
+            {(token) => (
+              <AccountActions
+                locale={props.locale}
+                token={token()}
+                onSignOut={props.onSignOut}
+              />
+            )}
+          </Show>
+          <Button
+            onClick={async () => {
+              if (props.problem.error_id !== "sign-ups-closed")
+                await auth.logout({ forceLogout: true });
+              clearBlock();
+              (props.onSignOut ?? (() => location.replace("/auth")))();
+            }}
+          >
+            {pt() ? "Voltar ao login" : "Back to sign in"}
+          </Button>
+        </section>
+      </AuthLayout>
+    </AuthUIProvider>
+  );
+}
+
+export function LegalDocumentState(props: {
+  locale: "pt" | "en";
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
+}) {
+  const pt = () => props.locale === "pt";
+  return (
+    <Show
+      when={!props.loading}
+      fallback={
+        <div role="status" class="space-y-4 py-6">
+          <span class="sr-only">
+            {pt() ? "Carregando documento…" : "Loading document…"}
+          </span>
+          <Skeleton class="h-10 w-2/3" />
+          <Skeleton class="h-5 w-full" />
+          <Skeleton class="h-5 w-5/6" />
+          <Skeleton class="h-5 w-3/4" />
+        </div>
+      }
+    >
+      <EmptyState
+        glow={false}
+        title={
+          props.failed
+            ? pt()
+              ? "Não foi possível carregar o documento"
+              : "Could not load the document"
+            : pt()
+              ? "Documento ainda não publicado"
+              : "Not published yet"
+        }
+        description={
+          props.failed
+            ? pt()
+              ? "Confira sua conexão e tente novamente."
+              : "Check your connection and try again."
+            : undefined
+        }
+        action={
+          <Show when={props.failed}>
+            <Button variant="outline" onClick={props.retry}>
+              {pt() ? "Tentar novamente" : "Try again"}
+            </Button>
+          </Show>
+        }
+      />
+    </Show>
   );
 }
 
@@ -141,13 +286,12 @@ export function LegalPage(props: {
       <Show
         when={query().data}
         fallback={
-          <p>
-            {query().isPending
-              ? "Loading…"
-              : query().isError
-                ? "Could not load document."
-                : "No published document."}
-          </p>
+          <LegalDocumentState
+            locale="en"
+            loading={query().isPending}
+            failed={query().isError}
+            retry={() => void query().refetch()}
+          />
         }
       >
         {(doc) => (

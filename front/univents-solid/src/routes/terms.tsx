@@ -1,6 +1,10 @@
 import FileText from "~icons/lucide/file-text";
 import { createFileRoute } from "@tanstack/solid-router";
-import { fetchLegalDocument, useQuery } from "@trieoh/front-core-solid";
+import {
+  fetchLegalDocument,
+  LegalDocumentState,
+  useQuery,
+} from "@trieoh/front-core-solid";
 import { Show } from "solid-js";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
@@ -51,25 +55,25 @@ function TermsRoute() {
 
   return (
     <Show
-      when={!docQuery().isPending || !projectId}
-      fallback={<p>Carregando…</p>}
+      when={!projectId || (!docQuery().isPending && !docQuery().isError)}
+      fallback={
+        <div class="mx-auto max-w-[76ch] px-4 py-8">
+          <LegalDocumentState
+            locale="pt"
+            loading={docQuery().isPending}
+            failed={docQuery().isError}
+            retry={() => void docQuery().refetch()}
+          />
+        </div>
+      }
     >
-      <Show
-        when={!docQuery().isError}
-        fallback={
-          <button onClick={() => void docQuery().refetch()}>
-            Não foi possível carregar o documento. Tentar novamente
-          </button>
-        }
-      >
-        <LegalPage
-          icon={<FileText class="size-5" />}
-          title="Termos de uso"
-          description="Conheça as condições de uso da plataforma ao navegar, participar de eventos ou realizar uma compra."
-          sections={fallbackSections}
-          document={docQuery().data}
-        />
-      </Show>
+      <LegalPage
+        icon={<FileText class="size-5" />}
+        title="Termos de uso"
+        description="Conheça as condições de uso da plataforma ao navegar, participar de eventos ou realizar uma compra."
+        sections={fallbackSections}
+        document={docQuery().data}
+      />
     </Show>
   );
 }
