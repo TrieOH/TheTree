@@ -56,7 +56,7 @@ Then it runs the request through the harness's strict middleware (`httpserver.St
 | 1 | `operationMiddleware` | Writes the operation ID into the slot |
 | 2 | `TraceMiddleware` | Opens one span named after the operation, like `CreateStep`. Only a 5xx marks it failed, because a 4xx is the caller's mistake. |
 | 3 | `AuthDispatch` | Runs the chain `d.Chains` built from the operation's `security` and `x-scope`. Public operations skip it. An operation with no chain at all fails closed with a 500. |
-| 4 | `ValidateMiddleware` | Checks the body against its `validate` tags |
+| 4 | `ValidateMiddleware` | Normalizes the body's values, then checks them against their `validate` tags and the rules of their types |
 
 ## 4. Handler, operation, query
 

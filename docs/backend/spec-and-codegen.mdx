@@ -49,18 +49,42 @@ type CreateFormStepInput struct {
 	FormID       uuid.UUID `json:"-"`
 	Title        string    `json:"title"         validate:"required"`
 	Description  *string   `json:"description"`
-	PositionHint int       `json:"position_hint" validate:"required,min=1"`
+	PositionHint Position  `json:"position_hint" validate:"required"`
 }
 ```
 
 - **The type and the `json` tag** give the field's type and name. A pointer can be null, and `omitempty` means it may be missing. A field with `json:"-"` never reaches clients. Here it's the path's ID, which the generated handler fills in.
 - **The `validate` tag** gives the rules: `min`, `max`, `email`, `url`, `oneof` and our own `passwd`. Every request is checked against it before its handler runs.
+- **The type** can bring its own rules, like `Position` here, so its fields only say `required`. See [Types with rules](#types-with-rules).
 - **`// @ text`** is the description clients read. Any other comment stays private.
 - **`// @example`, `// @type` and `// @format`** say what the type and the tag can't.
 
 In a request, a field is required when its tag says `required`, or when it isn't a pointer and has no `omitempty`. The `required` tag also refuses `0`, `false` and `""`, so leave it out of a price that can be zero.
 
 An edit to a struct can change the API. `just ts contract api/informd` lists what your branch changes for clients, and the commit hook prints it too. `just ts help models` has every rule.
+
+### Types with rules
+
+Some values mean the same wherever they appear: an email is an email in every route. Give those a type instead of repeating their rules on each field. A type has up to three methods, and the server runs them on every request body in this order:
+
+| Method | What it does |
+| --- | --- |
+| `Normalize() T` | Optional. Puts the value in its one form. `values.Email` drops spaces and capitals. |
+| `Rules() string` | The rules, in the words of a `validate` tag. `just gen` writes them into the spec, so return a plain text. |
+| `Validate() error` | Optional. Checks what no rule can say, like a reserved name. |
+
+The kit has the ones every backend shares, in `kit/values`: `Email`, `URL`, `Image`, `Password` and `Slug`. A backend's own live in its `models/values.go`:
+
+```go
+// Position is where a step or a field comes, from 1.
+type Position int
+
+func (Position) Rules() string { return "min=1" }
+```
+
+Keep a one-off limit, like `max=200` on a name, in the field's tag.
+
+Use `values.Image` for a picture, never a `url` rule. Fields like `logo_url` usually hold the file's place in our storage (`events/<id>/logo/<id>-scti.jpeg`), and the front adds the address before it.
 
 ## The extensions we use
 

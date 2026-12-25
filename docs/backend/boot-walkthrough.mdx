@@ -544,7 +544,7 @@ The loop wraps the handler in the `StrictStack` list in order, so the last one i
 1. `operationMiddleware` writes `CreateStep` into the slot, so a problem written later knows which operation answered it.
 2. `TraceMiddleware` opens a span named `CreateStep`. Everything below shows up inside it.
 3. `AuthDispatch` runs the chain `d.Chains` built for `CreateStep`. It verifies the bearer token and stores the caller's identity on the context. This is the first token this process has seen, so the identityx module fetches IdentityX's signing keys now (see step 5).
-4. `ValidateMiddleware` checks the body against its `validate` tags.
+4. `ValidateMiddleware` normalizes the body's values, then checks them against their `validate` tags and the rules of their types.
 
 If any of these rejects the request, the error goes to `WriteError`, and Informd's own code never runs.
 
