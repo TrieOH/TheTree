@@ -2,6 +2,7 @@ export { AuthContextUpdater } from "./providers/auth-context"
 export {
   AuthenticatedPostHogProvider,
   isAnalyticsOptedOut,
+  useAnalyticsOptOut,
   PostHogProvider,
   setAnalyticsOptOut,
 } from "./providers/posthog"

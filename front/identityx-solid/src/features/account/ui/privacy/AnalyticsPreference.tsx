@@ -1,14 +1,14 @@
 import {
-  isAnalyticsOptedOut,
+  useAnalyticsOptOut,
   setAnalyticsOptOut,
 } from "@trieoh/front-core-solid";
-import { createSignal } from "solid-js";
 import BarChart3 from "~icons/lucide/bar-chart-3";
 import { SettingToggle } from "../SettingToggle";
 
 /** Kept in this browser, so it works even when the API doesn't. */
 export function AnalyticsPreference() {
-  const [enabled, setEnabled] = createSignal(!isAnalyticsOptedOut());
+  const optedOut = useAnalyticsOptOut();
+  const enabled = () => !optedOut();
 
   return (
     <SettingToggle
@@ -16,13 +16,12 @@ export function AnalyticsPreference() {
       title="Usage analytics"
       description={(on) =>
         on
-          ? "Anonymous product analytics is on after sign-in (account ID only, never your email)."
+          ? "After sign-in, usage analytics uses your account ID without your email."
           : "Usage analytics is turned off on this browser."
       }
       checked={enabled()}
       onChange={(next) => {
         setAnalyticsOptOut(!next);
-        setEnabled(next);
       }}
     />
   );
