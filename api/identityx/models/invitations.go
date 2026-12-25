@@ -97,41 +97,11 @@ type CreateOrganizationInvitationInput struct {
 	Role           InvitationRole `json:"role"  validate:"required,oneof=member admin owner"`
 }
 
-type ListOrganizationInvitationsInput struct {
-	OrganizationID uuid.UUID
-	Status         *InvitationStatus
-}
-
-type RevokeOrganizationInvitationInput struct {
-	OrganizationID uuid.UUID
-	InvitationID   uuid.UUID
-}
-
-type ResendOrganizationInvitationInput struct {
-	OrganizationID uuid.UUID
-	InvitationID   uuid.UUID
-}
-
 // @ Request body for creating a project invitation.
 type CreateProjectInvitationInput struct {
 	ProjectID uuid.UUID      `json:"-"`
 	Email     values.Email   `json:"email" validate:"required"`
 	Role      InvitationRole `json:"role"  validate:"required,oneof=member admin owner"`
-}
-
-type ListProjectInvitationsInput struct {
-	ProjectID uuid.UUID
-	Status    *InvitationStatus
-}
-
-type RevokeProjectInvitationInput struct {
-	ProjectID    uuid.UUID
-	InvitationID uuid.UUID
-}
-
-type ResendProjectInvitationInput struct {
-	ProjectID    uuid.UUID
-	InvitationID uuid.UUID
 }
 
 // @ Request body for accepting an invitation by raw token.

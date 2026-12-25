@@ -373,36 +373,36 @@ func (o *Operations) enqueueInvitationEmail(ctx context.Context, t target, inv *
 	}
 }
 
-func (o *Operations) ListOrganizationInvitations(ctx context.Context, in models.ListOrganizationInvitationsInput) ([]models.Invitation, error) {
-	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+func (o *Operations) ListOrganizationInvitations(ctx context.Context, organizationID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &in.OrganizationID, Status: (*string)(in.Status)})
+	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &organizationID, Status: (*string)(status)})
 }
 
-func (o *Operations) ListProjectInvitations(ctx context.Context, in models.ListProjectInvitationsInput) ([]models.Invitation, error) {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+func (o *Operations) ListProjectInvitations(ctx context.Context, projectID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{ProjectID: &in.ProjectID, Status: (*string)(in.Status)})
+	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{ProjectID: &projectID, Status: (*string)(status)})
 }
 
-func (o *Operations) RevokeOrganizationInvitation(ctx context.Context, in models.RevokeOrganizationInvitationInput) error {
-	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+func (o *Operations) RevokeOrganizationInvitation(ctx context.Context, organizationID, invitationID uuid.UUID) error {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return err
 	}
-	return o.revoke(ctx, in.InvitationID, in.OrganizationID)
+	return o.revoke(ctx, invitationID, organizationID)
 }
 
-func (o *Operations) RevokeProjectInvitation(ctx context.Context, in models.RevokeProjectInvitationInput) error {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+func (o *Operations) RevokeProjectInvitation(ctx context.Context, projectID, invitationID uuid.UUID) error {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return err
 	}
-	return o.revoke(ctx, in.InvitationID, in.ProjectID)
+	return o.revoke(ctx, invitationID, projectID)
 }
 
 func (o *Operations) revoke(ctx context.Context, invitationID, targetID uuid.UUID) error {
@@ -424,20 +424,20 @@ func (o *Operations) revoke(ctx context.Context, invitationID, targetID uuid.UUI
 	return nil
 }
 
-func (o *Operations) ResendOrganizationInvitation(ctx context.Context, caller *models.Identity, in models.ResendOrganizationInvitationInput) (*models.Invitation, error) {
-	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+func (o *Operations) ResendOrganizationInvitation(ctx context.Context, caller *models.Identity, organizationID, invitationID uuid.UUID) (*models.Invitation, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.resend(ctx, caller, in.InvitationID, in.OrganizationID)
+	return o.resend(ctx, caller, invitationID, organizationID)
 }
 
-func (o *Operations) ResendProjectInvitation(ctx context.Context, caller *models.Identity, in models.ResendProjectInvitationInput) (*models.Invitation, error) {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+func (o *Operations) ResendProjectInvitation(ctx context.Context, caller *models.Identity, projectID, invitationID uuid.UUID) (*models.Invitation, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.resend(ctx, caller, in.InvitationID, in.ProjectID)
+	return o.resend(ctx, caller, invitationID, projectID)
 }
 
 // resend emails the invitation again with a new token, so the old link stops

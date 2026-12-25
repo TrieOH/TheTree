@@ -51,12 +51,6 @@ type NotificationList struct {
 	UnreadCount int64 `json:"unread_count"`
 }
 
-type ListNotificationsInput struct {
-	Unread *bool
-	Cursor *uuid.UUID
-	Limit  *int
-}
-
 // RefundRate is how much one seller refunded lately.
 type RefundRate struct {
 	SellerID       uuid.UUID

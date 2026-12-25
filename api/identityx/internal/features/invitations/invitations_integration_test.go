@@ -244,9 +244,7 @@ func (f *invDBFixture) testPreviewAndInviterVisibility(t *testing.T, inv *models
 func (f *invDBFixture) testResendRotatesToken(t *testing.T, inv *models.Invitation, oldToken string) {
 	t.Helper()
 	ctx := context.Background()
-	resent, err := f.invOps.ResendOrganizationInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ResendOrganizationInvitationInput{
-		OrganizationID: f.org.ID, InvitationID: inv.ID,
-	})
+	resent, err := f.invOps.ResendOrganizationInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), f.org.ID, inv.ID)
 	if err != nil {
 		t.Fatalf("resend: %v", err)
 	}
@@ -335,9 +333,7 @@ func (f *invDBFixture) testRevokeLifecycle(t *testing.T) {
 		t.Fatalf("create inv3: %v", err)
 	}
 	thirdToken := f.lastToken(t)
-	err = f.invOps.RevokeOrganizationInvitation(actorCtx(f.owner), models.RevokeOrganizationInvitationInput{
-		OrganizationID: f.org.ID, InvitationID: inv3.ID,
-	})
+	err = f.invOps.RevokeOrganizationInvitation(actorCtx(f.owner), f.org.ID, inv3.ID)
 	if err != nil {
 		t.Fatalf("revoke inv3: %v", err)
 	}
@@ -403,9 +399,7 @@ func (f *invDBFixture) testExpiryCleanup(t *testing.T, newActor *models.Actor, i
 	}
 
 	expiredStatus := new(models.InvitationStatusExpired)
-	listed, err := f.invOps.ListOrganizationInvitations(actorCtx(f.owner), models.ListOrganizationInvitationsInput{
-		OrganizationID: f.org.ID, Status: expiredStatus,
-	})
+	listed, err := f.invOps.ListOrganizationInvitations(actorCtx(f.owner), f.org.ID, expiredStatus)
 	if err != nil || len(listed) != 1 || listed[0].Status != models.InvitationStatusExpired {
 		t.Fatalf("expected expired invitation in list, got %+v (err=%v)", listed, err)
 	}
@@ -548,9 +542,7 @@ func (f *invDBFixture) testProjectPreview(t *testing.T, inv *models.Invitation, 
 func (f *invDBFixture) testProjectResend(t *testing.T, inv *models.Invitation, oldToken string) {
 	t.Helper()
 	ctx := context.Background()
-	resent, err := f.invOps.ResendProjectInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ResendProjectInvitationInput{
-		ProjectID: f.project.ID, InvitationID: inv.ID,
-	})
+	resent, err := f.invOps.ResendProjectInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), f.project.ID, inv.ID)
 	if err != nil {
 		t.Fatalf("resend project invitation: %v", err)
 	}
@@ -662,9 +654,7 @@ func (f *invDBFixture) testProjectRevoke(t *testing.T) {
 		t.Fatalf("create inv3: %v", err)
 	}
 	thirdToken := f.lastToken(t)
-	err = f.invOps.RevokeProjectInvitation(actorCtx(f.owner), models.RevokeProjectInvitationInput{
-		ProjectID: f.project.ID, InvitationID: inv3.ID,
-	})
+	err = f.invOps.RevokeProjectInvitation(actorCtx(f.owner), f.project.ID, inv3.ID)
 	if err != nil {
 		t.Fatalf("revoke project inv3: %v", err)
 	}
@@ -758,9 +748,7 @@ func (f *invDBFixture) testProjectExpiryCleanup(t *testing.T, newActor *models.A
 	}
 
 	expiredStatus := new(models.InvitationStatusExpired)
-	listed, err := f.invOps.ListProjectInvitations(actorCtx(f.owner), models.ListProjectInvitationsInput{
-		ProjectID: f.project.ID, Status: expiredStatus,
-	})
+	listed, err := f.invOps.ListProjectInvitations(actorCtx(f.owner), f.project.ID, expiredStatus)
 	if err != nil || len(listed) != 1 || listed[0].Status != models.InvitationStatusExpired {
 		t.Fatalf("expected expired project invitation in list, got %+v (err=%v)", listed, err)
 	}
