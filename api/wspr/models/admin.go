@@ -14,7 +14,8 @@ type Admin struct {
 }
 
 type LoginInput struct {
-	Email    string `json:"email"    validate:"required"`
+	Email string `json:"email" validate:"required"`
+	// @format password
 	Password string `json:"password" validate:"required"`
 }
 
@@ -24,5 +25,6 @@ type Session struct {
 }
 
 type Me struct {
+	// @example sophia
 	Handle string `json:"handle"`
 }
