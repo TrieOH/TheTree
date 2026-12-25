@@ -172,6 +172,10 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	if err != nil {
 		return err
 	}
+	err = guardLegal(auth, cfg.LegalAcceptanceRequired)
+	if err != nil {
+		return err
+	}
 	// Capture raw body before strict-server decoding so webhook handlers see
 	// the exact bytes for signature verification.
 	openapi.Mount(r, srv, auth, httpserver.CaptureRawBody("/webhooks/"))

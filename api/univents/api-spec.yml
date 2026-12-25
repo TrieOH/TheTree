@@ -192,7 +192,7 @@ externalDocs:
 # for an operation that takes parameters or a body, a validation problem.
 x-before-handler:
   schemes:
-    bearerAuth: [unauthenticated, invalid-token, token-expired, email-not-verified]
+    bearerAuth: [unauthenticated, invalid-token, token-expired, legal-acceptance-overdue, email-not-verified]
     apiKeyAuth: [unauthenticated, api-keys-not-accepted]
 
 security:

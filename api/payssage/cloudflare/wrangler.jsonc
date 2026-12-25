@@ -92,6 +92,9 @@
 		"TEST_MODE": "false",
 		"IDENTITY_X_URL": "https://api.identityx.trieoh.com",
 		"IDENTITY_X_PROJECT_ID": "01a0026c-f093-7f7d-b751-a54a7d9b42d0",
+		// Refuses people who missed the deadline to accept the terms or the
+		// privacy policy (ADR-0031). Turn it on together with IdentityX's.
+		"LEGAL_ACCEPTANCE_REQUIRED": "false",
 		"SMTP_FROM": "payssage@trieoh.com",
 		"SMTP_HOST": "smtp.mx.cloudflare.net",
 		"SMTP_PORT": "465",
