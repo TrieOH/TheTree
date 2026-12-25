@@ -24,15 +24,18 @@ export function projectProfilesBatchQueryOptions(
       signal: AbortSignal;
     }): Promise<Record<string, ActorProfile>> => {
       if (sorted.length === 0) return {};
-      const result = await batchGetProjectProfiles(
-        projectId,
-        { actor_ids: sorted },
-        { signal },
-      );
-      const profiles = result.status === 200 ? result.data.items : [];
-      return Object.fromEntries(
-        profiles.map((profile) => [profile.actor_id, profile]),
-      );
+      const entries: Record<string, ActorProfile> = {};
+      // The API takes up to 200 ids at a time.
+      for (let start = 0; start < sorted.length; start += 200) {
+        const result = await batchGetProjectProfiles(
+          projectId,
+          { actor_ids: sorted.slice(start, start + 200) },
+          { signal },
+        );
+        const profiles = result.status === 200 ? result.data.items : [];
+        for (const profile of profiles) entries[profile.actor_id] = profile;
+      }
+      return entries;
     },
   };
 }

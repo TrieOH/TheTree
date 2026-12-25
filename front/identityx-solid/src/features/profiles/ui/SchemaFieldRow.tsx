@@ -95,10 +95,9 @@ export function SchemaFieldRow(props: {
           aria-label="Field type"
           searchable={false}
           value={props.field.type}
-          options={FIELD_TYPE_OPTIONS.map((item) => ({
-            value: item.value,
-            label: item.label,
-          }))}
+          options={FIELD_TYPE_OPTIONS.filter(
+            (item) => item.value !== "other" || props.field.type === "other",
+          ).map((item) => ({ value: item.value, label: item.label }))}
           onChange={(value) => {
             if (
               value === "string" ||

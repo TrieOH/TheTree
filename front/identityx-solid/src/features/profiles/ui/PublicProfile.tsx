@@ -17,10 +17,11 @@ import MapPin from "~icons/lucide/map-pin";
 import Mail from "~icons/lucide/mail";
 import LinkIcon from "~icons/lucide/link";
 import ArrowUpRight from "~icons/lucide/arrow-up-right";
-import { PageHeader } from "@/features/admin/shell/PageHeader";
+import { TopBar } from "@/features/admin/shell/TopBar";
 import { artwork } from "../model/artwork";
 
 import { httpStatus } from "@/features/admin/shell/errors";
+import { LoadError } from "@/features/admin/shell/LoadError";
 
 const socialLinks: Partial<Record<string, { label: string; icon: Component }>> =
   {
@@ -62,35 +63,33 @@ export function PublicProfile(props: {
     query().data === null || httpStatus(query().error) === 404;
   const missingLabel = () =>
     props.organization ? "Organization not found" : "Profile not found";
-  const projectMessage = () => {
-    if (projects().isError) return "Could not load projects.";
-    return projects().isPending
-      ? "Loading projects…"
-      : "No public projects yet.";
-  };
+  const projectMessage = () =>
+    projects().isPending ? "Loading projects…" : "No public projects yet.";
   return (
     <div class="ix min-h-svh bg-background font-body text-foreground">
-      <PageHeader />
+      <TopBar title={"@" + props.handle} />
       <main class="mx-auto max-w-4xl space-y-8 px-4 py-6 sm:px-8 sm:py-12">
         <Show
           when={!query().isError && query().data}
           fallback={
-            <section class="space-y-3 rounded-2xl border border-border bg-card p-10 text-center">
-              <Show
-                when={!query().isPending}
-                fallback={<p role="status">Loading profile…</p>}
-              >
-                <h1 class="text-xl font-semibold">
-                  {missing() ? missingLabel() : "Could not load profile"}
-                </h1>
+            <Show
+              when={query().isPending || missing()}
+              fallback={
+                <LoadError
+                  what="this profile"
+                  error={query().error}
+                  onRetry={() => void query().refetch()}
+                />
+              }
+            >
+              <section class="space-y-3 rounded-2xl border border-border bg-card p-10 text-center">
                 <Show
-                  when={missing()}
-                  fallback={
-                    <Button onClick={() => void query().refetch()}>
-                      Try again
-                    </Button>
-                  }
+                  when={!query().isPending}
+                  fallback={<p role="status">Loading profile…</p>}
                 >
+                  <h1 class="font-heading text-xl font-semibold">
+                    {missingLabel()}
+                  </h1>
                   <p class="text-sm text-muted-foreground">
                     This profile is private or does not exist.
                   </p>
@@ -98,8 +97,8 @@ export function PublicProfile(props: {
                     Back to IdentityX
                   </Link>
                 </Show>
-              </Show>
-            </section>
+              </section>
+            </Show>
           }
         >
           {(record) => {
@@ -234,9 +233,21 @@ export function PublicProfile(props: {
                       <For
                         each={projects().data}
                         fallback={
-                          <p class="col-span-full rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                            {projectMessage()}
-                          </p>
+                          <Show
+                            when={projects().isError}
+                            fallback={
+                              <p class="col-span-full rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                                {projectMessage()}
+                              </p>
+                            }
+                          >
+                            <LoadError
+                              class="col-span-full"
+                              what="projects"
+                              error={projects().error}
+                              onRetry={() => void projects().refetch()}
+                            />
+                          </Show>
                         }
                       >
                         {(project) => {
