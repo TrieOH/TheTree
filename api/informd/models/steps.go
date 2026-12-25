@@ -16,7 +16,7 @@ type Step struct {
 type UpdateStepRequest struct {
 	Description  *string   `json:"description"`
 	ID           uuid.UUID `json:"id"            validate:"required"`
-	PositionHint int       `json:"position_hint" validate:"required,min=1"`
+	PositionHint Position  `json:"position_hint" validate:"required"`
 	Title        string    `json:"title"         validate:"required"`
 }
 
@@ -25,5 +25,5 @@ type CreateFormStepInput struct {
 	FormID       uuid.UUID `json:"-"`
 	Title        string    `json:"title"         validate:"required"`
 	Description  *string   `json:"description"`
-	PositionHint int       `json:"position_hint" validate:"required,min=1"`
+	PositionHint Position  `json:"position_hint" validate:"required"`
 }

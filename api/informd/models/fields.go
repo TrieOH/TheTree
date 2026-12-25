@@ -99,7 +99,7 @@ type CreateFieldInput struct {
 	Key          string          `json:"key"           validate:"required"`
 	Title        string          `json:"title"         validate:"required"`
 	Description  *string         `json:"description"`
-	PositionHint int             `json:"position_hint" validate:"required,min=1"`
+	PositionHint Position        `json:"position_hint" validate:"required"`
 	Required     bool            `json:"required"`
 	Type         FieldType       `json:"type"          validate:"required"`
 	Placeholder  *map[string]any `json:"placeholder"`
@@ -130,7 +130,7 @@ type UpdateFieldRequest struct {
 	ID           uuid.UUID                       `json:"id"                      validate:"required"`
 	Key          string                          `json:"key"                     validate:"required"`
 	Placeholder  *map[string]any                 `json:"placeholder"`
-	PositionHint int                             `json:"position_hint"           validate:"required,min=1"`
+	PositionHint Position                        `json:"position_hint"           validate:"required"`
 	Required     bool                            `json:"required"`
 	SelectConfig *CreateFieldSelectConfigRequest `json:"select_config,omitempty"`
 	Title        string                          `json:"title"                   validate:"required"`

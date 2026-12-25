@@ -29,7 +29,7 @@ func (o *Operations) BulkEditSteps(ctx context.Context, formID uuid.UUID, body [
 		return sqlc.BulkEditStepsParams{
 			Title:        s.Title,
 			Description:  s.Description,
-			PositionHint: s.PositionHint,
+			PositionHint: int(s.PositionHint),
 			ID:           s.ID,
 			FormID:       formID,
 		}
@@ -41,7 +41,7 @@ func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormSt
 		FormID:       payload.FormID,
 		Title:        payload.Title,
 		Description:  payload.Description,
-		PositionHint: payload.PositionHint,
+		PositionHint: int(payload.PositionHint),
 	}
 	err := validator.Validate(step)
 	if err != nil {
