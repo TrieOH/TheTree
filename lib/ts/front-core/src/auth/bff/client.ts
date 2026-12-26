@@ -376,8 +376,10 @@ export function createBffAuthAdapter(
               email,
               ...(options.projectId ? { project_id: options.projectId } : {}),
             }),
-          resetPassword: (token: string, password: string) =>
-            proxyResponse<void>("resetPassword", "/auth/reset-password", "POST", { token, password }),
+          resetPassword: (token: string, password: string, options?: { revokeApiKeys?: boolean }) =>
+            proxyResponse<void>("resetPassword", "/auth/reset-password", "POST", {
+              token, password, ...(options?.revokeApiKeys ? { revoke_api_keys: true } : {}),
+            }),
           verifyEmail: async (token: string) => {
             const response = await proxyResponse<void>(
               "verifyEmail",

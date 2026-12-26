@@ -13,6 +13,7 @@ import UserPlus from "~icons/lucide/user-plus";
 import { formatTimestamp } from "@/features/domains/model";
 
 const NOTIFICATION_TITLES: Record<string, string> = {
+  api_keys_left: "API keys still active",
   org_invitation: "Organization invitation",
   project_invitation: "Project invitation",
   legal_document_published: "Legal document published",
@@ -39,7 +40,7 @@ const NOTIFICATION_ICONS = [
   [/^legal_/, FileText],
   [/banned/, Ban],
   [/report/, Flag],
-  [/warning|limit/, TriangleAlert],
+  [/warning|limit|api_keys_left/, TriangleAlert],
   [/verification/, ShieldCheck],
 ] as const;
 
@@ -54,6 +55,10 @@ function notificationTitle(kind: string): string {
 }
 
 function notificationSummary(item: Notification): string {
+  if (item.kind === "api_keys_left") {
+    const { project_name, keys } = item.payload;
+    return `A member left or was banned from ${project_name}. ${keys} API ${Number(keys) === 1 ? "key they created is" : "keys they created are"} still active. Review and revoke any that are no longer needed.`;
+  }
   return String(
     item.payload.target_name ??
       item.payload.project_name ??

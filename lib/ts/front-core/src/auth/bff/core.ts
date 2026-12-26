@@ -439,6 +439,34 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
     return refreshTokens();
   }
 
+  async function fetchIdentity(
+    operation: "introspect" | "introspectApiKey",
+    headers: HeadersInit,
+  ) {
+    const response = await observedFetch(
+      operation,
+      joinURL(config.identityX.baseURL, "/auth/introspect"),
+      { headers },
+      { timeout: true },
+    );
+    return normalize(response, await readAnswer<BffIntrospectResponse>(response));
+  }
+
+  async function introspectApiKey(apiKey: string) {
+    const result = await fetchIdentity("introspectApiKey", { "X-API-KEY": apiKey });
+    const { projectId } = config.identityX;
+    if (!result.success || !projectId) return result;
+
+    // IdentityX identifies the key globally. Project-scoped apps must check ownership.
+    if (result.data?.subject?.project_id === projectId) return result;
+
+    return {
+      success: false,
+      code: 401,
+      message: "Invalid API key for this project",
+    };
+  }
+
   return {
     async isSetupDone(): Promise<ServerAuthResult> {
       const response = await observedFetch(
@@ -453,36 +481,14 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
     async introspect(
       apiKey?: string,
     ): Promise<ServerProxyResult<BffIntrospectResponse>> {
-      if (apiKey) {
-        const response = await observedFetch(
-          "introspectApiKey",
-          joinURL(config.identityX.baseURL, "/auth/introspect"),
-          { headers: { "X-API-KEY": apiKey } },
-          { timeout: true },
-        );
-        return normalize(
-          response,
-          await readAnswer<BffIntrospectResponse>(response),
-        );
-      }
+      if (apiKey) return introspectApiKey(apiKey);
 
       const resolution = await validTokens();
       if (!resolution.success) return resolution.error;
 
-      const response = await observedFetch(
-        "introspect",
-        joinURL(config.identityX.baseURL, "/auth/introspect"),
-        {
-          headers: {
-            Authorization: `Bearer ${resolution.tokens.access_token}`,
-          },
-        },
-        { timeout: true },
-      );
-      return normalize(
-        response,
-        await readAnswer<BffIntrospectResponse>(response),
-      );
+      return fetchIdentity("introspect", {
+        Authorization: `Bearer ${resolution.tokens.access_token}`,
+      });
     },
 
     async setup(email: string, password: string): Promise<ServerAuthResult> {

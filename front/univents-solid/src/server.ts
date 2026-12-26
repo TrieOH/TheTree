@@ -1,3 +1,5 @@
+import { accountSecurityPath } from "./features/auths/lib/account-security";
+import { handleSecurity } from "./features/auths/api/security-handler";
 import { TRACES_INGEST_PATH } from "@trieoh/front-core/tracing/constants";
 import { handleTracesIngest } from "@trieoh/front-core/tracing/ingest";
 import { BFF_PATH, handleBffRequest } from "./features/auths/api/bff-handler";
@@ -10,6 +12,8 @@ export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "POST") {
+      if (url.pathname === accountSecurityPath) return handleSecurity(request, env, ctx);
+
       if (url.pathname === BFF_PATH) {
         return handleBffRequest(request, env, ctx);
       }

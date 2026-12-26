@@ -1,3 +1,4 @@
+import { Checkbox } from "@trieoh/ui-solid/auth";
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { useAuthUI, Button, FormInput, LinkButton } from "./Shared";
@@ -5,6 +6,7 @@ import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernResetPasswordProps {
   token: string;
+  revokeApiKeysLabel?: string;
   onSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   signInRedirect?: () => void;
@@ -14,6 +16,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
   const ui = useAuthUI();
   const { auth } = useAuth();
   const [password, setPassword] = createSignal("");
+  const [revoke, setRevoke] = createSignal(false);
   const [confirm, setConfirm] = createSignal("");
   const [error, setError] = createSignal("");
   const [loading, setLoading] = createSignal(false);
@@ -27,7 +30,9 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
     setError("");
     setLoading(true);
     try {
-      const result = await auth.resetPassword(props.token, password());
+      const result = await auth.resetPassword(props.token, password(), {
+        revokeApiKeys: revoke(),
+      });
       if (result.success) {
         setSuccess(true);
         await props.onSuccess?.(result.message);
@@ -72,6 +77,17 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
           />
         </div>
 
+        {props.revokeApiKeysLabel && (
+          <Checkbox
+            variant="plain"
+            position="left"
+            alignment="start"
+            label={props.revokeApiKeysLabel}
+            checked={revoke()}
+            onChange={setRevoke}
+            disabled={loading() || success()}
+          />
+        )}
         <Button
           type="submit"
           disabled={loading() || success()}

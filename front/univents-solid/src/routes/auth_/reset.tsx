@@ -46,6 +46,7 @@ function ResetPasswordPage() {
     >
       {search().token ? (
         <ModernResetPassword
+          revokeApiKeysLabel="Revogar também minhas chaves de API"
           token={search().token}
           onSuccess={handleSuccess}
           onFailed={handleFailure}

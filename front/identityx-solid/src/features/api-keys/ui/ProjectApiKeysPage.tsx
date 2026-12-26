@@ -1,8 +1,10 @@
 import type { APIKey } from "@trieoh/identityx-api/schemas";
 import { useQuery } from "@trieoh/front-core-solid";
 import { Badge, Button, Combobox, CopyButton } from "@trieoh/ui-solid";
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import Ban from "~icons/lucide/ban";
+import { projectActorsQueryOptions } from "@/features/projects/api";
+import { actorName } from "@/features/projects/model/actor";
 import { Panel } from "@/features/admin/shell/Panel";
 import { formatShortDate as date } from "@trieoh/shared-utils";
 import { Records } from "@/features/admin/shell/Records";
@@ -32,6 +34,16 @@ function keyStatus(item: APIKey): "Revoked" | "Expired" | "Active" {
 
 export function ProjectApiKeysPage(props: { projectId: string }) {
   const query = useQuery(() => projectApiKeysQueryOptions(props.projectId));
+  const actors = useQuery(() => projectActorsQueryOptions(props.projectId));
+  const byId = createMemo(
+    () => new Map((actors().data ?? []).map((actor) => [actor.id, actor])),
+  );
+  const subjectLabel = (item: APIKey) => {
+    const actor = byId().get(item.subject_id);
+    if (!actor) return item.subject_id;
+    const name = actorName(actor);
+    return name === actor.id ? actor.id : `${name} · ${actor.id}`;
+  };
   const [creating, setCreating] = createSignal(false);
   const [revoking, setRevoking] = createSignal<APIKey>();
   const [statusFilter, setStatusFilter] = createSignal("");
@@ -55,7 +67,13 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
             emptyTitle="No API keys"
             empty="Create an API key for server-to-server authentication."
             filterKey={statusFilter()}
-            filterFields={["name", "display_prefix", keyStatus]}
+            filterFields={[
+              "name",
+              "display_prefix",
+              subjectLabel,
+              (item) => item.created_with ?? "",
+              keyStatus,
+            ]}
             actions={
               <Show when={items().length > 0 || statusFilter()}>
                 <Combobox
@@ -93,6 +111,14 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
                     <span class="block truncate" title={item.name}>
                       {item.name}
                     </span>
+                    <div class="font-mono text-xs text-muted-foreground">
+                      <div class="break-all">Subject: {subjectLabel(item)}</div>
+                      <div class="break-all">
+                        {item.created_with
+                          ? `Created with key: ${item.created_with}`
+                          : `Created by: ${item.created_by ?? "Unknown account"}`}
+                      </div>
+                    </div>
                   </div>
                 ),
               },
@@ -165,6 +191,7 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
           <RevokeApiKeyDialog
             projectId={props.projectId}
             apiKey={apiKey}
+            subjectType={byId().get(apiKey.subject_id)?.type}
             close={() => setRevoking(undefined)}
           />
         )}

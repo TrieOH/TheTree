@@ -86,6 +86,7 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
             />
             <AccessSelect
               caption="Key subject"
+              required
               value={subject()}
               onChange={setSubject}
               searchPlaceholder="Name, email or ID"

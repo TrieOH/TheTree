@@ -1,3 +1,5 @@
+import { AccountSecurity } from "@/features/profile/ui/config/AccountSecurity";
+import KeyIcon from "~icons/lucide/key-round";
 import { Button } from "@trieoh/ui-solid";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { createSignal, onSettled, untrack } from "solid-js";
@@ -104,6 +106,11 @@ function ProfileConfigPage() {
       value: "account",
       title: <AccordionTitle icon={User} title="Conta e dados da sessão" />,
       content: <><AccountSessionContent /><AccountActions locale="pt" /></>,
+    },
+    {
+      value: "security",
+      title: <AccordionTitle icon={KeyIcon as unknown as IconComponent} title="Senha e chaves de API" />,
+      content: <AccountSecurity />,
     },
     {
       value: "logout",

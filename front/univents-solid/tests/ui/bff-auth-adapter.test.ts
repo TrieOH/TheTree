@@ -102,3 +102,14 @@ it("routes project documents and account operations to IdentityX without redirec
   await authFetcher.get("/events");
   expect(calls.at(-1)?.input).not.toHaveProperty("target");
 });
+
+it("only revokes API keys on password reset when requested", async () => {
+  const { auth } = createAuth();
+  await auth.resetPassword("token", "password");
+  await auth.resetPassword("token", "password", { revokeApiKeys: true });
+  expect(calls[0]?.input).toMatchObject({ path: "/auth/reset-password", target: "identityx" });
+  expect(calls[0]?.input).not.toHaveProperty("body.revoke_api_keys");
+  expect(calls[1]?.input).toMatchObject({
+    body: { token: "token", password: "password", revoke_api_keys: true },
+  });
+});
