@@ -171,7 +171,7 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 		DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: f.Jobs,
 	})
 	f.oauthOps = oauth_providers.New(oauth_providers.Deps{
-		DB: w.DB, Authz: w.Authz, Tokens: tokensMgr, Legal: legalOps, Gate: gate, Audit: w.Audit,
+		DB: w.DB, Authz: w.Authz, Tokens: tokensMgr, Gate: gate, Audit: w.Audit,
 		Invitations: invitationOps, Client: resty.New(), Meta: provider.meta(), Vault: testseed.Vault,
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: "plat-google", ClientSecret: "s"},
@@ -554,7 +554,7 @@ func TestOAuthUnverifiedProviderEmailDoesNotLink(t *testing.T) {
 	email := "unvouched@example.com"
 	f.register(t, email, "S3curePassw0rd!", nil)
 	f.provider.asUnverified("google-unvouched", email)
-	wantProblem(t, f.oauthSignIn(t, nil), http.StatusConflict, "email-taken-for-scope")
+	wantProblem(t, f.oauthSignIn(t, nil), http.StatusUnauthorized, "oauth-email-unverified")
 	if f.actorByEmail(t, email, nil).PasswordHash == nil {
 		t.Fatal("the password must survive")
 	}

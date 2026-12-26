@@ -127,10 +127,14 @@ paths:
         replaces the actor's password. The token is HMAC-signed,
         purpose-scoped, expires after a short TTL, and is consumed on
         first use — a consumed token is dead and a new link must be
-        requested.
+        requested. Changing the account's email ends the links sent to the
+        old one.
+
+        Every session of the account ends. If nobody had verified its
+        email, the link does, and the providers linked before are removed.
       security: []
       requestBody: !body ResetPasswordRequest
-      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found, already-blacklisted, password-queue-full]
+      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found, already-blacklisted, legal-already-accepted, password-queue-full]
       responses:
         204: !empty
 

@@ -167,13 +167,6 @@ func (o *Operations) ObserveAcceptances(ctx context.Context, actor *models.Actor
 	}
 }
 
-// Disown stops counting what was accepted on the account, in the caller's
-// transaction. An account registered with an email nobody proved goes to
-// whoever proves it (ADR-0027), and they accepted nothing yet.
-func (o *Operations) Disown(ctx context.Context, actorID uuid.UUID) error {
-	return o.DB.DisownLegalAcceptances(ctx, actorID)
-}
-
 // AcceptPlatformLegalDocument records that the signed-in platform human
 // accepts the version shown to them.
 func (o *Operations) AcceptPlatformLegalDocument(ctx context.Context, caller *models.Identity, kind models.LegalDocumentKind, version string, language *models.LegalLanguage) (*models.LegalAcceptance, error) {

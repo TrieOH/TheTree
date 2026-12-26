@@ -9,7 +9,6 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -94,7 +93,6 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{World: w, t: t, project: project, ops: New(Deps{
 		DB: w.DB, Authz: w.Authz, Vault: testseed.Vault, PlatformCreds: platformGoogle,
 		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}),
-		Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher}),
 		Client: resty.New(), Meta: testProviderMeta(t),
 	})}
 }

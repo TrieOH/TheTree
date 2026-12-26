@@ -43,11 +43,13 @@ paths:
         One account per email per scope: when no account has linked this
         provider account yet but a human account with the provider's email
         exists in the scope, the provider is linked to that account and the
-        caller signs in to it. If that account was registered with a
-        password whose email was never verified, the password is removed
-        and the account marked verified (its other sessions end), so
-        whoever pre-registered the email cannot keep using it; the owner
-        then sets a fresh password. `has_password` in the response says
+        caller signs in to it. If nobody had verified that account's
+        email, its password and its other providers are removed, its
+        sessions end and it is marked verified, so whoever pre-registered
+        the email cannot keep using it; the owner then sets a fresh
+        password. When the provider says its email isn't verified, only a
+        provider account linked before signs in: anybody else gets 401
+        oauth-email-unverified. `has_password` in the response says
         whether a password still has to be set. A state started by
         `/auth/identities/{provider}/connect` (a link flow) is refused here
         as a state mismatch.
@@ -82,7 +84,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [project-agreement-overdue, project-banned, account-banned, sign-ups-closed, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
+      x-problems: [project-agreement-overdue, project-banned, account-banned, sign-ups-closed, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-email-unverified, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
       responses:
         201: !json UserTokensOutput
 
@@ -349,6 +351,12 @@ components:
         status: 401
         description: "Incomplete userinfo from provider."
         detail: "the OAuth provider's profile lacks an account id or an email, which IdentityX needs to sign you in; add an email to that account and try again"
+
+    OAuthEmailUnverified:
+      x-problem:
+        status: 401
+        description: "The provider doesn't vouch for the email."
+        detail: "the OAuth provider says this account's email isn't verified, so it can't be used to sign in here; verify the email with the provider and try again, or sign up with a password"
 
     OAuthGitHubEmail:
       x-problem:

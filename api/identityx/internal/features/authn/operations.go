@@ -288,14 +288,8 @@ func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in 
 	if !right {
 		return nil, errs.ErrInvalidCredentials
 	}
-	if accounts.Gone(actor) {
-		return nil, errs.ErrInvalidCredentials
-	}
-	if actor.DeactivatedAt != nil && time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
-		return nil, errs.ErrInvalidCredentials
-	}
 	// Before the login brings a deactivated account back.
-	err = o.Gate.CheckSession(ctx, actor)
+	err = o.Gate.CheckSignIn(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -560,6 +554,11 @@ func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailC
 	if err != nil {
 		return nil, nil, err
 	}
+	// The links that went to the old address.
+	err = o.DB.DeleteEmailedLinksOf(ctx, actor.ID)
+	if err != nil {
+		return nil, nil, err
+	}
 	completed, err := o.DB.CompleteEmailChangeRequest(ctx, req.ID)
 	if err != nil {
 		return nil, nil, err
@@ -661,10 +660,26 @@ func projectNamesMatch(owned []models.Project, provided []string) bool {
 	return true
 }
 
+// emailScope is the project whose links an email carries, nil for IdentityX's
+// own.
+func (o *Operations) emailScope(ctx context.Context, projectID *uuid.UUID) (*models.Project, error) {
+	if projectID == nil {
+		//nolint:nilnil // IdentityX itself has no project: a normal state
+		return nil, nil
+	}
+	return o.DB.GetProjectByID(ctx, *projectID)
+}
+
 // PostForgotPassword mints and dispatches a reset link for the actor's email.
 // It always succeeds from the caller's perspective (anti-enumeration):
 // unknown emails and passwordless (OAuth-only) accounts are silent no-ops.
 func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPasswordInput) error {
+	// Before the account, so that a project that isn't there answers the same
+	// whether or not the email has one.
+	project, err := o.emailScope(ctx, in.ProjectID)
+	if err != nil {
+		return err
+	}
 	email := string(in.Email)
 	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: email, ProjectID: in.ProjectID})
 	if err != nil {
@@ -679,13 +694,6 @@ func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPas
 		return nil
 	}
 
-	var project *models.Project
-	if in.ProjectID != nil {
-		project, err = o.DB.GetProjectByID(ctx, *in.ProjectID)
-		if err != nil {
-			return err
-		}
-	}
 	err = o.EmailSender.SendReset(ctx, actor, project)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to enqueue password reset email",
@@ -704,12 +712,21 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 	if err != nil {
 		return err
 	}
+	var proves bool
 	actor, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Actor, error) {
-		err := o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actorID, PasswordHash: &hashed})
+		actor, err := o.DB.GetActorByIDForUpdate(ctx, actorID)
 		if err != nil {
 			return nil, err
 		}
-		actor, err := o.DB.GetActorByID(ctx, actorID)
+		proves = actor.VerifiedAt == nil
+		if proves {
+			// The link went to the email, so opening it proves it.
+			err = accounts.TakeOver(ctx, o.DB, actor)
+			if err != nil {
+				return nil, err
+			}
+		}
+		err = o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actorID, PasswordHash: &hashed})
 		if err != nil {
 			return nil, err
 		}
@@ -719,6 +736,10 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 		return err
 	}
 	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserPasswordReset, actor))
+	if proves {
+		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserEmailVerified, actor))
+		accounts.Verified(ctx, o.Invitations, actor)
+	}
 	return nil
 }
 
@@ -960,6 +981,12 @@ func (o *Operations) PostVerifyEmail(ctx context.Context, in models.VerifyEmailI
 // succeeds from the caller's perspective (anti-enumeration): unknown
 // emails and already-verified accounts are silent no-ops.
 func (o *Operations) PostResendVerification(ctx context.Context, in models.ResendVerificationInput) error {
+	// Before the account, so that a project that isn't there answers the same
+	// whether or not the email has one.
+	project, err := o.emailScope(ctx, in.ProjectID)
+	if err != nil {
+		return err
+	}
 	email := string(in.Email)
 	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: email, ProjectID: in.ProjectID})
 	if err != nil {
@@ -972,13 +999,6 @@ func (o *Operations) PostResendVerification(ctx context.Context, in models.Resen
 		return nil
 	}
 
-	var project *models.Project
-	if in.ProjectID != nil {
-		project, err = o.DB.GetProjectByID(ctx, *in.ProjectID)
-		if err != nil {
-			return err
-		}
-	}
 	err = o.EmailSender.SendVerify(ctx, actor, project)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to enqueue verification email",
