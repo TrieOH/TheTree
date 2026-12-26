@@ -1,7 +1,7 @@
 import { useQuery } from "@trieoh/front-core-solid";
 import { createMemo, createSignal, Show } from "solid-js";
 import { Panel } from "@/features/admin/shell/Panel";
-import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/schema";
+import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/batch";
 import { projectActorsQueryOptions } from "../api";
 import { humanActorIds } from "../model/actor";
 import { Actors } from "./Actors";

@@ -33,7 +33,7 @@ export function useAccountProfile() {
     const previous = query().data;
     appQueryClient.setQueryData(queryKey(), data);
     void appQueryClient.invalidateQueries({
-      queryKey: profileKeys.batch([]),
+      queryKey: profileKeys.batches(),
       predicate: (entry) => entry.queryKey.includes(actorId),
     });
     for (const handle of new Set([previous?.handle, data.handle])) {

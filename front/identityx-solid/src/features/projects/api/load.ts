@@ -1,5 +1,5 @@
 import type { Actor } from "@trieoh/identityx-api/schemas";
-import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/schema";
+import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/batch";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { loadQueries } from "@/shared/lib/route-data";
 import { humanActorIds } from "../model/actor";

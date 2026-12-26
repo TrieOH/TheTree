@@ -7,7 +7,7 @@ import {
   profileDisplayName,
 } from "@/features/profiles/api";
 import { handlePattern } from "@/features/profiles/api/handle";
-import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/schema";
+import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/batch";
 import type { Person } from "@/features/profiles/ui/PersonSelect";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { actorName, shortId } from "../model/actor";
