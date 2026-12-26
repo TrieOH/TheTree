@@ -1,28 +1,28 @@
 import { changeMemberRole, transferWorkspace } from "../api/membership";
-import { canManageMember } from "./member-permissions";
+import { AddMemberDialog } from "@/features/organizations/ui/AddMemberDialog";
+import { MemberRoleMenu } from "./MemberRoleMenu";
+import {
+  canInviteMember,
+  canManageMember,
+  transferableOrganizationId,
+  type MemberItem,
+} from "./member-permissions";
 import { MemberIdentity } from "./MemberIdentity";
 import { invitationKeys } from "../api/query-keys";
 import { Invitations } from "./Invitations";
 import { leaveOrganization, leaveProject } from "@trieoh/identityx-api";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { httpMessage } from "./errors";
-import type {
-  OrganizationMember,
-  ProjectMember,
-} from "@trieoh/identityx-api/schemas";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
-  Badge,
   Button,
   Card,
   Combobox,
   Dialog,
-  Popover,
   toast,
 } from "@trieoh/ui-solid";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import Calendar from "~icons/lucide/calendar-days";
-import ChevronDown from "~icons/lucide/chevron-down";
 import Mail from "~icons/lucide/mail";
 import {
   directoryCardLayout,
@@ -31,16 +31,11 @@ import {
 } from "../directory/DirectoryCard";
 import { DirectoryEmptyState } from "../directory/DirectoryEmptyState";
 import Users from "~icons/lucide/users";
-import Crown from "~icons/lucide/crown";
-import Shield from "~icons/lucide/shield";
-import User from "~icons/lucide/user";
 import Trash2 from "~icons/lucide/trash-2";
 import { RemoveMemberDialog } from "./RemoveMemberDialog";
 import { formatShortDate as date } from "@trieoh/shared-utils";
 import { Records } from "./Records";
 import { SectionTabs } from "./SectionTabs";
-
-type MemberItem = ProjectMember | OrganizationMember;
 
 // With the invite card, a full three by three grid. Past that a table reads faster.
 const MAX_CARDS = 8;
@@ -52,42 +47,12 @@ const roleFilterOptions = [
   { value: "member", label: "Member" },
 ];
 
-const ROLE_VARIANTS = {
-  owner: "accent",
-  admin: "warning",
-} as const;
-
-function roleVariant(role: string) {
-  const key = role.toLowerCase() as keyof typeof ROLE_VARIANTS;
-  return ROLE_VARIANTS[key] ?? ("muted" as const);
-}
-
-function RoleIcon(props: { role: string }) {
-  const lower = () => props.role.toLowerCase();
-  return (
-    <Show
-      when={lower() === "owner"}
-      fallback={
-        <Show
-          when={lower() === "admin"}
-          fallback={<User class="size-3" aria-hidden="true" />}
-        >
-          <Shield class="size-3" aria-hidden="true" />
-        </Show>
-      }
-    >
-      <Crown class="size-3" aria-hidden="true" />
-    </Show>
-  );
-}
-
 export function Members(props: {
   ownerId?: string;
   organizationId?: string;
   projectId?: string;
   data: MemberItem[];
   hideHeading?: boolean;
-  onAdd?: () => void;
 }) {
   const { auth } = useAuth();
   const [tab, setTab] = createSignal<"members" | "invitations">("members");
@@ -107,8 +72,12 @@ export function Members(props: {
   const me = createMemo(() =>
     props.data.find((member) => member.actor_id === currentActorId()),
   );
-  const manager = () => me()?.role === "owner" || me()?.role === "admin";
+  const manager = () => canInviteMember(me()?.role, "member");
+  const [inviting, setInviting] = createSignal<string>();
+  const scopeId = () => props.projectId ?? props.organizationId;
+  const canInvite = () => Boolean(scopeId()) && manager();
   function invite() {
+    if (!canInvite()) return;
     const invitations = appQueryClient.getQueryData<unknown[]>(
       invitationKeys.scope(props.organizationId, props.projectId),
     );
@@ -116,7 +85,7 @@ export function Members(props: {
       toast.error("Revoke a pending invitation first. The limit is 50.");
       return;
     }
-    props.onAdd?.();
+    setInviting(scopeId());
   }
   const [busy, setBusy] = createSignal(false);
   async function mutate<T>(
@@ -149,7 +118,7 @@ export function Members(props: {
   const handleOf = (item: MemberItem) => item.handle;
   const labelOf = (item: MemberItem) => nameOf(item) ?? item.actor_id;
 
-  const askRole = (item: MemberItem, role: "admin" | "member" | "owner") =>
+  const askRole = (item: MemberItem, role: MemberItem["role"]) =>
     setConfirming({
       title: "Change member role?",
       description: `Change ${labelOf(item)} to ${role}?`,
@@ -203,116 +172,18 @@ export function Members(props: {
     />
   );
 
-  const roleCell = (item: MemberItem) => {
-    const transferTo = () =>
-      props.ownerId === currentActorId() && item.actor_id !== currentActorId()
-        ? props.organizationId
-        : undefined;
-    const roleOptions = () => [
-      { value: "member", label: "Member" },
-      { value: "admin", label: "Admin" },
-      ...(me()?.role === "owner" ? [{ value: "owner", label: "Owner" }] : []),
-    ];
+  const roleCell = (item: MemberItem) => (
+    <MemberRoleMenu
+      item={item}
+      canManage={canManage(item)}
+      actorRole={me()?.role}
+      transferTo={transferableOrganizationId(props, currentActorId(), item.actor_id)}
+      busy={busy()}
+      onRole={(role) => askRole(item, role)}
+      onTransfer={(id) => askTransfer(item, id)}
+    />
+  );
 
-    return (
-      <div class="flex flex-wrap items-center gap-1.5">
-        <Show
-          when={canManage(item) || transferTo()}
-          fallback={
-            <Badge
-              variant={roleVariant(item.role)}
-              shape="soft"
-              class="gap-1.5 capitalize"
-            >
-              <RoleIcon role={item.role} />
-              {item.role}
-            </Badge>
-          }
-        >
-          <Popover
-            align="end"
-            width={176}
-            ariaLabel={"Change role for " + (item.email ?? item.actor_id)}
-            class="p-1 font-body text-xs"
-            trigger={(trigger) => (
-              <Button
-                {...trigger}
-                variant="outline"
-                size="sm"
-                shape="pill"
-                disabled={busy()}
-                class="h-6.5 gap-1.5 bg-muted/70 px-2.5 text-xs capitalize pointer-coarse:h-9"
-              >
-                <RoleIcon role={item.role} />
-                {item.role}
-                <ChevronDown
-                  class="size-3 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </Button>
-            )}
-          >
-            {(close) => (
-              <div class="flex flex-col gap-0.5">
-                <For each={canManage(item) ? roleOptions() : []}>
-                  {(opt) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="justify-between px-2.5 text-xs font-normal capitalize"
-                      onClick={() => {
-                        close();
-                        if (
-                          opt.value !== item.role &&
-                          (opt.value === "admin" ||
-                            opt.value === "member" ||
-                            opt.value === "owner")
-                        ) {
-                          askRole(item, opt.value);
-                        }
-                      }}
-                    >
-                      <span>{opt.label}</span>
-                      <Show when={opt.value === item.role}>
-                        <span class="size-1.5 rounded-full bg-accent" />
-                      </Show>
-                    </Button>
-                  )}
-                </For>
-                <Show when={canManage(item) && transferTo()}>
-                  <div class="my-0.5 h-px bg-border" />
-                </Show>
-                <Show when={transferTo()}>
-                  {(organizationId) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="justify-start px-2.5 text-xs font-normal"
-                      onClick={() => {
-                        const target = organizationId();
-                        close();
-                        askTransfer(item, target);
-                      }}
-                    >
-                      Transfer ownership…
-                    </Button>
-                  )}
-                </Show>
-              </div>
-            )}
-          </Popover>
-        </Show>
-        <Show when={isInherited(item)}>
-          <Badge variant="secondary" shape="soft">
-            Inherited
-          </Badge>
-        </Show>
-      </div>
-    );
-  };
-
-  const canInvite = () =>
-    Boolean(props.onAdd) && (manager() || !props.data.length);
   // Counts everyone, so searching or filtering never swaps the layout.
   const showCards = () => props.data.length <= MAX_CARDS;
   const memberGrid = () => ({
@@ -507,6 +378,17 @@ export function Members(props: {
         >
           Leave {props.projectId ? "project" : "organization"}
         </Button>
+      </Show>
+      <Show keyed when={canInvite() && inviting() === scopeId() && me()?.role}>
+        {(role) => (
+          <AddMemberDialog
+            {...(props.projectId
+              ? { projectId: props.projectId }
+              : { organizationId: props.organizationId! })}
+            actorRole={role}
+            close={() => setInviting(undefined)}
+          />
+        )}
       </Show>
       <Show keyed when={removing()}>
         {(member) => (

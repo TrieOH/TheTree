@@ -1,31 +1,23 @@
+import { LegalVersions } from "./LegalVersions";
+import { LegalAcceptances } from "./LegalAcceptances";
 import type { JSX } from "@solidjs/web";
 import { useQuery } from "@trieoh/front-core-solid";
 import { useLegalActions } from "../hooks/useLegalActions";
-import type {
-  LegalAcceptanceSource,
-  LegalChange,
-  LegalDocumentVersion,
-} from "@trieoh/identityx-api/schemas";
+import type { LegalChange } from "@trieoh/identityx-api/schemas";
 import {
-  Avatar,
   Badge,
   Button,
-  CopyButton,
-  EmptyState,
   InputLabel,
   Markdown,
-  Skeleton,
   Tabs,
   Textarea,
   cn,
 } from "@trieoh/ui-solid";
 import { accessInput } from "@/features/admin/shell/AccessFields";
-import { LoadError } from "@/features/admin/shell/LoadError";
 import { SectionTabs } from "@/features/admin/shell/SectionTabs";
-import { For, Show, createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 import Calendar from "~icons/lucide/calendar";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
-import Download from "~icons/lucide/download";
 import Eye from "~icons/lucide/eye";
 import FileText from "~icons/lucide/file-text";
 import History from "~icons/lucide/history";
@@ -36,11 +28,9 @@ import Send from "~icons/lucide/send";
 import Shield from "~icons/lucide/shield";
 import Trash2 from "~icons/lucide/trash-2";
 import TriangleAlert from "~icons/lucide/triangle-alert";
-import Undo2 from "~icons/lucide/undo-2";
 import Users from "~icons/lucide/users";
 import { formatTimestamp } from "@/features/domains/model";
 import {
-  projectLegalAcceptancesQueryOptions,
   projectLegalDocumentQueryOptions,
   projectLegalDraftQueryOptions,
   projectLegalStatsQueryOptions,
@@ -69,23 +59,15 @@ We collect only the information necessary to provide and secure your account.
 You may request a copy of your data or close your account at any time in your account settings.`,
 };
 
-const ACCEPTANCE_SOURCES: Record<LegalAcceptanceSource, string> = {
-  sign_up: "Sign-up",
-  set_password: "Password setup",
-  signed_in: "Signed in",
-  project_creation: "Project creation",
-  ownership_transfer: "Ownership transfer",
+type DraftEdits = {
+  content?: string;
+  summary?: string;
+  change?: LegalChange | "";
+  effectiveAt?: string;
+  publishOn?: string;
 };
 
-const acceptanceColumns =
-  "sm:grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,9rem)_10rem] sm:items-center sm:gap-4";
-
 type SubTab = "editor" | "versions" | "acceptances";
-
-function isWithdrawable(version: LegalDocumentVersion): boolean {
-  if (version.change !== "major" || version.withdrawn_at) return false;
-  return new Date(version.effective_at).getTime() > Date.now();
-}
 
 export function ProjectTosPage(props: { projectId: string }) {
   const [kind, setKind] = createSignal<ProjectLegalKind>("terms");
@@ -104,34 +86,12 @@ export function ProjectTosPage(props: { projectId: string }) {
   const statsQuery = useQuery(() =>
     projectLegalStatsQueryOptions(props.projectId, kind()),
   );
-  const acceptancesQuery = useQuery(() => ({
-    ...projectLegalAcceptancesQueryOptions(props.projectId, kind()),
-    enabled: subTab() === "acceptances",
-  }));
-
-  // Local editor state keyed by `${projectId}:${kind}` so switching tabs resets cleanly
-  const [edits, setEdits] = createSignal<{
-    scope: string;
-    content?: string;
-    summary?: string;
-    change?: LegalChange | "";
-    effectiveAt?: string;
-    publishOn?: string;
-  }>({ scope: "" });
-
+  const [edits, setEdits] = createSignal<{ scope: string } & DraftEdits>({ scope: "" });
   const scopeKey = () => `${props.projectId}:${kind()}`;
   const currentEdit = () =>
     edits().scope === scopeKey() ? edits() : { scope: scopeKey() };
 
-  const patchEdit = (
-    patch: Partial<{
-      content: string;
-      summary: string;
-      change: LegalChange | "";
-      effectiveAt: string;
-      publishOn: string;
-    }>,
-  ) => {
+  const patchEdit = (patch: DraftEdits) => {
     setEdits({ ...currentEdit(), ...patch, scope: scopeKey() });
   };
 
@@ -148,25 +108,23 @@ export function ProjectTosPage(props: { projectId: string }) {
   const change = (): LegalChange | "" => currentEdit().change ?? "";
 
   const effectiveAt = () =>
-    currentEdit().effectiveAt ??
-    (draftQuery().data?.effective_at
-      ? draftQuery().data!.effective_at!.slice(0, 10)
-      : "");
+    currentEdit().effectiveAt ?? draftQuery().data?.effective_at?.slice(0, 10) ?? "";
 
   const publishOn = () =>
     currentEdit().publishOn ?? draftQuery().data?.publish_on ?? "";
 
-  const {
-    activeUsers, busy, mismatchWarning, selectedVersion, setSelectedVersion, resetDocument,
-    handleSaveDraft, handlePublish, handleSchedule, handleDeleteDraft, handleSendTestEmail,
-    handleUnschedule, handleWithdraw, handleInspectVersion, handleExportCsv,
-  } = useLegalActions({
+  const actions = useLegalActions({
     projectId: () => props.projectId,
     kind, change, summary, content, effectiveAt, publishOn,
     draft: () => draftQuery().data,
     userCount: () => statsQuery().data?.active_users ?? 0,
     clear: () => setEdits({ scope: "" }),
   });
+  const {
+    activeUsers, busy, mismatchWarning, resetDocument,
+    handleSaveDraft, handlePublish, handleSchedule, handleDeleteDraft,
+    handleSendTestEmail, handleUnschedule, handleExportCsv,
+  } = actions;
 
   return (
     <div class="flex flex-col gap-5">
@@ -484,272 +442,21 @@ export function ProjectTosPage(props: { projectId: string }) {
       </Show>
 
       <Show when={subTab() === "versions"}>
-        <div class="flex flex-col gap-5">
-          <div class="overflow-hidden rounded-xl border border-border bg-card">
-            <Show
-              when={!versionsQuery().isPending}
-              fallback={<ListSkeleton />}
-            >
-              <Show
-                when={(versionsQuery().data?.length ?? 0) > 0}
-                fallback={
-                  <Show
-                    when={versionsQuery().isError}
-                    fallback={
-                      <EmptyState
-                        variant="plain"
-                        glow={false}
-                        class="[&_h3]:font-heading [&_h3]:text-sm [&_p]:text-xs"
-                        title="No published versions yet"
-                        description="Publish the first one from the Editor tab."
-                      />
-                    }
-                  >
-                    <LoadError
-                      variant="plain"
-                      what="published versions"
-                      error={versionsQuery().error}
-                      onRetry={() => void versionsQuery().refetch()}
-                    />
-                  </Show>
-                }
-              >
-                <ul class="divide-y divide-border">
-                  <For each={versionsQuery().data ?? []}>
-                    {(ver) => (
-                      <li
-                        class={cn(
-                          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3.5 sm:px-5",
-                          selectedVersion()?.version === ver.version &&
-                            "bg-accent/5",
-                        )}
-                      >
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="font-mono text-sm font-semibold text-foreground">
-                            v{ver.version}
-                          </span>
-                          <Badge
-                            variant={
-                              ver.change === "major" ? "outline" : "muted"
-                            }
-                            class="capitalize"
-                          >
-                            {ver.change}
-                          </Badge>
-                          <Show when={ver.version === docQuery().data?.version}>
-                            <Badge variant="success">Live</Badge>
-                          </Show>
-                          <Show when={ver.withdrawn_at}>
-                            <Badge
-                              variant="destructive"
-                              class="dark:text-destructive"
-                            >
-                              Withdrawn
-                            </Badge>
-                          </Show>
-                        </div>
-                        {/* On a phone the buttons share only the first line, and the text gets the full width. */}
-                        <div class="row-start-2 space-y-1 max-sm:col-span-2">
-                          <p class="text-[13px] text-foreground">
-                            {ver.summary}
-                          </p>
-                          <p class="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
-                            <span>
-                              Published {formatTimestamp(ver.published_at)}
-                            </span>
-                            <span aria-hidden="true" class="max-sm:hidden">
-                              ·
-                            </span>
-                            <span>
-                              Effective {formatTimestamp(ver.effective_at)}
-                            </span>
-                          </p>
-                        </div>
-                        <div class="col-start-2 row-start-1 flex items-center gap-1.5 sm:row-span-2">
-                          <Show when={isWithdrawable(ver)}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              class="px-2.5 text-xs text-destructive hover:text-destructive"
-                              disabled={busy() !== null}
-                              onClick={() => void handleWithdraw(ver.version)}
-                            >
-                              <Undo2 class="size-3.5" aria-hidden="true" />
-                              Withdraw
-                            </Button>
-                          </Show>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            class="text-xs"
-                            disabled={busy() !== null}
-                            onClick={() =>
-                              void handleInspectVersion(ver.version)
-                            }
-                          >
-                            <Eye class="size-3.5" aria-hidden="true" />
-                            View
-                          </Button>
-                        </div>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Show>
-            </Show>
-          </div>
-
-          <Show when={selectedVersion()}>
-            {(ver) => (
-              <section class="overflow-hidden rounded-xl border border-border bg-card">
-                <div class="flex items-center justify-between gap-3 border-b border-border bg-background/30 px-4 py-2 sm:px-5">
-                  <p class="min-w-0 truncate text-xs text-muted-foreground">
-                    <span class="font-mono font-semibold text-foreground">
-                      v{ver().version}
-                    </span>{" "}
-                    · {ver().summary}
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="px-2.5 text-xs"
-                    onClick={() => setSelectedVersion(null)}
-                  >
-                    Close
-                  </Button>
-                </div>
-                <div class="max-h-120 overflow-y-auto p-5 sm:p-6">
-                  <Markdown
-                    source={ver().content}
-                    class="mx-auto max-w-[72ch]"
-                  />
-                </div>
-              </section>
-            )}
-          </Show>
-        </div>
+        <LegalVersions
+          query={versionsQuery}
+          liveVersion={docQuery().data?.version}
+          actions={actions}
+        />
       </Show>
 
       <Show when={subTab() === "acceptances"}>
-        <div class="overflow-hidden rounded-xl border border-border bg-card">
-          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-5">
-            <dl class="flex flex-wrap items-center gap-x-8 gap-y-3">
-              <Stat
-                label="Active users"
-                value={statsQuery().data?.active_users ?? 0}
-              />
-              <Stat
-                label="Acceptances"
-                value={acceptancesQuery().data?.length ?? 0}
-              />
-            </dl>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy() !== null}
-              onClick={() => void handleExportCsv()}
-            >
-              <Download class="size-3.5" aria-hidden="true" />
-              {busy() === "export" ? "Exporting…" : "Export CSV"}
-            </Button>
-          </div>
-
-          <Show
-            when={!acceptancesQuery().isPending}
-            fallback={<ListSkeleton />}
-          >
-            <Show
-              when={(acceptancesQuery().data?.length ?? 0) > 0}
-              fallback={
-                <Show
-                  when={acceptancesQuery().isError}
-                  fallback={
-                    <EmptyState
-                      variant="plain"
-                      glow={false}
-                      class="[&_h3]:font-heading [&_h3]:text-sm [&_p]:text-xs"
-                      title="No acceptances yet"
-                      description="They appear here as people agree to this document."
-                    />
-                  }
-                >
-                  <LoadError
-                    variant="plain"
-                    what="acceptances"
-                    error={acceptancesQuery().error}
-                    onRetry={() => void acceptancesQuery().refetch()}
-                  />
-                </Show>
-              }
-            >
-              <div
-                class={cn(
-                  "hidden border-b border-border bg-background/40 px-5 py-2 text-xs font-medium tracking-wider text-muted-foreground uppercase sm:grid",
-                  acceptanceColumns,
-                )}
-              >
-                <span>User</span>
-                <span>Version</span>
-                <span>Source</span>
-                <span class="text-right">Accepted</span>
-              </div>
-              <ul class="divide-y divide-border text-xs">
-                <For each={acceptancesQuery().data ?? []}>
-                  {(acc) => (
-                    <li
-                      class={cn(
-                        "grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3 sm:px-5",
-                        acceptanceColumns,
-                      )}
-                    >
-                      <div class="flex min-w-0 items-center gap-3 max-sm:col-span-2">
-                        <Avatar
-                          name={acc.actor_email || "Deleted account"}
-                          class="size-8 shrink-0 rounded-full border-none bg-accent/15 text-accent"
-                        />
-                        <div class="min-w-0">
-                          <p class="truncate text-sm font-medium text-foreground">
-                            {acc.actor_email || "Deleted account"}
-                          </p>
-                          <div class="flex items-center gap-1 font-mono text-muted-foreground">
-                            <span class="truncate" title={acc.actor_id}>
-                              {acc.actor_id.slice(0, 8)}…
-                              {acc.actor_id.slice(-4)}
-                            </span>
-                            <CopyButton
-                              size="sm"
-                              class="size-5"
-                              text={acc.actor_id}
-                              label="Copy actor ID"
-                              copiedLabel="Copied"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                      <div class="flex items-center gap-1.5 max-sm:pl-11">
-                        <span class="font-mono font-medium text-foreground">
-                          v{acc.version}
-                        </span>
-                        <span class="text-muted-foreground uppercase">
-                          {acc.language}
-                        </span>
-                      </div>
-                      <span class="truncate text-muted-foreground max-sm:hidden">
-                        {ACCEPTANCE_SOURCES[acc.source] ?? acc.source}
-                      </span>
-                      <time
-                        datetime={acc.accepted_at}
-                        class="text-right text-muted-foreground tabular-nums"
-                      >
-                        {formatTimestamp(acc.accepted_at)}
-                      </time>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </Show>
-          </Show>
-        </div>
+        <LegalAcceptances
+          projectId={props.projectId}
+          kind={kind()}
+          activeUsers={statsQuery().data?.active_users ?? 0}
+          busy={busy()}
+          onExport={handleExportCsv}
+        />
       </Show>
     </div>
   );
@@ -799,26 +506,5 @@ function ChangeOption(props: {
         </span>
       </span>
     </label>
-  );
-}
-
-function Stat(props: { label: string; value: number }) {
-  return (
-    <div>
-      <dt class="text-xs text-muted-foreground">{props.label}</dt>
-      <dd class="font-heading text-xl font-semibold tracking-tight tabular-nums">
-        {props.value.toLocaleString()}
-      </dd>
-    </div>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div class="space-y-3 p-4 sm:p-5">
-      <Skeleton class="h-10 w-full" />
-      <Skeleton class="h-10 w-full" />
-      <Skeleton class="h-10 w-full" />
-    </div>
   );
 }

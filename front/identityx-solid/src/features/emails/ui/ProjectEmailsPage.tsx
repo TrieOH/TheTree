@@ -21,6 +21,15 @@ const kindIcons: Record<EmailTemplateKind, typeof MailCheck> = {
 };
 
 export function ProjectEmailsPage(props: { projectId: string }) {
+  // Each project owns its drafts and reset dialog, including during an in-flight save.
+  return (
+    <Show keyed when={props.projectId}>
+      {(id) => <ProjectEmails projectId={id} />}
+    </Show>
+  );
+}
+
+function ProjectEmails(props: { projectId: string }) {
   const query = useQuery(() =>
     projectEmailTemplatesQueryOptions(props.projectId),
   );

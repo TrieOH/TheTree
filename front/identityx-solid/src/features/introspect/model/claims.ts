@@ -30,13 +30,13 @@ function asObject(value: unknown): JsonObject {
 }
 
 function text(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
+  return Predicate.isString(value) ? value : JSON.stringify(value);
 }
 
 function date(value: unknown): string | undefined {
-  if (typeof value === "number")
+  if (Predicate.isNumber(value))
     return formatTimestamp(new Date(value * 1000).toString());
-  return typeof value === "string" ? formatTimestamp(value) : undefined;
+  return Predicate.isString(value) ? formatTimestamp(value) : undefined;
 }
 
 /** Leaves out the rows with nothing to show, and the groups left without rows. */
@@ -56,23 +56,24 @@ function groups(
 /** The project whose keys sign the token. Without one, the platform's do. */
 export function tokenProject(token: DecodedToken): string | undefined {
   const id = asObject(token.payload.subject).project_id;
-  return typeof id === "string" && UUID.test(id) ? id : undefined;
+  return Predicate.isString(id) && UUID.test(id) ? id : undefined;
 }
 
-export function isRefreshToken(token: DecodedToken) {
-  return asObject(token.payload.subject).access_jti !== undefined;
-}
+const TYPES = new Map([
+  ["human", "Person"],
+  ["service", "Service"],
+  ["machine", "Machine"],
+]);
 
-const TYPES: Record<string, string> = {
-  human: "Person",
-  service: "Service",
-  machine: "Machine",
-};
+function tokenUse(subject: JsonObject) {
+  if (!Object.keys(subject).length) return undefined;
+  return subject.access_jti !== undefined ? "Refresh token" : "Access token";
+}
 
 function subjectRows(subject: JsonObject): [string, unknown, boolean?][] {
   return [
     ["ID", subject.id, true],
-    ["Type", TYPES[text(subject.type)] ?? subject.type],
+    ["Type", TYPES.get(text(subject.type)) ?? subject.type],
     ["Email", subject.email],
     ["Email verified", date(subject.verified_at)],
     ["Project", subject.project_id ?? "IdentityX platform", Boolean(subject.project_id)],
@@ -89,12 +90,12 @@ const REGISTERED = new Set(["iss", "aud", "iat", "nbf", "exp", "jti", "subject"]
 export function tokenClaims(token: DecodedToken): ClaimGroup[] {
   const { header, payload } = token;
   const subject = asObject(payload.subject);
-  const known = Object.keys(subject).length > 0;
+  const use = tokenUse(subject);
   return groups([
     [
       "Token",
       [
-        ["Use", known ? (isRefreshToken(token) ? "Refresh token" : "Access token") : undefined],
+        ["Use", use],
         ["Issued", date(payload.iat)],
         ["Not before", date(payload.nbf)],
         ["Expires", date(payload.exp)],
@@ -104,7 +105,7 @@ export function tokenClaims(token: DecodedToken): ClaimGroup[] {
         ["Signing key", header.kid, true],
       ],
     ],
-    ["Subject", known ? subjectRows(subject) : []],
+    ["Subject", use ? subjectRows(subject) : []],
     ["Metadata", metadataRows(subject)],
     [
       "Other claims",

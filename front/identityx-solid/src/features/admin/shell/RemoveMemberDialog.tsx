@@ -2,10 +2,7 @@ import {
   removeOrganizationMember,
   removeProjectMember,
 } from "@trieoh/identityx-api";
-import type {
-  OrganizationMember,
-  ProjectMember,
-} from "@trieoh/identityx-api/schemas";
+import type { MemberItem } from "./member-permissions";
 import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId } from "solid-js";
 import { organizationKeys } from "@/features/organizations/api/query-keys";
@@ -13,8 +10,6 @@ import { projectKeys } from "@/features/projects/api/query-keys";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { accessInput } from "./AccessFields";
 import { actionError } from "./errors";
-
-export type MemberItem = ProjectMember | OrganizationMember;
 
 export function RemoveMemberDialog(props: {
   member: MemberItem;

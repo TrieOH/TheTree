@@ -39,13 +39,11 @@ import {
   organizationProjectsQueryOptions,
   organizationQueryOptions,
 } from "../api";
-import { AddMemberDialog } from "./AddMemberDialog";
 
 type TabId = "projects" | "members" | "settings";
 
 export function OrganizationPage(props: { organizationId: string }) {
   const [tab, setTab] = createSignal<TabId>("projects");
-  const [addingMember, setAddingMember] = createSignal(false);
 
   const orgsQuery = useQuery(() =>
     organizationQueryOptions(props.organizationId),
@@ -233,7 +231,6 @@ export function OrganizationPage(props: { organizationId: string }) {
                             organizationId={props.organizationId}
                             data={membersQuery().data ?? []}
                             hideHeading
-                            onAdd={() => setAddingMember(true)}
                           />
                         </Show>
                       </Show>
@@ -243,16 +240,6 @@ export function OrganizationPage(props: { organizationId: string }) {
                     </Match>
                   </Switch>
                 </div>
-
-                <Show when={addingMember()}>
-                  <AddMemberDialog
-                    organizationId={props.organizationId}
-                    close={() => setAddingMember(false)}
-                    added={() => {
-                      setAddingMember(false);
-                    }}
-                  />
-                </Show>
               </div>
             );
           }}

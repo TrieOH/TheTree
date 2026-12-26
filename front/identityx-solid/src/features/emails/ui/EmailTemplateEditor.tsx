@@ -1,11 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { useQuery } from "@trieoh/front-core-solid";
-import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
-import { putEmailTemplate } from "@trieoh/identityx-api";
-import type {
-  EffectiveEmailTemplate,
-  EmailTemplateKind,
-} from "@trieoh/identityx-api/schemas";
+import type { EffectiveEmailTemplate } from "@trieoh/identityx-api/schemas";
 import {
   Button,
   cn,
@@ -13,7 +8,6 @@ import {
   Input,
   Label,
   type DropdownMenuItem,
-  toast,
 } from "@trieoh/ui-solid";
 import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import Bold from "~icons/lucide/bold";
@@ -33,23 +27,19 @@ import RotateCcw from "~icons/lucide/rotate-ccw";
 import Save from "~icons/lucide/save";
 import Smartphone from "~icons/lucide/smartphone";
 import TriangleAlert from "~icons/lucide/triangle-alert";
-import { actionError } from "@/features/admin/shell/errors";
 import { SectionTabs } from "@/features/admin/shell/SectionTabs";
 import { projectQueryOptions } from "@/features/projects/api";
-import { appQueryClient } from "@/shared/lib/query-client";
 import { CodeEditor, type CodeEditorHandle } from "@/shared/ui/CodeEditor";
-import { emailKeys } from "../api";
 import {
   ACTION_LINK,
   EMAIL_KIND_META,
-  emailTemplateSchema,
   fillTemplate,
   renderEmailPreview,
   starterTemplate,
 } from "../model";
+import { useEmailDraft } from "../hooks/useEmailDraft";
 import { tokenizeHtml } from "../model/tokenize-html";
 
-type Draft = Partial<Record<"subject" | "body", string>>;
 
 const PREVIEW_DELAY_MS = 250;
 const endOfBody = (html: string) => {
@@ -68,32 +58,15 @@ export function EmailTemplateEditor(props: {
   onReset: () => void;
 }) {
   const subjectId = createUniqueId();
-  const [drafts, setDrafts] = createSignal<
-    Partial<Record<EmailTemplateKind, Draft>>
-  >({});
+  const { kind, subject, body, dirty, linkMissing, saving, errors, patch, discard, save } =
+    useEmailDraft(() => props.projectId, () => props.template);
   // Below xl there is room for one side at a time.
   const [pane, setPane] = createSignal<"edit" | "preview">("edit");
   const [width, setWidth] = createSignal<"desktop" | "mobile">("desktop");
-  const [saving, setSaving] = createSignal(false);
-  const [errors, setErrors] = createSignal<Draft>({});
   let editor: CodeEditorHandle | undefined;
 
-  const kind = () => props.template.kind;
   const meta = () => EMAIL_KIND_META[kind()];
-  const draft = () => drafts()[kind()];
-  const subject = () => draft()?.subject ?? props.template.subject;
-  const body = () => draft()?.body ?? props.template.body;
   const custom = () => props.template.source === "override";
-  const dirty = () =>
-    subject() !== props.template.subject || body() !== props.template.body;
-  const linkMissing = () => meta().needsLink && !body().includes(ACTION_LINK);
-
-  function patch(change: Draft) {
-    const current = kind();
-    setErrors({});
-    setDrafts((all) => ({ ...all, [current]: { ...all[current], ...change } }));
-  }
-
   const project = useQuery(() => projectQueryOptions(props.projectId));
   const known = () => ({
     ProjectName: project().data?.name,
@@ -175,50 +148,6 @@ export function EmailTemplateEditor(props: {
       ]
       : []),
   ];
-
-  async function save() {
-    if (saving() || !dirty() || linkMissing()) return;
-    const parsed = emailTemplateSchema.safeParse({
-      subject: subject().trim(),
-      body: body(),
-    });
-    if (!parsed.success) {
-      setErrors(getFieldErrors(parsed));
-      return;
-    }
-    setErrors({});
-    setSaving(true);
-    const saved = kind();
-    try {
-      const result = await putEmailTemplate(
-        props.projectId,
-        saved,
-        parsed.data,
-      );
-      const updated: EffectiveEmailTemplate =
-        result.status === 200 && result.data
-          ? result.data
-          : { kind: saved, ...parsed.data, source: "override" };
-      appQueryClient.setQueryData<EffectiveEmailTemplate[]>(
-        emailKeys.project(props.projectId),
-        (all) =>
-          all?.map((item) => (item.kind === saved ? updated : item)) ?? [
-            updated,
-          ],
-      );
-      setDrafts((all) => ({ ...all, [saved]: undefined }));
-      toast.success("Email template saved.");
-    } catch (error) {
-      toast.error(
-        actionError(error, "Could not save this template. Please try again.", {
-          404: "Not found, or you no longer have access.",
-          403: "You don’t have permission to edit email templates.",
-        }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
 
   const status = () => {
     if (errors().body) return errors().body;
@@ -440,11 +369,7 @@ export function EmailTemplateEditor(props: {
               variant="ghost"
               size="sm"
               disabled={saving()}
-              onClick={() => {
-                const current = kind();
-                setErrors({});
-                setDrafts((all) => ({ ...all, [current]: undefined }));
-              }}
+              onClick={discard}
             >
               Discard
             </Button>

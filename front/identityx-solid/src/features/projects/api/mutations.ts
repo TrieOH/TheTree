@@ -55,10 +55,14 @@ export async function transferProjectOwnership(
   const result = await transferProject(project.id, input);
   assertDataResponse(result);
   const updated = result.data;
+  const transferKey = projectKeys.transfer(project.id);
+  await appQueryClient.cancelQueries({ queryKey: transferKey, exact: true });
+  appQueryClient.setQueryData(transferKey, updated.pending_transfer);
+  if (updated.pending_transfer) return updated;
+
   const detail = projectKeys.detail(project.id);
   const affected = [
     detail,
-    projectKeys.transfer(project.id),
     projectKeys.lists(),
     projectKeys.members(project.id),
     profileKeys.accessibleProjectIds(),

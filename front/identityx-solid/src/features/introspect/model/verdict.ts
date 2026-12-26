@@ -1,3 +1,4 @@
+import { isNumber } from "effect/Predicate";
 import { formatTimestamp } from "@/features/domains/model";
 import type { DecodedToken } from "./credential";
 import type { SignatureCheck } from "./signature";
@@ -35,7 +36,6 @@ export function tokenVerdict(
   check: SignatureCheck,
   now: number,
 ): Verdict {
-  const { exp, nbf } = token.payload;
   switch (check) {
     case "foreign":
       return {
@@ -65,14 +65,19 @@ export function tokenVerdict(
           "This browser can't check it. Update it, or open this page over HTTPS.",
       };
     case "valid":
+      return signedTokenVerdict(token.payload, now);
   }
-  if (typeof exp === "number" && exp * 1000 <= now)
+}
+
+function signedTokenVerdict({ exp, nbf }: DecodedToken["payload"], now: number): Verdict {
+  const hasExpiry = isNumber(exp);
+  if (hasExpiry && exp * 1000 <= now)
     return {
       tone: "warning",
       title: "Expired",
       detail: `The signature is genuine, but the token expired ${fromNow(exp, now)}.`,
     };
-  if (typeof nbf === "number" && nbf * 1000 > now)
+  if (isNumber(nbf) && nbf * 1000 > now)
     return {
       tone: "warning",
       title: "Not active yet",
@@ -82,7 +87,7 @@ export function tokenVerdict(
     tone: "success",
     title: "Valid signature",
     detail:
-      typeof exp === "number"
+      hasExpiry
         ? `Signed by IdentityX. Expires ${fromNow(exp, now)}, unless its session ends first.`
         : "Signed by IdentityX.",
   };

@@ -5,19 +5,22 @@ import {
   createOrganizationInvitation,
   createProjectInvitation,
 } from "@trieoh/identityx-api";
-import type { InvitationRole } from "@trieoh/identityx-api/schemas";
+import { canInviteMember } from "@/features/admin/shell/member-permissions";
+import type { InvitationRole, ProjectRole } from "@trieoh/identityx-api/schemas";
 import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId } from "solid-js";
 import UserPlus from "~icons/lucide/user-plus";
 import { actionError } from "@/features/admin/shell/errors";
 
-const projectRoles = [
+type RoleOption = { value: InvitationRole; label: string };
+
+const projectRoles: RoleOption[] = [
   { value: "member", label: "Member" },
   { value: "admin", label: "Admin" },
   { value: "owner", label: "Owner" },
 ];
 
-const organizationRoles = [
+const organizationRoles: RoleOption[] = [
   { value: "member", label: "Member — Access assigned projects" },
   { value: "admin", label: "Admin — Manage projects and members" },
   { value: "owner", label: "Owner — Full organization control" },
@@ -26,19 +29,24 @@ const organizationRoles = [
 export function AddMemberDialog(
   props: (
     | {
-        organizationId: string;
-        projectId?: never;
-      }
+      organizationId: string;
+      projectId?: never;
+    }
     | { projectId: string; organizationId?: never }
   ) & {
     close: () => void;
-    added: () => void;
+    actorRole: ProjectRole;
   },
 ) {
   const scope = () => (props.projectId ? "project" : "organization");
   const formId = createUniqueId();
   const [email, setEmail] = createSignal("");
   const [role, setRole] = createSignal<InvitationRole>("member");
+  const roleOptions = () =>
+    (props.projectId ? projectRoles : organizationRoles).filter((option) =>
+      canInviteMember(props.actorRole, option.value),
+    );
+  const canSend = () => canInviteMember(props.actorRole, role()) && !saving();
   const [submitted, setSubmitted] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
 
@@ -47,7 +55,7 @@ export function AddMemberDialog(
     submitted() && !validEmail() ? "Enter a valid email address." : undefined;
 
   async function submit() {
-    if (saving()) return;
+    if (!canSend()) return;
     setSubmitted(true);
     const targetEmail = email().trim();
     if (!validEmail()) return;
@@ -65,7 +73,7 @@ export function AddMemberDialog(
       assertDataResponse(result);
       await syncPendingInvitation(result.data);
       toast.success(`Invitation sent for ${scope()}.`);
-      props.added();
+      props.close();
     } catch (err) {
       toast.error(
         actionError(err, "Could not send invitation. Please try again.", {
@@ -101,7 +109,7 @@ export function AddMemberDialog(
           <Button variant="ghost" disabled={saving()} onClick={props.close}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} disabled={saving()}>
+          <Button type="submit" form={formId} disabled={!canSend()}>
             {saving() ? "Sending…" : "Invite by email"}
           </Button>
         </>
@@ -131,12 +139,12 @@ export function AddMemberDialog(
         <AccessSelect
           caption="Role"
           aria-label="Member role"
-          options={props.projectId ? projectRoles : organizationRoles}
+          options={roleOptions()}
           value={role()}
           disabled={saving()}
           onChange={(value) => {
-            if (value === "member" || value === "admin" || value === "owner")
-              setRole(value);
+            const option = roleOptions().find((item) => item.value === value);
+            if (option) setRole(option.value);
           }}
         />
       </form>
