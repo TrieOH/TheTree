@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { reportProject } from "@trieoh/identityx-api";
 import type { ReportReason } from "@trieoh/identityx-api/schemas";
-import { Button, InputLabel, Textarea, toast } from "@trieoh/ui-solid";
+import { Button, InputLabel, TextareaLabel, toast } from "@trieoh/ui-solid";
 import { Effect } from "effect";
 import { createSignal, Show } from "solid-js";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
@@ -73,6 +73,7 @@ function ReportProjectPage() {
   return (
     <PublicPage
       seed="report"
+      icon={<Flag />}
       title="Report a project"
       description="Report abuse, phishing, or legal violations. No account is required."
     >
@@ -109,36 +110,23 @@ function ReportProjectPage() {
             <ReportTargetSelect value={target()} onChange={setTarget} />
             <AccessSelect
               caption="Reason"
-              aria-label="Report reason"
-              placeholder="Choose a reason"
+              required
               searchable={false}
               options={REASONS}
               value={reason()}
               onChange={(val) => setReason(val as ReportReason)}
             />
-            <div class="space-y-1.5 sm:col-span-2">
-              <label
-                for="report-details"
-                class="text-xs font-medium text-muted-foreground"
-              >
-                What happened
-                <span aria-hidden="true" class="ml-0.5 text-destructive">
-                  *
-                </span>
-              </label>
-              <Textarea
-                id="report-details"
-                name="details"
-                required
-                rows={6}
-                maxlength={4000}
-                showCount={false}
-                value={details()}
-                onInput={(e) => setDetails(e.currentTarget.value)}
-                placeholder="Describe what you saw, with links if you have them."
-                class="border-border bg-muted/40 px-3.5 py-3 text-sm focus:border-accent/70 focus-visible:ring-0"
-              />
-            </div>
+            <TextareaLabel
+              class="sm:col-span-2"
+              name="details"
+              label="What happened"
+              placeholder="Describe what you saw, with links if you have them."
+              required
+              rows={6}
+              maxlength={4000}
+              value={details()}
+              onInput={(e) => setDetails(e.currentTarget.value)}
+            />
             <InputLabel
               {...accessInput}
               class="sm:col-span-2"

@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { cn } from "@trieoh/ui-solid";
 import type { Component } from "solid-js";
 import CircleCheck from "~icons/lucide/circle-check";
@@ -36,13 +36,14 @@ const tones: Record<
 /** The answer in one glance, above the details. */
 export function VerdictCard(props: { verdict: Verdict }) {
   const tone = () => tones[props.verdict.tone];
+  const Icon = dynamic(() => tone().icon);
   return (
     <div
       role="status"
       class={cn("flex items-start gap-3 rounded-2xl border p-4", tone().card)}
     >
       <span class={cn("mt-px shrink-0 [&>svg]:size-5", tone().mark)}>
-        <Dynamic component={tone().icon} />
+        <Icon />
       </span>
       <div class="min-w-0">
         <p class="font-heading text-sm leading-snug font-semibold">

@@ -1,4 +1,4 @@
-import { Button, cn, toast } from "@trieoh/ui-solid";
+import { Button, cn, Label, toast } from "@trieoh/ui-solid";
 import { For, Show, createMemo } from "solid-js";
 import ClipboardPaste from "~icons/lucide/clipboard-paste";
 import X from "~icons/lucide/x";
@@ -36,12 +36,12 @@ export function CredentialField(props: {
   return (
     <div class="overflow-hidden rounded-2xl border border-border bg-card focus-within:border-accent/70">
       <div class="flex h-12 items-center justify-between gap-2 border-b border-border pr-2 pl-4">
-        <label
+        <Label
           for="credential"
-          class="font-heading text-sm font-semibold tracking-tight"
+          class="font-heading font-semibold tracking-tight"
         >
           Token or API key
-        </label>
+        </Label>
         <Show
           when={props.value}
           fallback={

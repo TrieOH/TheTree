@@ -1,25 +1,22 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute, Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { listListedProjects } from "@trieoh/identityx-api";
 import type { ListedProject } from "@trieoh/identityx-api/schemas";
 import {
   Avatar,
-  Badge,
-  Button,
+  buttonVariants,
   Card,
-  EmptyState,
-  InputLabel,
-  Skeleton,
+  cn,
+  PaginatedContainer,
 } from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import ChevronLeft from "~icons/lucide/chevron-left";
-import ChevronRight from "~icons/lucide/chevron-right";
+import Verified from "~icons/lucide/badge-check";
+import Flag from "~icons/lucide/flag";
 import Globe from "~icons/lucide/globe";
-import Search from "~icons/lucide/search";
-import ShieldCheck from "~icons/lucide/shield-check";
+import Layers from "~icons/lucide/layers";
 import { Contour } from "@/features/admin/directory/DirectoryCard";
-import { accessInput } from "@/features/admin/shell/AccessFields";
+import { AdminEmptyState } from "@/features/admin/shell/AdminEmptyState";
 import { LoadError } from "@/features/admin/shell/LoadError";
 import { PublicPage } from "@/features/admin/shell/PublicPage";
 import { artwork } from "@/features/profiles/model/artwork";
@@ -28,130 +25,131 @@ export const Route = createFileRoute("/projects")({
   component: PublicProjectsPage,
 });
 
-const grid = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
+const PAGE_SIZE = 12;
 
 function PublicProjectsPage() {
   const [search, setSearch] = createSignal("");
   // The cursor of every page opened so far; the last one is on screen.
   const [cursors, setCursors] = createSignal<string[]>([]);
   const cursor = () => cursors().at(-1);
+  const page = () => cursors().length + 1;
 
   const query = useQuery(() => ({
     queryKey: ["public-projects", search(), cursor()] as const,
     queryFn: async ({ signal }) => {
       const res = await listListedProjects(
-        { q: search().trim() || undefined, cursor: cursor() },
+        { q: search().trim() || undefined, cursor: cursor(), limit: PAGE_SIZE },
         { signal },
       );
       return res.status === 200 ? res.data : { items: [], next_cursor: null };
     },
+    // Keeps the cards in place while the next page or search arrives.
+    placeholderData: (previous) => previous,
   }));
+  const projects = () => query().data?.items ?? [];
+  const nextCursor = () => query().data?.next_cursor;
+
+  function openPage(target: number) {
+    if (target < page())
+      return setCursors((pages) => pages.slice(0, target - 1));
+    const next = nextCursor();
+    if (next) setCursors((pages) => [...pages, next]);
+  }
 
   return (
     <PublicPage
+      wide
       seed="public-projects"
+      icon={<Layers />}
       title="Projects on IdentityX"
-      description="Public directory of apps built on IdentityX. “Verified” means the project completed identity checks. It is not an endorsement by TrieOH."
-      aside={
-        <InputLabel
-          {...accessInput}
-          name="q"
-          label="Search projects"
-          value={search()}
-          onInput={(e) => {
-            setSearch(e.currentTarget.value);
-            setCursors([]);
-          }}
-          endAdornment={
-            <Search
-              class="mx-3 size-4 text-muted-foreground"
-              aria-hidden="true"
-            />
-          }
-        />
+      description={
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p>Public directory of apps built on IdentityX.</p>
+          <p class="flex items-start gap-1.5">
+            <Verified class={cn(verifiedClass, "mt-0.75")} aria-hidden="true" />
+            Completed identity checks. Not an endorsement by TrieOH.
+          </p>
+        </div>
+      }
+      action={
+        <Link
+          to="/report"
+          class={cn(buttonVariants({ variant: "outline" }), "max-sm:px-3")}
+        >
+          <Flag class="size-3.5" aria-hidden="true" />
+          <span class="max-sm:sr-only">Report a project</span>
+        </Link>
       }
     >
-      <Show
-        when={!query().isPending}
-        fallback={
-          <div class={grid}>
-            <Skeleton class="h-36 rounded-xl" />
-            <Skeleton class="h-36 rounded-xl" />
-            <Skeleton class="h-36 rounded-xl" />
-          </div>
-        }
-      >
-        <Show
-          when={(query().data?.items.length ?? 0) > 0}
-          fallback={
-            <Show
-              when={query().isError}
-              fallback={
-                <EmptyState
-                  glow={false}
-                  class="[&_h3]:font-heading [&_h3]:text-base [&_p]:text-[13px]"
-                  title={
-                    search().trim() ? "No projects found" : "No projects yet"
-                  }
-                  description={
-                    search().trim()
-                      ? "Try another name."
-                      : "Listed projects will appear here."
-                  }
-                />
+      <PaginatedContainer<ListedProject>
+        items={projects()}
+        pagination={
+          projects().length > 0
+            ? {
+                page: page(),
+                pageSize: PAGE_SIZE,
+                hasNextPage: !!nextCursor(),
+                onPageChange: openPage,
               }
-            >
-              <LoadError
-                what="projects"
-                error={query().error}
-                onRetry={() => void query().refetch()}
+            : undefined
+        }
+        // The search is disabled while an empty list loads, which would drop its focus.
+        loading={
+          query().isPending || (projects().length > 0 && query().isFetching)
+        }
+        filterValue={search()}
+        onFilterChange={(value) => {
+          setSearch(value);
+          setCursors([]);
+        }}
+        filterPlaceholder="Search projects"
+        itemLabel="projects"
+        locale="en"
+        layout="grid"
+        minItemWidth="17.5rem"
+        gap="4"
+        renderItems={(items) => (
+          <For each={items}>
+            {(project) => <ProjectCard project={project} />}
+          </For>
+        )}
+        emptyState={
+          <Show
+            when={query().isError}
+            fallback={
+              <AdminEmptyState
+                title={
+                  search().trim() ? "No projects found" : "No projects yet"
+                }
+                description={
+                  search().trim()
+                    ? "Try another name."
+                    : "Listed projects will appear here."
+                }
               />
-            </Show>
-          }
-        >
-          <div class={grid}>
-            <For each={query().data?.items ?? []}>
-              {(project) => <ProjectCard project={project} />}
-            </For>
-          </div>
-        </Show>
-      </Show>
-
-      <Show when={cursors().length > 0 || query().data?.next_cursor}>
-        <div class="mt-6 flex items-center justify-between">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={cursors().length === 0}
-            onClick={() => setCursors((pages) => pages.slice(0, -1))}
+            }
           >
-            <ChevronLeft class="size-3.5" aria-hidden="true" />
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!query().data?.next_cursor}
-            onClick={() => {
-              const next = query().data?.next_cursor;
-              if (next) setCursors((pages) => [...pages, next]);
-            }}
-          >
-            Next
-            <ChevronRight class="size-3.5" aria-hidden="true" />
-          </Button>
-        </div>
-      </Show>
+            <LoadError
+              what="projects"
+              error={query().error}
+              onRetry={() => void query().refetch()}
+            />
+          </Show>
+        }
+      />
     </PublicPage>
   );
 }
+
+const verifiedClass =
+  "size-4 shrink-0 text-emerald-400 light:text-emerald-700";
 
 /** Same look as the console's directory cards, without the owner's details. */
 function ProjectCard(props: { project: ListedProject }) {
   const pattern = createMemo(() => artwork(props.project.id));
   return (
-    <Card class="relative isolate min-w-0 overflow-hidden rounded-xl">
-      <article
+    <Card class="relative isolate overflow-hidden">
+      <div
         class="ix-entry-main flex h-full flex-col gap-3 p-4"
         style={{ "--hue": pattern().hue }}
       >
@@ -163,11 +161,16 @@ function ProjectCard(props: { project: ListedProject }) {
             class="ix-monogram size-10 shrink-0 rounded-md font-heading text-base tracking-tight"
           />
           <div class="min-w-0 flex-1">
-            <h2
-              class="truncate font-heading text-base leading-tight font-semibold tracking-[-0.035em]"
-              title={props.project.name}
-            >
-              {props.project.name}
+            <h2 class="flex min-w-0 items-center gap-1.5 font-heading text-base leading-tight font-semibold tracking-[-0.035em]">
+              <span class="truncate" title={props.project.name}>
+                {props.project.name}
+              </span>
+              <Show when={props.project.verified}>
+                <span title="Verified project">
+                  <Verified class={verifiedClass} aria-hidden="true" />
+                  <span class="sr-only">Verified project</span>
+                </span>
+              </Show>
             </h2>
             <Show when={props.project.domain}>
               {(domain) => (
@@ -180,17 +183,13 @@ function ProjectCard(props: { project: ListedProject }) {
               )}
             </Show>
           </div>
-          <Show when={props.project.verified}>
-            <Badge variant="success" class="gap-1 self-start">
-              <ShieldCheck class="size-3" aria-hidden="true" />
-              Verified
-            </Badge>
-          </Show>
         </div>
-        <p class="line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">
-          {props.project.description || "No description."}
-        </p>
-      </article>
+        <Show when={props.project.description}>
+          <p class="line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
+            {props.project.description}
+          </p>
+        </Show>
+      </div>
     </Card>
   );
 }

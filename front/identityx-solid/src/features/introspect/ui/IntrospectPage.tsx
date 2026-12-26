@@ -66,6 +66,7 @@ export function IntrospectPage(props: { organizationId?: string }) {
     <PublicPage
       organizationId={props.organizationId}
       seed="introspect"
+      icon={<ScanSearch />}
       title="Introspect"
       description="See what an IdentityX token or API key says, and check that it's genuine."
     >

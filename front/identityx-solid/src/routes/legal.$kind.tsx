@@ -3,6 +3,7 @@ import { legalText, useQuery } from "@trieoh/front-core-solid";
 import { EmptyState, Markdown, Skeleton, cn } from "@trieoh/ui-solid";
 import { For, Show } from "solid-js";
 import { LoadError } from "@/features/admin/shell/LoadError";
+import FileText from "~icons/lucide/file-text";
 import { PublicPage } from "@/features/admin/shell/PublicPage";
 import { formatTimestamp } from "@/features/domains/model";
 import {
@@ -38,6 +39,7 @@ function PlatformLegalPage() {
   return (
     <PublicPage
       seed={`legal-${kind()}`}
+      icon={<FileText />}
       title={title()}
       meta={
         <Show when={docQuery().data}>

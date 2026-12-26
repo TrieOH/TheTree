@@ -4,9 +4,18 @@ import { useQuery } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { accessibleProjectsQuery } from "../api/public";
 import { publicProfileQuery, publicProjectsQuery } from "../api/public";
-import { Avatar, Button, toast } from "@trieoh/ui-solid";
+import {
+  Avatar,
+  Button,
+  buttonVariants,
+  cn,
+  Link as TextLink,
+  Skeleton,
+  StatusPage,
+  toast,
+} from "@trieoh/ui-solid";
 import { For, Show, createMemo, type Component } from "solid-js";
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import Globe from "~icons/lucide/globe";
 import Github from "~icons/lucide/github";
 import Instagram from "~icons/lucide/instagram";
@@ -16,12 +25,16 @@ import Youtube from "~icons/lucide/youtube";
 import MapPin from "~icons/lucide/map-pin";
 import Mail from "~icons/lucide/mail";
 import LinkIcon from "~icons/lucide/link";
+import ArrowLeft from "~icons/lucide/arrow-left";
 import ArrowUpRight from "~icons/lucide/arrow-up-right";
+import Building from "~icons/lucide/building-2";
+import RefreshCw from "~icons/lucide/refresh-cw";
+import UserX from "~icons/lucide/user-x";
 import { TopBar } from "@/features/admin/shell/TopBar";
 import { artwork } from "../model/artwork";
 
 import { httpStatus } from "@/features/admin/shell/errors";
-import { LoadError } from "@/features/admin/shell/LoadError";
+import { LoadError, describeFailure } from "@/features/admin/shell/LoadError";
 
 const socialLinks: Partial<Record<string, { label: string; icon: Component }>> =
   {
@@ -40,6 +53,50 @@ async function share() {
     toast.error("Could not copy link.");
   }
 }
+/** Takes the place of a profile that is private, does not exist or failed to load. */
+function Unavailable(props: {
+  organization: boolean;
+  /** Set when the profile failed to load. */
+  error?: unknown;
+  onRetry: () => void;
+}) {
+  const failure = () =>
+    props.error ? describeFailure(props.error, "this profile") : undefined;
+  const Icon = dynamic(
+    () => failure()?.icon ?? (props.organization ? Building : UserX),
+  );
+  return (
+    <StatusPage
+      icon={
+        <Icon />
+      }
+      title={
+        failure()?.title ??
+        (props.organization ? "Organization not found" : "Profile not found")
+      }
+      description={
+        failure()?.reason ?? "This profile is private or does not exist."
+      }
+      actions={
+        <Show
+          when={failure() && !failure()?.final}
+          fallback={
+            <Link to="/" class={buttonVariants()}>
+              <ArrowLeft class="size-3.5" aria-hidden="true" />
+              Go to home
+            </Link>
+          }
+        >
+          <Button onClick={() => props.onRetry()}>
+            <RefreshCw class="size-3.5" aria-hidden="true" />
+            Try again
+          </Button>
+        </Show>
+      }
+    />
+  );
+}
+
 export function PublicProfile(props: {
   organization: boolean;
   handle: string;
@@ -61,8 +118,6 @@ export function PublicProfile(props: {
   const pattern = createMemo(() => artwork(props.handle));
   const missing = () =>
     query().data === null || httpStatus(query().error) === 404;
-  const missingLabel = () =>
-    props.organization ? "Organization not found" : "Profile not found";
   const projectMessage = () =>
     projects().isPending ? "Loading projects…" : "No public projects yet.";
   return (
@@ -73,31 +128,19 @@ export function PublicProfile(props: {
           when={!query().isError && query().data}
           fallback={
             <Show
-              when={query().isPending || missing()}
+              when={!query().isPending}
               fallback={
-                <LoadError
-                  what="this profile"
-                  error={query().error}
-                  onRetry={() => void query().refetch()}
-                />
+                <div role="status">
+                  <span class="sr-only">Loading profile…</span>
+                  <Skeleton class="h-80 w-full rounded-2xl" />
+                </div>
               }
             >
-              <section class="space-y-3 rounded-2xl border border-border bg-card p-10 text-center">
-                <Show
-                  when={!query().isPending}
-                  fallback={<p role="status">Loading profile…</p>}
-                >
-                  <h1 class="font-heading text-xl font-semibold">
-                    {missingLabel()}
-                  </h1>
-                  <p class="text-sm text-muted-foreground">
-                    This profile is private or does not exist.
-                  </p>
-                  <Link to="/" class="inline-block text-accent">
-                    Back to IdentityX
-                  </Link>
-                </Show>
-              </section>
+              <Unavailable
+                organization={props.organization}
+                error={missing() ? undefined : query().error}
+                onRetry={() => void query().refetch()}
+              />
             </Show>
           }
         >
@@ -176,21 +219,24 @@ export function PublicProfile(props: {
                       </Show>
                       <Show when={record().website}>
                         {(href) => (
-                          <a
+                          <TextLink
                             href={href().href}
-                            target="_blank"
-                            rel="noreferrer"
+                            external
+                            class="text-inherit"
                           >
                             <Globe />
                             {href().host}
-                          </a>
+                          </TextLink>
                         )}
                       </Show>
                       <Show when={record().contact_email}>
-                        <a href={"mailto:" + record().contact_email}>
+                        <TextLink
+                          href={"mailto:" + record().contact_email}
+                          class="text-inherit"
+                        >
                           <Mail />
                           {record().contact_email}
-                        </a>
+                        </TextLink>
                       </Show>
                     </div>
                     <Show when={record().links.length}>
@@ -199,21 +245,25 @@ export function PublicProfile(props: {
                           {({ network, href }) => {
                             const social = socialLinks[network];
                             const label = social?.label ?? network;
+                            const Icon = social?.icon ?? ArrowUpRight;
                             return (
-                              <a
-                                class="inline-flex size-9 items-center justify-center rounded-lg border border-border hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4"
+                              <TextLink
+                                class={cn(
+                                  buttonVariants({
+                                    variant: "outline",
+                                    size: "icon",
+                                  }),
+                                  "text-foreground [&_svg]:size-4",
+                                )}
                                 href={href}
-                                target="_blank"
-                                rel="noreferrer"
+                                external
                                 aria-label={label}
                                 title={label}
                               >
                                 <span aria-hidden="true">
-                                  <Dynamic
-                                    component={social?.icon ?? ArrowUpRight}
-                                  />
+                                  <Icon />
                                 </span>
-                              </a>
+                              </TextLink>
                             );
                           }}
                         </For>
