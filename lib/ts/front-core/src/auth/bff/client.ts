@@ -590,23 +590,46 @@ export function observeIdentityResult<T>(result: T): T {
   return result;
 }
 
-export function blockMessage(problem: IdentityProblem, pt = false) {
-  switch (problem.error_id) {
-    case "account-banned": return pt ? "Conta banida" : "Account banned";
-    case "project-banned": return pt ? "Projeto suspenso" : "Project suspended";
-    case "project-agreement-overdue": return pt ? "O proprietário precisa aceitar o acordo do projeto" : "The owner must accept the project agreement";
-    default: return pt ? "Cadastros encerrados" : "Sign-ups closed";
-  }
-}
+const blockTexts = {
+  "account-banned": {
+    pt: { title: "Conta banida", description: "Você não pode mais usar esta conta." },
+    en: { title: "Account banned", description: "You can no longer use this account." },
+  },
+  "project-banned": {
+    pt: { title: "Projeto suspenso", description: "Ninguém consegue entrar enquanto ele estiver suspenso." },
+    en: { title: "Project suspended", description: "Nobody can sign in while it is suspended." },
+  },
+  "project-agreement-overdue": {
+    pt: { title: "Projeto fechado", description: "O acesso volta assim que o proprietário aceitar o acordo do projeto." },
+    en: { title: "Project closed", description: "You can sign in again once the owner accepts the project agreement." },
+  },
+  "sign-ups-closed": {
+    pt: { title: "Cadastros encerrados", description: "Se você já tem uma conta, ainda pode entrar." },
+    en: { title: "Sign-ups closed", description: "If you already have an account, you can still sign in." },
+  },
+};
+/** Why the account or its project can't be used, in words for the person. */
+export const blockText = (problem: IdentityProblem, locale: "pt" | "en") =>
+  (blockTexts[problem.error_id as keyof typeof blockTexts] ?? blockTexts["sign-ups-closed"])[locale];
 
 export type AccountRequest = (input: ServerProxyRequest) => Promise<ServerProxyResult>;
-export async function accountAction(request: AccountRequest, close: boolean, dataAccessToken?: string) {
+/** IdentityX needs the exact name of every personal project before it closes the account that owns them. */
+export const needsProjectNames = (error: unknown) =>
+  (error as IdentityProblem | undefined)?.error_id === "project-names-confirmation-mismatch";
+
+export async function accountAction(
+  request: AccountRequest,
+  close: boolean,
+  dataAccessToken?: string,
+  projectNames: string[] = [],
+) {
   const result = await request({
     target: "identityx",
     ...(dataAccessToken ? { dataAccessToken } : {}),
-    ...(close ? { path: "/auth/deactivate", method: "POST", body: {} } : { path: "/me/export", method: "GET" }),
+    ...(close ? { path: "/auth/deactivate", method: "POST", body: projectNames.length ? { confirm_project_names: projectNames } : {} } : { path: "/me/export", method: "GET" }),
   });
-  if (!result.success) throw new Error(result.message || "Account request failed");
+  if (!result.success)
+    throw Object.assign(new Error(result.message || "Account request failed"), { error_id: result.error_id });
   if (close) return;
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([JSON.stringify(result.data, null, 2)], { type: "application/json" }));

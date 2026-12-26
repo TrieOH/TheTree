@@ -43,7 +43,7 @@ export type {
   ValidationSuccess,
   Writable,
 } from "./lib/effect-schema"
-export { AccountGate } from "./providers/account-gate"
+export { AccountGate } from "./account/account-gate"
 export {
   fetchLegalDocument,
   legalText,
@@ -51,9 +51,5 @@ export {
 } from "./lib/legal-documents"
 export type { LegalUrls } from "./lib/legal-documents"
 
-export {
-  AccountActions,
-  LegalDocumentState,
-  LegalPage,
-  EmailAction,
-} from "./providers/account-actions"
+export { AccountActions } from "./account/account-actions"
+export { LegalDocumentState, LegalPage } from "./account/legal-page"
