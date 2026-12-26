@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import type { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { formatTimestamp } from "@/features/domains/model";
 import type { DecodedToken, JsonObject } from "./credential";
@@ -25,9 +26,7 @@ export interface ClaimGroup {
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 function asObject(value: unknown): JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as JsonObject)
-    : {};
+  return Predicate.isObject(value) ? value : {};
 }
 
 function text(value: unknown): string {

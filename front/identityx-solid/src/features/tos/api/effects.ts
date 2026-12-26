@@ -15,7 +15,12 @@ import type {
   ScheduleLegalDraftRequest,
 } from "@trieoh/identityx-api/schemas";
 import { Data, Effect } from "effect";
-import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
+import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
+import {
+  httpMessage,
+  httpStatus,
+  unwrapError,
+} from "@/features/admin/shell/errors";
 import type { ProjectLegalKind } from "./query-keys";
 
 export class LegalActionError extends Data.TaggedError("LegalActionError")<{
@@ -24,35 +29,26 @@ export class LegalActionError extends Data.TaggedError("LegalActionError")<{
   readonly affectedUsersMismatch?: number;
 }> {}
 
+const conflictSchema = createSchema(
+  Schema.Struct({
+    active_users: Schema.optional(Schema.Number),
+    affected_users: Schema.optional(Schema.Number),
+    type: Schema.optional(Schema.String),
+  }),
+);
+
 function toLegalError(err: unknown, fallback: string): LegalActionError {
-  const payload =
-    err && typeof err === "object"
-      ? ((
-          err as {
-            data?: {
-              active_users?: number;
-              affected_users?: number;
-              type?: string;
-            };
-          }
-        ).data ??
-        (err as {
-          active_users?: number;
-          affected_users?: number;
-          type?: string;
-        }))
-      : undefined;
-  const isMismatch =
-    typeof payload?.type === "string" &&
-    payload.type.includes("legal-affected-users-mismatch");
-  const count = payload?.active_users ?? payload?.affected_users;
+  const status = httpStatus(err);
+  const parsed = conflictSchema.safeParse(unwrapError(err)?.data ?? err);
+  const payload = parsed.success ? parsed.data : undefined;
+  const mismatch =
+    status === 409 || payload?.type?.includes("legal-affected-users-mismatch");
   return new LegalActionError({
     message: httpMessage(err) ?? fallback,
-    status: httpStatus(err),
-    affectedUsersMismatch:
-      (isMismatch || httpStatus(err) === 409) && typeof count === "number"
-        ? count
-        : undefined,
+    status,
+    affectedUsersMismatch: mismatch
+      ? (payload?.active_users ?? payload?.affected_users)
+      : undefined,
   });
 }
 

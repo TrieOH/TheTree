@@ -1,3 +1,5 @@
+import * as Predicate from "effect/Predicate";
+
 export type JsonObject = Record<string, unknown>;
 
 export interface DecodedToken {
@@ -35,10 +37,6 @@ export function base64UrlBytes(part: string) {
   }
 }
 
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function decodeJson(part: string): JsonObject | undefined {
   const bytes = base64UrlBytes(part);
   if (!bytes) return undefined;
@@ -46,7 +44,7 @@ function decodeJson(part: string): JsonObject | undefined {
     const value: unknown = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     );
-    return isObject(value) ? value : undefined;
+    return Predicate.isObject(value) ? value : undefined;
   } catch {
     return undefined;
   }

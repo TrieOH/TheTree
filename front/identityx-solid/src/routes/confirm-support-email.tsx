@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { confirmSupportEmail } from "@trieoh/identityx-api";
 import { Heading } from "@trieoh/identityx-sdk-ts-solid";
@@ -8,19 +9,15 @@ import CheckCircle2 from "~icons/lucide/check-circle-2";
 import Loader2 from "~icons/lucide/loader-2";
 import XCircle from "~icons/lucide/x-circle";
 import { AuthActionShell } from "@/features/auth/ui/ActionShell";
-import { httpMessage } from "@/features/admin/shell/errors";
+import { httpMessage, unwrapError } from "@/features/admin/shell/errors";
 
 export const Route = createFileRoute("/confirm-support-email")({
   component: ConfirmSupportEmailPage,
 });
 
 function errorMessageForProblem(err: unknown): string {
-  const payload =
-    err && typeof err === "object"
-      ? ((err as { data?: { type?: string }; type?: string }).data ??
-        (err as { type?: string }))
-      : undefined;
-  const type = typeof payload?.type === "string" ? payload.type : "";
+  const payload = unwrapError(err)?.data ?? err;
+  const type = Predicate.isObject(payload) && Predicate.isString(payload.type) ? payload.type : "";
   if (type.includes("action-token-expired")) {
     return "This confirmation link has expired (links are valid for 48 hours). Request a new confirmation email from your project settings.";
   }

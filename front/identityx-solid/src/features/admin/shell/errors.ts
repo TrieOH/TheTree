@@ -23,7 +23,7 @@ const wrappedErrorSchema = createSchema(
   }),
 );
 
-function unwrapError(error: unknown) {
+export function unwrapError(error: unknown) {
   const wrapped = wrappedErrorSchema.safeParse(error);
   const target = wrapped.success ? wrapped.data.envelope : error;
   const parsed = errorEnvelopeSchema.safeParse(target);

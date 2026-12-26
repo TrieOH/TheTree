@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import type { QueryClient } from "@trieoh/front-core-solid";
 import { preloadImage } from "@trieoh/ui-solid";
@@ -26,12 +27,12 @@ export function prefetchQuery(
 const PICTURES_LIMIT = 24;
 
 function picturesIn(data: unknown): string[] {
-  if (!data || typeof data !== "object") return [];
+  if (!Predicate.isObjectOrArray(data)) return [];
   const found = new Set<string>();
   // A record on its own, a list of them, or a map of them by id.
   for (const record of [data, ...Object.values(data)]) {
-    if (!record || typeof record !== "object") continue;
-    const { pfp_url, logo_url } = record as Record<string, unknown>;
+    if (!Predicate.isObject(record)) continue;
+    const { pfp_url, logo_url } = record;
     const path = pfp_url || logo_url;
     if (typeof path === "string") found.add(resolveStorageUrl(path));
     if (found.size === PICTURES_LIMIT) break;

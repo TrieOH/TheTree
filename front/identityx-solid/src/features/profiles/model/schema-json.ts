@@ -1,3 +1,5 @@
+import * as Predicate from "effect/Predicate";
+
 type ParsedSchema =
   | { valid: true; value: Record<string, unknown> }
   | { valid: false; message: string; line: number; offset: number };
@@ -22,8 +24,8 @@ export function parseSchemaJson(text: string): ParsedSchema {
 
   try {
     const value: unknown = JSON.parse(text);
-    if (typeof value === "object" && value !== null && !Array.isArray(value))
-      return { valid: true, value: value as Record<string, unknown> };
+    if (Predicate.isObject(value))
+      return { valid: true, value };
     return problem("A schema must start with { and end with }.", 0);
   } catch {
     const found = findProblem(text);

@@ -1,20 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { useQuery } from "@trieoh/front-core-solid";
-import {
-  deleteProjectLegalDraft,
-  exportProjectLegalAcceptances,
-  getProjectLegalDocumentVersion,
-  publishProjectLegalDocument,
-  saveProjectLegalDraft,
-  scheduleProjectLegalDraft,
-  sendProjectLegalTestEmail,
-  unscheduleProjectLegalDraft,
-  withdrawProjectLegalDocument,
-} from "@trieoh/identityx-api";
+import { useLegalActions } from "../hooks/useLegalActions";
 import type {
   LegalAcceptanceSource,
   LegalChange,
-  LegalDocument,
   LegalDocumentVersion,
 } from "@trieoh/identityx-api/schemas";
 import {
@@ -29,7 +18,6 @@ import {
   Tabs,
   Textarea,
   cn,
-  toast,
 } from "@trieoh/ui-solid";
 import { accessInput } from "@/features/admin/shell/AccessFields";
 import { LoadError } from "@/features/admin/shell/LoadError";
@@ -50,11 +38,8 @@ import Trash2 from "~icons/lucide/trash-2";
 import TriangleAlert from "~icons/lucide/triangle-alert";
 import Undo2 from "~icons/lucide/undo-2";
 import Users from "~icons/lucide/users";
-import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
 import { formatTimestamp } from "@/features/domains/model";
-import { appQueryClient } from "@/shared/lib/query-client";
 import {
-  legalKeys,
   projectLegalAcceptancesQueryOptions,
   projectLegalDocumentQueryOptions,
   projectLegalDraftQueryOptions,
@@ -97,23 +82,6 @@ const acceptanceColumns =
 
 type SubTab = "editor" | "versions" | "acceptances";
 
-function extractAffectedUsersMismatch(err: unknown): number | null {
-  if (!err || typeof err !== "object") return null;
-  const candidate = err as {
-    data?: { active_users?: number; affected_users?: number; type?: string };
-    active_users?: number;
-    affected_users?: number;
-    type?: string;
-  };
-  const payload = candidate.data ?? candidate;
-  const isMismatch =
-    typeof payload.type === "string" &&
-    payload.type.includes("legal-affected-users-mismatch");
-  if (!isMismatch && httpStatus(err) !== 409) return null;
-  const count = payload.active_users ?? payload.affected_users;
-  return typeof count === "number" ? count : null;
-}
-
 function isWithdrawable(version: LegalDocumentVersion): boolean {
   if (version.change !== "major" || version.withdrawn_at) return false;
   return new Date(version.effective_at).getTime() > Date.now();
@@ -150,16 +118,6 @@ export function ProjectTosPage(props: { projectId: string }) {
     effectiveAt?: string;
     publishOn?: string;
   }>({ scope: "" });
-
-  const [confirmedActiveUsers, setConfirmedActiveUsers] = createSignal<
-    number | null
-  >(null);
-  const [mismatchWarning, setMismatchWarning] = createSignal<number | null>(
-    null,
-  );
-  const [busy, setBusy] = createSignal<string | null>(null);
-  const [selectedVersion, setSelectedVersion] =
-    createSignal<LegalDocument | null>(null);
 
   const scopeKey = () => `${props.projectId}:${kind()}`;
   const currentEdit = () =>
@@ -198,237 +156,17 @@ export function ProjectTosPage(props: { projectId: string }) {
   const publishOn = () =>
     currentEdit().publishOn ?? draftQuery().data?.publish_on ?? "";
 
-  const activeUsers = () =>
-    confirmedActiveUsers() ?? statsQuery().data?.active_users ?? 0;
-
-  async function invalidateAll() {
-    const k = kind();
-    await Promise.all([
-      appQueryClient.invalidateQueries({
-        queryKey: legalKeys.document(props.projectId, k),
-      }),
-      appQueryClient.invalidateQueries({
-        queryKey: legalKeys.draft(props.projectId, k),
-      }),
-      appQueryClient.invalidateQueries({
-        queryKey: legalKeys.versions(props.projectId, k),
-      }),
-      appQueryClient.invalidateQueries({
-        queryKey: legalKeys.stats(props.projectId, k),
-      }),
-      appQueryClient.invalidateQueries({
-        queryKey: legalKeys.acceptances(props.projectId, k),
-      }),
-    ]);
-  }
-
-  async function handleSaveDraft() {
-    const selectedChange = change();
-    if (!selectedChange) {
-      toast.error("Choose whether this change is a major update or a revision.");
-      return;
-    }
-    if (!content().trim()) {
-      toast.error("Enter the document content in Markdown.");
-      return;
-    }
-    setBusy("draft");
-    try {
-      const res = await saveProjectLegalDraft(props.projectId, kind(), {
-        change: selectedChange,
-        summary: summary().trim() || undefined,
-        content: content().trim(),
-        effective_at:
-          selectedChange === "major" && effectiveAt()
-            ? new Date(`${effectiveAt()}T00:00:00Z`).toISOString()
-            : undefined,
-      });
-      if (res.status === 200) {
-        await invalidateAll();
-        toast.success("Draft saved.");
-      }
-    } catch (err) {
-      toast.error(httpMessage(err) ?? "Failed to save draft.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleDeleteDraft() {
-    setBusy("delete-draft");
-    try {
-      await deleteProjectLegalDraft(props.projectId, kind());
-      setEdits({ scope: "" });
-      await invalidateAll();
-      toast.success("Draft deleted.");
-    } catch (err) {
-      toast.error(httpMessage(err) ?? "Failed to delete draft.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleSendTestEmail() {
-    setBusy("test-email");
-    try {
-      await sendProjectLegalTestEmail(props.projectId, kind());
-      toast.success("Test email sent to your address.");
-    } catch (err) {
-      toast.error(httpMessage(err) ?? "Failed to send test email.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleSchedule() {
-    const draft = draftQuery().data;
-    if (!draft) {
-      toast.error("Save a draft before scheduling.");
-      return;
-    }
-    if (!publishOn()) {
-      toast.error("Pick a date to publish on.");
-      return;
-    }
-    setBusy("schedule");
-    setMismatchWarning(null);
-    try {
-      await scheduleProjectLegalDraft(props.projectId, kind(), {
-        publish_on: publishOn(),
-        hash: draft.hash,
-        affected_users: draft.change === "major" ? activeUsers() : undefined,
-      });
-      await invalidateAll();
-      toast.success(`Scheduled for ${publishOn()}.`);
-    } catch (err) {
-      const updatedCount = extractAffectedUsersMismatch(err);
-      if (updatedCount !== null) {
-        setConfirmedActiveUsers(updatedCount);
-        setMismatchWarning(updatedCount);
-        toast.error(
-          `Active users changed to ${updatedCount}. Review and confirm again.`,
-        );
-      } else {
-        toast.error(httpMessage(err) ?? "Failed to schedule draft.");
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleUnschedule() {
-    setBusy("unschedule");
-    try {
-      await unscheduleProjectLegalDraft(props.projectId, kind());
-      await invalidateAll();
-      toast.success("Schedule cancelled.");
-    } catch (err) {
-      toast.error(httpMessage(err) ?? "Failed to cancel schedule.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handlePublish(e: SubmitEvent) {
-    e.preventDefault();
-    const selectedChange = change();
-    if (!selectedChange) {
-      toast.error("Choose whether this change is a major update or a revision.");
-      return;
-    }
-    if (!summary().trim()) {
-      toast.error("Enter a short summary of what changed.");
-      return;
-    }
-    if (!content().trim()) {
-      toast.error("Enter the document content in Markdown.");
-      return;
-    }
-    setBusy("publish");
-    setMismatchWarning(null);
-    try {
-      const res = await publishProjectLegalDocument(props.projectId, kind(), {
-        change: selectedChange,
-        summary: summary().trim(),
-        content: content().trim(),
-        effective_at:
-          selectedChange === "major" && effectiveAt()
-            ? new Date(`${effectiveAt()}T00:00:00Z`).toISOString()
-            : undefined,
-        affected_users: selectedChange === "major" ? activeUsers() : undefined,
-      });
-      if (res.status === 200) {
-        setEdits({ scope: "" });
-        setConfirmedActiveUsers(null);
-        await invalidateAll();
-        toast.success(`Published v${res.data.version}.`);
-      }
-    } catch (err) {
-      const updatedCount = extractAffectedUsersMismatch(err);
-      if (updatedCount !== null) {
-        setConfirmedActiveUsers(updatedCount);
-        setMismatchWarning(updatedCount);
-        toast.error(
-          `Active users changed to ${updatedCount}. Confirm and publish again.`,
-        );
-      } else {
-        toast.error(httpMessage(err) ?? "Failed to publish document.");
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleWithdraw(version: string) {
-    setBusy(`withdraw:${version}`);
-    try {
-      await withdrawProjectLegalDocument(props.projectId, kind(), version);
-      await invalidateAll();
-      toast.success(`Withdrew v${version}.`);
-    } catch (err) {
-      toast.error(httpMessage(err) ?? "Failed to withdraw version.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleInspectVersion(version: string) {
-    setBusy(`view:${version}`);
-    try {
-      const res = await getProjectLegalDocumentVersion(
-        props.projectId,
-        kind(),
-        version,
-      );
-      if (res.status === 200) setSelectedVersion(res.data);
-    } catch (err) {
-      toast.error(httpMessage(err) ?? "Failed to load version.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleExportCsv() {
-    setBusy("export");
-    try {
-      const res = await exportProjectLegalAcceptances(props.projectId, kind());
-      const csvText =
-        typeof res.data === "string"
-          ? res.data
-          : JSON.stringify(res.data, null, 2);
-      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${kind()}-acceptances.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      toast.error(httpMessage(err) ?? "Failed to export acceptances.");
-    } finally {
-      setBusy(null);
-    }
-  }
+  const {
+    activeUsers, busy, mismatchWarning, selectedVersion, setSelectedVersion, resetDocument,
+    handleSaveDraft, handlePublish, handleSchedule, handleDeleteDraft, handleSendTestEmail,
+    handleUnschedule, handleWithdraw, handleInspectVersion, handleExportCsv,
+  } = useLegalActions({
+    projectId: () => props.projectId,
+    kind, change, summary, content, effectiveAt, publishOn,
+    draft: () => draftQuery().data,
+    userCount: () => statsQuery().data?.active_users ?? 0,
+    clear: () => setEdits({ scope: "" }),
+  });
 
   return (
     <div class="flex flex-col gap-5">
@@ -458,8 +196,7 @@ export function ProjectTosPage(props: { projectId: string }) {
           value={kind()}
           onChange={(next) => {
             setKind(next);
-            setSelectedVersion(null);
-            setMismatchWarning(null);
+            resetDocument();
           }}
           items={[
             { id: "terms", label: "Terms of service", icon: FileText },

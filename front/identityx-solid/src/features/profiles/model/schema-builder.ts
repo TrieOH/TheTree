@@ -1,4 +1,4 @@
-import { Match } from "effect";
+import { Match, Predicate } from "effect";
 
 const fieldType = Match.type<unknown>().pipe(
   Match.whenOr("number", "integer", () => "number" as const),
@@ -30,12 +30,12 @@ export const FIELD_TYPE_OPTIONS: readonly {
   value: SchemaFieldType;
   label: string;
 }[] = [
-  { value: "string", label: "Text" },
-  { value: "number", label: "Number" },
-  { value: "boolean", label: "Toggle (Yes/No)" },
-  { value: "enum", label: "Select (Options)" },
-  { value: "other", label: "Defined in JSON" },
-];
+    { value: "string", label: "Text" },
+    { value: "number", label: "Number" },
+    { value: "boolean", label: "Toggle (Yes/No)" },
+    { value: "enum", label: "Select (Options)" },
+    { value: "other", label: "Defined in JSON" },
+  ];
 
 export const FIELD_PRESETS: readonly Omit<SchemaField, "id">[] = [
   {
@@ -95,21 +95,14 @@ export function sanitizeFieldKey(value: string): string {
 export function fieldsFromJsonSchema(
   schema?: Record<string, unknown> | null,
 ): SchemaField[] {
-  if (!schema || typeof schema !== "object") return [];
-  const properties = schema.properties;
-  if (!properties || typeof properties !== "object") return [];
+  if (!schema || !Predicate.isObject(schema.properties)) return [];
   const requiredSet = new Set(
-    Array.isArray(schema.required)
-      ? schema.required.filter(
-          (item): item is string => typeof item === "string",
-        )
-      : [],
+    Array.isArray(schema.required) ? schema.required.filter(Predicate.isString) : [],
   );
 
   const fields: SchemaField[] = [];
-  for (const [key, rawProp] of Object.entries(properties)) {
-    if (!rawProp || typeof rawProp !== "object") continue;
-    const source = rawProp as Record<string, unknown>;
+  for (const [key, source] of Object.entries(schema.properties)) {
+    if (!Predicate.isObject(source)) continue;
     fields.push({
       id: createFieldId(),
       key,
