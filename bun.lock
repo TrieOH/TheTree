@@ -172,6 +172,7 @@
         "react": "catalog:",
         "react-dom": "catalog:",
         "react-hook-form": "catalog:",
+        "react-markdown": "10",
         "sonner": "catalog:",
         "tailwind-merge": "catalog:",
         "zod": "catalog:",
@@ -414,9 +415,7 @@
       "name": "@trieoh/front-core-react",
       "version": "0.0.1",
       "dependencies": {
-        "@base-ui/react": "catalog:",
         "@trieoh/front-core": "workspace:*",
-        "react-markdown": "10",
       },
       "devDependencies": {
         "@tanstack/react-query": "catalog:",
@@ -566,7 +565,7 @@
     },
     "sdk/ts/identityx": {
       "name": "@trieoh/identityx-sdk-ts",
-      "version": "0.17.5",
+      "version": "0.17.6",
       "dependencies": {
         "@trieoh/envoy-fetch-ts": "catalog:",
         "ua-parser-js": "^2.0.10",

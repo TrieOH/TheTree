@@ -10,13 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminOrganizationIDRouteImport } from './routes/admin/$organizationID'
+import { Route as AdminAccountRouteImport } from './routes/admin/account'
 import { Route as AdminCollectorsRouteImport } from './routes/admin/collectors'
 import { Route as AdminKeysRouteImport } from './routes/admin/keys'
 import { Route as AdminTestModeIntentsRouteImport } from './routes/admin/test-mode-intents'
@@ -41,11 +41,6 @@ import { Route as AdminWalletsWalletIDWebhooksRouteImport } from './routes/admin
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AccountRoute = AccountRouteImport.update({
-  id: '/account',
-  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -76,6 +71,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminOrganizationIDRoute = AdminOrganizationIDRouteImport.update({
   id: '/$organizationID',
   path: '/$organizationID',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountRoute = AdminAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminCollectorsRoute = AdminCollectorsRouteImport.update({
@@ -191,12 +191,12 @@ const AdminWalletsWalletIDWebhooksRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRouteWithChildren
+  '/admin/account': typeof AdminAccountRoute
   '/admin/collectors': typeof AdminCollectorsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/test-mode-intents': typeof AdminTestModeIntentsRoute
@@ -221,10 +221,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/account': typeof AdminAccountRoute
   '/admin/collectors': typeof AdminCollectorsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/test-mode-intents': typeof AdminTestModeIntentsRoute
@@ -249,12 +249,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRouteWithChildren
+  '/admin/account': typeof AdminAccountRoute
   '/admin/collectors': typeof AdminCollectorsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/test-mode-intents': typeof AdminTestModeIntentsRoute
@@ -281,12 +281,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/account'
     | '/admin'
     | '/auth'
     | '/privacy'
     | '/terms'
     | '/admin/$organizationID'
+    | '/admin/account'
     | '/admin/collectors'
     | '/admin/keys'
     | '/admin/test-mode-intents'
@@ -311,10 +311,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/account'
     | '/auth'
     | '/privacy'
     | '/terms'
+    | '/admin/account'
     | '/admin/collectors'
     | '/admin/keys'
     | '/admin/test-mode-intents'
@@ -338,12 +338,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/account'
     | '/admin'
     | '/auth'
     | '/privacy'
     | '/terms'
     | '/admin/$organizationID'
+    | '/admin/account'
     | '/admin/collectors'
     | '/admin/keys'
     | '/admin/test-mode-intents'
@@ -369,7 +369,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -387,13 +386,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/account': {
-      id: '/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -436,6 +428,13 @@ declare module '@tanstack/react-router' {
       path: '/$organizationID'
       fullPath: '/admin/$organizationID'
       preLoaderRoute: typeof AdminOrganizationIDRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/account': {
+      id: '/admin/account'
+      path: '/account'
+      fullPath: '/admin/account'
+      preLoaderRoute: typeof AdminAccountRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/collectors': {
@@ -634,6 +633,7 @@ const AdminWalletsRouteWithChildren = AdminWalletsRoute._addFileChildren(
 
 interface AdminRouteChildren {
   AdminOrganizationIDRoute: typeof AdminOrganizationIDRouteWithChildren
+  AdminAccountRoute: typeof AdminAccountRoute
   AdminCollectorsRoute: typeof AdminCollectorsRoute
   AdminKeysRoute: typeof AdminKeysRoute
   AdminTestModeIntentsRoute: typeof AdminTestModeIntentsRoute
@@ -644,6 +644,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminOrganizationIDRoute: AdminOrganizationIDRouteWithChildren,
+  AdminAccountRoute: AdminAccountRoute,
   AdminCollectorsRoute: AdminCollectorsRoute,
   AdminKeysRoute: AdminKeysRoute,
   AdminTestModeIntentsRoute: AdminTestModeIntentsRoute,
@@ -656,7 +657,6 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AccountRoute: AccountRoute,
   AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRoute,
   PrivacyRoute: PrivacyRoute,

@@ -9,9 +9,7 @@
     "./server": "./src/server.ts"
   },
   "dependencies": {
-    "@base-ui/react": "catalog:",
-    "@trieoh/front-core": "workspace:*",
-    "react-markdown": "10"
+    "@trieoh/front-core": "workspace:*"
   },
   "peerDependencies": {
     "@tanstack/react-query": "catalog:",

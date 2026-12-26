@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  CircleUserRound,
   FolderKanban,
   KeyRound,
   LogOut,
@@ -26,7 +27,12 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const navItems = [
-    { to: "/account", icon: KeyRound, label: "Account", exact: true },
+    {
+      to: "/admin/account",
+      icon: CircleUserRound,
+      label: "Account",
+      exact: true,
+    },
     {
       to: "/admin",
       icon: FolderKanban,
@@ -171,13 +177,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="lg:hidden! fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-border bg-background/95 backdrop-blur-md px-4">
+      <nav className="lg:hidden! fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-border bg-background/95 backdrop-blur-md px-1 sm:px-4">
         {navItems.map((item) => (
           <Link
             key={item.to}
             to={item.to}
             activeOptions={{ exact: item.exact, includeSearch: false }}
-            className="flex flex-col items-center gap-1 px-3 relative h-full justify-center group"
+            className="flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 relative h-full justify-center group"
           >
             {({ isActive }) => (
               <>
@@ -191,7 +197,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 />
                 <span
                   className={cn(
-                    "text-[9px] font-bold uppercase tracking-tighter transition-colors truncate",
+                    "max-w-full text-[9px] font-bold uppercase tracking-tighter transition-colors truncate",
                     isActive
                       ? "text-primary"
                       : "text-muted-foreground group-hover:text-foreground",
@@ -215,7 +221,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         <button
           type="button"
           onClick={handleLogout}
-          className="flex flex-col items-center gap-1 px-3 justify-center group cursor-pointer"
+          className="flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 justify-center group cursor-pointer"
         >
           <LogOut className="w-5 h-5 text-muted-foreground group-hover:text-destructive transition-colors" />
           <span className="text-[9px] truncate font-bold uppercase tracking-tighter text-muted-foreground group-hover:text-destructive transition-colors">
