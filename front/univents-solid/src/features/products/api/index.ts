@@ -50,6 +50,16 @@ export const productVariantsQueryOptions = (productId: string) => ({
     ),
 });
 
+export async function loadProductsWithVariants(client: QueryClient, editionId: string) {
+  const products = await client.query(productsQueryOptions(editionId));
+  return Promise.all(
+    products.map(async (product) => ({
+      product,
+      variants: await client.query(productVariantsQueryOptions(product.id)),
+    })),
+  );
+}
+
 export const storeStockQueryOptions = (editionId: string) => ({
   queryKey: productKeys.stock(editionId),
   queryFn: () =>
@@ -71,22 +81,14 @@ export const storePageQueryOptions = (
     const editions = await client.query(allPublicEditionsQueryOptions(event.id));
     const edition = selectPublicEdition(editions, editionId);
     if (!edition) return { event, edition: null };
-    const [tickets, products, stock, heldTicket] = await Promise.all([
+    const [tickets, productItems, stock, heldTicket] = await Promise.all([
       client.query(ticketsQueryOptions(edition.id)),
-      client.query(productsQueryOptions(edition.id)),
+      loadProductsWithVariants(client, edition.id),
       client.query(storeStockQueryOptions(edition.id)),
       authenticated
         ? degradeTo(client.query(myTicketQueryOptions(edition.id)), null)
         : null,
     ]);
-    const productItems = await Promise.all(
-      products.map(async (product) => ({
-        product,
-        variants: await client.query(
-          productVariantsQueryOptions(product.id),
-        ),
-      })),
-    );
     return {
       event,
       edition,

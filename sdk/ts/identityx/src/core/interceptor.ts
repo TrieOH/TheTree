@@ -53,7 +53,8 @@ async function readRefresh(response: Response): Promise<RefreshResult> {
 export class AuthInterceptor {
   private baseURL: string;
   private authBaseURL: string;
-  private isRefreshing = false;
+  // Only requests already in flight retain the previous generation.
+  private generation: { renewedToken?: string } = {};
   private refreshPromise: Promise<void> | null = null;
   private onTokenRefreshed?: (claims: AuthTokenClaims) => void;
   private onRefreshFailed?: (error: Error) => void;
@@ -72,9 +73,9 @@ export class AuthInterceptor {
   }
 
   async refreshToken(): Promise<void> {
-    if (this.isRefreshing && this.refreshPromise) return this.refreshPromise;
+    if (this.refreshPromise) return this.refreshPromise;
 
-    this.isRefreshing = true;
+    const generation = this.generation;
     this.refreshPromise = (async () => {
       let shouldClear = false;
       try {
@@ -96,6 +97,9 @@ export class AuthInterceptor {
           }
         );
         const res = await readRefresh(response);
+        if (getStoredRefreshToken(this.tokenStore) !== refreshToken) {
+          throw new Error("Session changed during refresh");
+        }
         const isSuccessfulCode = res.code >= 200 && res.code < 300;
         if (!isSuccessfulCode || !res.data || !res.data.access_token) {
           shouldClear = res.code >= 400 && res.code < 500;
@@ -103,6 +107,8 @@ export class AuthInterceptor {
         }
 
         saveAuthSession(res.data, this.tokenStore);
+        generation.renewedToken = res.data.access_token;
+        this.generation = {};
 
         const claims = getTokenClaims(this.tokenStore);
         if (claims) this.onTokenRefreshed?.(claims);
@@ -113,11 +119,10 @@ export class AuthInterceptor {
         if (shouldClear) clearAuthTokens(this.tokenStore);
         this.onRefreshFailed?.(error as Error);
         throw error;
-      } finally {
-        this.isRefreshing = false;
-        this.refreshPromise = null;
       }
-    })();
+    })().finally(() => {
+      this.refreshPromise = null;
+    });
 
     return this.refreshPromise;
   }
@@ -149,8 +154,7 @@ export class AuthInterceptor {
 
     const finalUrl = joinUrl(this.baseURL, url);
 
-    const executeFetch = async (): Promise<Response> => {
-      const accessToken = this.tokenStore.getAccessToken();
+    const executeFetch = async (accessToken: string | null): Promise<Response> => {
       const headers = new Headers(options?.headers);
 
       if (shouldAuth && accessToken) {
@@ -167,16 +171,25 @@ export class AuthInterceptor {
       });
     };
 
-    let response = await executeFetch();
+    const generation = this.generation;
+    const sentToken = this.tokenStore.getAccessToken();
+    let response = await executeFetch(sentToken);
 
     if (response.status === 401 && shouldAuth && !isRefreshReq) {
       const hasRefreshToken = !!getStoredRefreshToken(this.tokenStore);
 
       if (hasRefreshToken) {
-        logger.log("401 detected, attempting token refresh...");
         try {
-          await this.refreshToken();
-          response = await executeFetch();
+          const current = this.tokenStore.getAccessToken();
+          if (generation === this.generation && current === sentToken) {
+            await this.refreshToken();
+          }
+          // Never replay a request under a different login.
+          if (
+            !generation.renewedToken ||
+            generation.renewedToken !== this.tokenStore.getAccessToken()
+          ) return response;
+          response = await executeFetch(generation.renewedToken);
         } catch (e) {
           logger.error("Retry failed after refresh error");
         }
