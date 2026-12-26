@@ -107,12 +107,7 @@ func TestWhoCanBanWhomRealDB(t *testing.T) {
 	f.register(t, "user@example.com", legalTestPassword, &f.project.ID)
 	user := f.actorByEmail(t, "user@example.com", &f.project.ID)
 	userToken := decodeTokens(t, f.login(t, "user@example.com", legalTestPassword, &f.project.ID), http.StatusOK).AccessToken
-	service, err := f.DB.RegisterActor(t.Context(), sqlc.RegisterActorParams{
-		ProjectID:  &f.project.ID,
-		AuthMethod: models.APIKeyAuthMethod,
-		Type:       models.ServiceActorType,
-	})
-	mustNoErrApp(t, "service", err)
+	service := f.service(t, f.project.ID)
 	projectBan := "/projects/" + f.project.ID.String() + "/ban"
 
 	for name, c := range map[string]struct {
@@ -352,7 +347,7 @@ func TestBanEvasionRealDB(t *testing.T) {
 		wantBanned(t, f.oauthSignIn(t, project), "contact@idx.test")
 	}
 	f.provider.asUnverified("g-liar", "bad@example.com")
-	wantProblem(t, f.oauthSignIn(t, project), http.StatusConflict, "email-taken-for-scope")
+	wantProblem(t, f.oauthSignIn(t, project), http.StatusUnauthorized, "oauth-email-unverified")
 	// Nor through an account they have under another email.
 	f.register(t, "friend@example.com", legalTestPassword, project)
 	friend := f.actorByEmail(t, "friend@example.com", project)
@@ -382,9 +377,21 @@ func TestBanEvasionRealDB(t *testing.T) {
 	f.register(t, "bad@example.com", legalTestPassword, project)
 }
 
+// service is a new service of the project.
+func (f *unifiedFixture) service(t *testing.T, projectID uuid.UUID) *models.Actor {
+	t.Helper()
+	service, err := f.DB.RegisterActor(t.Context(), sqlc.RegisterActorParams{
+		ProjectID: &projectID, AuthMethod: models.APIKeyAuthMethod, Type: models.ServiceActorType,
+	})
+	mustNoErrApp(t, "service", err)
+	return service
+}
+
+// apiKey is a key of a new service of the project, made by token's person.
 func (f *unifiedFixture) apiKey(t *testing.T, token string, projectID uuid.UUID) string {
 	t.Helper()
-	rec := f.do(t, http.MethodPost, "/projects/"+projectID.String()+"/api_keys", token, `{"name":"server","env":"live"}`)
+	rec := f.do(t, http.MethodPost, "/projects/"+projectID.String()+"/api_keys", token,
+		`{"subject_id":"`+f.service(t, projectID).ID.String()+`","name":"server","env":"live"}`)
 	return decodeAs[struct {
 		RawKey string `json:"raw_key"`
 	}](t, rec, http.StatusCreated).RawKey
@@ -479,7 +486,7 @@ func TestBannedOwnerRealDB(t *testing.T) {
 	for _, p := range []uuid.UUID{personal.ID, inOrg.ID} {
 		f.register(t, "user@example.com", legalTestPassword, &p)
 	}
-	keys := map[string]string{"personal": f.apiKey(t, ownerToken, personal.ID), "own, for the organization's": f.apiKey(t, ownerToken, inOrg.ID), "a colleague's": f.apiKey(t, otherToken, inOrg.ID)}
+	keys := map[string]string{"personal": f.apiKey(t, ownerToken, personal.ID), "their own, for the organization's": f.apiKey(t, ownerToken, inOrg.ID), "a colleague's": f.apiKey(t, otherToken, inOrg.ID)}
 
 	f.requireLegal()
 	transfer := func(project uuid.UUID, token string, to uuid.UUID) *httptest.ResponseRecorder {
@@ -506,7 +513,7 @@ func TestBannedOwnerRealDB(t *testing.T) {
 	}
 	for name, raw := range keys {
 		works := f.do(t, http.MethodGet, "/auth/introspect", "", "", "X-API-KEY", raw).Code == http.StatusOK
-		if works != (name == "a colleague's") {
+		if works != (name != "personal") {
 			t.Errorf("the key %s works: %v", name, works)
 		}
 	}

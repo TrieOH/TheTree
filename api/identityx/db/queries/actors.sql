@@ -28,6 +28,14 @@ SELECT *
 FROM actors
 WHERE id = @id;
 
+-- name: GetProjectActor :one
+-- An actor of the project itself. Anybody else isn't found: whether they have
+-- an account somewhere else isn't the project's to know.
+SELECT *
+FROM actors
+WHERE id = @id
+  AND project_id = @project_id;
+
 -- name: GetActorByIDForUpdate :one
 -- Locks the actor row until the transaction ends, so checks on its sign-in
 -- methods (password, linked identities) and the change they guard cannot
@@ -63,15 +71,19 @@ SET password_hash = @password_hash,
 WHERE id = @actor_id
   AND password_hash IS NULL;
 
--- name: ClearActorPasswordAndVerify :exec
--- An OAuth sign-in proved the email of an account registered with a
--- password nobody verified: the unproven password goes and the account is
--- verified, so whoever pre-registered the email cannot sign in with it.
+-- name: TakeOverActor :exec
+-- Somebody proved the email of an account that nobody had: every way in from
+-- before goes, the password and the linked providers, and the account is
+-- verified.
+WITH unlinked AS (
+    DELETE FROM actor_external_identities
+    WHERE actor_id = @actor_id
+)
 UPDATE actors
 SET password_hash = NULL,
     verified_at = NOW(),
     updated_at = NOW()
-WHERE id = @actor_id;
+WHERE actors.id = @actor_id;
 
 -- name: UpdateActorEmail :exec
 UPDATE actors

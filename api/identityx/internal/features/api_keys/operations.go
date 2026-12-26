@@ -61,7 +61,9 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 			ProjectID: key.ActorProjectID,
 			Email:     key.ActorEmail,
 			Type:      key.ActorType,
-			Metadata:  key.ActorMetadata,
+			// The app may only trust an email that somebody proved.
+			VerifiedAt: key.ActorVerifiedAt,
+			Metadata:   key.ActorMetadata,
 		},
 		Cred: models.Credential{
 			ID:   &key.ID,
@@ -72,26 +74,27 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 	}, nil
 }
 
-// KeyProject answers which project a raw API key belongs to, false when the
-// key isn't valid. That project's server may name its users' IPs for rate
-// limits (httpserver.KeyProject).
+// KeyProject answers which project a raw API key is a server of, false when
+// the key isn't valid or is a user's. That server may name its users' IPs for
+// rate limits (httpserver.KeyProject).
 func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, bool) {
 	key, err := o.verify(ctx, rawKey)
 	if err != nil {
 		return "", false // verify logged it
 	}
-	project := key.ProjectID
-	if project == nil {
-		project = key.ActorProjectID // a key from before api_keys.project_id
-	}
-	if project == nil {
+	if key.ActorType == models.HumanActorType {
 		return "", false
 	}
-	return project.String(), true
+	return key.ActorProjectID.String(), true
 }
 
-// Forget looks every key up again on its next use, after a ban stopped some.
-func (o *Operations) Forget() { o.verified.Clear() }
+// Forget looks every key up again on its next use, after some were stopped.
+// Tests of features that stop them may do without it, with a nil o.
+func (o *Operations) Forget() {
+	if o != nil {
+		o.verified.Clear()
+	}
+}
 
 // verify finds the row and actor of a raw key, and refuses one that is
 // malformed, unknown, revoked or expired.
@@ -130,40 +133,57 @@ func (o *Operations) verify(ctx context.Context, rawKey string) (*sqlc.GetApiKey
 	return &key, nil
 }
 
-func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, subjectID *uuid.UUID, name, env *string, expiresAt *time.Time, projectID uuid.UUID) (*models.CreateAPIKeyResponse, error) {
+// CreateAPIKey makes a key that acts as subjectID. Admins and owners of the
+// project make them for its services and machines, which make them for its
+// users: an admin never holds a key that acts as a person.
+func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, subjectID uuid.UUID, name, env *string, expiresAt *time.Time, projectID uuid.UUID) (*models.CreateAPIKeyResponse, error) {
 	project, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	forUser, err := o.Authz.CheckProjectBackend(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-
-	subject := caller.Sub.ID
-	if subjectID != nil && *subjectID != caller.Sub.ID {
-		err = o.requireKeySubject(ctx, *subjectID, projectID)
-		if err != nil {
-			return nil, err
-		}
-		subject = *subjectID
+	subject, err := o.DB.GetProjectActor(ctx, sqlc.GetProjectActorParams{ID: subjectID, ProjectID: &projectID})
+	if err != nil {
+		return nil, err
+	}
+	if (subject.Type == models.HumanActorType) != forUser {
+		return nil, libauthz.ErrInsufficientRole
 	}
 
 	generated, err := apikeys.GenerateAPIKey(project.BrandSlug, deref(env), o.HmacSecret)
 	if err != nil {
 		return nil, fmt.Errorf("generate api key: %w", err)
 	}
+	var madeWith *uuid.UUID
+	if forUser {
+		madeWith = caller.Cred.ID
+	}
 	event := audit.Event{Action: models.AuditAPIKeyCreated, ProjectID: &projectID}
 	var created *models.APIKey
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		if madeWith != nil {
+			// A key revoked on another instance is still taken here for
+			// verifiedTTL, and must not leave new ones behind.
+			_, err := o.DB.HoldApiKey(ctx, *madeWith)
+			if errors.Is(err, database.ErrNotFound) {
+				return errs.ErrInvalidAPIKey
+			}
+			if err != nil {
+				return err
+			}
+		}
 		var err error
 		created, err = o.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
-			SubjectID:     subject,
+			SubjectID:     subject.ID,
 			ProjectID:     &projectID,
 			Name:          deref(name),
 			DisplayPrefix: generated.DisplayPrefix,
 			KeyHash:       generated.Hash,
 			CreatedBy:     &caller.Sub.ID,
+			CreatedWith:   madeWith,
 			ExpiresAt:     expiresAt,
 		})
 		if err != nil {
@@ -186,59 +206,48 @@ func deref(v *string) string {
 	return *v
 }
 
-func (o *Operations) ListAPIKeys(ctx context.Context, projectID uuid.UUID) ([]models.APIKey, error) {
+// ListAPIKeys lists the project's keys, of subjectID alone when it's given. Its
+// services and machines see only the keys of its users.
+func (o *Operations) ListAPIKeys(ctx context.Context, projectID uuid.UUID, subjectID *uuid.UUID) ([]models.APIKey, error) {
 	_, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	onlyUsers, err := o.Authz.CheckProjectBackend(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListProjectApiKeys(ctx, &projectID)
+	return o.DB.ListProjectApiKeys(ctx, sqlc.ListProjectApiKeysParams{ProjectID: &projectID, OfUsers: onlyUsers, SubjectID: subjectID})
 }
 
-func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.UUID) error {
+// RevokeAPIKey ends a key that ListAPIKeys shows the caller, for good. With revokeMade,
+// the keys made with it end too, for one that leaked.
+func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.UUID, revokeMade *bool) error {
 	_, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	onlyUsers, err := o.Authz.CheckProjectBackend(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return err
 	}
 	event := audit.Event{Action: models.AuditAPIKeyRevoked, Target: &apiKeyID, ProjectID: &projectID}
-	var revoked *models.APIKey
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		var err error
-		revoked, err = o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID})
+		revoked, err := o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID, OfUsers: onlyUsers})
 		if err != nil {
 			return err
 		}
 		event.Before = audit.Fields{"name": revoked.Name, "subject_id": revoked.SubjectID}
-		return nil
+		if revokeMade == nil || !*revokeMade {
+			return nil
+		}
+		also, err := o.DB.RevokeApiKeysMadeWith(ctx, &revoked.ID)
+		event.After = audit.Fields{"revoked_api_keys": also}
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	o.verified.Delete(revoked.DisplayPrefix)
-	return nil
-}
-
-// requireKeySubject limits whom a key can be minted for besides the caller:
-// a service or machine actor of the same project. A key acts as its subject,
-// so minting one for anyone else (a platform admin, a human, an actor of
-// another project) would let the caller act as them.
-func (o *Operations) requireKeySubject(ctx context.Context, subjectID, projectID uuid.UUID) error {
-	subject, err := o.DB.GetActorByID(ctx, subjectID)
-	if err != nil {
-		return err
-	}
-	if subject.ProjectID == nil || *subject.ProjectID != projectID {
-		return errs.ErrActorOutsideProject
-	}
-	if subject.Type == models.HumanActorType {
-		return libauthz.ErrInsufficientRole
-	}
+	o.Forget()
 	return nil
 }

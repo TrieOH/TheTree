@@ -80,7 +80,7 @@ paths:
         actor must be a user or member of the project (project-scoped
         service accounts included). Never public.
       parameters: !path
-      x-problems: [actor-outside-project, insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found]
       responses:
         200: !json Actor
 

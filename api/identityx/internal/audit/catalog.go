@@ -36,8 +36,8 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditUserLogout:               {target: models.AuditTargetUser},
 	models.AuditUserLogoutAll:            {target: models.AuditTargetUser},
 	models.AuditUserPasswordSet:          {target: models.AuditTargetUser},
-	models.AuditUserPasswordChanged:      {target: models.AuditTargetUser},
-	models.AuditUserPasswordReset:        {target: models.AuditTargetUser},
+	models.AuditUserPasswordChanged:      {target: models.AuditTargetUser, fields: allow("revoked_api_keys")},
+	models.AuditUserPasswordReset:        {target: models.AuditTargetUser, fields: allow("revoked_api_keys")},
 	models.AuditUserEmailChangeRequested: {target: models.AuditTargetUser},
 	models.AuditUserEmailChanged:         {target: models.AuditTargetUser},
 	models.AuditUserIdentityLinked:       {target: models.AuditTargetUser, fields: allow("provider")},
@@ -58,7 +58,7 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditOrganizationDeleted:           {target: models.AuditTargetOrganization, important: true, fields: allow("name", "slug", "visibility", "pfp_url", "owner_id")},
 	models.AuditOrganizationErased:            {target: models.AuditTargetOrganization, important: true, fields: allow("name")},
 	models.AuditOrganizationMemberRoleChanged: {target: models.AuditTargetUser, important: true, fields: allow("role")},
-	models.AuditOrganizationMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role")},
+	models.AuditOrganizationMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role", "revoked_api_keys")},
 	models.AuditOrganizationMemberLeft:        {target: models.AuditTargetUser, important: true, fields: allow("role")},
 
 	models.AuditProjectCreated:           {target: models.AuditTargetProject, important: true, fields: allow("name", "brand_slug", "domain", "owner_id", "agreement_version")},
@@ -73,7 +73,7 @@ var catalog = map[models.AuditAction]rule{
 	// Its data went for good, 30 days after it was deleted.
 	models.AuditProjectErased:            {target: models.AuditTargetProject, important: true, fields: allow("name", "brand_slug")},
 	models.AuditProjectMemberRoleChanged: {target: models.AuditTargetUser, important: true, fields: allow("role")},
-	models.AuditProjectMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role")},
+	models.AuditProjectMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role", "revoked_api_keys")},
 	models.AuditProjectMemberLeft:        {target: models.AuditTargetUser, important: true, fields: allow("role")},
 	models.AuditProjectDomainSet:         {target: models.AuditTargetProject, important: true, fields: allow("domain", "verified")},
 	models.AuditProjectDomainRemoved:     {target: models.AuditTargetProject, important: true, fields: allow("domain", "verified")},
@@ -103,7 +103,7 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditInvitationDeclined: {target: models.AuditTargetInvitation, fields: allow("role")},
 
 	models.AuditAPIKeyCreated: {target: models.AuditTargetAPIKey, important: true, fields: allow("name", "subject_id", "expires_at")},
-	models.AuditAPIKeyRevoked: {target: models.AuditTargetAPIKey, important: true, fields: allow("name", "subject_id")},
+	models.AuditAPIKeyRevoked: {target: models.AuditTargetAPIKey, important: true, fields: allow("name", "subject_id", "revoked_api_keys")},
 
 	models.AuditOAuthProviderCreated:  {target: models.AuditTargetOAuthProvider, fields: allow("provider", "client_id", "callback_url")},
 	models.AuditOAuthProviderUpdated:  {target: models.AuditTargetOAuthProvider, fields: allow("client_id", "callback_url")},

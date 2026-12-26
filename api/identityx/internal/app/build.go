@@ -143,7 +143,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			auditLog: audit_log.New(audit_log.Deps{DB: db, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Gate: gate, Invitations: invitationsOps,
-				SetupState: setupState, Audit: auditLog, DisableLoginLimit: cfg.DisableRateLimit,
+				SetupState: setupState, Audit: auditLog, APIKeys: apiKeys, DisableLoginLimit: cfg.DisableRateLimit,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
@@ -154,17 +154,17 @@ func Build(cfg config.Config) backend.BuildFunc {
 			}),
 			notifications: notifications.New(notifications.Deps{DB: db}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
-				DB: db, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate, Invitations: invitationsOps, Audit: auditLog,
+				DB: db, Authz: authzSvc, Tokens: tokensMgr, Gate: gate, Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Vault: vault,
 				Meta:          oauth.NewRegistry(map[string]string{"google": cfg.GoogleRedirectURI, "github": cfg.GithubRedirectURI}),
 				PlatformCreds: platformCredentials(cfg),
 			}),
-			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Audit: auditLog, Transfers: transfersOps}),
+			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Audit: auditLog, Transfers: transfersOps, APIKeys: apiKeys}),
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: authzSvc, Audit: auditLog}),
 			profiles:       profiles.New(profiles.Deps{DB: db, Schemas: schemas, Authz: authzSvc}),
 			projects: projects.New(projects.Deps{
 				Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Legal: legalOps, Transfers: transfersOps, Vault: vault, DNS: dns,
-				Verification: verificationOps,
+				Verification: verificationOps, APIKeys: apiKeys,
 			}),
 			reports:      reports.New(reports.Deps{DB: db, Authz: authzSvc, Audit: auditLog, BotCheck: botcheck.New(cfg.TurnstileSecretKey)}),
 			transfers:    transfersOps,
@@ -273,7 +273,8 @@ func checkLifetimes(cfg config.Config) error {
 
 // requireWiring fails the boot when a feature lacks what does nothing while
 // it's nil: the audit log, which would lose every entry of that feature
-// without a sign, or the verification, which wouldn't hear of its changes.
+// without a sign, the verification, which wouldn't hear of its changes, or the
+// API keys, where one it revoked would go on for a while.
 func requireWiring(ops operations) error {
 	v := reflect.ValueOf(ops)
 	for i := range v.NumField() {
@@ -281,7 +282,7 @@ func requireWiring(ops operations) error {
 		if feature.IsNil() {
 			continue
 		}
-		for _, name := range []string{"Audit", "Verification"} {
+		for _, name := range []string{"Audit", "Verification", "APIKeys"} {
 			dep := feature.Elem().FieldByName(name)
 			if dep.IsValid() && dep.IsNil() {
 				return fmt.Errorf("the %s feature lacks %s: set it in its Deps", v.Type().Field(i).Name, name)

@@ -14,17 +14,15 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
   const [subject, setSubject] = createSignal("");
   const [saving, setSaving] = createSignal(false);
   const [secret, setSecret] = createSignal("");
-  const options = () => [
-    { value: "", label: "My account" },
-    ...(actors().data ?? [])
+  const options = () =>
+    (actors().data ?? [])
       .filter((actor) => actor.type === "service" || actor.type === "machine")
       .map((actor) => ({
         value: actor.id,
         label: actorName(actor),
         description: `${actor.type === "service" ? "Service" : "Machine"} · ${shortId(actor.id)}`,
         keywords: `${actor.email ?? ""} ${actor.id}`,
-      })),
-  ];
+      }));
 
   async function submit(form: HTMLFormElement) {
     if (saving() || secret()) return;
@@ -33,6 +31,7 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
     const env = value(data, "env");
     if (!name) return toast.error("Enter a key name.");
     if (!env) return toast.error("Enter an environment.");
+    if (!subject()) return toast.error("Select a service or machine actor.");
 
     const expiration = value(data, "expires_at");
     const expiresAt = expiration ? new Date(expiration) : undefined;
@@ -45,7 +44,7 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
         name,
         env,
         expires_at: expiresAt?.toISOString(),
-        subject_id: subject() || undefined,
+        subject_id: subject(),
       }));
     } catch (error) {
       toast.error(httpMessage(error) ?? "Could not create this API key. Check the details and try again.");
@@ -110,7 +109,7 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
             />
             <div class="flex justify-end gap-2">
               <Button type="button" variant="ghost" disabled={saving()} onClick={props.close}>Cancel</Button>
-              <Button type="submit" disabled={saving()}>{saving() ? "Creating…" : "Create API key"}</Button>
+              <Button type="submit" disabled={saving() || !subject()}>{saving() ? "Creating…" : "Create API key"}</Button>
             </div>
           </form>
         }

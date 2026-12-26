@@ -11,7 +11,7 @@ export function projectApiKeysQueryOptions(projectId: string) {
     queryKey: apiKeyKeys.project(projectId),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<APIKey[]> => {
       try {
-        const result = await listAPIKeys(projectId, { signal });
+        const result = await listAPIKeys(projectId, undefined, { signal });
         assertDataResponse(result);
         return result.data.items ?? [];
       } catch (error) {

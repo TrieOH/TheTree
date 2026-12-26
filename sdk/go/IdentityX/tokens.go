@@ -271,9 +271,20 @@ func (s *TokenService) Introspect(ctx context.Context, accessToken string) (*Ide
 }
 
 // IntrospectAPIKey asks IdentityX who an API key belongs to. An unknown or
-// revoked key fails with a 401 (see IsUnauthorized).
+// revoked key fails with a 401 (see IsUnauthorized), and so does one of
+// another project, which IdentityX itself takes.
 func (s *TokenService) IntrospectAPIKey(ctx context.Context, apiKey string) (*Identity, error) {
-	return s.introspect(s.client.asCaller.R().SetContext(ctx).SetHeader("X-API-Key", apiKey))
+	ident, err := s.introspect(s.client.asCaller.R().SetContext(ctx).SetHeader("X-API-Key", apiKey))
+	if err != nil {
+		return nil, err
+	}
+	if ident.Sub.ProjectID == nil || *ident.Sub.ProjectID != s.client.projectID {
+		return nil, &APIError{
+			StatusCode: http.StatusUnauthorized, Type: "invalid-api-key", Title: "Invalid API Key",
+			Message: "the API key isn't one of this project",
+		}
+	}
+	return ident, nil
 }
 
 func (s *TokenService) introspect(req *resty.Request) (*Identity, error) {

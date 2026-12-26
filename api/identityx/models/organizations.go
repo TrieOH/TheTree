@@ -114,6 +114,9 @@ type MyOrganization struct {
 type RemoveOrganizationMemberInput struct {
 	ActorEmail     values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
 	OrganizationID uuid.UUID    `json:"-"`
+	// @ Also revokes the API keys they made for the services and machines of
+	// @ the organization's projects. Default false.
+	RevokeAPIKeys *bool `json:"revoke_api_keys"`
 }
 
 // @ Request body for updating an organization member's role.

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 func ctxIn(projectID uuid.UUID, id uuid.UUID, typ models.ActorType, cred models.CredentialType) context.Context {
@@ -33,13 +33,13 @@ func TestListActorsIsForBackends(t *testing.T) {
 		want error
 	}{
 		{"human with a token", models.HumanActorType, models.TokenCredentialType, libauthz.ErrInsufficientRole},
-		{"human's api key", models.HumanActorType, models.APIKeyCredentialType, nil},
+		{"human's api key", models.HumanActorType, models.APIKeyCredentialType, libauthz.ErrInsufficientRole},
 		{"service with a token", models.ServiceActorType, models.TokenCredentialType, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := ctxIn(project.ID, uuid.New(), tc.typ, tc.cred)
-			listed, err := ops.ListActors(ctx, testseed.Caller(ctx), project.ID)
+			listed, err := ops.ListActors(ctx, project.ID)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("expected %v, got %v", tc.want, err)
 			}
@@ -77,7 +77,7 @@ func TestGetByIDRefusesPlatformActors(t *testing.T) {
 	ctx := ctxIn(project.ID, uuid.New(), models.ServiceActorType, models.APIKeyCredentialType)
 
 	_, err := ops.GetActor(ctx, testseed.Caller(ctx), platform.ID, project.ID)
-	if !errors.Is(err, errs.ErrActorOutsideProject) {
-		t.Fatalf("expected actor outside project, got %v", err)
+	if !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("expected not found, got %v", err)
 	}
 }

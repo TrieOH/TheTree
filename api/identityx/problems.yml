@@ -140,13 +140,6 @@ components:
         # concurrent consume.
         detail: "this link was already used, and each link works once; if you still need to act, request a new email"
 
-    # access
-    ActorOutsideProject:
-      x-problem:
-        status: 403
-        description: "Insufficient permissions."
-        detail: "that actor belongs to another project, and the caller may only see actors of its own project"
-
     # membership
     AlreadyProjectMember:
       x-problem:

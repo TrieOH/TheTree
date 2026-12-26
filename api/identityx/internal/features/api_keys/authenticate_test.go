@@ -53,14 +53,16 @@ func TestAuthenticateLookupDBErrorPropagates(t *testing.T) {
 func TestKeyProject(t *testing.T) {
 	w := testseed.New(t)
 	inProject, other, platform := machine(w), w.AProject("other"), w.Actor("human@trieoh.com")
+	user := w.Actor("user@acme.example", testseed.InProject(*inProject.ProjectID))
 	cases := []struct {
 		name  string
 		actor *models.Actor
 		edits []func(*sqlc.CreateApiKeyParams)
 		want  string
 	}{
-		{"the key's project", inProject, []func(*sqlc.CreateApiKeyParams){func(in *sqlc.CreateApiKeyParams) { in.ProjectID = &other.ID }}, other.ID.String()},
-		{"an old key: its actor's project", inProject, nil, inProject.ProjectID.String()},
+		{"its actor's project", inProject, nil, inProject.ProjectID.String()},
+		{"for another project than its actor's", inProject, []func(*sqlc.CreateApiKeyParams){func(in *sqlc.CreateApiKeyParams) { in.ProjectID = &other.ID }}, ""},
+		{"a user's", user, nil, ""},
 		{"no project", platform, nil, ""},
 		{"expired", inProject, []func(*sqlc.CreateApiKeyParams){expiring(time.Now().Add(-time.Hour))}, ""},
 	}

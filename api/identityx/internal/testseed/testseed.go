@@ -140,12 +140,12 @@ func (w *World) Org(owner *models.Actor, slug string) *models.Organization {
 	return org
 }
 
-// APIKey stores a key that generated is the secret of. Each edit changes
-// what is stored.
+// APIKey stores a key that generated is the secret of, in its subject's
+// project. Each edit changes what is stored.
 func (w *World) APIKey(subject *models.Actor, generated *apikeys.GeneratedAPIKey, edits ...func(*sqlc.CreateApiKeyParams)) *models.APIKey {
 	w.tb.Helper()
 	in := sqlc.CreateApiKeyParams{
-		SubjectID: subject.ID, Name: "key", DisplayPrefix: generated.DisplayPrefix, KeyHash: generated.Hash, CreatedBy: &subject.ID,
+		SubjectID: subject.ID, ProjectID: subject.ProjectID, Name: "key", DisplayPrefix: generated.DisplayPrefix, KeyHash: generated.Hash, CreatedBy: &subject.ID,
 	}
 	for _, edit := range edits {
 		edit(&in)
