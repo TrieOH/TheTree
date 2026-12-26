@@ -19,10 +19,10 @@ import (
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/verification"
+	"IdentityX/internal/members"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
-	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 )
@@ -54,13 +54,9 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // or has nothing to accept, and offered to them otherwise. The caller has
 // checked that whoever asks may.
 func (o *Operations) StartProject(ctx context.Context, project *models.Project, toOrgID *uuid.UUID, newOwnerID uuid.UUID) (*models.TransferredProject, error) {
-	owner, err := o.Authz.ProjectOwner(ctx, project)
-	if err != nil {
-		return nil, err
-	}
-	asks := false
+	owner, asks := project.OwnerID, false
 	if owner != newOwnerID {
-		err = o.CheckNewOwner(ctx, newOwnerID)
+		err := o.CheckNewOwner(ctx, newOwnerID)
 		if err != nil {
 			return nil, err
 		}
@@ -181,10 +177,7 @@ func (o *Operations) offer(ctx context.Context, in sqlc.CreateOwnershipTransferP
 // moveProject gives the project its new owner, in the caller's transaction.
 // accepted is the agreement they ticked for it, if they did.
 func (o *Operations) moveProject(ctx context.Context, project *models.Project, toOrgID *uuid.UUID, newOwnerID uuid.UUID, accepted *models.ReadLegalDocument) (*models.Project, error) {
-	oldOwnerID, err := o.Authz.ProjectOwner(ctx, project)
-	if err != nil {
-		return nil, err
-	}
+	oldOwnerID := project.OwnerID
 	moved, err := o.DB.TransferProject(ctx, sqlc.TransferProjectParams{OrganizationID: toOrgID, OwnerID: &newOwnerID, ID: project.ID})
 	if err != nil {
 		return nil, err
@@ -296,7 +289,7 @@ func (o *Operations) offeredToCaller(ctx context.Context, caller *models.Identit
 }
 
 func requireInPerson(caller *models.Identity) error {
-	if caller.Sub.Type != models.HumanActorType || caller.Cred.Type != models.TokenCredentialType {
+	if !caller.InPerson() {
 		return errs.ErrHumanOnly
 	}
 	return nil
@@ -365,11 +358,7 @@ func (o *Operations) completeProject(ctx context.Context, t *models.OwnershipTra
 	if err != nil {
 		return nil, err
 	}
-	owner, err := o.Authz.ProjectOwner(ctx, project)
-	if err != nil {
-		return nil, err
-	}
-	if owner != t.FromOwnerID {
+	if project.OwnerID != t.FromOwnerID {
 		return nil, errs.ErrTransferNotPending
 	}
 	if t.ToOrganizationID != nil {
@@ -460,17 +449,9 @@ func (o *Operations) CancelOrganizationTransfer(ctx context.Context, caller *mod
 	if err != nil {
 		return err
 	}
-	// First, so nobody outside learns that the organization exists.
-	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleOwner)
+	err = members.CheckMainOwner(ctx, caller, members.New(o.DB, o.Authz, o.Audit).Org(organizationID))
 	if err != nil {
 		return err
-	}
-	org, err := o.DB.GetOrganizationByID(ctx, organizationID)
-	if err != nil {
-		return err
-	}
-	if org.OwnerID != caller.Sub.ID {
-		return libauthz.ErrInsufficientRole
 	}
 	return o.cancel(ctx, nil, &organizationID)
 }

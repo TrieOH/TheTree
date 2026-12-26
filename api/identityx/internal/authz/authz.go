@@ -96,16 +96,6 @@ func HigherRole(direct *models.ProjectRole, inOrg models.OrganizationRole) model
 	return models.ProjectRole(inOrg)
 }
 
-// CheckManage is who may change somebody's role, or remove them: whoever is
-// above them. Owners also manage each other. The main owner is nobody's to
-// manage, which the caller checks.
-func CheckManage(mine, theirs libauthz.Role) error {
-	if theirs.Rank() < mine.Rank() || mine.Rank() == models.ProjectRoleOwner.Rank() {
-		return nil
-	}
-	return libauthz.ErrInsufficientRole
-}
-
 // CheckProject gates a project-scoped operation: the caller, resolved from
 // the context identity, needs at least minRole on the project (ProjectRole).
 //
@@ -137,19 +127,6 @@ func (s *Service) CheckProjectOf(ctx context.Context, actorID uuid.UUID, project
 	return libauthz.AtLeast(*role, minRole)
 }
 
-// ProjectOwner is who owns the project: for an organization's project, the
-// organization's owner.
-func (s *Service) ProjectOwner(ctx context.Context, project *models.Project) (uuid.UUID, error) {
-	if project.OrganizationID == nil {
-		return project.OwnerID, nil
-	}
-	org, err := s.db.GetOrganizationByID(ctx, *project.OrganizationID)
-	if err != nil {
-		return uuid.Nil(), err
-	}
-	return org.OwnerID, nil
-}
-
 // CheckProjectOwner gates what only the project's owner decides, in person:
 // an API key is refused, the owner's own included.
 func (s *Service) CheckProjectOwner(ctx context.Context, projectID uuid.UUID) error {
@@ -157,18 +134,14 @@ func (s *Service) CheckProjectOwner(ctx context.Context, projectID uuid.UUID) er
 	if err != nil {
 		return err
 	}
-	if ident.Sub.Type != models.HumanActorType || ident.Cred.Type != models.TokenCredentialType {
+	if !ident.InPerson() {
 		return errs.ErrHumanOnly
 	}
 	project, err := s.db.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	owner, err := s.ProjectOwner(ctx, project)
-	if err != nil {
-		return err
-	}
-	if owner != ident.Sub.ID {
+	if project.OwnerID != ident.Sub.ID {
 		return libauthz.ErrInsufficientRole
 	}
 	return nil

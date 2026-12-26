@@ -98,6 +98,12 @@ func WithIdentity(ctx context.Context, identity *Identity) context.Context {
 	return context.WithValue(ctx, identityContextKey, identity)
 }
 
+// InPerson is whether it is a person, signed in. An API key acts for one, but
+// can't decide what only they can, like taking over a project.
+func (i *Identity) InPerson() bool {
+	return i.Sub.Type == HumanActorType && i.Cred.Type == TokenCredentialType
+}
+
 const accessTokenContextKey contextKey = "access_token"
 
 // WithAccessToken puts the raw access token the request authenticated with

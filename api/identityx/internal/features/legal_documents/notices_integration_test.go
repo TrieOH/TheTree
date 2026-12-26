@@ -160,7 +160,7 @@ func TestOnlyTheOwnerPublishesAMajorRealDB(t *testing.T) {
 	// An organization's project is its owner's, whoever created it.
 	boss := f.Actor("boss@example.com")
 	org := f.Org(boss, "legal-org")
-	f.Exec(`UPDATE projects SET organization_id = $1 WHERE id = $2`, org.ID, f.project.ID)
+	f.Exec(`UPDATE projects SET organization_id = $1, owner_id = $2 WHERE id = $3`, org.ID, boss.ID, f.project.ID)
 	wantErr(t, "who isn't the organization's owner", publish(as(ctx, f.owner), models.LegalMajor, "two", new(1)), libauthz.ErrInsufficientRole)
 	must(t, "the organization's owner", publish(as(ctx, boss), models.LegalMajor, "two", new(1)))
 }

@@ -196,7 +196,7 @@ func orPortuguese(language *models.LegalLanguage) models.LegalLanguage {
 
 // accept answers the first record when the version was already accepted.
 func (o *Operations) accept(ctx context.Context, caller *models.Identity, kind models.LegalDocumentKind, projectID *uuid.UUID, version string, language models.LegalLanguage) (*models.LegalAcceptance, error) {
-	if caller.Sub.Type != models.HumanActorType || caller.Cred.Type != models.TokenCredentialType {
+	if !caller.InPerson() {
 		return nil, errs.ErrHumanOnly
 	}
 	actor, err := o.DB.GetActorByID(ctx, caller.Sub.ID)
