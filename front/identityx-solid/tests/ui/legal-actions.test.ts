@@ -2,12 +2,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { useLegalActions } from "@/features/tos/hooks/useLegalActions";
 import type { ProjectLegalKind } from "@/features/tos/api/query-keys";
 
-const { publish, invalidate } = vi.hoisted(() => ({
+const { publish, saveDraft, invalidate } = vi.hoisted(() => ({
   publish: vi.fn(),
+  saveDraft: vi.fn(),
   invalidate: vi.fn(),
 }));
 vi.mock("@trieoh/identityx-api", () => ({
   publishProjectLegalDocument: publish,
+  saveProjectLegalDraft: saveDraft,
 }));
 vi.mock("@trieoh/ui-solid", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -75,5 +77,18 @@ it("invalidates the original document without clearing edits on another tab", as
   expect(clear).not.toHaveBeenCalled();
   expect(invalidate).toHaveBeenCalledWith({
     queryKey: ["legal", "project", "p", "terms"],
+  });
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: ["projects", "detail", "p", "verification"],
+    exact: true,
+  });
+});
+
+it("refreshes only the draft when saving unpublished changes", async () => {
+  saveDraft.mockResolvedValueOnce({ status: 200 });
+  await setup().actions.handleSaveDraft();
+  expect(invalidate).toHaveBeenCalledExactlyOnceWith({
+    queryKey: ["legal", "project", "p", "terms", "draft"],
+    exact: true,
   });
 });

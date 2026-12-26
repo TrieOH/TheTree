@@ -7,6 +7,7 @@ import type {
   LegalDraft,
 } from "@trieoh/identityx-api/schemas";
 import { appQueryClient } from "@/shared/lib/query-client";
+import { refreshVerification } from "@/features/projects/api/cache";
 import { legalKeys, type ProjectLegalKind } from "../api/query-keys";
 import {
   deleteDraftEffect,
@@ -55,7 +56,7 @@ export function useLegalActions(editor: Editor) {
     action: string,
     task: Effect.Effect<A, LegalActionError>,
     success: (value: A) => void,
-    refresh = true,
+    refresh: "draft" | "document" | "none" = "draft",
   ) {
     if (busy() !== null) return;
     const id = projectId();
@@ -83,10 +84,18 @@ export function useLegalActions(editor: Editor) {
         return;
       }
       if (current()) success(result.success);
-      if (refresh) {
+      if (refresh === "draft") {
         await appQueryClient.invalidateQueries({
-          queryKey: [...legalKeys.project(id), document],
+          queryKey: legalKeys.draft(id, document),
+          exact: true,
         });
+      } else if (refresh === "document") {
+        await Promise.all([
+          appQueryClient.invalidateQueries({
+            queryKey: [...legalKeys.project(id), document],
+          }),
+          refreshVerification(appQueryClient, id),
+        ]);
       }
     } finally {
       setBusy(null);
@@ -148,6 +157,7 @@ export function useLegalActions(editor: Editor) {
         setConfirmed(null);
         toast.success(`Published v${res.data.version}.`);
       },
+      "document",
     );
   }
 
@@ -187,7 +197,7 @@ export function useLegalActions(editor: Editor) {
         "test-email",
         sendTestEmailEffect(projectId(), kind()),
         () => toast.success("Test email sent to your address."),
-        false,
+        "none",
       ),
     handleUnschedule: () =>
       run("unschedule", unscheduleDraftEffect(projectId(), kind()), () =>
@@ -198,6 +208,7 @@ export function useLegalActions(editor: Editor) {
         `withdraw:${version}`,
         withdrawLegalEffect(projectId(), kind(), version),
         () => toast.success(`Withdrew v${version}.`),
+        "document",
       ),
     handleInspectVersion: (version: string) =>
       run(
@@ -206,14 +217,14 @@ export function useLegalActions(editor: Editor) {
         (res) => {
           if (res.status === 200) setSelectedVersion(res.data);
         },
-        false,
+        "none",
       ),
     handleExportCsv: () =>
       run(
         "export",
         exportAcceptancesEffect(projectId(), kind()),
         (res) => downloadCsv(kind(), res.data),
-        false,
+        "none",
       ),
   };
 }
