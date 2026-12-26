@@ -100,7 +100,6 @@ export function ProjectBansSection(props: {
           >
             <PersonSelect
               caption="User"
-              placeholder="Choose who to ban"
               people={candidates()}
               value={actorId()}
               onChange={setActorId}
@@ -199,53 +198,56 @@ function BanRow(props: {
   onUnban: (actorId: string) => void;
 }) {
   return (
-    <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
-      <div class="flex min-w-0 flex-1 items-start gap-3">
-        <Avatar
-          name={props.ban.email ?? "Deleted account"}
-          class="size-8 shrink-0 rounded-full border-none bg-destructive/15 text-destructive"
-        />
-        <div class="min-w-0 space-y-0.5">
-          <p class="truncate text-sm font-medium text-foreground">
-            {props.ban.email ?? "Deleted account"}
-          </p>
-          <p class="text-xs text-foreground/80">{props.ban.reason}</p>
-          <div class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-            <span>Banned {formatTimestamp(props.ban.banned_at)}</span>
-            <Show when={props.ban.actor_id}>
-              {(id) => (
-                <span class="inline-flex min-w-0 items-center gap-1">
-                  <span aria-hidden="true">·</span>
-                  <span class="truncate font-mono" title={id()}>
-                    {id().slice(0, 8)}…{id().slice(-4)}
-                  </span>
-                  <CopyButton
-                    size="sm"
-                    class="size-5"
-                    text={id()}
-                    label="Copy actor ID"
-                    copiedLabel="Copied"
-                  />
-                </span>
-              )}
-            </Show>
-          </div>
-        </div>
+    <li class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 px-4 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-5">
+      <Avatar
+        name={props.ban.email ?? "Deleted account"}
+        class="size-9 rounded-full border-none bg-destructive/15 text-destructive sm:row-span-3"
+      />
+      <div class="min-w-0 self-center sm:flex sm:items-center sm:gap-2">
+        <p class="wrap-anywhere text-sm leading-snug font-medium text-foreground">
+          {props.ban.email ?? "Deleted account"}
+        </p>
+        <Show when={props.ban.actor_id}>
+          {(id) => (
+            <div class="flex items-center gap-1 text-xs text-muted-foreground">
+              <span class="font-mono" title={id()}>
+                {id().slice(0, 8)}…{id().slice(-4)}
+              </span>
+              <CopyButton
+                size="sm"
+                class="size-5"
+                text={id()}
+                label="Copy actor ID"
+                copiedLabel="Copied"
+              />
+            </div>
+          )}
+        </Show>
       </div>
-      <Show when={props.ban.actor_id}>
-        {(id) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={props.busy}
-            onClick={() => props.onUnban(id())}
-          >
-            <Undo2 class="size-3.5" aria-hidden="true" />
-            Unban
-          </Button>
-        )}
-      </Show>
+      <p class="col-start-2 mt-2 text-[13px] leading-relaxed text-foreground sm:mt-0.5">
+        {props.ban.reason}
+      </p>
+      {/* On a phone the button sits beside the date, so the text above keeps the full width. */}
+      <div class="col-start-2 mt-1 flex flex-wrap items-center justify-between gap-x-3 sm:contents">
+        <p class="text-xs text-muted-foreground sm:col-start-2">
+          Banned {formatTimestamp(props.ban.banned_at)}
+        </p>
+        <Show when={props.ban.actor_id}>
+          {(id) => (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="text-xs max-sm:ml-auto sm:col-start-3 sm:row-span-3 sm:row-start-1 sm:self-center"
+              disabled={props.busy}
+              onClick={() => props.onUnban(id())}
+            >
+              <Undo2 class="size-3.5" aria-hidden="true" />
+              Unban
+            </Button>
+          )}
+        </Show>
+      </div>
     </li>
   );
 }

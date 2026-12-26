@@ -27,6 +27,7 @@ import {
   Markdown,
   Skeleton,
   Tabs,
+  Textarea,
   cn,
   toast,
 } from "@trieoh/ui-solid";
@@ -595,13 +596,12 @@ export function ProjectTosPage(props: { projectId: string }) {
                 </div>
               }
             >
-              <textarea
+              <Textarea
                 aria-label="Document in Markdown"
                 value={content()}
                 onInput={(e) => patchEdit({ content: e.currentTarget.value })}
-                spellcheck={true}
                 placeholder="# Terms of Service…"
-                class="block h-105 w-full resize-y bg-transparent p-4 font-mono text-[13px] leading-relaxed text-foreground outline-none pointer-coarse:text-base placeholder:text-muted-foreground sm:p-5"
+                class="block h-105 rounded-none border-0 bg-transparent p-4 font-mono text-[13px] leading-relaxed shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:p-5"
               />
             </Show>
           </div>
@@ -782,45 +782,53 @@ export function ProjectTosPage(props: { projectId: string }) {
                     {(ver) => (
                       <li
                         class={cn(
-                          "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5",
+                          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3.5 sm:px-5",
                           selectedVersion()?.version === ver.version &&
                             "bg-accent/5",
                         )}
                       >
-                        <div class="min-w-0 flex-1 space-y-1">
-                          <div class="flex flex-wrap items-center gap-2">
-                            <span class="font-mono text-sm font-semibold text-foreground">
-                              v{ver.version}
-                            </span>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-mono text-sm font-semibold text-foreground">
+                            v{ver.version}
+                          </span>
+                          <Badge
+                            variant={
+                              ver.change === "major" ? "outline" : "muted"
+                            }
+                            class="capitalize"
+                          >
+                            {ver.change}
+                          </Badge>
+                          <Show when={ver.version === docQuery().data?.version}>
+                            <Badge variant="success">Live</Badge>
+                          </Show>
+                          <Show when={ver.withdrawn_at}>
                             <Badge
-                              variant={
-                                ver.change === "major" ? "outline" : "muted"
-                              }
-                              class="capitalize"
+                              variant="destructive"
+                              class="dark:text-destructive"
                             >
-                              {ver.change}
+                              Withdrawn
                             </Badge>
-                            <Show when={ver.version === docQuery().data?.version}>
-                              <Badge variant="success">Live</Badge>
-                            </Show>
-                            <Show when={ver.withdrawn_at}>
-                              <Badge
-                                variant="destructive"
-                                class="dark:text-destructive"
-                              >
-                                Withdrawn
-                              </Badge>
-                            </Show>
-                          </div>
+                          </Show>
+                        </div>
+                        {/* On a phone the buttons share only the first line, and the text gets the full width. */}
+                        <div class="row-start-2 space-y-1 max-sm:col-span-2">
                           <p class="text-[13px] text-foreground">
                             {ver.summary}
                           </p>
-                          <p class="text-xs text-muted-foreground">
-                            Published {formatTimestamp(ver.published_at)} ·
-                            Effective {formatTimestamp(ver.effective_at)}
+                          <p class="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+                            <span>
+                              Published {formatTimestamp(ver.published_at)}
+                            </span>
+                            <span aria-hidden="true" class="max-sm:hidden">
+                              ·
+                            </span>
+                            <span>
+                              Effective {formatTimestamp(ver.effective_at)}
+                            </span>
                           </p>
                         </div>
-                        <div class="flex items-center gap-1.5">
+                        <div class="col-start-2 row-start-1 flex items-center gap-1.5 sm:row-span-2">
                           <Show when={isWithdrawable(ver)}>
                             <Button
                               variant="ghost"
