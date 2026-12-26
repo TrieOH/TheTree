@@ -151,7 +151,7 @@ function AuthenticatedApp() {
         (!/^\/(?:admin|profile|checkouts|auth)(?:\/|$)/.test(path) &&
           !/^\/events\/[^/]+\/checkout/.test(path))
       }
-      passwordPage={(props) => <AuthActionPage {...props} logoHome={false} />}
+      page={(props) => <AuthActionPage {...props} logoHome={false} />}
     >
       <RouterHost />
     </AccountGate>

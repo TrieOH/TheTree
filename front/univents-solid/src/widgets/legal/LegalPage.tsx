@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
-import { Markdown } from "@trieoh/ui-solid";
+import { Link as TextLink, Markdown } from "@trieoh/ui-solid";
 import { For, Show } from "solid-js";
 
 export interface LegalSection {
@@ -96,12 +96,12 @@ export function LegalPage(props: {
                     <p class="mt-2 leading-relaxed text-muted-foreground">
                       {contact().name}
                       <br />
-                      <a
+                      <TextLink
                         href={`mailto:${contact().email}`}
-                        class="break-all text-foreground underline underline-offset-4"
+                        class="break-all text-foreground underline"
                       >
                         {contact().email}
-                      </a>
+                      </TextLink>
                     </p>
                   </section>
                 )}
