@@ -10,12 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminNamespaceIDRouteImport } from './routes/admin/$namespaceID'
+import { Route as AdminAccountRouteImport } from './routes/admin/account'
 import { Route as AdminKeysRouteImport } from './routes/admin/keys'
 import { Route as AuthResetRouteImport } from './routes/auth/reset'
 import { Route as AuthVerifyRouteImport } from './routes/auth/verify'
@@ -31,11 +31,6 @@ import { Route as AdminFormFormIDSubmissionsRouteImport } from './routes/admin/f
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AccountRoute = AccountRouteImport.update({
-  id: '/account',
-  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -61,6 +56,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminNamespaceIDRoute = AdminNamespaceIDRouteImport.update({
   id: '/$namespaceID',
   path: '/$namespaceID',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAccountRoute = AdminAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminKeysRoute = AdminKeysRouteImport.update({
@@ -122,11 +122,11 @@ const AdminFormFormIDSubmissionsRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/$namespaceID': typeof AdminNamespaceIDRouteWithChildren
+  '/admin/account': typeof AdminAccountRoute
   '/admin/keys': typeof AdminKeysRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -142,9 +142,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/account': typeof AdminAccountRoute
   '/admin/keys': typeof AdminKeysRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -160,11 +160,11 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/$namespaceID': typeof AdminNamespaceIDRouteWithChildren
+  '/admin/account': typeof AdminAccountRoute
   '/admin/keys': typeof AdminKeysRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -182,11 +182,11 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/account'
     | '/admin'
     | '/privacy'
     | '/terms'
     | '/admin/$namespaceID'
+    | '/admin/account'
     | '/admin/keys'
     | '/auth/reset'
     | '/auth/verify'
@@ -202,9 +202,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/account'
     | '/privacy'
     | '/terms'
+    | '/admin/account'
     | '/admin/keys'
     | '/auth/reset'
     | '/auth/verify'
@@ -219,11 +219,11 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/account'
     | '/admin'
     | '/privacy'
     | '/terms'
     | '/admin/$namespaceID'
+    | '/admin/account'
     | '/admin/keys'
     | '/auth/reset'
     | '/auth/verify'
@@ -240,7 +240,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
@@ -256,13 +255,6 @@ declare module '@tanstack/solid-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/account': {
-      id: '/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -298,6 +290,13 @@ declare module '@tanstack/solid-router' {
       path: '/$namespaceID'
       fullPath: '/admin/$namespaceID'
       preLoaderRoute: typeof AdminNamespaceIDRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/account': {
+      id: '/admin/account'
+      path: '/account'
+      fullPath: '/admin/account'
+      preLoaderRoute: typeof AdminAccountRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/keys': {
@@ -411,6 +410,7 @@ const AdminFormFormIDRouteWithChildren = AdminFormFormIDRoute._addFileChildren(
 
 interface AdminRouteChildren {
   AdminNamespaceIDRoute: typeof AdminNamespaceIDRouteWithChildren
+  AdminAccountRoute: typeof AdminAccountRoute
   AdminKeysRoute: typeof AdminKeysRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminFormFormIDRoute: typeof AdminFormFormIDRouteWithChildren
@@ -419,6 +419,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminNamespaceIDRoute: AdminNamespaceIDRouteWithChildren,
+  AdminAccountRoute: AdminAccountRoute,
   AdminKeysRoute: AdminKeysRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminFormFormIDRoute: AdminFormFormIDRouteWithChildren,
@@ -429,7 +430,6 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AccountRoute: AccountRoute,
   AdminRoute: AdminRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,

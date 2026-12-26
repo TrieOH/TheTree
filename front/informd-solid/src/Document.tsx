@@ -26,7 +26,7 @@ export default function Document(props: ParentProps) {
       </head>
       <body class="font-body antialiased wrap-anywhere">
         {/* Client-only shell: painted with the HTML + CSS, removed by
-            RouterHost (App.tsx) once the first route is on screen. */}
+            AuthenticatedApp (App.tsx) once the session is known. */}
         <div id="boot" class="fixed inset-0 z-200 bg-background" />
         {props.children}
       </body>

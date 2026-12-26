@@ -45,7 +45,7 @@ function AuthPage() {
   // in after a sign up), like the React page did with SignIn/SignUp.
   // No OAuth providers: Informd has no OAuth callback route.
   return (
-    <main class="flex h-screen items-center justify-center py-2">
+    <main class="flex h-screen items-center justify-center px-4 py-2">
       <ModernAuth
         as="div"
         locale="en"
