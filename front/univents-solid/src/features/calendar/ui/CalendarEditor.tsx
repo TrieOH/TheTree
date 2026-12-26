@@ -1,6 +1,6 @@
 import { droppedTime } from "../lib/dropped-time";
 import type { JSX } from "@solidjs/web";
-import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
+import { useQuery } from "@trieoh/front-core-solid";
 import { useNavigate } from "@tanstack/solid-router";
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 
@@ -22,7 +22,6 @@ import {
   useUpdateOccurrenceMutation,
 } from "@/features/programs/api/mutations";
 import type { OccurrenceCreateOutput } from "@/features/programs/model";
-import { programKeys } from "@/features/programs/api/query-keys";
 import { OccurrenceAttendanceModal } from "@/features/programs/ui/OccurrenceAttendanceModal";
 import { OccurrenceDrawModal } from "@/features/programs/ui/OccurrenceDrawModal";
 import { DesktopOnly } from "@/shared/ui/DesktopOnly";
@@ -74,7 +73,6 @@ export function CalendarEditor(props: CalendarEditorProps): JSX.Element {
 
 function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [currentDate, setCurrentDate] = createSignal<Date>(startOfDay(new Date()));
   const [view, setView] = createSignal<CalendarView>("week");
 
@@ -86,9 +84,9 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
   const occurrences = createMemo(() => (occurrencesQuery().data ?? []) as OccurrenceI[]);
 
   // Mutations
-  const createMutation = useCreateOccurrenceMutation(() => props.editionId);
-  const updateMutation = useUpdateOccurrenceMutation(() => props.editionId);
-  const deleteMutation = useDeleteOccurrenceMutation(() => props.editionId);
+  const createMutation = useCreateOccurrenceMutation();
+  const updateMutation = useUpdateOccurrenceMutation();
+  const deleteMutation = useDeleteOccurrenceMutation();
 
   // Dialog State
   const [dialogOpen, setDialogOpen] = createSignal(false);
@@ -412,11 +410,6 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
     return programs().find((p) => p.id === occ.program_id)?.kind;
   };
 
-  // The occurrence mutations already refresh the occurrence list.
-  const refreshPrograms = () => {
-    void queryClient.invalidateQueries({ queryKey: programKeys.byEdition(props.editionId) });
-  };
-
   const handleSaveOccurrence = async (data: {
     programId: string;
     occurrenceData: OccurrenceCreateOutput;
@@ -436,7 +429,6 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
         });
         toast.success("Horário criado com sucesso!");
       }
-      refreshPrograms();
       return true;
     } catch {
       toast.error("Erro ao salvar horário.");
@@ -447,7 +439,6 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
   const handleDeleteOccurrenceModal = async (occurrenceId: string): Promise<boolean> => {
     try {
       await deleteMutation.mutateAsync(occurrenceId);
-      refreshPrograms();
       toast.success("Horário excluído!");
       return true;
     } catch {
@@ -491,7 +482,6 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
         });
         toast.success("Horário reagendado!");
       }
-      refreshPrograms();
     } catch {
       toast.error(slot ? "Erro ao salvar horário." : "Erro ao reagendar horário.");
     }

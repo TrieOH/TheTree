@@ -19,9 +19,8 @@ import type {
   PatchProgramRequest,
   ProgramParticipation,
 } from "@trieoh/univents-api/schemas";
-import { Effect } from "effect";
 import { apiEffect, useEffectMutation } from "@/shared/lib/effect-query";
-import { invalidateParticipationCache } from "./cache";
+import { invalidateParticipationCache, syncOccurrence, syncProgram } from "./cache";
 import { programKeys } from "./query-keys";
 import type {
   OccurrenceCreateOutput,
@@ -53,10 +52,10 @@ export const createProgramEffect = (
 
 export const patchProgramEffect = (
   programId: string,
-  data: ProgramCreateInput | ProgramCreateOutput,
+  data: PatchProgramRequest,
 ) =>
   apiEffect(() =>
-    patchProgram(programId, data as PatchProgramRequest).then(
+    patchProgram(programId, data).then(
       orvalData<ProgramI>,
     ),
   );
@@ -106,195 +105,86 @@ export const checkInOccurrenceEffect = (
     ),
   );
 
-export const useRegisterOccurrenceMutation = () => {
-  const queryClient = useQueryClient();
-  return useEffectMutation({
-    mutationEffect: ({
-      editionId,
-      occurrenceId,
-    }: {
-      editionId: string;
-      occurrenceId: string;
-    }) =>
-      registerOccurrenceEffect(occurrenceId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            invalidateParticipationCache(queryClient, editionId);
-          }),
-        ),
-      ),
-  });
-};
+type Registration = { editionId: string; occurrenceId: string };
 
-export const useDeregisterOccurrenceMutation = () => {
-  const queryClient = useQueryClient();
+function useRegistrationMutation(action: typeof registerOccurrenceEffect) {
+  const client = useQueryClient();
   return useEffectMutation({
-    mutationEffect: ({
-      editionId,
-      occurrenceId,
-    }: {
-      editionId: string;
-      occurrenceId: string;
-    }) =>
-      deregisterOccurrenceEffect(occurrenceId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            invalidateParticipationCache(queryClient, editionId);
-          }),
-        ),
-      ),
+    mutationEffect: ({ occurrenceId }: Registration) => action(occurrenceId),
+    onSuccess: (_, { editionId }) => invalidateParticipationCache(client, editionId),
   });
-};
+}
 
-export const useCreateProgramMutation = (editionId: () => string) => {
-  const queryClient = useQueryClient();
+export const useRegisterOccurrenceMutation = () => useRegistrationMutation(registerOccurrenceEffect);
+export const useDeregisterOccurrenceMutation = () => useRegistrationMutation(deregisterOccurrenceEffect);
+
+type ProgramForm = ProgramCreateInput | ProgramCreateOutput;
+
+export function useCreateProgramMutation(editionId: () => string) {
+  const client = useQueryClient();
   return useEffectMutation({
-    mutationEffect: (data: ProgramCreateInput | ProgramCreateOutput) =>
-      createProgramEffect(editionId(), data).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.byEdition(editionId()),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: (data: ProgramForm) => createProgramEffect(editionId(), data),
+    onSuccess: (program) => syncProgram(client, program),
   });
-};
+}
 
-export const useUpdateProgramMutation = (editionId: () => string) => {
-  const queryClient = useQueryClient();
+export function useUpdateProgramMutation() {
+  const client = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: ({
-      id,
-      data,
-    }: {
-      id: string;
-      data: ProgramCreateInput | ProgramCreateOutput;
-    }) =>
-      patchProgramEffect(id, data).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.byEdition(editionId()),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ id, data }: { id: string; data: ProgramForm }) => patchProgramEffect(id, data),
+    onSuccess: (program) => syncProgram(client, program),
   });
-};
+}
 
-export const useDeleteProgramMutation = (editionId: () => string) => {
-  const queryClient = useQueryClient();
+export function useDeleteProgramMutation() {
+  const client = useQueryClient();
   return useEffectMutation({
-    mutationEffect: (id: string) =>
-      deleteProgramEffect(id).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.byEdition(editionId()),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.occurrences(editionId()),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: deleteProgramEffect,
+    onSuccess: (program) => syncProgram(client, program),
   });
-};
+}
 
-export const useCreateOccurrenceMutation = (editionId: () => string) => {
-  const queryClient = useQueryClient();
+export function useCreateOccurrenceMutation() {
+  const client = useQueryClient();
   return useEffectMutation({
-    mutationEffect: ({
-      programId,
-      data,
-    }: {
-      programId: string;
-      data: OccurrenceCreateOutput;
-    }) =>
-      createOccurrenceEffect(programId, data).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.occurrences(editionId()),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ programId, data }: { programId: string; data: OccurrenceCreateOutput }) =>
+      createOccurrenceEffect(programId, data),
+    onSuccess: (occurrence) => syncOccurrence(client, occurrence),
   });
-};
+}
 
-export const useUpdateOccurrenceMutation = (editionId: () => string) => {
-  const queryClient = useQueryClient();
+export function useUpdateOccurrenceMutation() {
+  const client = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: ({
-      id,
-      data,
-    }: {
-      id: string;
-      data: OccurrenceCreateOutput;
-    }) =>
-      patchOccurrenceEffect(id, data).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.occurrences(editionId()),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ id, data }: { id: string; data: OccurrenceCreateOutput }) =>
+      patchOccurrenceEffect(id, data),
+    onSuccess: (occurrence) => syncOccurrence(client, occurrence),
   });
-};
+}
 
-export const useDeleteOccurrenceMutation = (editionId: () => string) => {
-  const queryClient = useQueryClient();
+export function useDeleteOccurrenceMutation() {
+  const client = useQueryClient();
   return useEffectMutation({
-    mutationEffect: (id: string) =>
-      deleteOccurrenceEffect(id).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.occurrences(editionId()),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: deleteOccurrenceEffect,
+    onSuccess: (occurrence) => syncOccurrence(client, occurrence),
   });
-};
+}
 
-export const useMarkParticipationAttendedMutation = (occurrenceId: () => string) => {
-  const queryClient = useQueryClient();
+function useAttendanceMutation(action: typeof markParticipationAttendedEffect) {
+  const client = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: (participationId: string) =>
-      markParticipationAttendedEffect(participationId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.participants(occurrenceId()),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: action,
+    onSuccess: ({ occurrence_id }) => {
+      void client.invalidateQueries({ queryKey: programKeys.participants(occurrence_id) });
+    },
   });
-};
+}
 
-export const useCheckpointCheckInMutation = (occurrenceId: () => string) => {
-  const queryClient = useQueryClient();
-  return useEffectMutation({
-    retryTransient: true,
-    mutationEffect: (attendeeId: string) =>
-      checkInOccurrenceEffect(occurrenceId(), attendeeId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: programKeys.participants(occurrenceId()),
-            });
-          }),
-        ),
-      ),
-  });
-};
+export const useMarkParticipationAttendedMutation = () =>
+  useAttendanceMutation(markParticipationAttendedEffect);
+
+export const useCheckpointCheckInMutation = (occurrenceId: () => string) =>
+  useAttendanceMutation((attendeeId) => checkInOccurrenceEffect(occurrenceId(), attendeeId));

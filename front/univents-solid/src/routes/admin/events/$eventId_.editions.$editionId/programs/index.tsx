@@ -84,8 +84,8 @@ function AdminProgramsRoute(): JSX.Element {
 
   // Mutations
   const createMutation = useCreateProgramMutation(editionId);
-  const updateMutation = useUpdateProgramMutation(editionId);
-  const deleteMutation = useDeleteProgramMutation(editionId);
+  const updateMutation = useUpdateProgramMutation();
+  const deleteMutation = useDeleteProgramMutation();
 
   // Certification Queries & Mutations
   const templatesQuery = useQuery(() => allCertificationTemplatesQueryOptions(editionId()));

@@ -1,9 +1,9 @@
 import { appQueryClient } from "@/shared/lib/query-client";
 import type { JSX } from "@solidjs/web";
 import { createFileRoute, useNavigate } from "@tanstack/solid-router";
-import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
+import { useQuery } from "@trieoh/front-core-solid";
 import type { SortState } from "@trieoh/ui-solid";
-import { EmptyState, PaginatedContainer } from "@trieoh/ui-solid";
+import { Button, EmptyState, PaginatedContainer } from "@trieoh/ui-solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
 
 import ArrowLeftIcon from "~icons/lucide/arrow-left";
@@ -18,7 +18,6 @@ import {
   useDeleteOccurrenceMutation,
   useUpdateOccurrenceMutation,
 } from "@/features/programs/api/mutations";
-import { programKeys } from "@/features/programs/api/query-keys";
 import type {
   OccurrenceCreateOutput,
   OccurrenceI,
@@ -58,7 +57,6 @@ function AdminProgramOccurrencesRoute(): JSX.Element {
   const editionId = () => params().editionId;
   const programId = () => params().programId;
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   // Queries
   const programsQuery = useQuery(() => programsQueryOptions(editionId()));
@@ -66,9 +64,9 @@ function AdminProgramOccurrencesRoute(): JSX.Element {
   const scheduleQuery = combineQueries(programsQuery, occurrencesQuery);
 
   // Mutations
-  const createMutation = useCreateOccurrenceMutation(editionId);
-  const updateMutation = useUpdateOccurrenceMutation(editionId);
-  const deleteMutation = useDeleteOccurrenceMutation(editionId);
+  const createMutation = useCreateOccurrenceMutation();
+  const updateMutation = useUpdateOccurrenceMutation();
+  const deleteMutation = useDeleteOccurrenceMutation();
 
   const programs = createMemo(() => (programsQuery().data ?? []) as ProgramI[]);
   const allOccurrences = createMemo(() => (occurrencesQuery().data ?? []) as OccurrenceI[]);
@@ -222,9 +220,6 @@ function AdminProgramOccurrencesRoute(): JSX.Element {
       await deleteMutation.mutateAsync(occ.id);
       toast.success("Horário excluído!");
       setOccurrenceToDelete(null);
-      void queryClient.invalidateQueries({
-        queryKey: programKeys.occurrences(editionId()),
-      });
     } catch {
       toast.error("Não foi possível excluir o horário.");
     } finally {
@@ -305,7 +300,16 @@ function AdminProgramOccurrencesRoute(): JSX.Element {
                 icon={<CalendarDays class="size-6 text-foreground/70" />}
                 eyebrow="Ocorrências"
                 title="Nenhuma ocorrência encontrada"
-                description="Cadastre a primeira ocorrência desta atividade para permitir inscrições, presença e sorteio."
+                description={
+                  filter() || selectedDate()
+                    ? "Nenhuma ocorrência corresponde aos filtros."
+                    : "Cadastre a primeira ocorrência desta atividade para permitir inscrições, presença e sorteio."
+                }
+                action={
+                  <Button size="sm" class="rounded-sm py-4" onClick={handleNewOccurrence}>
+                    Nova ocorrência
+                  </Button>
+                }
                 class="border-0 bg-transparent px-0 py-4 shadow-none"
               />
             }
