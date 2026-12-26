@@ -61,13 +61,3 @@ func newTestRouter(t *testing.T, h *server, primitives httpserver.Primitives, st
 	openapi.Mount(r, h, chains)
 	return r
 }
-
-// testPrimitives are pass-through auth stubs with the real scope checkers.
-func testPrimitives() httpserver.Primitives {
-	return httpserver.Primitives{
-		JWT:    mwJWT,
-		APIKey: mwJWT,
-		Any:    mwAnyAuth,
-		Scopes: testScopeCheckers(),
-	}
-}

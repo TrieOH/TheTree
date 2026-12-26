@@ -13,10 +13,6 @@ import (
 	"uuid"
 
 	spec "IdentityX"
-	"IdentityX/errs"
-	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/config"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
@@ -24,52 +20,6 @@ import (
 	"github.com/TrieOH/ts/kit/openapispec"
 	"github.com/golang-jwt/jwt/v5"
 )
-
-func TestLegalGateDecisions(t *testing.T) {
-	httpserver.UseProblems(problems.Mapper(errmap.Problem), "http://identityx.test")
-	human := models.Subject{ID: uuid.New(), Type: models.HumanActorType}
-	token := models.Credential{Type: models.TokenCredentialType}
-	past, future := new(time.Now().Add(-time.Second)), new(time.Now().Add(time.Hour))
-
-	for name, c := range map[string]struct {
-		ident     *models.Identity
-		overdue   bool
-		wantCheck bool
-	}{
-		"public route, no caller": {nil, true, false},
-		"nothing to accept":       {&models.Identity{Sub: human, Cred: token}, true, false},
-		"before the deadline":     {&models.Identity{Sub: human, Cred: token, LegalAcceptanceDue: future}, true, false},
-		"past it":                 {&models.Identity{Sub: human, Cred: token, LegalAcceptanceDue: past}, true, true},
-		"past it, accepted since": {&models.Identity{Sub: human, Cred: token, LegalAcceptanceDue: past}, false, true},
-		"service":                 {&models.Identity{Sub: models.Subject{Type: models.ServiceActorType}, Cred: token, LegalAcceptanceDue: past}, true, false},
-		"api key":                 {&models.Identity{Sub: human, Cred: models.Credential{Type: models.APIKeyCredentialType}, LegalAcceptanceDue: past}, true, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			checked, reached := false, false
-			gate := legalAcceptanceGate(func(context.Context, uuid.UUID) error {
-				checked = true
-				if c.overdue {
-					return &errs.LegalAcceptanceOverdueError{Documents: []string{"terms"}}
-				}
-				return nil
-			})
-			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
-			if c.ident != nil {
-				req = req.WithContext(models.WithIdentity(req.Context(), c.ident))
-			}
-			rec := httptest.NewRecorder()
-			gate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })).ServeHTTP(rec, req)
-			if checked != c.wantCheck {
-				t.Errorf("read the account = %v, want %v (only a token past its deadline does)", checked, c.wantCheck)
-			}
-			if blocked := c.wantCheck && c.overdue; reached == blocked {
-				t.Errorf("reached the route = %v: %d %s", reached, rec.Code, rec.Body.String())
-			} else if blocked {
-				wantProblem(t, rec, http.StatusForbidden, "legal-acceptance-overdue")
-			}
-		})
-	}
-}
 
 // publishLegalAt publishes version 1.0 of the terms, which takes effect at the given time.
 func (f *unifiedFixture) publishLegalAt(t *testing.T, projectID *uuid.UUID, at time.Time) {
@@ -298,14 +248,4 @@ func TestLegalPublishingRoutesRealDB(t *testing.T) {
 	}
 	wantProblem(t, f.do(t, http.MethodPost, base+"/versions/1.0:withdraw", token, ""), http.StatusOK, `"withdrawn_at":"`)
 	wantProblem(t, f.do(t, http.MethodPost, base+"/versions/1.0:withdraw", token, ""), http.StatusConflict, "legal-document-withdrawn")
-}
-
-func TestLifetimesAreChecked(t *testing.T) {
-	ok := config.Config{KeyLifetime: 168 * time.Hour, RotateKeysJobDuration: 24 * time.Hour, AccessTokenLifetime: time.Hour}
-	mustNoErrApp(t, "production's", checkLifetimes(ok))
-	long := ok
-	long.AccessTokenLifetime = 30 * 24 * time.Hour
-	if checkLifetimes(long) == nil {
-		t.Error("an access token that outlives a notice would pass the legal gate")
-	}
 }

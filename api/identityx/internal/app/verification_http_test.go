@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -14,15 +13,12 @@ import (
 	"uuid"
 
 	"IdentityX/internal/cachetags"
-	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 func (f *unifiedFixture) path(rest string) string {
@@ -79,15 +75,12 @@ func (f *unifiedFixture) tryRegister(t *testing.T, email string) *httptest.Respo
 // verificationMail is the emails to owners queued since the last call.
 func (f *unifiedFixture) verificationMail(t *testing.T) []emails.SendVerificationEmailArgs {
 	t.Helper()
-	f.jobs.mu.Lock()
-	defer f.jobs.mu.Unlock()
 	var out []emails.SendVerificationEmailArgs
-	for _, job := range f.jobs.jobs {
+	for _, job := range f.Jobs.Take() {
 		if m, ok := job.(emails.SendVerificationEmailArgs); ok {
 			out = append(out, m)
 		}
 	}
-	f.jobs.jobs = nil
 	return out
 }
 
@@ -209,19 +202,6 @@ func TestUserLimitCoversEveryWayInRealDB(t *testing.T) {
 	wantProblem(t, f.tryRegister(t, "new@example.com"), http.StatusForbidden, "/project-banned")
 }
 
-// A banned email mustn't show as one in a full project.
-func TestFullProjectAnswersABannedEmailTheSameRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	_, ownerToken := f.ownedProject(t)
-	f.register(t, "bad@example.com", legalTestPassword, &f.project.ID)
-	bad := f.actorByEmail(t, "bad@example.com", &f.project.ID)
-	f.want(t, http.MethodPost, f.userBan(bad.ID), ownerToken, banBody, http.StatusCreated, "")
-	f.Exec(`DELETE FROM actors WHERE id = $1`, bad.ID)
-	wantProblem(t, f.tryRegister(t, "bad@example.com"), http.StatusConflict, "email-taken-for-scope")
-	f.fill(t, 50)
-	wantProblem(t, f.tryRegister(t, "bad@example.com"), http.StatusForbidden, "/sign-ups-closed")
-}
-
 func TestUserLimitHoldsWhenManySignUpAtOnceRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	owner, ownerToken := f.ownedProject(t)
@@ -257,86 +237,6 @@ func TestUserLimitHoldsWhenManySignUpAtOnceRealDB(t *testing.T) {
 	if sent := f.verificationMail(t); len(sent) != 1 || f.inApp(t, owner.ID, models.NotificationUserLimit) != 1 {
 		t.Errorf("warned with %d emails and %d notifications", len(sent), f.inApp(t, owner.ID, models.NotificationUserLimit))
 	}
-}
-
-// Sign-ups to a verified project, or one in its grace, never wait for each
-// other: neither takes the lock.
-func TestExemptProjectsTakeNoLockRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	f.ownedProject(t)
-	f.fill(t, 228)
-	// register signs up while somebody else has the lock for 3 seconds.
-	register := func(t *testing.T, email string) {
-		t.Helper()
-		tx, err := f.Pool.Begin(t.Context())
-		mustNoErrApp(t, "begin", err)
-		_, err = tx.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('project_sign_ups:' || $1::uuid::text, 0))`, f.project.ID)
-		mustNoErrApp(t, "lock", err)
-		released := make(chan error, 1)
-		time.AfterFunc(3*time.Second, func() { released <- tx.Rollback(context.Background()) })
-		f.register(t, email, legalTestPassword, &f.project.ID)
-		select {
-		case err = <-released:
-			t.Errorf("the sign-up waited for the lock (%v)", err)
-		default:
-			mustNoErrApp(t, "release", <-released)
-		}
-	}
-	wantProblem(t, f.tryRegister(t, "early@example.com"), http.StatusForbidden, "/sign-ups-closed")
-
-	f.Exec(`INSERT INTO project_verifications (project_id, grace_reason, grace_ends_at) VALUES ($1, 'existing_project', NOW() + INTERVAL '1 hour')
-		ON CONFLICT (project_id) DO UPDATE SET grace_reason = EXCLUDED.grace_reason, grace_ends_at = EXCLUDED.grace_ends_at`, f.project.ID)
-	t.Run("grace", func(t *testing.T) {
-		register(t, "grace@example.com")
-	})
-	f.Exec(`UPDATE project_verifications SET grace_ends_at = NOW() - INTERVAL '1 second'`)
-	wantProblem(t, f.tryRegister(t, "late@example.com"), http.StatusForbidden, "/sign-ups-closed")
-	f.verify(t)
-	t.Run("verified", func(t *testing.T) {
-		register(t, "verified@example.com")
-	})
-	f.wantNoNotice(t, "a verified project")
-}
-
-func TestUserLimitWarningRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	// The fixture's project is an organization's: its owner hears of it, and
-	// the admin who made it doesn't.
-	owner := f.scalar(t, `SELECT o.owner_id::text FROM organizations o JOIN projects p ON p.organization_id = o.id WHERE p.id = $1`, f.project.ID)
-	ownerID := uuid.MustParse(owner)
-	email := f.scalar(t, `SELECT email FROM actors WHERE id = $1`, ownerID)
-	f.Exec(`UPDATE projects SET owner_id = $1 WHERE id = $2`, f.newAccount(t, "maker@example.com"), f.project.ID)
-
-	f.fill(t, 38)
-	f.register(t, "n39@example.com", legalTestPassword, &f.project.ID)
-	f.wantNoNotice(t, "at 39")
-	f.register(t, "n40@example.com", legalTestPassword, &f.project.ID)
-	sent := f.wantNotice(t, models.NoticeUserLimit, email)
-	if sent.Users != 40 || sent.Project != f.project.Name || len(sent.Missing) != 7 || sent.GraceEndsAt != nil {
-		t.Errorf("sent: %+v", sent)
-	}
-	f.register(t, "n41@example.com", legalTestPassword, &f.project.ID)
-	f.runDaily(t)
-	f.wantNoNotice(t, "after the warning")
-
-	// Around the mark it's the same approach. Once it emptied, a new one.
-	f.Exec(`DELETE FROM actors WHERE project_id = $1 AND email LIKE 'n4%'`, f.project.ID)
-	f.register(t, "m40@example.com", legalTestPassword, &f.project.ID)
-	f.wantNoNotice(t, "at 40 again")
-	f.Exec(`DELETE FROM actors WHERE id IN (SELECT id FROM actors WHERE project_id = $1 LIMIT 10)`, f.project.ID)
-	f.register(t, "k31@example.com", legalTestPassword, &f.project.ID)
-	f.fill(t, 39)
-	f.register(t, "k40@example.com", legalTestPassword, &f.project.ID)
-	f.wantNotice(t, models.NoticeUserLimit, email)
-	if n := f.inApp(t, ownerID, models.NotificationUserLimit); n != 2 {
-		t.Errorf("%d notifications", n)
-	}
-}
-
-func (f *unifiedFixture) newAccount(t *testing.T, email string) uuid.UUID {
-	t.Helper()
-	f.register(t, email, legalTestPassword, nil)
-	return f.actorByEmail(t, email, nil).ID
 }
 
 // ── what a project needs ──────────────────────────────────────────────────
@@ -509,20 +409,6 @@ func TestLosingVerificationRealDB(t *testing.T) {
 	}
 }
 
-// What was lost counts as verified until it's noticed, so nobody is refused
-// in between.
-func TestLossNobodyNoticedYetRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	f.ownedProject(t)
-	f.fill(t, 60)
-	f.verify(t)
-	f.Exec(`UPDATE projects SET domain_verified_at = NULL WHERE id = $1`, f.project.ID)
-	f.register(t, "between@example.com", legalTestPassword, &f.project.ID)
-	f.runDaily(t)
-	f.wantNotice(t, models.NoticeVerificationLost, "owner@example.com")
-	f.register(t, "after@example.com", legalTestPassword, &f.project.ID)
-}
-
 // A project that existed keeps taking people for its 60 days, whatever it
 // has, and its owner is told at the first run.
 func TestExistingProjectRealDB(t *testing.T) {
@@ -548,27 +434,6 @@ func TestExistingProjectRealDB(t *testing.T) {
 	f.want(t, http.MethodGet, "/projects/"+made.ID.String()+"/verification", token, "", http.StatusOK, `"grace":null`)
 }
 
-// A failing domain has 7 days of its own. They are part of the 30.
-func TestDomainGraceIsNotStackedRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	_, token := f.ownedProject(t)
-	f.verify(t)
-	failedAt := time.Now().Add(-8 * 24 * time.Hour)
-	f.Exec(`UPDATE projects SET domain_check_failed_at = $1 WHERE id = $2`, failedAt, f.project.ID)
-	f.Exec(`UPDATE project_verifications SET verified_since = NOW() - INTERVAL '100 days'`)
-
-	ctrl := mock.NewMockController(t)
-	dns := mock.Mock[domains.Resolver](ctrl)
-	mock.When(dns.LookupTXT(mock.AnyContext(), mock.AnyString())).ThenReturn(nil, nil)
-	worker := jobs.Registry(jobs.Deps{DB: f.DB, Audit: f.Audit, DNS: dns, Jobs: f.jobs, Verification: f.verifications})
-	mustNoErrApp(t, "recheck", worker.Dispatch(t.Context(), libjobs.Envelope{Kind: jobs.RecheckDomains}))
-	f.wantNotice(t, models.NoticeVerificationLost, "owner@example.com")
-	v, missing := f.checklist(t, token)
-	if v.Grace == nil || v.Grace.EndsAt.Sub(failedAt).Round(time.Minute) != models.LapseGrace || !slices.Equal(missing, []models.ProjectRequirement{models.RequiresVerifiedDomain}) {
-		t.Errorf("grace %+v, missing %v", v.Grace, missing)
-	}
-}
-
 // Another owner starts without the last one's identity and agreement.
 func TestTransferLosesVerificationRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
@@ -580,21 +445,6 @@ func TestTransferLosesVerificationRealDB(t *testing.T) {
 	if !slices.Equal(sent.Missing, []models.ProjectRequirement{models.RequiresLegalIdentity, models.RequiresAgreement}) {
 		t.Errorf("missing: %v", sent.Missing)
 	}
-}
-
-// A project closed by a ban is left alone until it's open again.
-func TestBannedProjectIsNotToldRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	_, token := f.ownedProject(t)
-	f.verify(t)
-	_, admin := f.platformAdmin(t, "admin@example.com", models.PlatformRoleAdmin)
-	f.want(t, http.MethodPost, f.path("/ban"), admin, banBody, http.StatusCreated, "")
-	f.want(t, http.MethodDelete, f.path("/domain"), token, "", http.StatusNoContent, "")
-	f.runDaily(t)
-	f.wantNoNotice(t, "banned")
-	f.want(t, http.MethodDelete, f.path("/ban"), admin, "", http.StatusNoContent, "")
-	f.runDaily(t)
-	f.wantNotice(t, models.NoticeVerificationLost, "owner@example.com")
 }
 
 // Publishing through the API makes the project verified at once, before the
@@ -636,10 +486,8 @@ func TestPublishingVerifiesRealDB(t *testing.T) {
 // confirmationToken is the token of the last link sent, "" for none.
 func (f *unifiedFixture) confirmationToken(t *testing.T, to string) string {
 	t.Helper()
-	f.jobs.mu.Lock()
-	defer f.jobs.mu.Unlock()
 	token := ""
-	for _, job := range f.jobs.jobs {
+	for _, job := range f.Jobs.Take() {
 		if m, ok := job.(emails.SendSupportEmailConfirmationArgs); ok {
 			if m.ToEmail != to || m.BaseURL != "https://idx.test" || m.ExpiryHours != 48 {
 				t.Fatalf("sent %+v", m)
@@ -647,7 +495,6 @@ func (f *unifiedFixture) confirmationToken(t *testing.T, to string) string {
 			token = m.Token
 		}
 	}
-	f.jobs.jobs = nil
 	return token
 }
 

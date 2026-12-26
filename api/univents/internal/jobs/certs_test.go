@@ -31,7 +31,7 @@ func TestGrantCerts_EmailMustNotShareTheTx(t *testing.T) {
 		}
 		return nil
 	})
-	sender, sent := newSender(t, nil)
+	sender, sent := newSender(t)
 
 	rollback := errors.New("roll back")
 	err := w.DB.WithTx(context.Background(), func(ctx context.Context) error {
@@ -85,7 +85,7 @@ func TestGrantCerts_ProgramGrantsOncePerParticipant(t *testing.T) {
 		t.Fatalf("link template: %v", err)
 	}
 
-	sender, _ := newSender(t, nil)
+	sender, _ := newSender(t)
 	for range 2 {
 		err = w.Work(sender, jobs.GrantCertsForOccurrenceArgs{EditionID: edition.ID, ProgramID: program.ID})
 		if err != nil {

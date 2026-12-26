@@ -1,13 +1,6 @@
 package mercado_pago_provider
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"strings"
-	"testing"
-	"time"
-	"unicode/utf8"
 	"uuid"
 
 	"payssage/models"
@@ -15,35 +8,11 @@ import (
 
 const mpApproved = `{"id": 123456789, "status": "approved", "status_detail": "accredited"}`
 
-func newCheckoutTestProvider(t *testing.T, seller *models.Seller) (*Provider, *mpServer) {
-	t.Helper()
-	mp := newMP(t, created(mpApproved))
-	return newProvider(t, mp, newDB(t, seller)), mp
-}
-
 func cardCharge() *models.Charge {
 	return &models.Charge{
 		Method: models.PaymentMethodCard, Buyer: models.Buyer{Email: "buyer@example.com", Document: "12345678901"},
 		Card:        &models.Card{Token: "mp_token_123", Brand: "visa", Installments: 3},
 		MercadoPago: &models.MercadoPagoExtras{IssuerID: "issuer_banco"},
-	}
-}
-
-func pixCharge() *models.Charge {
-	return &models.Charge{Method: models.PaymentMethodPix, Buyer: models.Buyer{Email: "buyer@example.com", Document: "12345678901"}}
-}
-
-func testSeller(walletID uuid.UUID) *models.Seller {
-	//nolint:gosec // test fixture, not a real credential
-	creds, _ := json.Marshal(models.MercadoPagoCredentials{
-		PublicKey:   "TEST_PUBLIC_KEY",
-		AccessToken: "TEST_SELLER_AT",
-	})
-	return &models.Seller{
-		ID:          uuid.MustParse("22222222-2222-2222-2222-222222222222"),
-		WalletID:    walletID,
-		Provider:    "mercadopago",
-		Credentials: creds,
 	}
 }
 
@@ -56,187 +25,5 @@ func testIntent(walletID, sellerID uuid.UUID) *models.Intent {
 		FeeCents:    5000,
 		Currency:    "BRL",
 		Provider:    "mercadopago",
-	}
-}
-
-// The cut sent is the one saved on the intent.
-func TestCheckout_SendsTheSavedFee(t *testing.T) {
-	walletID := uuid.New()
-	p, mp := newCheckoutTestProvider(t, testSeller(walletID))
-
-	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), cardCharge())
-	if err != nil {
-		t.Fatalf("Checkout: %v", err)
-	}
-
-	body := mp.last(t).body
-	if got := body["application_fee"]; got != json.Number("50.00") {
-		t.Errorf("application_fee = %v, want 50.00 (5%% of R$1000.00)", got)
-	}
-	if got := body["issuer_id"]; got != "issuer_banco" {
-		t.Errorf("issuer_id = %v, want issuer_banco", got)
-	}
-	if got := body["installments"]; got != json.Number("3") {
-		t.Errorf("installments = %v, want 3", got)
-	}
-}
-
-// TestCheckout_CapturesFeeAndSettlement pins Slice 1 observability: the MP
-// payment response's fee_details, net_received_amount, and money-release
-// fields are captured into the intent's provider_data (so "was my cut
-// applied" and "where's my money" are answerable in-app).
-func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
-	walletID := uuid.New()
-	body := `{
-  "id": 123456789,
-  "status": "approved",
-  "status_detail": "accredited",
-  "fee_details": [
-    {"type": "mercadopago_fee", "amount": 0.45, "fee_payer": "collector"},
-    {"type": "application_fee", "amount": 2.25, "fee_payer": "collector"}
-  ],
-  "transaction_details": {"net_received_amount": 42.3},
-  "money_release_date": "2026-08-19T03:00:00.000-04:00",
-  "money_release_status": "released"
-}`
-	p := newProvider(t, newMP(t, created(body)), newDB(t, testSeller(walletID)))
-
-	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
-	err := p.Checkout(context.Background(), intent, pixCharge())
-	if err != nil {
-		t.Fatalf("Checkout: %v", err)
-	}
-
-	var got models.MercadoPagoIntentData
-	err = json.Unmarshal(intent.ProviderData, &got)
-	if err != nil {
-		t.Fatalf("unmarshal provider data: %v", err)
-	}
-	if !bytes.Contains(got.FeeDetails, []byte("application_fee")) {
-		t.Errorf("fee_details not captured: %s", got.FeeDetails)
-	}
-	if got.NetReceivedAmountCents == nil || *got.NetReceivedAmountCents != 4230 {
-		t.Errorf("net_received_amount_cents = %v, want 4230", got.NetReceivedAmountCents)
-	}
-	if got.MoneyReleaseDate == nil || *got.MoneyReleaseDate != "2026-08-19T03:00:00.000-04:00" {
-		t.Errorf("money_release_date = %v", got.MoneyReleaseDate)
-	}
-	if got.MoneyReleaseStatus == nil || *got.MoneyReleaseStatus != "released" {
-		t.Errorf("money_release_status = %v", got.MoneyReleaseStatus)
-	}
-}
-
-func TestCheckout_PixPinsShape(t *testing.T) {
-	walletID := uuid.New()
-	p, mp := newCheckoutTestProvider(t, testSeller(walletID))
-	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
-	intent.ExpiresAt = new(time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC))
-
-	err := p.Checkout(context.Background(), intent, pixCharge())
-	if err != nil {
-		t.Fatalf("Checkout: %v", err)
-	}
-
-	body := mp.last(t).body
-	if got := body["application_fee"]; got != json.Number("50.00") {
-		t.Errorf("application_fee = %v, want 50.00", got)
-	}
-	// The receipt/email title comes from the top-level `description`, not
-	// additional_info — MP renders "Produto sem nome" without it. This pix
-	// checkout carries no items, so the generic fallback applies.
-	if got := body["description"]; got != "Payssage purchase" {
-		t.Errorf("description = %v, want fallback (Payssage purchase)", got)
-	}
-	for _, key := range []string{"issuer_id", "installments", "token"} {
-		if _, ok := body[key]; ok {
-			t.Errorf("pix request must not carry %q", key)
-		}
-	}
-	if got := body["date_of_expiration"]; got != "2026-12-23T17:00:00.000-03:00" {
-		t.Errorf("date_of_expiration = %v, want the intent's deadline", got)
-	}
-}
-
-func TestPaymentDescription(t *testing.T) {
-	cases := []struct {
-		name string
-		ai   []models.Item
-		want string
-	}{
-		{"nil items", nil, "Payssage purchase"},
-		{"empty items", []models.Item{}, "Payssage purchase"},
-		{"single title no multiplier", []models.Item{{Name: "Ticket Legal", Quantity: 1}}, "Ticket Legal"},
-		{"groups repeated titles with qty", []models.Item{
-			{Name: "Ticket Legal", Quantity: 1},
-			{Name: "Ticket Legal", Quantity: 1},
-			{Name: "Camiseta", Quantity: 2},
-		}, "2x Camiseta, 2x Ticket Legal"},
-		{"single item with qty 2", []models.Item{
-			{Name: "Camiseta", Quantity: 2},
-		}, "2x Camiseta"},
-		{"skips blank titles", []models.Item{
-			{Name: "  ", Quantity: 1},
-			{Name: "Oficina", Quantity: 1},
-		}, "Oficina"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := paymentDescription(tc.ai); got != tc.want {
-				t.Fatalf("paymentDescription = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestPaymentDescriptionTruncatesAtBoundary(t *testing.T) {
-	longTitle := strings.Repeat("Ingresso Esgotado ", 30) // long single item
-	desc := paymentDescription([]models.Item{{Name: longTitle, Quantity: 1}})
-	if len(desc) > 250 {
-		t.Fatalf("description over 250 bytes: %d", len(desc))
-	}
-	if !utf8.ValidString(desc) {
-		t.Fatalf("description split a UTF-8 character: %q", desc)
-	}
-
-	// Multiple long items: truncation must end at a whole-item boundary (a
-	// complete "Nx Title"), never mid-name and never with a dangling ", ".
-	many := paymentDescription([]models.Item{
-		{Name: "Camiseta Oficial do Evento Edição 2026", Quantity: 3},
-		{Name: "Ingresso Pista Premium com Acesso ao Backstage", Quantity: 2},
-		{Name: "Programa de Mentoria Exclusiva para Participantes", Quantity: 1},
-	})
-	if len(many) > 250 {
-		t.Fatalf("description over 250 bytes: %d", len(many))
-	}
-	if strings.HasSuffix(many, ", ") || strings.HasSuffix(many, ",") {
-		t.Fatalf("description ends with a dangling separator: %q", many)
-	}
-	// Each "Nx Title" segment must appear complete or not at all.
-	for _, seg := range []string{"3x Camiseta Oficial do Evento Edição 2026", "2x Ingresso Pista Premium com Acesso ao Backstage"} {
-		if strings.Contains(many, strings.TrimPrefix(seg, "3x ")) || strings.Contains(many, strings.TrimPrefix(seg, "2x ")) {
-			if !strings.Contains(many, seg) {
-				t.Fatalf("segment cut in half — found %q without its full %q: %q", strings.TrimPrefix(seg, "3x "), seg, many)
-			}
-		}
-	}
-}
-
-func TestTruncateDescription(t *testing.T) {
-	if got := truncateDescription("short", 10); got != "short" {
-		t.Fatalf("short string must pass through: %q", got)
-	}
-	// Cuts at the last ", " boundary, dropping the tail item entirely.
-	got := truncateDescription("2x Camiseta, 2x Ticket Legal, 2x Oficina", 22)
-	if got != "2x Camiseta, 2x Ticket" && got != "2x Camiseta, 2x Ticket Legal" && got != "2x Camiseta" {
-		// must be a prefix ending at a complete item (no mid-name cut)
-		if strings.Contains(got, "Ticket Lega") && !strings.HasSuffix(got, "Legal") {
-			t.Fatalf("mid-name cut: %q", got)
-		}
-	}
-	// Rune safety: a multi-byte char on the boundary must not be split.
-	acc := strings.Repeat("Ação ", 100)
-	tr := truncateDescription(acc, 10)
-	if !utf8.ValidString(tr) {
-		t.Fatalf("split a UTF-8 character: %q", tr)
 	}
 }

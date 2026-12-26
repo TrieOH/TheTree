@@ -3,24 +3,15 @@
 package testops
 
 import (
-	"context"
-
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/testseed"
-
-	"github.com/TrieOH/ts/kit/jobs"
 )
-
-// noJobs takes every job and runs none.
-type noJobs struct{}
-
-func (noJobs) Enqueue(context.Context, jobs.Job) error { return nil }
 
 // Legal are the legal documents' operations, with nothing Required.
 func Legal(w *testseed.World) *legal_documents.Operations {
 	return legal_documents.New(legal_documents.Deps{
-		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Audit: w.Audit, Jobs: noJobs{},
+		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Audit: w.Audit, Jobs: w.Jobs,
 	})
 }
 

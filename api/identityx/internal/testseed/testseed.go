@@ -30,6 +30,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // World is one test's database and what is in it.
@@ -39,6 +40,11 @@ type World struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
 	Audit *audit.Log
+	// Jobs is a job queue: it keeps what is put in it, and runs nothing.
+	Jobs *Queue
+	// NoQueue is a job queue that refuses every job. An audit entry has to be
+	// written directly, or the test fails to find it.
+	NoQueue jobs.DelayedEnqueuer
 }
 
 // New is a world on the package's migrated Postgres, empty again after the
@@ -77,17 +83,17 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	db := sqlc.NewDB(pool)
-	return &World{tb: tb, Pool: pool, DB: db, Authz: authz.New(db), Audit: audit.New(db, NoQueue{})}
+	refuses := noQueue(tb)
+	return &World{tb: tb, Pool: pool, DB: db, Authz: authz.New(db), Audit: audit.New(db, refuses), Jobs: newQueue(tb), NoQueue: refuses}
 }
 
-// NoQueue refuses every job: in these tests an audit entry is written
-// directly, or the test fails to find it.
-type NoQueue struct{}
-
-func (NoQueue) Enqueue(context.Context, jobs.Job) error { return errors.New("testseed: no job queue") }
-
-func (NoQueue) EnqueueAfter(ctx context.Context, job jobs.Job, _ time.Duration) error {
-	return NoQueue{}.Enqueue(ctx, job)
+func noQueue(tb testing.TB) jobs.DelayedEnqueuer { //nolint:ireturn // a mock
+	tb.Helper()
+	q := mock.Mock[jobs.DelayedEnqueuer](mock.NewMockController(tb))
+	refused := errors.New("testseed: no job queue")
+	_ = mock.When(q.Enqueue(mock.AnyContext(), mock.Any[jobs.Job]())).ThenReturn(refused)
+	_ = mock.When(q.EnqueueAfter(mock.AnyContext(), mock.Any[jobs.Job](), mock.Any[time.Duration]())).ThenReturn(refused)
+	return q
 }
 
 func migrations() string {

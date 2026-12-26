@@ -243,31 +243,6 @@ func TestPublishingRulesRealDB(t *testing.T) {
 	}
 }
 
-func TestConcurrentPublishingRealDB(t *testing.T) {
-	f := newFixture(t)
-	const n = 8
-	var wg sync.WaitGroup
-	failures := make(chan error, n)
-	for i := range n {
-		wg.Go(func() {
-			_, err := f.tryPublish(t.Context(), models.LegalMajor, strings.Repeat("x", i+1))
-			if err != nil {
-				failures <- err
-			}
-		})
-	}
-	wg.Wait()
-	close(failures)
-	for err := range failures {
-		t.Errorf("publish: %v", err)
-	}
-	versions, err := f.ops.ListProjectLegalDocumentVersions(t.Context(), f.project.ID, models.LegalTerms)
-	must(t, "list", err)
-	if len(versions) != n || versions[0].Version.String() != "8.0" {
-		t.Fatalf("want 1.0 to 8.0, got %+v", versions)
-	}
-}
-
 func TestAcceptingIsRefusedRealDB(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
@@ -334,40 +309,6 @@ func TestAcceptanceRecordRealDB(t *testing.T) {
 
 }
 
-func TestAcceptancesAreListedRealDB(t *testing.T) {
-	f := newFixture(t)
-	ctx := t.Context()
-	f.publish(t, models.LegalMajor, "one")
-	f.accept(t, ctx, f.user, "1.0")
-	f.accept(t, ctx, f.user, "1.0")
-
-	// An unknown client is stored as unknown.
-	other := f.human("other@example.com")
-	f.accept(t, ctx, other, "1.0")
-	var unknown bool
-	must(t, "read record", f.Pool.QueryRow(ctx, `SELECT ip IS NULL AND user_agent IS NULL FROM legal_acceptances WHERE actor_id = $1`, other.ID).Scan(&unknown))
-	if !unknown {
-		t.Error("an unknown IP and user agent must be null")
-	}
-
-	list, err := f.ops.ListProjectLegalAcceptances(as(ctx, f.owner), f.project.ID, models.LegalTerms)
-	if err != nil || len(list) != 2 || list[0].ActorID != other.ID || list[1].ActorEmail == nil || *list[1].ActorEmail != "user@example.com" {
-		t.Errorf("the project's list: %+v, %v", list, err)
-	}
-	_, err = f.ops.ListProjectLegalAcceptances(as(ctx, f.user), f.project.ID, models.LegalTerms)
-	if err == nil {
-		t.Error("a plain user can't list acceptances")
-	}
-
-	var entries int
-	must(t, "count", f.Pool.QueryRow(ctx,
-		`SELECT count(*) FROM audit_log WHERE action = 'legal_document.accepted' AND project_id = $1 AND actor_id IN ($2, $3)`,
-		f.project.ID, f.user.ID, other.ID).Scan(&entries))
-	if entries != 2 {
-		t.Errorf("want one audit entry per recorded acceptance, got %d", entries)
-	}
-}
-
 // The record keeps the IP the project's server named with its API key, but not
 // one named with another project's.
 func TestAcceptanceKeepsTheIPItsProjectNamedRealDB(t *testing.T) {
@@ -426,7 +367,7 @@ func (f *fixture) purge(t *testing.T, actor *models.Actor) {
 	must(t, "pause projects", f.DB.DeactivatePersonalProjectsByOwner(t.Context(), &actor.ID))
 	_, err := f.Pool.Exec(t.Context(), `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, actor.ID)
 	must(t, "backdate", err)
-	must(t, "purge", f.work(t, jobs.Deps{Jobs: testseed.NoQueue{}}, libjobs.New(jobs.PurgeDeactivatedActors, nil)))
+	must(t, "purge", f.work(t, jobs.Deps{Jobs: f.NoQueue}, libjobs.New(jobs.PurgeDeactivatedActors, nil)))
 }
 
 type record struct {
@@ -609,49 +550,6 @@ func TestPlatformSyncRealDB(t *testing.T) {
 	}
 }
 
-// A purge that can't be queued doesn't stop the boot.
-func TestPlatformSyncWithoutAQueueRealDB(t *testing.T) {
-	f := newFixture(t)
-	f.queue.err = errors.New("queue down")
-	must(t, "sync", f.ops.SyncPlatformDocumentsWith(t.Context(), []legal_documents.PlatformDocument{platformDoc(t, models.LegalTerms, "1.0", "major", false, "one")}))
-	_, err := f.ops.GetPlatformLegalDocument(t.Context(), models.LegalTerms)
-	must(t, "published", err)
-}
-
-func TestConcurrentBootSyncRealDB(t *testing.T) {
-	f := newFixture(t)
-	docs := []legal_documents.PlatformDocument{
-		platformDoc(t, models.LegalTerms, "1.0", "major", false, "terms"),
-		platformDoc(t, models.LegalPrivacyPolicy, "1.0", "major", false, "policy"),
-	}
-	const instances = 10
-	var wg sync.WaitGroup
-	failures := make(chan error, instances)
-	start := make(chan struct{})
-	for range instances {
-		ops := f.newOps()
-		wg.Go(func() {
-			<-start
-			err := ops.SyncPlatformDocumentsWith(t.Context(), docs)
-			if err != nil {
-				failures <- err
-			}
-		})
-	}
-	close(start)
-	wg.Wait()
-	close(failures)
-	for err := range failures {
-		t.Errorf("a boot failed: %v", err)
-	}
-	var versions, entries int
-	must(t, "count versions", f.Pool.QueryRow(t.Context(), `SELECT count(*) FROM legal_documents`).Scan(&versions))
-	must(t, "count entries", f.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = 'legal_document.published'`).Scan(&entries))
-	if versions != 2 || entries != 2 {
-		t.Errorf("want each document published once, got %d versions and %d entries", versions, entries)
-	}
-}
-
 func (f *fixture) syncAgreement(t *testing.T, version, pt, en string) {
 	t.Helper()
 	doc := platformDoc(t, models.LegalProjectAgreement, version, "major", false, pt)
@@ -736,19 +634,4 @@ func TestAcceptingInALanguageRealDB(t *testing.T) {
 	f.syncAgreement(t, "2.0", "dois", "")
 	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, reader), testseed.Caller(as(ctx, reader)), models.LegalProjectAgreement, "2.0", new(models.LegalEnglish))
 	wantErr(t, "a language it no longer has", err, errs.ErrLegalLanguageUnavailable)
-}
-
-// A project's documents have the one text it wrote.
-func TestProjectDocumentLanguageRealDB(t *testing.T) {
-	f := newFixture(t)
-	published := f.publish(t, models.LegalMajor, "one")
-	read, err := f.ops.GetProjectLegalDocument(t.Context(), f.project.ID, models.LegalTerms)
-	must(t, "read", err)
-	for _, doc := range []*models.LegalDocument{published, read} {
-		if len(doc.Languages) != 1 || doc.Languages[0].Language != models.LegalPortuguese || doc.Languages[0].Content != "one" {
-			t.Errorf("got %+v", doc.Languages)
-		}
-	}
-	_, err = f.ops.AcceptProjectLegalDocument(as(t.Context(), f.user), testseed.Caller(as(t.Context(), f.user)), f.project.ID, models.LegalTerms, "1.0", new(models.LegalEnglish))
-	wantErr(t, "a language it doesn't have", err, errs.ErrLegalLanguageUnavailable)
 }

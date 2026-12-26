@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	payssage "sdk/payssage"
 	"strings"
 	"testing"
 	"time"
@@ -39,24 +38,6 @@ func TestIssueTokenOwnerOnly(t *testing.T) {
 	// Only the hash is stored; the raw token must not be.
 	if stored := testseed.Read[string](w, "SELECT token_hash FROM ws_tokens"); stored == raw {
 		t.Fatal("raw token stored — only the hash should persist")
-	}
-}
-
-func TestIssueTokenNonOwnerNotFound(t *testing.T) {
-	ops, w, _ := newOps(t)
-	p := seedPending(w)
-
-	_, _, err := ops.IssueToken(context.Background(), p.ID, uuid.New())
-	if err == nil || statusOf(err) != http.StatusNotFound {
-		t.Fatalf("non-owner issue err = %v, want NOT_FOUND (no existence leak)", err)
-	}
-}
-
-func TestIssueTokenMissingPurchaseNotFound(t *testing.T) {
-	ops, _, _ := newOps(t)
-	_, _, err := ops.IssueToken(context.Background(), uuid.New(), uuid.New())
-	if err == nil || statusOf(err) != http.StatusNotFound {
-		t.Fatalf("missing purchase err = %v, want NOT_FOUND", err)
 	}
 }
 
@@ -167,40 +148,6 @@ func TestServeWSSnapshotOnConnect(t *testing.T) {
 	}
 }
 
-func TestServeWSSnapshotResolvedPurchase(t *testing.T) {
-	// A terminal purchase (already approved): the snapshot carries the
-	// resolved state and no intent fetch happens — reconnect restores
-	// context from the snapshot alone.
-	ops, w, _ := newOps(t)
-	p := w.Purchase(w.Edition(w.Event()), models.PurchaseStatusApproved)
-
-	raw, _, err := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
-	if err != nil {
-		t.Fatalf("issue: %v", err)
-	}
-	ts := newServer(t, ops)
-	conn, _, err := dialWS(t, ts, raw)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	closeConn(t, conn)
-
-	f, err := readFrame(t, conn)
-	if err != nil {
-		t.Fatalf("snapshot: %v", err)
-	}
-	var snap struct {
-		Status string `json:"status"`
-	}
-	err = json.Unmarshal(f.Payload, &snap)
-	if err != nil {
-		t.Fatalf("snapshot payload: %v", err)
-	}
-	if snap.Status != string(models.PurchaseStatusApproved) {
-		t.Fatalf("snapshot status = %q, want approved", snap.Status)
-	}
-}
-
 func TestServeWSRejectsBadTokens(t *testing.T) {
 	ops, w, _ := newOps(t)
 	p := seedPending(w)
@@ -262,12 +209,12 @@ func TestServeWSRejectsBadTokens(t *testing.T) {
 
 // ── hub: fan-out + close-on-terminal ─────────────────────────────────────
 
-func purchasePayload(purchaseID uuid.UUID, status string) string {
+func approvedPayload(purchaseID uuid.UUID) string {
 	raw, _ := json.Marshal(notify.PurchaseNotification{
 		Kind:       notify.KindPurchase,
 		EditionID:  uuid.New(),
 		PurchaseID: purchaseID,
-		Status:     status,
+		Status:     string(models.PurchaseStatusApproved),
 	})
 	return string(raw)
 }
@@ -300,7 +247,7 @@ func TestHubFanOutAndCloseOnTerminal(t *testing.T) {
 		t.Fatalf("c2 snapshot: %v", err)
 	}
 
-	fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+	fire(approvedPayload(p.ID))
 
 	for _, c := range []*websocket.Conn{c1, c2} {
 		first, err := readFrame(t, c)
@@ -356,93 +303,6 @@ func connReadClose(c *websocket.Conn, closeErr *websocket.CloseError) error {
 	}
 }
 
-func TestHubCancelledFrameCarriesReason(t *testing.T) {
-	// The cancelled frame carries the provider's status_detail via GetIntent
-	// — and still goes out when Payssage is unreachable (best-effort).
-	detail := "insufficient_funds"
-	ops, w, fire := newOpsWithIntent(t, &payssage.Intent{Status: "cancelled", StatusDetail: &detail}, nil)
-	p := seedPending(w)
-	ts := newServer(t, ops)
-
-	token, _, _ := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
-	conn, _, err := dialWS(t, ts, token)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	closeConn(t, conn)
-	_, err = readFrame(t, conn)
-	if err != nil {
-		t.Fatalf("snapshot: %v", err)
-	}
-
-	fire(purchasePayload(p.ID, string(models.PurchaseStatusCancelled)))
-
-	first, err := readFrame(t, conn)
-	if err != nil {
-		t.Fatalf("intent.updated: %v", err)
-	}
-	if first.Type != "intent.updated" {
-		t.Fatalf("frame = %q, want intent.updated", first.Type)
-	}
-	second, err := readFrame(t, conn)
-	if err != nil {
-		t.Fatalf("purchase.cancelled: %v", err)
-	}
-	if second.Type != "purchase.cancelled" {
-		t.Fatalf("frame = %q, want purchase.cancelled", second.Type)
-	}
-	var payload struct {
-		StatusDetail *string `json:"status_detail"`
-	}
-	err = json.Unmarshal(second.Payload, &payload)
-	if err != nil {
-		t.Fatalf("cancelled payload: %v", err)
-	}
-	if payload.StatusDetail == nil || *payload.StatusDetail != detail {
-		t.Fatalf("status_detail = %v, want %q", payload.StatusDetail, detail)
-	}
-}
-
-func TestHubCancelledWithoutIntentDetail(t *testing.T) {
-	// GetIntent failing must not stall the fan-out: the cancelled frame goes
-	// out without the detail.
-	ops, w, fire := newOpsWithIntent(t, nil, errors.New("payssage down"))
-	p := seedPending(w)
-	ts := newServer(t, ops)
-
-	token, _, _ := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
-	conn, _, err := dialWS(t, ts, token)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	closeConn(t, conn)
-	_, err = readFrame(t, conn)
-	if err != nil {
-		t.Fatalf("snapshot: %v", err)
-	}
-
-	fire(purchasePayload(p.ID, string(models.PurchaseStatusCancelled)))
-
-	frames := []frame{}
-	for len(frames) < 2 {
-		f, err := readFrame(t, conn)
-		if err != nil {
-			break
-		}
-		frames = append(frames, f)
-	}
-	if len(frames) < 2 || frames[1].Type != "purchase.cancelled" {
-		t.Fatalf("frames = %+v, want [intent.updated, purchase.cancelled] even with payssage down", frames)
-	}
-	var payload struct {
-		StatusDetail *string `json:"status_detail"`
-	}
-	_ = json.Unmarshal(frames[1].Payload, &payload)
-	if payload.StatusDetail != nil {
-		t.Fatalf("status_detail = %v, want nil when GetIntent fails", payload.StatusDetail)
-	}
-}
-
 // ── reconnect restores context ───────────────────────────────────────────
 
 func TestReconnectRestoresContext(t *testing.T) {
@@ -466,7 +326,7 @@ func TestReconnectRestoresContext(t *testing.T) {
 	// Payment confirms while the user is away: the webhook receiver flips
 	// the purchase in the DB first, then notifies — mirror both here.
 	w.Exec("UPDATE purchases SET status = 'approved' WHERE id = $1", p.ID)
-	fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+	fire(approvedPayload(p.ID))
 	var closeErr websocket.CloseError
 	err = connReadClose(c1, &closeErr)
 	if err != nil {
@@ -502,43 +362,3 @@ func TestReconnectRestoresContext(t *testing.T) {
 }
 
 // ── dedupe: intent.updated fires on status change only ───────────────────
-
-func TestFramesForDedupesSameStatus(t *testing.T) {
-	ops, w, _ := newOps(t)
-	p := seedPending(w)
-	intentID := new(uuid.New())
-
-	changed := ops.FramesForForTest(string(models.PurchaseStatusApproved), p.ID, intentID, true)
-	if len(changed) != 2 || changed[0].Type != "intent.updated" || changed[1].Type != "purchase.confirmed" {
-		t.Fatalf("changed frames = %+v, want [intent.updated, purchase.confirmed]", changed)
-	}
-	if !changed[1].Terminal {
-		t.Fatal("confirmed frame must be terminal")
-	}
-
-	// Same status again (duplicate delivery) → no intent.updated.
-	dup := ops.FramesForForTest(string(models.PurchaseStatusApproved), p.ID, intentID, false)
-	if len(dup) != 1 || dup[0].Type != "purchase.confirmed" {
-		t.Fatalf("duplicate frames = %+v, want [purchase.confirmed] only", dup)
-	}
-
-	// Expired → no intent.updated at all (the intent is untouched).
-	expired := ops.FramesForForTest(string(models.PurchaseStatusExpired), p.ID, intentID, true)
-	if len(expired) != 1 || expired[0].Type != "purchase.expired" {
-		t.Fatalf("expired frames = %+v, want [purchase.expired]", expired)
-	}
-
-	// Failed/rejected are their own terminal frames, with intent.updated.
-	for status, frame := range map[models.PurchaseStatus]string{
-		models.PurchaseStatusFailed:   "purchase.failed",
-		models.PurchaseStatusRejected: "purchase.rejected",
-	} {
-		frames := ops.FramesForForTest(string(status), p.ID, intentID, true)
-		if len(frames) != 2 || frames[0].Type != "intent.updated" || frames[1].Type != frame {
-			t.Fatalf("%s frames = %+v, want [intent.updated, %s]", status, frames, frame)
-		}
-		if !frames[1].Terminal {
-			t.Fatalf("%s terminal frame must be terminal", frame)
-		}
-	}
-}

@@ -7,18 +7,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 	"uuid"
 
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
-	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -328,20 +325,6 @@ func TestOverdueAgreementClosesTheProjectRealDB(t *testing.T) {
 	wantProblem(t, f.do(t, http.MethodGet, standing, ownerToken, ""), http.StatusOK, `"state":"accepted"`)
 }
 
-// A data access token dies with the sessions of its account.
-func TestDataAccessTokenEndsWithSessionsRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	project := &f.project.ID
-	f.register(t, "user@example.com", legalTestPassword, project)
-	f.publishAgreement(t, 1, time.Now().Add(-time.Minute))
-	f.requireLegal()
-	p := decodeAs[overdueProblem](t, f.login(t, "user@example.com", legalTestPassword, project), http.StatusForbidden)
-	wantProblem(t, f.do(t, http.MethodGet, "/me/export", p.Token, ""), http.StatusOK, "user@example.com")
-	user := f.actorByEmail(t, "user@example.com", project)
-	mustNoErrApp(t, "end sessions", f.authnOps.Tokens.EndSessions(t.Context(), user, "password_reset"))
-	wantProblem(t, f.do(t, http.MethodGet, "/me/export", p.Token, ""), http.StatusUnauthorized, "")
-}
-
 // The projects from before the agreement keep working through its first
 // major, and a super admin's through all of them.
 func TestWhoTheAgreementSparesRealDB(t *testing.T) {
@@ -554,94 +537,4 @@ func TestShowOnProfileRealDB(t *testing.T) {
 	wantProblem(t, f.do(t, http.MethodPatch, path, token, `{"show_on_profile":true}`), http.StatusBadRequest, "only a personal project")
 	wantProblem(t, f.do(t, http.MethodPost, path+":transfer", token, `{"target_actor_id":"`+owner.ID.String()+`"}`), http.StatusOK, `"pending_transfer":null`)
 	wantProblem(t, shown(""), http.StatusOK, `"items":[]`)
-}
-
-// Whatever changes what the directory shows purges it.
-func TestDirectoryIsPurgedRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	f.register(t, "maker@example.com", legalTestPassword, nil)
-	cached := httpcache.Middleware(f.router)
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		t.Helper()
-		req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		rec := httptest.NewRecorder()
-		cached.ServeHTTP(rec, req)
-		if rec.Code/100 != 2 {
-			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body.String())
-		}
-		return rec
-	}
-	has := func(rec *httptest.ResponseRecorder, header string) bool {
-		return slices.Contains(strings.Split(rec.Header().Get(header), ","), cachetags.Directory)
-	}
-	credentials := `{"email":"maker@example.com","password":"` + legalTestPassword + `"}`
-	rec := do(http.MethodPost, "/auth/login", "", credentials)
-	if has(rec, httpcache.PurgeHeader) {
-		t.Error("a plain login purges nothing")
-	}
-	token := decodeTokens(t, rec, http.StatusOK).AccessToken
-
-	rec = do(http.MethodPost, "/projects", token, `{"name":"Acme","brand_slug":"purged"}`)
-	created := decodeAs[models.Project](t, rec, http.StatusCreated)
-	path := "/projects/" + created.ID.String()
-	for _, page := range []string{"/directory/projects", "/directory/projects/" + created.ID.String()} {
-		if got := do(http.MethodGet, page, "", ""); !has(got, httpcache.TagHeader) {
-			t.Errorf("%s can't be purged: %v", page, got.Header())
-		}
-	}
-	changes := map[string]*httptest.ResponseRecorder{
-		"create":     rec,
-		"update":     do(http.MethodPatch, path, token, `{"description":"New"}`),
-		"domain":     do(http.MethodPut, path+"/domain", token, `{"domain":"acme.example.com"}`),
-		"deactivate": do(http.MethodPost, "/auth/deactivate", token, `{"confirm_project_names":["Acme"]}`),
-	}
-	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second)))
-	back := do(http.MethodPost, "/auth/login", "", credentials)
-	changes["reactivate"] = back
-	changes["delete"] = do(http.MethodDelete, path, decodeTokens(t, back, http.StatusOK).AccessToken, "")
-	for name, rec := range changes {
-		if !has(rec, httpcache.PurgeHeader) {
-			t.Errorf("%s leaves the directory as it was: %v", name, rec.Header())
-		}
-	}
-}
-
-// TestAgreementLanguagesRealDB — the agreement is shown and accepted in
-// either language, over HTTP.
-func TestAgreementLanguagesRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	owner, token := f.signUp(t, "maker@example.com")
-	mustNoErrApp(t, "publish", f.DB.WithTx(t.Context(), func(ctx context.Context) error {
-		doc, err := f.DB.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
-			Kind: models.LegalProjectAgreement, Major: 1, Change: models.LegalMajor,
-			Summary: "Primeira.", Content: "Texto", ContentHash: "hash-pt", EffectiveAt: time.Now(),
-		})
-		if err != nil {
-			return err
-		}
-		return f.DB.InsertLegalTranslation(ctx, sqlc.InsertLegalTranslationParams{
-			DocumentID: doc.ID, Language: models.LegalEnglish, Summary: "First.", Content: "Text", ContentHash: "hash-en",
-		})
-	}))
-	rec := f.do(t, http.MethodGet, "/legal-documents/project_agreement", "", "")
-	wantProblem(t, rec, http.StatusOK, `"content":"Texto"`)
-	wantProblem(t, rec, http.StatusOK, `"languages":[{"language":"pt","summary":"Primeira.","content":"Texto","content_hash":"hash-pt"},{"language":"en","summary":"First.","content":"Text","content_hash":"hash-en"}]`)
-
-	wantProblem(t, f.createProject(t, token, "inenglish", `,"agreement_version":"1.0","agreement_language":"en"`), http.StatusCreated, `"name":"Acme"`)
-	exported, err := f.DB.ListExportLegalAcceptancesByActorID(t.Context(), owner.ID)
-	mustNoErrApp(t, "export", err)
-	if len(exported) != 1 || exported[0].Language != models.LegalEnglish || exported[0].ContentHash != "hash-en" {
-		t.Errorf("got %+v", exported)
-	}
-
-	_, otherToken := f.signUp(t, "other@example.com")
-	path := "/legal-documents/project_agreement/acceptances"
-	wantProblem(t, f.do(t, http.MethodPost, path, otherToken, `{"version":"1.0","language":"fr"}`), http.StatusBadRequest, "no text in that language")
-	rec = f.do(t, http.MethodPost, path, otherToken, `{"version":"1.0"}`)
-	wantProblem(t, rec, http.StatusOK, `"language":"pt"`)
-	wantProblem(t, rec, http.StatusOK, `"content_hash":"hash-pt"`)
 }

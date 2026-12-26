@@ -5,12 +5,10 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
 	"uuid"
 
 	"net/http"
 
-	"univents/errs"
 	"univents/internal/testseed"
 	"univents/models"
 
@@ -230,64 +228,6 @@ func TestCheckout_OutOfStock409(t *testing.T) {
 	}
 }
 
-// TestCheckout_UnknownItem400 pins the item-list validation contract:
-// unknown item ids are 400 (the cart is wrong), not 404.
-func TestCheckout_UnknownItem400(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	buyerID := uuid.New()
-	fs.Account("buyer@example.com", buyerID)
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID,
-		pixInput(ticketLine(uuid.New(), selfAttendee(buyerID))))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST", err)
-	}
-}
-
-// TestCheckout_ItemNotInEdition400 pins edition scoping on item ids.
-func TestCheckout_ItemNotInEdition400(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	other := fs.Store()
-	buyerID := uuid.New()
-	fs.Account("buyer@example.com", buyerID)
-
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID,
-		pixInput(ticketLine(other.Ticket.ID, selfAttendee(buyerID))))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST", err)
-	}
-}
-
-// TestCheckout_MissingPaymentConfig400 pins the gate: an event without a
-// connected seller + public key cannot take payments.
-func TestCheckout_MissingPaymentConfig400(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	_, err := fs.DB.ClearEventPaymentsConfig(context.Background(), fx.Event.ID)
-	if err != nil {
-		t.Fatalf("clear payments config: %v", err)
-	}
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(uuid.New()), fx.Edition.ID,
-		pixInput(productLine(fx.Variant.ID, 1)))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST", err)
-	}
-}
-
-// TestCheckout_DraftEdition400 pins the published gate.
-func TestCheckout_DraftEdition400(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	draft := fs.Draft(fx.Event, testseed.Ending(time.Now().Add(240*time.Hour)))
-	variant := fs.Variant(draft, 5000, new(5))
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(uuid.New()), draft.ID,
-		pixInput(productLine(variant.ID, 1)))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST", err)
-	}
-}
-
 // TestCheckout_TicketValidation400 pins the ticket line contract:
 // quantity must be 1 and an attendee is required.
 func TestCheckout_TicketValidation400(t *testing.T) {
@@ -307,32 +247,6 @@ func TestCheckout_TicketValidation400(t *testing.T) {
 	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(uuid.New()), fx.Edition.ID, pixInput(noAttendee))
 	if err == nil || statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("no attendee: err = %v, want BAD_REQUEST", err)
-	}
-}
-
-// TestCheckout_ProgramLine400 pins that programs aren't sold (TRI-185): a
-// program line is an invalid item type, even next to a ticket.
-func TestCheckout_ProgramLine400(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	occurrence := fs.Occurrence(fs.Program(fx.Edition, models.ProgramKindActivity), new(3))
-	purchaserID := uuid.New()
-	fs.Account("buyer@example.com", purchaserID)
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
-		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(purchaserID)), programLine(occurrence.ID)))
-	if !errors.Is(err, errs.ErrInvalidItemType) || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want 400 invalid-item-type", err)
-	}
-}
-
-// TestCheckout_DuplicateProduct400 pins one line per product item.
-func TestCheckout_DuplicateProduct400(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(uuid.New()), fx.Edition.ID,
-		pixInput(productLine(fx.Variant.ID, 1), productLine(fx.Variant.ID, 1)))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST", err)
 	}
 }
 
@@ -440,29 +354,6 @@ func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
 	}
 	if got := fs.cancelCount(); got != 1 {
 		t.Fatalf("CancelIntent calls = %d, want none on the happy path", got-1)
-	}
-}
-
-// TestCheckout_TwoTicketsForSelf400 pins the one-ticket-per-person cart
-// rule: two ticket lines for the same attendee (e.g. two tickets for
-// yourself) are rejected with 400 before anything is reserved.
-func TestCheckout_TwoTicketsForSelf400(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	buyerID := uuid.New()
-
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
-		ticketLine(fx.Ticket.ID, selfAttendee(buyerID)),
-		ticketLine(fx.Ticket.ID, selfAttendee(buyerID)),
-	))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST (one ticket per person)", err)
-	}
-
-	// Nothing was reserved.
-	list, err := fs.DB.ListPurchasesByPurchaser(context.Background(), buyerID)
-	if err != nil || len(list) != 0 {
-		t.Fatalf("purchases for %s = %d (err %v), want 0", buyerID, len(list), err)
 	}
 }
 

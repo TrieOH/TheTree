@@ -117,23 +117,6 @@ func (s *mpServer) to(path string) []request {
 	return out
 }
 
-// all is every request, in order.
-func (s *mpServer) all() []request {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]request(nil), s.requests...)
-}
-
-// last is the only request the test expects, failing the test otherwise.
-func (s *mpServer) last(t *testing.T) request {
-	t.Helper()
-	reqs := s.all()
-	if len(reqs) != 1 {
-		t.Fatalf("want one request to MercadoPago, got %d", len(reqs))
-	}
-	return reqs[0]
-}
-
 // mpDB is a real database, with only what the test saved in it.
 type mpDB struct {
 	*sqlc.DB
