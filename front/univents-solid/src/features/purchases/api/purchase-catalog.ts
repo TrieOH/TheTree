@@ -1,3 +1,5 @@
+import type { VariantI } from "@/features/products/model";
+import { degradeTo } from "@/shared/lib/degrade";
 import type { QueryClient } from "@tanstack/query-core";
 import {
   occurrenceQueryOptions,
@@ -17,7 +19,6 @@ export type PurchaseCatalog = Record<
 export type PurchaseCatalogItem = {
   item_type: string;
   item_id: string;
-  edition_id: string;
 };
 
 const UUID_PATTERN =
@@ -25,36 +26,65 @@ const UUID_PATTERN =
 
 const isUuid = (value: string) => UUID_PATTERN.test(value);
 
-/**
- * Resolves the display data (name/description/image) for the items of a
- * purchase. Every lookup goes through the shared TanStack Query cache via
- * the existing per-feature query options, so a catalog never refetches a
- * list another screen already loaded.
- */
-export async function resolvePurchaseCatalog(
-  queryClient: QueryClient,
-  items: PurchaseCatalogItem[],
+const variantConcurrency = 4;
+
+async function resolveProducts(
+  client: QueryClient,
+  editionId: string,
+  pending: Set<string>,
 ): Promise<PurchaseCatalog> {
-  const getVariants = async (editionId: string) => {
-    const products = await queryClient.query(
-      productsQueryOptions(editionId),
-    );
-    const groups = await Promise.all(
-      products.map((product) =>
-        queryClient.query(productVariantsQueryOptions(product.id)),
-      ),
-    );
-    return groups.flat();
+  const catalog: PurchaseCatalog = {};
+  if (!pending.size) return catalog;
+
+  const products = await degradeTo(client.query(productsQueryOptions(editionId)), []);
+  const preferred: string[] = [];
+  const remaining: string[] = [];
+  for (const { id } of products) {
+    // Cached IDs guide lookup. The query still applies normal freshness rules.
+    const { queryKey } = productVariantsQueryOptions(id);
+    const cached = client.getQueryData<VariantI[]>(queryKey);
+    if (cached?.some((variant) => pending.has(variant.id))) preferred.push(id);
+    else remaining.push(id);
+  }
+
+  const load = async (id: string) => {
+    const variants = await degradeTo(client.query(productVariantsQueryOptions(id)), []);
+    for (const variant of variants) {
+      if (!pending.delete(variant.id)) continue;
+      catalog[`product:${variant.id}`] = {
+        name: variant.name,
+        description: variant.description,
+        image: variant.gallery_urls[0],
+      };
+    }
   };
 
+  for (const ids of [preferred, remaining]) {
+    for (let i = 0; pending.size && i < ids.length; i += variantConcurrency) {
+      await Promise.all(ids.slice(i, i + variantConcurrency).map(load));
+    }
+  }
+  return catalog;
+}
+
+export async function resolvePurchaseCatalog(
+  queryClient: QueryClient,
+  purchase: { edition_id: string; items: PurchaseCatalogItem[] },
+): Promise<PurchaseCatalog> {
+  const { edition_id: editionId } = purchase;
+  const items = purchase.items.filter((item) => isUuid(item.item_id));
+  const productIds = new Set(
+    items.filter((item) => item.item_type === "product").map((item) => item.item_id),
+  );
+  const products = resolveProducts(queryClient, editionId, productIds);
   const entries = await Promise.all(
     items
-      .filter((item) => isUuid(item.item_id))
+      .filter((item) => item.item_type !== "product")
       .map(async (item) => {
         try {
           if (item.item_type === "ticket") {
             const tickets = await queryClient.query(
-              ticketsQueryOptions(item.edition_id),
+              ticketsQueryOptions(editionId),
             );
             const ticket = tickets.find(({ id }) => id === item.item_id);
             if (!ticket) return null;
@@ -65,27 +95,11 @@ export async function resolvePurchaseCatalog(
             ] as const;
           }
 
-          if (item.item_type === "product") {
-            const variant = (await getVariants(item.edition_id)).find(
-              ({ id }) => id === item.item_id,
-            );
-            if (!variant) return null;
-
-            return [
-              `product:${item.item_id}`,
-              {
-                name: variant.name,
-                description: variant.description,
-                image: variant.gallery_urls[0],
-              },
-            ] as const;
-          }
-
           const occurrence = await queryClient.query(
             occurrenceQueryOptions(item.item_id),
           );
           const programs = await queryClient.query(
-            programsQueryOptions(item.edition_id),
+            programsQueryOptions(editionId),
           );
           const program = programs.find((c) => c.id === occurrence.program_id);
 
@@ -103,9 +117,8 @@ export async function resolvePurchaseCatalog(
       }),
   );
 
-  return Object.fromEntries(
-    entries.filter(
-      (entry): entry is NonNullable<typeof entry> => entry !== null,
-    ),
-  );
+  return {
+    ...(await products),
+    ...Object.fromEntries(entries.filter((entry) => entry !== null)),
+  };
 }

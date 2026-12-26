@@ -51,7 +51,6 @@ export const publishEditionEffect = (editionId: string) =>
 export const useCreateEditionMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ eventId, data }: CreateEditionInput) =>
       createEditionEffect(eventId, data).pipe(
         Effect.tap((edition) =>
@@ -81,7 +80,6 @@ export const usePatchEditionMutation = () => {
 export const usePublishEditionMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId }: PublishEditionInput) =>
       publishEditionEffect(editionId).pipe(
         Effect.tap(() =>

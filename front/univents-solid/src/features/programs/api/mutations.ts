@@ -109,7 +109,6 @@ export const checkInOccurrenceEffect = (
 export const useRegisterOccurrenceMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       editionId,
       occurrenceId,
@@ -130,7 +129,6 @@ export const useRegisterOccurrenceMutation = () => {
 export const useDeregisterOccurrenceMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       editionId,
       occurrenceId,
@@ -151,7 +149,6 @@ export const useDeregisterOccurrenceMutation = () => {
 export const useCreateProgramMutation = (editionId: () => string) => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (data: ProgramCreateInput | ProgramCreateOutput) =>
       createProgramEffect(editionId(), data).pipe(
         Effect.tap(() =>
@@ -191,7 +188,6 @@ export const useUpdateProgramMutation = (editionId: () => string) => {
 export const useDeleteProgramMutation = (editionId: () => string) => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (id: string) =>
       deleteProgramEffect(id).pipe(
         Effect.tap(() =>
@@ -211,7 +207,6 @@ export const useDeleteProgramMutation = (editionId: () => string) => {
 export const useCreateOccurrenceMutation = (editionId: () => string) => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       programId,
       data,
@@ -257,7 +252,6 @@ export const useUpdateOccurrenceMutation = (editionId: () => string) => {
 export const useDeleteOccurrenceMutation = (editionId: () => string) => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (id: string) =>
       deleteOccurrenceEffect(id).pipe(
         Effect.tap(() =>

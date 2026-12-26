@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  UploadAssociationError,
   classifyUploadError,
   getRetryDelay,
   uploadQueueConfig,
@@ -35,6 +36,25 @@ const mockTask: UploadTask = {
 };
 
 describe("upload-queue", () => {
+  describe("UploadAssociationError.from", () => {
+    it("preserves existing errors and their retry settings", () => {
+      const error = new UploadAssociationError("Conflict", { status: 409, retryable: false });
+      expect(UploadAssociationError.from(error)).toBe(error);
+    });
+
+    it("reads status and message from an API failure", () => {
+      const error = UploadAssociationError.from({ status: 404, message: "Missing" });
+      expect(error.message).toBe("Missing");
+      expect(error.options.status).toBe(404);
+    });
+
+    it("uses the context fallback for malformed failures", () => {
+      const error = UploadAssociationError.from({ status: "404", message: {} }, "Fallback");
+      expect(error.message).toBe("Fallback");
+      expect(error.options.status).toBe(500);
+    });
+  });
+
   describe("classifyUploadError", () => {
     it("classifies file validation errors", () => {
       const err = new InvalidFileTypeError({

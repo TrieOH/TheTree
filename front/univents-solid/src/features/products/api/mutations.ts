@@ -15,7 +15,6 @@ import type {
   PatchProductRequest,
   PatchProductVariantRequest,
 } from "@trieoh/univents-api/schemas";
-import { Effect } from "effect";
 import { apiEffect, useEffectMutation } from "@/shared/lib/effect-query";
 import type {
   CreateInitialProductOutputI,
@@ -24,7 +23,7 @@ import type {
   VariantCreateOutputI,
   VariantI,
 } from "../model";
-import { productKeys } from "./query-keys";
+import { invalidateStore } from "./cache";
 
 export interface CreateInitialProductInput {
   editionId: string;
@@ -54,6 +53,7 @@ export interface UpdateVariantInput {
 }
 
 export interface DeleteVariantInput {
+  editionId: string;
   variantId: string;
   productId: string;
 }
@@ -127,23 +127,10 @@ export const deleteVariantEffect = (variantId: string) =>
 export const useCreateInitialProductMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, data }: CreateInitialProductInput) =>
-      createInitialProductEffect(editionId, data).pipe(
-        Effect.tap((_product: ProductI) =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.byEdition(editionId),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.stock(editionId),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: ["events", "catalog"],
-            });
-          }),
-        ),
-      ),
+      createInitialProductEffect(editionId, data),
+    onSuccess: (_, { editionId }) =>
+      invalidateStore(queryClient, { kind: "product", editionId }),
   });
 };
 
@@ -151,56 +138,30 @@ export const useUpdateProductMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: ({ productId, editionId, data }: UpdateProductInput) =>
-      updateProductEffect(productId, data).pipe(
-        Effect.tap((_product: ProductI) =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.byEdition(editionId),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.detail(productId),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ productId, data }: UpdateProductInput) =>
+      updateProductEffect(productId, data),
+    onSuccess: (_, { editionId, productId }) =>
+      invalidateStore(queryClient, { kind: "product", editionId, productId }),
   });
 };
 
 export const useDeleteProductMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
-    mutationEffect: ({ productId, editionId }: DeleteProductInput) =>
-      deleteProductEffect(productId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.byEdition(editionId),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.stock(editionId),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ productId }: DeleteProductInput) =>
+      deleteProductEffect(productId),
+    onSuccess: (_, { editionId, productId }) =>
+      invalidateStore(queryClient, { kind: "product", editionId, productId }),
   });
 };
 
 export const useCreateVariantMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ productId, data }: CreateVariantInput) =>
-      createVariantEffect(productId, data).pipe(
-        Effect.tap((_variant: VariantI) =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.variants(productId),
-            });
-          }),
-        ),
-      ),
+      createVariantEffect(productId, data),
+    onSuccess: (variant, { productId }) =>
+      invalidateStore(queryClient, { kind: "variant", editionId: variant.edition_id, productId }),
   });
 };
 
@@ -208,32 +169,19 @@ export const useUpdateVariantMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: ({ variantId, productId, data }: UpdateVariantInput) =>
-      updateVariantEffect(variantId, data).pipe(
-        Effect.tap((_variant: VariantI) =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.variants(productId),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ variantId, data }: UpdateVariantInput) =>
+      updateVariantEffect(variantId, data),
+    onSuccess: (variant, { productId }) =>
+      invalidateStore(queryClient, { kind: "variant", editionId: variant.edition_id, productId }),
   });
 };
 
 export const useDeleteVariantMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
-    mutationEffect: ({ variantId, productId }: DeleteVariantInput) =>
-      deleteVariantEffect(variantId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: productKeys.variants(productId),
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ variantId }: DeleteVariantInput) =>
+      deleteVariantEffect(variantId),
+    onSuccess: (_, { editionId, productId }) =>
+      invalidateStore(queryClient, { kind: "variant", editionId, productId }),
   });
 };

@@ -1,7 +1,8 @@
 import { useQueryClient } from "@trieoh/front-core-solid";
 import type { StoreStockItem } from "@trieoh/univents-api/schemas";
 import { createEffect, createSignal, type Accessor } from "solid-js";
-import { Data, Effect, Fiber, Schedule } from "effect";
+import { Data, Effect, Fiber, Predicate, Schedule, Schema } from "effect";
+import { productKeys } from "../api/query-keys";
 import { cart } from "../model/cart";
 
 export class InventoryStreamConnectionError extends Data.TaggedError(
@@ -19,14 +20,16 @@ export class InventoryStreamParseError extends Data.TaggedError(
   readonly cause: unknown;
 }> { }
 
-export const isValidStoreStockItem = (val: unknown): val is StoreStockItem =>
-  typeof val === "object" &&
-  val !== null &&
-  typeof (val as StoreStockItem).id === "string" &&
-  ("stock" in val
-    ? (val as StoreStockItem).stock === null ||
-    typeof (val as StoreStockItem).stock === "number"
-    : false);
+export const isValidStoreStockItem = Schema.is(Schema.Struct({
+  id: Schema.NonEmptyString,
+  item_type: Schema.Literals(["ticket", "product", "program_occurrence"]),
+  stock: Schema.NullOr(Schema.Int),
+}));
+
+// Reservations may exceed a newly lowered capacity.
+function availableStock(item: StoreStockItem): StoreStockItem {
+  return item.stock !== null && item.stock < 0 ? { ...item, stock: 0 } : item;
+}
 
 export const parseSnapshotData = (
   rawData: string,
@@ -34,8 +37,8 @@ export const parseSnapshotData = (
   Effect.try({
     try: () => {
       const parsed = JSON.parse(rawData);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(isValidStoreStockItem);
+      if (!Array.isArray(parsed)) throw new Error("Lista de estoque inválida.");
+      return parsed.filter(isValidStoreStockItem).map(availableStock);
     },
     catch: (cause) =>
       new InventoryStreamParseError({
@@ -54,7 +57,7 @@ export const parseStockData = (
       if (!isValidStoreStockItem(parsed)) {
         throw new Error("Item de estoque inválido.");
       }
-      return parsed;
+      return availableStock(parsed);
     },
     catch: (cause) =>
       new InventoryStreamParseError({
@@ -66,6 +69,7 @@ export const parseStockData = (
 
 export interface InventoryStreamSessionParams {
   readonly editionId: string;
+  readonly onSnapshot: (items: StoreStockItem[]) => void;
   readonly onStockUpdate: (item: StoreStockItem) => void;
   readonly onConnectionChange?: (connected: boolean) => void;
   readonly retrySchedule?: Schedule.Schedule<unknown, unknown>;
@@ -121,11 +125,7 @@ export const inventoryStreamSessionEffect = (
             Effect.runSync(
               parseSnapshotData(String(event.data)).pipe(
                 Effect.tap((items) =>
-                  Effect.sync(() => {
-                    for (const item of items) {
-                      params.onStockUpdate(item);
-                    }
-                  }),
+                  Effect.sync(() => params.onSnapshot(items)),
                 ),
                 Effect.orElseSucceed(() => []),
               ),
@@ -136,9 +136,7 @@ export const inventoryStreamSessionEffect = (
             Effect.runSync(
               parseStockData(String(event.data)).pipe(
                 Effect.tap((item) =>
-                  Effect.sync(() => {
-                    params.onStockUpdate(item);
-                  }),
+                  Effect.sync(() => params.onStockUpdate(item)),
                 ),
                 Effect.orElseSucceed(() => null),
               ),
@@ -172,15 +170,12 @@ export const inventoryStreamSessionEffect = (
 
     yield* Effect.retry(singleAttempt, {
       schedule,
-      while: (err: unknown) =>
-        typeof err === "object" &&
-        err !== null &&
-        "_tag" in err &&
-        (err as { _tag: string })._tag === "InventoryStreamConnectionError",
+      while: Predicate.isTagged("InventoryStreamConnectionError"),
     });
   });
 
 export interface UseInventoryStreamOptions {
+  readonly onCartReduced?: () => void;
   readonly onConnectionChange?: (connected: boolean) => void;
   readonly retrySchedule?: Schedule.Schedule<unknown, unknown>;
   readonly apiBaseUrl?: string;
@@ -202,28 +197,27 @@ export function useInventoryStream(
     (id) => {
       if (!id) return;
 
-      const apply = (item: StoreStockItem) => {
-        cart.stock(id, item.id, item.stock);
-        setStockItems((current) => {
-          const exists = current.some((entry) => entry.id === item.id);
-          return exists
-            ? current.map((entry) => (entry.id === item.id ? item : entry))
-            : [...current, item];
-        });
-        queryClient.setQueryData<StoreStockItem[]>(
-          ["store", "stock", id],
-          (current = []) => {
-            const exists = current.some((entry) => entry.id === item.id);
-            return exists
-              ? current.map((entry) => (entry.id === item.id ? item : entry))
-              : [...current, item];
-          },
-        );
+      const byId = new Map(initialStock.map((item) => [item.id, item]));
+      const publish = () => {
+        const items = Array.from(byId.values());
+        setStockItems(items);
+        queryClient.setQueryData(productKeys.stock(id), items);
       };
 
       const program = inventoryStreamSessionEffect({
         editionId: id,
-        onStockUpdate: apply,
+        onSnapshot(items) {
+          byId.clear();
+          for (const item of items) byId.set(item.id, item);
+          if (cart.applyStock(id, byId)) options?.onCartReduced?.();
+          publish();
+        },
+        onStockUpdate(item) {
+          const previous = byId.get(item.id);
+          byId.set(item.id, item);
+          if (cart.applyStock(id, new Map([[item.id, item]]))) options?.onCartReduced?.();
+          if (previous?.stock !== item.stock || previous.item_type !== item.item_type) publish();
+        },
         onConnectionChange: options?.onConnectionChange,
         retrySchedule: options?.retrySchedule,
         apiBaseUrl: options?.apiBaseUrl,

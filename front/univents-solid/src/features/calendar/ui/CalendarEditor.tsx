@@ -1,3 +1,4 @@
+import { droppedTime } from "../lib/dropped-time";
 import type { JSX } from "@solidjs/web";
 import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
 import { useNavigate } from "@tanstack/solid-router";
@@ -26,7 +27,7 @@ import { OccurrenceAttendanceModal } from "@/features/programs/ui/OccurrenceAtte
 import { OccurrenceDrawModal } from "@/features/programs/ui/OccurrenceDrawModal";
 import { DesktopOnly } from "@/shared/ui/DesktopOnly";
 import { toast } from "@/shared/ui/toast";
-import { addDays, formatMonthYear, isSameDay, startOfDay } from "../lib/date";
+import { addDays, formatMonthYear, startOfDay } from "../lib/date";
 import { endCalendarDrag, startCalendarDrag } from "../lib/drag-state";
 import type { CalendarDragData, CalendarView, EventColor, OccurrenceI, ProgramI } from "../model";
 import { EVENT_COLORS, FALLBACK_EVENT_COLOR } from "../model";
@@ -411,6 +412,11 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
     return programs().find((p) => p.id === occ.program_id)?.kind;
   };
 
+  // The occurrence mutations already refresh the occurrence list.
+  const refreshPrograms = () => {
+    void queryClient.invalidateQueries({ queryKey: programKeys.byEdition(props.editionId) });
+  };
+
   const handleSaveOccurrence = async (data: {
     programId: string;
     occurrenceData: OccurrenceCreateOutput;
@@ -430,12 +436,7 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
         });
         toast.success("Horário criado com sucesso!");
       }
-      void queryClient.invalidateQueries({
-        queryKey: programKeys.occurrences(props.editionId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: programKeys.byEdition(props.editionId),
-      });
+      refreshPrograms();
       return true;
     } catch {
       toast.error("Erro ao salvar horário.");
@@ -446,12 +447,7 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
   const handleDeleteOccurrenceModal = async (occurrenceId: string): Promise<boolean> => {
     try {
       await deleteMutation.mutateAsync(occurrenceId);
-      void queryClient.invalidateQueries({
-        queryKey: programKeys.occurrences(props.editionId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: programKeys.byEdition(props.editionId),
-      });
+      refreshPrograms();
       toast.success("Horário excluído!");
       return true;
     } catch {
@@ -465,17 +461,7 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
     if (!occ) return;
     setDeletingOccurrence(true);
     try {
-      await deleteMutation.mutateAsync(occ.id);
-      void queryClient.invalidateQueries({
-        queryKey: programKeys.occurrences(props.editionId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: programKeys.byEdition(props.editionId),
-      });
-      toast.success("Horário excluído!");
-      setOccurrenceToDelete(null);
-    } catch {
-      toast.error("Erro ao excluir horário.");
+      if (await handleDeleteOccurrenceModal(occ.id)) setOccurrenceToDelete(null);
     } finally {
       setDeletingOccurrence(false);
     }
@@ -486,129 +472,37 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
     setOccurrenceToDelete(occ ?? ({ id: occurrenceId } as OccurrenceI));
   };
 
-  // Drag & drop handlers
-  const handleDropSlot = async (
-    dateStr: string,
-    hour: number,
-    minute: number,
-    data: CalendarDragData,
-  ) => {
+  const handleDrop = async (day: Date, data: CalendarDragData, slot?: { hour: number; minute: number }) => {
     try {
       if (data.type === "program") {
-        const [year, month, day] = dateStr.split("-").map(Number);
-        const start = new Date(year, (month || 1) - 1, day || 1, hour, minute, 0, 0);
-        const end = new Date(start.getTime() + 60 * 60 * 1000); // 1 hora padrão
-
         await createMutation.mutateAsync({
           programId: data.programId,
-          data: {
-            starts_at: start.toISOString(),
-            ends_at: end.toISOString(),
-          },
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.occurrences(props.editionId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.byEdition(props.editionId),
+          data: droppedTime(day, slot),
         });
         toast.success("Horário adicionado com sucesso!");
-      } else if (data.type === "occurrence") {
-        const oc = occurrences().find((o) => o.id === data.occurrenceId);
-        if (!oc) return;
-
-        const currentStart = new Date(oc.starts_at);
-        const durMs = Math.max(
-          new Date(oc.ends_at).getTime() - currentStart.getTime(),
-          15 * 60 * 1000,
-        );
-        const [year, month, day] = dateStr.split("-").map(Number);
-        const newStart = new Date(year, (month || 1) - 1, day || 1, hour, minute, 0, 0);
-        const newEnd = new Date(newStart.getTime() + durMs);
-
-        // Don't update if same start time
-        if (currentStart.getTime() === newStart.getTime()) {
-          return;
-        }
-
+      } else {
+        const occurrence = occurrences().find((o) => o.id === data.occurrenceId);
+        if (!occurrence) return;
+        const time = droppedTime(day, slot, occurrence);
+        if (!time) return;
         await updateMutation.mutateAsync({
-          id: oc.id,
-          data: {
-            starts_at: newStart.toISOString(),
-            ends_at: newEnd.toISOString(),
-            max_capacity: oc.max_capacity ?? undefined,
-          },
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.occurrences(props.editionId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.byEdition(props.editionId),
+          id: occurrence.id,
+          data: { ...time, max_capacity: occurrence.max_capacity ?? undefined },
         });
         toast.success("Horário reagendado!");
       }
+      refreshPrograms();
     } catch {
-      toast.error("Erro ao salvar horário.");
+      toast.error(slot ? "Erro ao salvar horário." : "Erro ao reagendar horário.");
     }
   };
 
-  const handleDropDay = async (day: Date, data: CalendarDragData) => {
-    try {
-      if (data.type === "program") {
-        const start = new Date(day);
-        start.setHours(9, 0, 0, 0);
-        const end = new Date(start.getTime() + 60 * 60 * 1000);
-
-        await createMutation.mutateAsync({
-          programId: data.programId,
-          data: {
-            starts_at: start.toISOString(),
-            ends_at: end.toISOString(),
-          },
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.occurrences(props.editionId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.byEdition(props.editionId),
-        });
-        toast.success("Horário adicionado com sucesso!");
-      } else if (data.type === "occurrence") {
-        const oc = occurrences().find((o) => o.id === data.occurrenceId);
-        if (!oc) return;
-
-        const origStart = new Date(oc.starts_at);
-        const newStart = new Date(day);
-        newStart.setHours(origStart.getHours(), origStart.getMinutes(), 0, 0);
-
-        if (isSameDay(origStart, newStart)) return;
-
-        const durMs = Math.max(
-          new Date(oc.ends_at).getTime() - origStart.getTime(),
-          30 * 60 * 1000,
-        );
-        const newEnd = new Date(newStart.getTime() + durMs);
-
-        await updateMutation.mutateAsync({
-          id: oc.id,
-          data: {
-            starts_at: newStart.toISOString(),
-            ends_at: newEnd.toISOString(),
-            max_capacity: oc.max_capacity ?? undefined,
-          },
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.occurrences(props.editionId),
-        });
-        void queryClient.invalidateQueries({
-          queryKey: programKeys.byEdition(props.editionId),
-        });
-        toast.success("Horário reagendado!");
-      }
-    } catch {
-      toast.error("Erro ao reagendar horário.");
-    }
+  const handleDropSlot = (date: string, hour: number, minute: number, data: CalendarDragData) => {
+    const [year, month, day] = date.split("-").map(Number);
+    return handleDrop(new Date(year, month - 1, day), data, { hour, minute });
   };
+
+  const handleDropDay = (day: Date, data: CalendarDragData) => handleDrop(day, data);
 
   return (
     <DesktopOnly

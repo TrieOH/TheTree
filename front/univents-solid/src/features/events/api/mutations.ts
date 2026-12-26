@@ -47,7 +47,6 @@ export const discontinueEventEffect = (eventId: string) =>
 export const useCreateEventMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (data: CreateEventRequest) =>
       createEventEffect(data).pipe(
         Effect.tap((event) =>
@@ -83,7 +82,6 @@ export const usePatchEventMutation = () => {
 export const usePublishEventMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (eventId: string) =>
       publishEventEffect(eventId).pipe(
         Effect.tap(() =>
@@ -99,7 +97,6 @@ export const usePublishEventMutation = () => {
 export const useDiscontinueEventMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (eventId: string) =>
       discontinueEventEffect(eventId).pipe(
         Effect.tap(() =>
@@ -133,7 +130,6 @@ export const removeEventMemberEffect = (input: RemoveEventMemberInput) =>
 export const useAddEventMemberMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (input: AddEventMemberInput) =>
       addEventMemberEffect(input).pipe(
         Effect.tap((res) =>

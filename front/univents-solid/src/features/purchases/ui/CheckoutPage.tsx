@@ -111,8 +111,11 @@ export default function CheckoutPage(props: {
   const [downloading, setDownloading] = createSignal(false);
   const [receiptError, setReceiptError] = createSignal(false);
 
+  const receiptBusy = () =>
+    downloading() || catalogQuery().isPending || eventQuery().isPending;
+
   const downloadReceipt = async () => {
-    if (downloading()) return;
+    if (receiptBusy()) return;
     setReceiptError(false);
     setDownloading(true);
     try {
@@ -590,10 +593,10 @@ export default function CheckoutPage(props: {
               <Button
                 variant="outline"
                 class="min-h-11 w-full flex-none md:w-auto md:flex-1"
-                disabled={downloading()}
+                disabled={receiptBusy()}
                 onClick={downloadReceipt}
               >
-                {downloading() ? "Preparando recibo…" : "Baixar recibo"}
+                {receiptBusy() ? "Preparando recibo…" : "Baixar recibo"}
               </Button>
               <Link
                 to="/"

@@ -1,3 +1,4 @@
+import { resolveStock } from "@/features/products/model/cart";
 import { Button } from "@trieoh/ui-solid";
 import type { MyTicket, TicketType } from "@trieoh/univents-api/schemas";
 import type { JSX } from "@solidjs/web";
@@ -34,9 +35,9 @@ function splitPerks(text: string): string[] {
     lines.length > 1
       ? lines
       : (lines[0] ?? "")
-          .split(/[,;](?![^(]*\))/)
-          .map((part) => part.trim())
-          .filter(Boolean);
+        .split(/[,;](?![^(]*\))/)
+        .map((part) => part.trim())
+        .filter(Boolean);
   const last = parts.at(-1);
   if (lines.length <= 1 && last) {
     const [head, ...rest] = last.split(/\s+e\s+(?![^(]*\))/);
@@ -141,7 +142,7 @@ export function TicketCard(props: {
               type: "ticket",
               name: props.ticket.name,
               price_cents: props.ticket.price_cents,
-              stock: props.stock ?? props.ticket.max_quantity ?? null,
+              stock: resolveStock(props.stock, props.ticket.max_quantity),
             })
           )
         }

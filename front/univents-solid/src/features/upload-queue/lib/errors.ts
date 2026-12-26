@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { StorageImageError } from "@/features/storage/api/index";
 import {
   FileSizeExceededError,
@@ -19,13 +20,16 @@ export class UploadAssociationError extends Error {
     super(message);
     this.name = "UploadAssociationError";
   }
-}
 
-type FailedApiResponse = {
-  code?: number;
-  error_id?: string;
-  message?: string;
-};
+  static from(cause: unknown, fallback = "Não foi possível associar a imagem.") {
+    if (cause instanceof UploadAssociationError) return cause;
+    const { message, status } = Predicate.isObject(cause) ? cause : {};
+    return new UploadAssociationError(
+      Predicate.isString(message) && message ? message : fallback,
+      { status: Predicate.isNumber(status) && status ? status : 500 },
+    );
+  }
+}
 
 function isStorageConfigurationError(msg?: string): boolean {
   if (!msg) return false;
@@ -215,12 +219,13 @@ export function classifyUploadError(error: unknown): UploadTaskError {
     };
   }
 
-  if (typeof error === "object" && error !== null) {
-    const result = error as FailedApiResponse;
-    if (result.code === 401 || result.code === 403) {
+  if (Predicate.isObject(error) && Predicate.isNumber(error.code)) {
+    const errorId = Predicate.isString(error.error_id) ? error.error_id : undefined;
+    const message = Predicate.isString(error.message) ? error.message : undefined;
+    if (error.code === 401 || error.code === 403) {
       return {
         kind: "authentication",
-        code: result.error_id ?? "AUTHENTICATION_FAILED",
+        code: errorId ?? "AUTHENTICATION_FAILED",
         message: "A sessão precisa ser renovada para continuar o upload.",
         retryable: false,
         requiresReplacement: false,
@@ -228,10 +233,10 @@ export function classifyUploadError(error: unknown): UploadTaskError {
       };
     }
 
-    if (result.code === 404) {
+    if (error.code === 404) {
       return {
         kind: "not_found",
-        code: result.error_id ?? "RECORD_NOT_FOUND",
+        code: errorId ?? "RECORD_NOT_FOUND",
         message: "O recurso não foi encontrado.",
         retryable: false,
         requiresReplacement: false,
@@ -239,22 +244,22 @@ export function classifyUploadError(error: unknown): UploadTaskError {
       };
     }
 
-    if (result.code === 409) {
+    if (error.code === 409) {
       return {
         kind: "conflict",
-        code: result.error_id ?? "CONFLICT",
-        message: result.message || "Conflito de dados.",
+        code: errorId ?? "CONFLICT",
+        message: message || "Conflito de dados.",
         retryable: false,
         requiresReplacement: false,
         occurredAt,
       };
     }
 
-    if (result.code && result.code >= 500) {
+    if (error.code >= 500) {
       return {
         kind: "server",
-        code: result.error_id ?? "SERVER_ERROR",
-        message: result.message || "Ocorreu um erro no servidor.",
+        code: errorId ?? "SERVER_ERROR",
+        message: message || "Ocorreu um erro no servidor.",
         retryable: true,
         requiresReplacement: false,
         occurredAt,

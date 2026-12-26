@@ -29,7 +29,6 @@ export const useProfileSetupMutation = () => {
   const queryClient = useQueryClient();
 
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: (input: ProfileSetupInput) =>
       apiEffect(async () => {
         const now = new Date().toISOString();

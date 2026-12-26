@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect, Exit, Fiber, Schedule } from "effect";
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import type { StoreStockItem } from "@trieoh/univents-api/schemas";
 import {
   inventoryStreamSessionEffect,
@@ -9,6 +9,7 @@ import {
   parseStockData,
   useInventoryStream,
 } from "../../src/features/products/hooks/use-inventory-stream";
+import { appLocalStorage } from "@/shared/lib/browser-storage";
 import { cart } from "../../src/features/products/model/cart";
 
 const mockSetQueryData = vi.fn();
@@ -117,6 +118,11 @@ describe("inventory stream validation & parsing", () => {
       expect(item.stock).toBe(12);
     });
 
+    it("treats over-reserved inventory as sold out", async () => {
+      const raw = JSON.stringify({ id: "ticket-x", item_type: "ticket", stock: -1 });
+      expect((await Effect.runPromise(parseStockData(raw))).stock).toBe(0);
+    });
+
     it("fails on invalid stock structure", async () => {
       const exit = await Effect.runPromiseExit(parseStockData(JSON.stringify({ bad: true })));
       expect(Exit.isFailure(exit)).toBe(true);
@@ -142,6 +148,7 @@ describe("inventoryStreamSessionEffect", () => {
 
     const session = inventoryStreamSessionEffect({
       editionId: "edition-100",
+      onSnapshot: (items) => receivedItems.push(...items),
       onStockUpdate: (item) => receivedItems.push(item),
       onConnectionChange: (c) => {
         isConnected = c;
@@ -191,6 +198,7 @@ describe("inventoryStreamSessionEffect", () => {
   it("retries connection with Schedule on error", async () => {
     const session = inventoryStreamSessionEffect({
       editionId: "edition-retry",
+      onSnapshot: vi.fn(),
       onStockUpdate: vi.fn(),
       retrySchedule: Schedule.recurs(2),
       EventSourceClass: MockEventSource as unknown as typeof EventSource,
@@ -219,12 +227,61 @@ describe("useInventoryStream in Solid reactivity", () => {
     vi.clearAllMocks();
   });
 
+  it("publishes a 500-item snapshot once and persists only actual cart changes", async () => {
+    const edition = "edition-batch";
+    let dispose!: () => void;
+    const stock = createRoot((stop) => {
+      dispose = stop;
+      return useInventoryStream(edition, [], {
+        EventSourceClass: MockEventSource as unknown as typeof EventSource,
+      });
+    });
+    const writes = vi.spyOn(appLocalStorage, "setJson");
+    try {
+      await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+      const stream = MockEventSource.instances[0]!;
+      const batch = Array.from({ length: 500 }, (_, i) => ({
+        id: String(i), item_type: "product", stock: i,
+      }));
+      stream.emit("snapshot", batch);
+      flush();
+      expect(stock()).toHaveLength(500);
+      expect(mockSetQueryData).toHaveBeenCalledTimes(1);
+      expect(writes).not.toHaveBeenCalled();
+
+      for (const id of ["0", "1"]) {
+        cart.add(edition, { id, type: "product", productId: "p", name: "Item", price_cents: 20, stock: 9 });
+        flush();
+      }
+      cart.quantity(edition, cart.items(edition)[1]!, 4);
+      flush();
+      writes.mockClear();
+      stream.emit("snapshot", batch);
+      flush();
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(cart.items(edition)).toMatchObject([{ id: "1", quantity: 1, stock: 1 }]);
+      stream.emit("snapshot", batch);
+      flush();
+      stream.emit("stock", { id: "2", item_type: "product", stock: 8 });
+      flush();
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(stock()[2]?.stock).toBe(8);
+      stream.emit("snapshot", []);
+      flush();
+      expect(stock()).toEqual([]);
+    } finally {
+      dispose();
+      writes.mockRestore();
+      cart.clear(edition);
+    }
+  });
+
   it("updates stock items, cart stock, and queryClient when events arrive", async () => {
     const initial: StoreStockItem[] = [
       { id: "item-a", item_type: "ticket", stock: 10 },
     ];
 
-    const cartSpy = vi.spyOn(cart, "stock");
+    const cartSpy = vi.spyOn(cart, "applyStock");
 
     let getStock!: () => StoreStockItem[];
     let disposeRoot!: () => void;
@@ -250,10 +307,10 @@ describe("useInventoryStream in Solid reactivity", () => {
 
     await vi.waitFor(() => {
       expect(getStock()[0]?.stock).toBe(8);
-      expect(cartSpy).toHaveBeenCalledWith("edition-solid", "item-a", 8);
+      expect(cartSpy).toHaveBeenCalledWith("edition-solid", new Map([["item-a", getStock()[0]]]));
       expect(mockSetQueryData).toHaveBeenCalledWith(
         ["store", "stock", "edition-solid"],
-        expect.any(Function),
+        getStock(),
       );
     });
 

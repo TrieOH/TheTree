@@ -8,7 +8,7 @@ import {
 import { appQueryClient } from "@/shared/lib/query-client";
 import type { VariantI } from "../model";
 import { updateVariantEffect } from "./mutations";
-import { productKeys } from "./query-keys";
+import { invalidateStore } from "./cache";
 
 registerUploadAssociationHandler("variant-gallery", async (task, url) => {
   const productId = task.association?.input?.productId;
@@ -39,7 +39,5 @@ registerUploadAssociationHandler("variant-gallery", async (task, url) => {
     }),
   );
 
-  void appQueryClient.invalidateQueries({
-    queryKey: productKeys.variants(productId),
-  });
+  invalidateStore(appQueryClient, { kind: "variant", editionId: variant.edition_id, productId });
 });

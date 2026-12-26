@@ -6,12 +6,17 @@ import CheckoutPage from "@/features/purchases/ui/CheckoutPage";
 import { reservationSeconds } from "@/features/purchases/model/reservation";
 import type { Purchase } from "@trieoh/univents-api/schemas";
 
+const download = vi.hoisted(() => vi.fn());
+vi.mock("@/features/purchases/model/purchase-receipt", async (original) => ({
+  ...(await original<typeof import("@/features/purchases/model/purchase-receipt")>()),
+  downloadPurchaseReceipt: download,
+}));
+
+
 vi.mock("@trieoh/front-core-solid", async (original) => ({
   ...(await original<typeof import("@trieoh/front-core-solid")>()),
-  useQuery: (options: () => { queryKey: readonly unknown[] }) => () => ({
-    data: options().queryKey[1] === "catalog" ? catalog : event,
-    isPending: false,
-  }),
+  useQuery: (options: () => { queryKey: readonly unknown[] }) => () =>
+    options().queryKey[1] === "catalog" ? catalogState() : { data: event, isPending: false },
 }));
 vi.mock("@tanstack/solid-router", () => ({
   Link: (props: any) => (
@@ -33,6 +38,10 @@ const catalog = {
   "ticket:preview-ticket": { name: "Ingresso participante" },
   "product:preview-product": { name: "Camiseta" },
 };
+const [catalogState, setCatalogState] = createSignal<{
+  data: typeof catalog | undefined;
+  isPending: boolean;
+}>({ data: catalog, isPending: false });
 const event = {
   slug: "semana",
   name: "Semana Acadêmica",
@@ -49,7 +58,7 @@ const previewItems = [
   },
   {
     id: "preview-product",
-    type: "product",
+    type: "product", productId: "p",
     name: "Camiseta do evento · M",
     price_cents: 4500,
     quantity: 1,
@@ -82,6 +91,8 @@ function testPurchase(status: Purchase["status"]): Purchase {
 
 afterEach(() => {
   cleanup();
+  setCatalogState({ data: catalog, isPending: false });
+  download.mockClear();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -130,6 +141,8 @@ describe("checkout status", () => {
           screen.getByRole("link", { name: "Ver minhas compras" }),
         ).toBeInTheDocument();
         cleanup();
+  setCatalogState({ data: catalog, isPending: false });
+  download.mockClear();
         expect(vi.getTimerCount()).toBe(0);
       },
       { scenario: "checkout-pix-deadline-then-approved" },
@@ -167,4 +180,18 @@ describe("checkout status", () => {
 });
 it("keeps an invalid deadline unknown", () => {
   expect(reservationSeconds("not-a-date", Date.now())).toBeNull();
+});
+
+it.each([true, false])("waits for catalog settlement before downloading (success: %s)", async (success) => {
+  const purchase = testPurchase("approved");
+  setCatalogState({ data: undefined, isPending: true });
+  render(() => <CheckoutPage purchase={purchase} />);
+  const button = screen.getByRole("button", { name: "Preparando recibo…" });
+  expect(button).toBeDisabled();
+  await fireEvent.click(button);
+  expect(download).not.toHaveBeenCalled();
+  setCatalogState({ data: success ? catalog : undefined, isPending: false });
+  flush();
+  await fireEvent.click(screen.getByRole("button", { name: "Baixar recibo" }));
+  expect(download).toHaveBeenCalledExactlyOnceWith(purchase, success ? catalog : {}, event);
 });

@@ -55,20 +55,7 @@ async function associateProgramImage(
       queryKey: programKeys.byEdition(editionId),
     });
   } catch (err: unknown) {
-    if (err instanceof UploadAssociationError) {
-      throw err;
-    }
-    const error = err instanceof Error ? err : undefined;
-    const details =
-      err && typeof err === "object"
-        ? (err as { status?: number; message?: string })
-        : undefined;
-    throw new UploadAssociationError(
-      error?.message ||
-      details?.message ||
-      "Não foi possível associar a imagem à programação.",
-      { status: details?.status || 500 },
-    );
+    throw UploadAssociationError.from(err, "Não foi possível associar a imagem à programação.");
   }
 }
 

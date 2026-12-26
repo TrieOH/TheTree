@@ -7,9 +7,8 @@ import type {
   PatchTicketTypeRequest,
   TicketType,
 } from "@trieoh/univents-api/schemas";
-import { Effect } from "effect";
 import { apiEffect, useEffectMutation } from "@/shared/lib/effect-query";
-import { ticketKeys } from "./query-keys";
+import { invalidateStore } from "@/features/products/api/cache";
 
 export interface CreateTicketInput {
   editionId: string;
@@ -45,20 +44,9 @@ export const patchTicketEffect = (
 export const useCreateTicketMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, data }: CreateTicketInput) =>
-      createTicketEffect(editionId, data).pipe(
-        Effect.tap((_ticket: TicketType) =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: ticketKeys.byEdition(editionId),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: ["events", "catalog"],
-            });
-          }),
-        ),
-      ),
+      createTicketEffect(editionId, data),
+    onSuccess: (_, { editionId }) => invalidateStore(queryClient, { kind: "ticket", editionId }),
   });
 };
 
@@ -66,18 +54,8 @@ export const usePatchTicketMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: ({ ticketId, editionId, data }: PatchTicketInput) =>
-      patchTicketEffect(ticketId, data).pipe(
-        Effect.tap((_ticket: TicketType) =>
-          Effect.sync(() => {
-            void queryClient.invalidateQueries({
-              queryKey: ticketKeys.byEdition(editionId),
-            });
-            void queryClient.invalidateQueries({
-              queryKey: ["events", "catalog"],
-            });
-          }),
-        ),
-      ),
+    mutationEffect: ({ ticketId, data }: PatchTicketInput) =>
+      patchTicketEffect(ticketId, data),
+    onSuccess: (_, { editionId }) => invalidateStore(queryClient, { kind: "ticket", editionId }),
   });
 };
