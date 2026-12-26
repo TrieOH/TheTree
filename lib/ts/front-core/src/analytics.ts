@@ -1,3 +1,5 @@
+import * as Predicate from "effect/Predicate";
+
 const sensitive =
   /^(?:token|code|state|access_token|refresh_token|data_access_token|id_token|email)$/i;
 
@@ -123,7 +125,7 @@ function scrub(value: unknown, key: string, depth = 0): unknown {
       return null;
     return value;
   }
-  if (!value || typeof value !== "object") return value;
+  if (!Predicate.isObjectOrArray(value)) return value;
   if (Array.isArray(value)) return value.map((v) => scrub(v, key, depth + 1));
   return Object.fromEntries(
     Object.entries(value)
@@ -147,7 +149,7 @@ export function sanitizeAnalyticsEvent<T extends object>(
   for (const key of ["properties", "$set", "$set_once"]) {
     if (clean[key]) clean[key] = scrub(clean[key], key);
   }
-  if (clean.properties && typeof clean.properties === "object") {
+  if (Predicate.isObjectOrArray(clean.properties)) {
     clean.properties = { ...clean.properties, token: projectKey };
   }
   return clean as T;

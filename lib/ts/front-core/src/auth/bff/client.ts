@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { itemsOf } from "@trieoh/api-client/wire";
 import {
   createDefaultFetchClient,
@@ -86,11 +87,9 @@ export interface BffAuthAdapter {
 }
 
 function isSerializable(value: unknown): value is SerializableValue {
-  if (value === null) return true;
-  if (["string", "number", "boolean"].includes(typeof value)) return true;
+  if (value === null || Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)) return true;
   if (Array.isArray(value)) return value.every(isSerializable);
-  if (typeof value !== "object") return false;
-  return Object.values(value).every(isSerializable);
+  return Predicate.isObject(value) && Object.values(value).every(isSerializable);
 }
 
 const traceOperation = <T>(name: string, call: () => Promise<T>) =>
@@ -257,7 +256,7 @@ export function createBffAuthAdapter(
           }
           return authResponse<AuthTokens>(result);
         },
-        confirmEmailChange: (token:string) => proxyResponse<void>("confirmEmailChange","/auth/change-email:confirm","POST",{token}),
+        confirmEmailChange: (token: string) => proxyResponse<void>("confirmEmailChange", "/auth/change-email:confirm", "POST", { token }),
         login: async (email, password) => {
           const result = await traceOperation("login", () =>
             transport.call<ServerAuthResult>("login", { email, password }));
@@ -271,26 +270,26 @@ export function createBffAuthAdapter(
         },
         register: supports("register")
           ? async (
-              email,
-              password,
-              documents?: Array<{
-                document: string;
-                version: string;
-                accepted: boolean;
-                language?: string;
-              }>,
-            ) => {
-              const result = await traceOperation("register", () =>
-                transport.call<ServerAuthResult>("register", {
-                  email,
-                  password,
-                  ...(documents?.length ? { documents } : {}),
-                }),
-              );
-              const response = authResponse<void>(result);
-              if (result.success) callbacks.onRegister?.(response);
-              return response;
-            }
+            email,
+            password,
+            documents?: Array<{
+              document: string;
+              version: string;
+              accepted: boolean;
+              language?: string;
+            }>,
+          ) => {
+            const result = await traceOperation("register", () =>
+              transport.call<ServerAuthResult>("register", {
+                email,
+                password,
+                ...(documents?.length ? { documents } : {}),
+              }),
+            );
+            const response = authResponse<void>(result);
+            if (result.success) callbacks.onRegister?.(response);
+            return response;
+          }
           : defaultAuth.register,
         loginWithProvider: supports("loginWithProvider")
           ? async (provider) => {
@@ -576,7 +575,7 @@ export function clearBlock() {
 }
 export function observeIdentityResult<T>(result: T): T {
   if (typeof window === "undefined" || !result) return result;
-  const problem = result as IdentityProblem & {has_password?: boolean};
+  const problem = result as IdentityProblem & { has_password?: boolean };
   if (problem.has_password === false || problem.error_id === "password-setup-required") {
     window.dispatchEvent(new Event("identityx:password-required"));
   }

@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { readFailure } from "@trieoh/api-client/wire";
 import type { AuthTokens, TokenClaims, TokenSubject } from "@trieoh/identityx-sdk-ts";
 import type {
@@ -171,20 +172,20 @@ async function readAnswer<T>(response: Response): Promise<Answer<T>> {
     const body: unknown = await response.json();
     if (response.ok) return { data: body as T };
     const failure = readFailure(body);
-    const type = body && typeof body === "object" && "type" in body ? body.type : undefined;
+    const fields = Predicate.isObject(body) ? body : {};
+    const { type } = fields;
     // IdentityX names its problems in `type` ({API_URL}/problems/{slug}) and
     // sends no `code`.
     const slug = typeof type === "string" && type.includes("/")
       ? type.split("/").pop()
       : undefined;
     const errorId = slug || failure.code;
-    const fields = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
     const extra: IdentityProblem = {};
     for (const key of ["reason", "contact_email", "current_version", "document", "data_access_token"] as const) {
       if (typeof fields[key] === "string") extra[key] = fields[key];
     }
     if (typeof fields.data_access_expires_in === "number") extra.data_access_expires_in = fields.data_access_expires_in;
-    if (Array.isArray(fields.documents)) extra.documents = fields.documents.filter((value): value is string => typeof value === "string");
+    if (Array.isArray(fields.documents)) extra.documents = fields.documents.filter(Predicate.isString);
     return {
       ...extra,
       ...(failure.message ? { message: failure.message } : {}),
@@ -598,11 +599,11 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       const resolution = await refreshTokens();
       return resolution.success
         ? {
-            success: true,
-            code: 200,
-            has_password: resolution.tokens.has_password,
-            profile: getProfile(resolution.tokens),
-          }
+          success: true,
+          code: 200,
+          has_password: resolution.tokens.has_password,
+          profile: getProfile(resolution.tokens),
+        }
         : resolution.error;
     },
 
@@ -647,7 +648,7 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       const restricted = input.dataAccessToken;
       if (restricted && !(input.target === "identityx" &&
         ((method === "GET" && input.path === "/me/export") ||
-         (method === "POST" && input.path === "/auth/deactivate")))) {
+          (method === "POST" && input.path === "/auth/deactivate")))) {
         return { success: false, code: 403, message: "Invalid data access operation" };
       }
       const anonymousAuthRequest =
@@ -728,11 +729,11 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         return isTimeout(error)
           ? { success: false, code: 504, error_id: "UPSTREAM_TIMEOUT", message: "Upstream service timed out" }
           : {
-              success: false,
-              code: 503,
-              error_id: "UPSTREAM_UNAVAILABLE",
-              message: "Upstream service unavailable",
-            };
+            success: false,
+            code: 503,
+            error_id: "UPSTREAM_UNAVAILABLE",
+            message: "Upstream service unavailable",
+          };
       }
     },
   };
