@@ -277,10 +277,6 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 	if err != nil {
 		return nil, err
 	}
-	owner, err := o.Authz.ProjectOwner(ctx, project)
-	if err != nil {
-		return nil, err
-	}
 	event := audit.Event{Action: models.AuditProjectBanned, Target: &projectID}
 	var ban *models.Ban
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
@@ -303,14 +299,14 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 			return err
 		}
 		event.After = audit.Fields{"ban_id": id}
-		return o.notifyOwner(ctx, owner, project, models.NotificationProjectBanned, models.NotificationCategoryAlert, id, map[string]any{"reason": reason})
+		return o.notifyOwner(ctx, project, models.NotificationProjectBanned, models.NotificationCategoryAlert, id, map[string]any{"reason": reason})
 	})
 	if err != nil {
 		return nil, err
 	}
 	o.APIKeys.Forget()
 	purgeProject(ctx, project)
-	o.tellOwner(ctx, owner, emails.SendModerationEmailArgs{Notice: emails.ProjectBanned, Scope: project.Name, Reason: reason})
+	o.tellOwner(ctx, project.OwnerID, emails.SendModerationEmailArgs{Notice: emails.ProjectBanned, Scope: project.Name, Reason: reason})
 	return ban, nil
 }
 
@@ -329,26 +325,19 @@ func (o *Operations) UnbanProject(ctx context.Context, caller *models.Identity, 
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
-	var owner uuid.UUID
-	if project != nil {
-		owner, err = o.Authz.ProjectOwner(ctx, project)
-		if err != nil {
-			return err
-		}
-	}
 	event := audit.Event{Action: models.AuditProjectUnbanned, Target: &projectID, After: audit.Fields{"ban_id": ban.ID}}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.lift(ctx, caller, ban)
 		if err != nil || project == nil {
 			return err
 		}
-		return o.notifyOwner(ctx, owner, project, models.NotificationProjectUnbanned, models.NotificationCategoryInfo, ban.ID, nil)
+		return o.notifyOwner(ctx, project, models.NotificationProjectUnbanned, models.NotificationCategoryInfo, ban.ID, nil)
 	})
 	if err != nil || project == nil {
 		return err
 	}
 	purgeProject(ctx, project)
-	o.tellOwner(ctx, owner, emails.SendModerationEmailArgs{Notice: emails.ProjectUnbanned, Scope: project.Name})
+	o.tellOwner(ctx, project.OwnerID, emails.SendModerationEmailArgs{Notice: emails.ProjectUnbanned, Scope: project.Name})
 	return nil
 }
 
@@ -382,10 +371,6 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 	if deadline != nil && !deadline.After(time.Now()) {
 		return nil, errs.ErrWarningDeadlinePassed
 	}
-	owner, err := o.Authz.ProjectOwner(ctx, project)
-	if err != nil {
-		return nil, err
-	}
 	event := audit.Event{Action: models.AuditProjectWarned, Target: &projectID}
 	var warning *models.ProjectWarning
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
@@ -400,13 +385,13 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 			return err
 		}
 		event.After = audit.Fields{"warning_id": warning.ID, "deadline": deadline}
-		return o.notifyOwner(ctx, owner, project, models.NotificationProjectWarned, models.NotificationCategoryAlert, warning.ID,
+		return o.notifyOwner(ctx, project, models.NotificationProjectWarned, models.NotificationCategoryAlert, warning.ID,
 			map[string]any{"reason": reason, "deadline": deadline})
 	})
 	if err != nil {
 		return nil, err
 	}
-	o.tellOwner(ctx, owner, emails.SendModerationEmailArgs{Notice: emails.ProjectWarned, Scope: project.Name, Reason: reason, Deadline: deadline})
+	o.tellOwner(ctx, project.OwnerID, emails.SendModerationEmailArgs{Notice: emails.ProjectWarned, Scope: project.Name, Reason: reason, Deadline: deadline})
 	return warning, nil
 }
 
@@ -460,7 +445,7 @@ func checkReason(reason string) (string, error) {
 	return reason, nil
 }
 
-func (o *Operations) notifyOwner(ctx context.Context, owner uuid.UUID, project *models.Project, kind string, category models.NotificationCategory, reference uuid.UUID, more map[string]any) error {
+func (o *Operations) notifyOwner(ctx context.Context, project *models.Project, kind string, category models.NotificationCategory, reference uuid.UUID, more map[string]any) error {
 	fields := map[string]any{"project_id": project.ID, "project_name": project.Name, "contact_email": o.ContactEmail}
 	maps.Copy(fields, more)
 	payload, err := json.Marshal(fields)
@@ -468,7 +453,7 @@ func (o *Operations) notifyOwner(ctx context.Context, owner uuid.UUID, project *
 		return err
 	}
 	_, err = o.DB.NotifyActiveHuman(ctx, sqlc.NotifyActiveHumanParams{
-		ActorID:     owner,
+		ActorID:     project.OwnerID,
 		Kind:        kind,
 		Category:    string(category),
 		Payload:     payload,

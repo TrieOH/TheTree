@@ -132,8 +132,10 @@ paths:
         `POST /transfers/{transfer_id}:accept`. Moving a project between
         one's own account and organizations is always immediate.
 
-        A new owner starts without the last one's tax id and legal name, and
-        with `show_on_profile` off.
+        Whoever hands the project over is no longer a member of it, unless
+        they are in the organization it goes to: then they have their role
+        there. A new owner starts without the last one's tax id and legal
+        name, and with `show_on_profile` off.
       parameters: !path
       requestBody: !body TransferProjectRequest
       x-problems: [invalid-transfer-target, cannot-transfer-to-self, transfer-already-pending, owner-unavailable, insufficient-role, not-found]
@@ -234,7 +236,8 @@ paths:
         Lists the members of a project. The authenticated actor must be a
         member of the project. For an organization's project, the
         organization's members are listed too, with their organization
-        role and `inherited` set.
+        role and `inherited` set. Whoever has a role in both is listed once,
+        with the higher one.
       parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
@@ -247,7 +250,8 @@ paths:
       description: |
         Removes an actor (by email) from the project. The authenticated
         actor must be an admin or owner of the project, directly or
-        through its organization. Members of the project's organization
+        through its organization. Only an owner removes an admin or
+        another owner. Members of the project's organization
         can't be removed here; remove them from the organization.
       parameters: !path
       requestBody: !body RemoveProjectMemberRequest
@@ -263,8 +267,8 @@ paths:
       summary: Update a project member's role
       description: |
         Changes a direct project member's role. Requires admin or owner;
-        promoting to `owner` or changing an existing `owner`'s role requires
-        an owner. Cannot change your own role or demote the primary project
+        promoting to `owner`, or changing the role of an admin or another
+        owner, requires an owner. Cannot change your own role or demote the primary project
         owner.
       parameters: !path
       requestBody: !body UpdateProjectMemberRoleRequest

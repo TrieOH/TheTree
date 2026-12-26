@@ -130,14 +130,6 @@ func productLine(variantID uuid.UUID, qty int) models.CheckoutItem {
 	}
 }
 
-func programLine(occurrenceID uuid.UUID) models.CheckoutItem {
-	return models.CheckoutItem{
-		ItemType: models.PurchaseItemTypeProgramOccurrence,
-		ItemID:   occurrenceID,
-		Quantity: 1,
-	}
-}
-
 func selfAttendee(userID uuid.UUID) *models.CheckoutAttendee {
 	return &models.CheckoutAttendee{UserID: &userID, Email: "buyer@example.com", Name: "Jane Doe"}
 }

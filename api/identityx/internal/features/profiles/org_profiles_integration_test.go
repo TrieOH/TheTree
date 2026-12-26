@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"IdentityX/internal/features/profiles"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -40,10 +41,14 @@ func seedOrg(t *testing.T, db *sqlc.DB, ownerID uuid.UUID, name, slug string, vi
 	return org
 }
 
+func testOps(w *testseed.World) *profiles.Operations {
+	return profiles.New(profiles.Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz})
+}
+
 func newProfilesFixture(t *testing.T) (*sqlc.DB, *profiles.Operations) {
 	t.Helper()
 	w := testseed.New(t)
-	ops, _ := testOps(w)
+	ops := testOps(w)
 	return w.DB, ops
 }
 
@@ -72,7 +77,7 @@ func TestSyncOrganizationSchemaAndAutoMigrationRealDB(t *testing.T) {
 	ctx := context.Background()
 	w := testseed.New(t)
 	r := w.DB
-	ops, _ := testOps(w)
+	ops := testOps(w)
 
 	// Upsert a platform actor schema first to prove ('actor', NULL) and ('organization', NULL) coexist.
 	_, err := r.UpsertProfileSchema(ctx, sqlc.UpsertProfileSchemaParams{
@@ -196,7 +201,7 @@ func TestSyncPlatformProfileSchemaAndAutoMigrationRealDB(t *testing.T) {
 	ctx := context.Background()
 	w := testseed.New(t)
 	r := w.DB
-	ops, _ := testOps(w)
+	ops := testOps(w)
 
 	err := syncPlatformSchema(ctx, r, ops, profiles.PlatformSchema().Schema)
 	if err != nil {

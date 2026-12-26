@@ -21,7 +21,7 @@ Commit everything `go mod tidy` changes, even in modules you didn't touch.
 
 Run `just` to list all commands; run front-end scripts with `bun` from the repo root.
 
-Write commands that stop at the first error and show progress as they run. Never stay quiet for minutes: split long work into short steps, and say how background work ended, even when it failed.
+Write commands that stop at the first error and show progress as they run. Run anything that can take more than about 30 seconds in the background, and never wait for it with a blocking command (`sleep`, `until`, a long `timeout`): the user can't talk to you meanwhile. End your turn instead. When it finishes, say how it ended, even when it failed.
 
 ## Testing
 

@@ -29,6 +29,7 @@ import (
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
+	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/reports"
@@ -46,7 +47,6 @@ import (
 	"lib/oauth"
 
 	"github.com/TrieOH/ts/kit/httpserver"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/openapispec"
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/go-chi/chi/v5"
@@ -112,32 +112,6 @@ func (p *fakeProvider) meta() map[string]oauth.Provider {
 	return map[string]oauth.Provider{"google": prov, "github": prov}
 }
 
-// backfillRecorder records the invitation backfills the OAuth flow asks
-// for (the backfill itself is the invitations feature's, tested there).
-type backfillRecorder struct {
-	mu    sync.Mutex
-	calls []uuid.UUID
-}
-
-func (b *backfillRecorder) BackfillNotificationsForActor(_ context.Context, actorID uuid.UUID, _ string) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.calls = append(b.calls, actorID)
-	return nil
-}
-
-func (b *backfillRecorder) count(id uuid.UUID) int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	n := 0
-	for _, c := range b.calls {
-		if c == id {
-			n++
-		}
-	}
-	return n
-}
-
 type unifiedFixture struct {
 	*testseed.World
 
@@ -147,30 +121,11 @@ type unifiedFixture struct {
 	oauthOps   *oauth_providers.Operations
 	legalOps   *legal_documents.Operations
 	projectOps *projects.Operations
-	backfills  *backfillRecorder
 	project    *models.Project
-	jobs       *jobRecorder
 
 	verifications *verification.Operations
 	// now moves the clock of verification.
 	now func() time.Time
-}
-
-// jobRecorder keeps the jobs of the features that queue through it.
-type jobRecorder struct {
-	mu   sync.Mutex
-	jobs []libjobs.Job
-}
-
-func (r *jobRecorder) Enqueue(_ context.Context, job libjobs.Job) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.jobs = append(r.jobs, job)
-	return nil
-}
-
-func (r *jobRecorder) EnqueueAfter(ctx context.Context, job libjobs.Job, _ time.Duration) error {
-	return r.Enqueue(ctx, job)
 }
 
 // newUnifiedFixture wires the real auth stack against a real database: JWT
@@ -192,10 +147,9 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
 	})
 	provider := newFakeProvider(t)
-	backfills := &backfillRecorder{}
-	f := &unifiedFixture{World: w, provider: provider, backfills: backfills, jobs: &jobRecorder{}, now: time.Now}
+	f := &unifiedFixture{World: w, provider: provider, now: time.Now}
 	f.verifications = verification.New(verification.Deps{
-		DB: w.DB, ActionTokens: actionTokens, Authz: w.Authz, Audit: w.Audit, Jobs: f.jobs, AppName: "IdentityX", AppURL: "https://idx.test",
+		DB: w.DB, ActionTokens: actionTokens, Authz: w.Authz, Audit: w.Audit, Jobs: f.Jobs, AppName: "IdentityX", AppURL: "https://idx.test",
 		Now: func() time.Time { return f.now() },
 	})
 	legalOps := legal_documents.New(legal_documents.Deps{
@@ -213,9 +167,12 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq),
 		Legal:       legalOps, Gate: gate, Audit: w.Audit,
 	})
+	invitationOps := invitations.New(invitations.Deps{
+		DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: f.Jobs,
+	})
 	f.oauthOps = oauth_providers.New(oauth_providers.Deps{
 		DB: w.DB, Authz: w.Authz, Tokens: tokensMgr, Legal: legalOps, Gate: gate, Audit: w.Audit,
-		Invitations: backfills, Client: resty.New(), Meta: provider.meta(), Vault: testseed.Vault,
+		Invitations: invitationOps, Client: resty.New(), Meta: provider.meta(), Vault: testseed.Vault,
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: "plat-google", ClientSecret: "s"},
 			"github": {ClientID: "plat-github", ClientSecret: "s"},
@@ -249,16 +206,13 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	router, _ := httpserver.NewRouter(httpserver.Config{
 		AppName: "identityx", ClientIPHeader: "none", RateLimit: httpserver.RateLimit{Disabled: true}, KeyProject: apiKeysOps.KeyProject,
 	})
-	invitationOps := invitations.New(invitations.Deps{
-		DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: f.jobs,
-	})
 	moderationOps := moderation.New(moderation.Deps{
 		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Transfers: transferOps, Invitations: invitationOps, APIKeys: apiKeysOps,
-		Audit: w.Audit, Jobs: f.jobs, AppName: "IdentityX", ContactEmail: "contact@idx.test",
+		Audit: w.Audit, Jobs: f.Jobs, AppName: "IdentityX", ContactEmail: "contact@idx.test",
 	})
 	reportOps := reports.New(reports.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	auditOps := audit_log.New(audit_log.Deps{DB: w.DB, Authz: w.Authz})
-	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{DB: w.DB}), moderation: moderationOps, reports: reportOps, invitations: invitationOps, verification: f.verifications}), chains)
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{DB: w.DB}), moderation: moderationOps, reports: reportOps, invitations: invitationOps, verification: f.verifications, profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz, Audit: w.Audit})}), chains)
 	f.router = router
 	return f
 }
@@ -440,6 +394,18 @@ func (f *unifiedFixture) identities(t *testing.T, bearer string) []models.Linked
 	return body.Items
 }
 
+// invite leaves an invitation to the project's organization waiting for email.
+func (f *unifiedFixture) invite(email string) {
+	f.Exec(`INSERT INTO invitations (target_kind, organization_id, email, role, invited_by, token_hash, expires_at)
+		SELECT 'organization', id, $1, 'member', owner_id, $1, NOW() + INTERVAL '1 day' FROM organizations`, email)
+}
+
+// invitationNotices is how many invitations an account was told of.
+func (f *unifiedFixture) invitationNotices(t *testing.T, id uuid.UUID) int {
+	t.Helper()
+	return testseed.Read[int](f.World, `SELECT count(*) FROM notifications WHERE actor_id = $1 AND kind = 'org_invitation'`, id)
+}
+
 func scopes(f *unifiedFixture) []struct {
 	name string
 	id   *uuid.UUID
@@ -458,6 +424,7 @@ func TestOAuthAutoLinksVerifiedPasswordAccount(t *testing.T) {
 	for _, sc := range scopes(f) {
 		t.Run(sc.name, func(t *testing.T) {
 			email := "verified-" + sc.name + "@example.com"
+			f.invite(email)
 			f.register(t, email, "S3curePassw0rd!", sc.id)
 			actor := f.actorByEmail(t, email, sc.id)
 			mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(context.Background(), sqlc.UpdateActorVerifiedAtParams{ActorID: actor.ID, VerifiedAt: new(time.Now())}))
@@ -489,8 +456,8 @@ func TestOAuthAutoLinksVerifiedPasswordAccount(t *testing.T) {
 				t.Fatal("second OAuth sign-in must reach the same account")
 			}
 			decodeTokens(t, f.login(t, email, "S3curePassw0rd!", sc.id), http.StatusOK)
-			if f.backfills.count(actor.ID) != 0 {
-				t.Fatal("a verified account was already backfilled at verification")
+			if f.invitationNotices(t, actor.ID) != 0 {
+				t.Fatal("a verified account hears of its invitations when it is verified, not here")
 			}
 		})
 	}
@@ -505,6 +472,7 @@ func TestOAuthAutoLinkClearsUnverifiedPassword(t *testing.T) {
 	for _, sc := range scopes(f) {
 		t.Run(sc.name, func(t *testing.T) {
 			email := "squatted-" + sc.name + "@example.com"
+			f.invite(email)
 			f.register(t, email, "Squatter123!", sc.id)
 			squatter := decodeTokens(t, f.login(t, email, "Squatter123!", sc.id), http.StatusOK)
 			actor := f.actorByEmail(t, email, sc.id)
@@ -523,12 +491,12 @@ func TestOAuthAutoLinkClearsUnverifiedPassword(t *testing.T) {
 			wantProblem(t, f.do(t, http.MethodGet, "/auth/introspect", squatter.AccessToken, ""), http.StatusUnauthorized, "token-revoked")
 			wantProblem(t, f.do(t, http.MethodPost, "/auth/refresh", "", "", "Refresh-Token", squatter.RefreshToken), http.StatusUnauthorized, "token-revoked")
 
-			wantBackfills := 0
+			wantNotices := 0 // a project's own users aren't invited to anything
 			if sc.id == nil {
-				wantBackfills = 1
+				wantNotices = 1
 			}
-			if got := f.backfills.count(actor.ID); got != wantBackfills {
-				t.Fatalf("invitation backfills = %d, want %d", got, wantBackfills)
+			if got := f.invitationNotices(t, actor.ID); got != wantNotices {
+				t.Fatalf("told of %d invitations, want %d", got, wantNotices)
 			}
 
 			// The gate holds the owner until a password is set.

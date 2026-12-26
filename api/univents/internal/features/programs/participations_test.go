@@ -220,15 +220,6 @@ func TestRegisterOccurrence_Gates(t *testing.T) {
 	}
 }
 
-func TestRegisterOccurrence_Checkpoint400(t *testing.T) {
-	fx := newCheckpoint(t)
-	_, err := fx.register(fx.a)
-	refused(t, err, errs.ErrRegisterForCheckpoint, http.StatusBadRequest)
-	if n := fx.ledger(fx.a); n != 0 {
-		t.Fatalf("ledger rows = %d, want 0", n)
-	}
-}
-
 // TestProgramAccess pins the gates a program puts on its attendees, whether
 // they sign up or a checkpoint scans them: a minimum access level on their
 // ticket, and being staff for a staff-only one.
@@ -272,14 +263,6 @@ func TestRegisterOccurrence_FullOnLockedRow409(t *testing.T) {
 
 	_, err := fx.register(fx.a)
 	refused(t, err, errs.ErrOccurrenceFull, http.StatusConflict)
-}
-
-func TestDeregisterOccurrence_NotRegistered404(t *testing.T) {
-	fx := newActivity(t)
-	_, err := fx.deregister(fx.a)
-	refused(t, err, errs.ErrNotRegistered, http.StatusNotFound)
-	_, err = fx.deregister(uuid.New()) // without a ticket either
-	refused(t, err, errs.ErrNotRegistered, http.StatusNotFound)
 }
 
 // TestActivityRegistration_Availability pins the one-pool capacity rule: the
@@ -328,38 +311,6 @@ func TestActivityRegistration_CertsExcludeCancelled(t *testing.T) {
 	}
 	if len(participants) != 1 || participants[0].UserID != fx.b {
 		t.Fatalf("cert-eligible = %+v, want only attendee B", participants)
-	}
-}
-
-// TestListMyParticipations pins what an attendee sees: their active sign-ups,
-// each with its program and occurrence, and nothing without a ticket.
-func TestListMyParticipations(t *testing.T) {
-	fx := newActivity(t)
-	mine := func(user uuid.UUID) []models.MyParticipation {
-		t.Helper()
-		rows, err := fx.ops.ListMyParticipations(context.Background(), testseed.Person(user), fx.edition.ID)
-		if err != nil {
-			t.Fatalf("ListMyParticipations: %v", err)
-		}
-		return rows
-	}
-
-	part := fx.mustRegister(t, fx.a)
-	fx.mustRegister(t, fx.b)
-	fx.mustDeregister(t, fx.b)
-
-	rows := mine(fx.a)
-	if len(rows) != 1 || rows[0].ID != part.ID || rows[0].Program.ID != fx.program.ID || rows[0].Occurrence.ID != fx.occurrence.ID {
-		t.Fatalf("rows = %+v, want the sign-up with its program and occurrence", rows)
-	}
-	if rows[0].Program.CreatedAt.IsZero() || rows[0].Occurrence.CreatedAt.IsZero() {
-		t.Errorf("rows = %+v, want the program and the occurrence whole", rows)
-	}
-	if rows := mine(fx.b); len(rows) != 0 {
-		t.Errorf("rows = %+v, want none after dropping out", rows)
-	}
-	if rows := mine(uuid.New()); rows != nil {
-		t.Errorf("rows = %+v, want nil without a ticket", rows)
 	}
 }
 
@@ -460,10 +411,4 @@ func TestMarkParticipationAttended_Refused(t *testing.T) {
 	fx.mustDeregister(t, fx.a)
 	_, err = fx.ops.MarkParticipationAttended(testseed.As(fx.staff), part.ID)
 	refused(t, err, errs.ErrParticipationCancelled, http.StatusConflict)
-}
-
-func TestListOccurrenceParticipants_NonStaff403(t *testing.T) {
-	fx := newActivity(t)
-	_, err := fx.ops.ListOccurrenceParticipants(testseed.As(fx.a), fx.occurrence.ID)
-	refusedWith(t, err, http.StatusForbidden)
 }

@@ -303,17 +303,13 @@ func (o *Operations) refuseDraft(ctx context.Context, project *models.Project, d
 	if err != nil {
 		return err
 	}
-	owner, err := o.Authz.ProjectOwner(ctx, project)
-	if err != nil {
-		return err
-	}
 	payload, err := json.Marshal(map[string]any{
 		"document": draft.Kind, "project_id": project.ID, "project_name": project.Name, "publish_on": draft.PublishOn, "reason": reason,
 	})
 	if err != nil {
 		return err
 	}
-	return o.notifyActor(ctx, owner, models.Notification{
+	return o.notifyActor(ctx, project.OwnerID, models.Notification{
 		Kind: models.NotificationLegalUnscheduled, Category: models.NotificationCategoryAlert, Payload: payload, ReferenceID: &project.ID,
 	})
 }

@@ -27,7 +27,7 @@ func (o *Operations) CheckAgreementTick(ctx context.Context, version string, lan
 	if err != nil {
 		return nil, nil, err
 	}
-	if ident.Sub.Type != models.HumanActorType || ident.Cred.Type != models.TokenCredentialType {
+	if !ident.InPerson() {
 		return nil, nil, errs.ErrHumanOnly
 	}
 	doc, err := o.acceptable(ctx, models.LegalProjectAgreement, nil, version, orPortuguese(language))

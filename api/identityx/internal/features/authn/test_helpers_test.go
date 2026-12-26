@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 	"time"
-	"uuid"
 
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/sqlc"
@@ -82,9 +81,4 @@ func (f *fixture) sessionsEnded(t *testing.T, actor *models.Actor) *string {
 	t.Helper()
 	return testseed.Read[*string](f.World, `SELECT max(coalesce(reason, '')) FROM blacklist_entries
 		WHERE target = $1 AND type = 'actor' AND (expires_at IS NULL OR expires_at > now())`, actor.ID.String())
-}
-
-// notHuman is signed in as something that isn't a person.
-func notHuman(typ models.ActorType) context.Context {
-	return testseed.As(&models.Actor{ID: uuid.New(), Type: typ})
 }

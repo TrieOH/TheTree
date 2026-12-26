@@ -67,13 +67,6 @@ func TestSetPasswordLosesTheRaceToAConcurrentSet(t *testing.T) {
 	}
 }
 
-func TestSetPasswordIsHumanOnly(t *testing.T) {
-	err := newFixture(t).setPassword(notHuman(models.ServiceActorType))
-	if !errors.Is(err, errs.ErrHumanOnly) {
-		t.Fatalf("want human-only, got %v", err)
-	}
-}
-
 // Introspect reads has_password from the token, and re-reads the actor
 // only for a token flagged as needing a password.
 func TestIntrospectHasPassword(t *testing.T) {

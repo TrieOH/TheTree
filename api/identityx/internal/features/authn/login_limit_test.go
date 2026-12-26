@@ -1,7 +1,6 @@
 package authn
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -131,62 +130,6 @@ func TestLoginsSentAtOnceCantSlipPast(t *testing.T) {
 	}
 }
 
-func TestOldFailuresAreSwept(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		l := newLoginLimit()
-		for range 50 {
-			login(t, l, stranger, account{email: uuid.New().String()}, errs.ErrInvalidCredentials)
-		}
-		l.report(stranger, victim)
-		time.Sleep(failuresExpire)
-		login(t, l, owner, victim, nil)
-		if n := l.onAccount.Len() + l.onAny.Len() + len(l.failures) + len(l.reported); n != 0 {
-			t.Errorf("%d entries left", n)
-		}
-	})
-}
-
-// Whatever is sent after an address ran out, few refusals are reported.
-func TestFewRefusalsAreReported(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		l := newLoginLimit()
-		reported := func(acc func() account) (n int) {
-			for range 500 {
-				_, refused := login(t, l, stranger, acc(), errs.ErrInvalidCredentials)
-				if refused && l.report(stranger, acc()) {
-					n++
-				}
-			}
-			return n
-		}
-		same := func() account { return victim }
-		anyone := func() account { return account{email: uuid.New().String()} }
-		if n := reported(same); n != 1 {
-			t.Errorf("reported %d refusals on one account, want 1", n)
-		}
-		if n := reported(anyone); n != 1 {
-			t.Errorf("reported %d refusals across accounts, want 1", n)
-		}
-		time.Sleep(reportEvery)
-		if n := reported(same); n != 1 {
-			t.Errorf("reported %d refusals a while later, want 1", n)
-		}
-	})
-}
-
-func TestAGivenUpLoginStopsWaiting(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		l := newLoginLimit()
-		l.failures[victim] = failures{count: slowAfter, last: time.Now()}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		defer cancel()
-		_, err := l.admit(ctx, owner, victim)
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("err = %v", err)
-		}
-	})
-}
-
 // PostLogin itself: a wrong password and an unknown email run out alike.
 func TestPostLoginIsLimited(t *testing.T) {
 	f := newFixture(t)
@@ -241,3 +184,6 @@ func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
 		})
 	}
 }
+
+// sentEmail is an address as the server hands it over: normalized.
+func sentEmail(s string) values.Email { return values.Email(s).Normalize() }

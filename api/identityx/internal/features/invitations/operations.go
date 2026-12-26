@@ -18,9 +18,11 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
+	"IdentityX/internal/members"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
+	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -51,6 +53,8 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+func (o *Operations) members() *members.Service { return members.New(o.DB, o.Authz, o.Audit) }
 
 func (o *Operations) now() time.Time {
 	if o.Now != nil {
@@ -112,6 +116,7 @@ type target struct {
 	pfpURL         *string
 	organizationID *uuid.UUID // the target's, when it's an organization
 	projectID      *uuid.UUID // the target's, when it's a project
+	project        *models.Project
 }
 
 func orgTarget(org *models.Organization) target {
@@ -119,20 +124,12 @@ func orgTarget(org *models.Organization) target {
 }
 
 func projectTarget(project *models.Project) target {
-	return target{kind: models.InvitationTargetKindProject, id: project.ID, name: project.Name, pfpURL: project.LogoURL, projectID: &project.ID}
+	return target{kind: models.InvitationTargetKindProject, id: project.ID, name: project.Name, pfpURL: project.LogoURL, projectID: &project.ID, project: project}
 }
 
 func (o *Operations) CreateOrganizationInvitation(ctx context.Context, caller *models.Identity, in models.CreateOrganizationInvitationInput) (*models.Invitation, error) {
 	// CheckOrg runs FIRST so non-members and non-existent orgs both get 404.
-	minRole := models.OrganizationRoleAdmin
-	if in.Role == models.InvitationRoleOwner {
-		minRole = models.OrganizationRoleOwner
-	}
-	err := o.Authz.CheckOrg(ctx, in.OrganizationID, minRole)
-	if err != nil {
-		return nil, err
-	}
-	email, err := o.inviteeEmail(ctx, caller, string(in.Email))
+	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -140,36 +137,23 @@ func (o *Operations) CreateOrganizationInvitation(ctx context.Context, caller *m
 	if err != nil {
 		return nil, err
 	}
-	invitee, err := o.invitee(ctx, email)
+	t := orgTarget(org)
+	email, invitee, err := o.checkNew(ctx, caller, t, string(in.Email), in.Role)
 	if err != nil {
 		return nil, err
 	}
 	if invitee != nil {
-		member := invitee.ID == org.OwnerID
-		if !member {
-			member, err = o.inOrg(ctx, invitee.ID, org.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if member {
-			return nil, errs.ErrAlreadyOrgMember
+		err = o.members().Org(org.ID).CheckOutside(ctx, invitee.ID)
+		if err != nil {
+			return nil, err
 		}
 	}
-	return o.invite(ctx, caller, orgTarget(org), email, in.Role, invitee)
+	return o.invite(ctx, caller, t, email, in.Role, invitee)
 }
 
 func (o *Operations) CreateProjectInvitation(ctx context.Context, caller *models.Identity, in models.CreateProjectInvitationInput) (*models.Invitation, error) {
 	// CheckProject runs FIRST before reading invitee/email data.
-	minRole := models.ProjectRoleAdmin
-	if in.Role == models.InvitationRoleOwner {
-		minRole = models.ProjectRoleOwner
-	}
-	err := o.Authz.CheckProject(ctx, in.ProjectID, minRole)
-	if err != nil {
-		return nil, err
-	}
-	email, err := o.inviteeEmail(ctx, caller, string(in.Email))
+	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -177,30 +161,46 @@ func (o *Operations) CreateProjectInvitation(ctx context.Context, caller *models
 	if err != nil {
 		return nil, err
 	}
-	invitee, err := o.invitee(ctx, email)
+	t := projectTarget(project)
+	email, invitee, err := o.checkNew(ctx, caller, t, string(in.Email), in.Role)
 	if err != nil {
 		return nil, err
 	}
 	if invitee != nil {
-		err = o.notInProject(ctx, project, invitee.ID)
+		err = o.members().Project(project).CheckOutside(ctx, invitee.ID)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return o.invite(ctx, caller, projectTarget(project), email, in.Role, invitee)
+	return o.invite(ctx, caller, t, email, in.Role, invitee)
 }
 
-// inviteeEmail is the address to invite, normalized. It can't be the caller's.
-func (o *Operations) inviteeEmail(ctx context.Context, caller *models.Identity, raw string) (string, error) {
-	email := strings.TrimSpace(strings.ToLower(raw))
-	inviter, err := o.DB.GetActorByID(ctx, caller.Sub.ID)
+// checkSender is who may invite somebody to t as role.
+func (o *Operations) checkSender(ctx context.Context, senderID uuid.UUID, t target, role models.InvitationRole) error {
+	m := o.members()
+	if t.project != nil {
+		return members.CheckSender(ctx, m, senderID, m.Project(t.project), role)
+	}
+	return members.CheckSender(ctx, m, senderID, m.Org(t.id), role)
+}
+
+// checkNew checks a new invitation by the caller. It gives the address to
+// invite, normalized, which can't be the caller's, and the account that has
+// it, if any.
+func (o *Operations) checkNew(ctx context.Context, caller *models.Identity, t target, raw string, role models.InvitationRole) (string, *models.Actor, error) {
+	err := o.checkSender(ctx, caller.Sub.ID, t, role)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	if inviter.Email != nil && strings.EqualFold(*inviter.Email, email) {
-		return "", errs.ErrInviteSelf
+	email := strings.TrimSpace(strings.ToLower(raw))
+	invitee, err := o.invitee(ctx, email)
+	if err != nil {
+		return "", nil, err
 	}
-	return email, nil
+	if invitee != nil && invitee.ID == caller.Sub.ID {
+		return "", nil, errs.ErrInviteSelf
+	}
+	return email, invitee, nil
 }
 
 // invitee is the platform account with this email, nil when there is none yet.
@@ -210,40 +210,6 @@ func (o *Operations) invitee(ctx context.Context, email string) (*models.Actor, 
 		return nil, nil //nolint:nilnil // whoever has no account signs up from the email
 	}
 	return actor, err
-}
-
-func (o *Operations) inOrg(ctx context.Context, actorID, orgID uuid.UUID) (bool, error) {
-	_, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID})
-	if errors.Is(err, database.ErrNotFound) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
-// notInProject refuses somebody who is in the project already, by themselves
-// or through its organization.
-func (o *Operations) notInProject(ctx context.Context, project *models.Project, actorID uuid.UUID) error {
-	if actorID == project.OwnerID {
-		return errs.ErrAlreadyProjectMember
-	}
-	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
-	if err != nil {
-		return err
-	}
-	if member != nil {
-		return errs.ErrAlreadyProjectMember
-	}
-	if project.OrganizationID == nil {
-		return nil
-	}
-	inOrg, err := o.inOrg(ctx, actorID, *project.OrganizationID)
-	if err != nil {
-		return err
-	}
-	if inOrg {
-		return errs.ErrOrgMemberAlreadyInProject
-	}
-	return nil
 }
 
 // invite offers email a role in t, by email and, when they have an account
@@ -517,24 +483,34 @@ func (o *Operations) AcceptInvitationByToken(ctx context.Context, caller *models
 }
 
 func (o *Operations) accept(ctx context.Context, caller *models.Identity, inv *models.Invitation) (*models.Invitation, error) {
-	return o.respond(ctx, caller, inv, NotificationKindInvitationAccepted, func(ctx context.Context) (*models.Invitation, error) {
+	t, err := o.checkInvitee(ctx, caller, inv)
+	if err != nil {
+		return nil, err
+	}
+	err = o.checkSender(ctx, inv.InvitedBy, t, inv.Role)
+	if errors.Is(err, libauthz.ErrInsufficientRole) || errors.Is(err, database.ErrNotFound) {
+		return nil, errs.ErrInvitationNoLongerValid
+	}
+	if err != nil {
+		return nil, err
+	}
+	if t.project != nil {
+		err = o.members().Project(t.project).CheckOutside(ctx, caller.Sub.ID)
+	} else {
+		err = o.members().Org(t.id).CheckOutside(ctx, caller.Sub.ID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return o.respond(ctx, caller, inv, t, NotificationKindInvitationAccepted, func(ctx context.Context) (*models.Invitation, error) {
 		accepted, err := o.DB.AcceptInvitation(ctx, sqlc.AcceptInvitationParams{ID: inv.ID, AcceptedBy: &caller.Sub.ID})
 		if err != nil {
 			return nil, err
 		}
-		if inv.TargetKind == models.InvitationTargetKindProject {
-			err = o.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
-				ProjectID: *inv.ProjectID,
-				ActorID:   caller.Sub.ID,
-				Role:      models.ProjectRole(inv.Role),
-				Metadata:  json.RawMessage("{}"),
-			})
+		if t.project != nil {
+			err = o.members().Project(t.project).Add(ctx, caller.Sub.ID, inv.Role)
 		} else {
-			err = o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
-				OrganizationID: *inv.OrganizationID,
-				ActorID:        caller.Sub.ID,
-				Role:           models.OrganizationRole(inv.Role),
-			})
+			err = o.members().Org(t.id).Add(ctx, caller.Sub.ID, inv.Role)
 		}
 		if err != nil {
 			return nil, err
@@ -548,7 +524,11 @@ func (o *Operations) DeclineInvitation(ctx context.Context, caller *models.Ident
 	if err != nil {
 		return nil, err
 	}
-	declined, err := o.respond(ctx, caller, inv, NotificationKindInvitationDeclined, func(ctx context.Context) (*models.Invitation, error) {
+	t, err := o.checkInvitee(ctx, caller, inv)
+	if err != nil {
+		return nil, err
+	}
+	declined, err := o.respond(ctx, caller, inv, t, NotificationKindInvitationDeclined, func(ctx context.Context) (*models.Invitation, error) {
 		return o.DB.DeclineInvitation(ctx, inv.ID)
 	})
 	if err != nil {
@@ -560,15 +540,7 @@ func (o *Operations) DeclineInvitation(ctx context.Context, caller *models.Ident
 
 // respond answers an invitation as its invitee: write records the answer, and
 // whoever invited them is notified with it, all or nothing.
-func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *models.Invitation, notification string, write func(context.Context) (*models.Invitation, error)) (*models.Invitation, error) {
-	err := o.checkInvitee(ctx, caller, inv)
-	if err != nil {
-		return nil, err
-	}
-	t, err := o.targetOf(ctx, inv)
-	if err != nil {
-		return nil, err
-	}
+func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *models.Invitation, t target, notification string, write func(context.Context) (*models.Invitation, error)) (*models.Invitation, error) {
 	payload, err := json.Marshal(invitationResponseNotificationPayload{
 		InvitationID: inv.ID,
 		TargetKind:   inv.TargetKind,
@@ -603,20 +575,24 @@ func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *
 }
 
 // checkInvitee refuses anybody but the invitation's invitee, with a verified
-// email, while it is pending.
-func (o *Operations) checkInvitee(ctx context.Context, caller *models.Identity, inv *models.Invitation) error {
+// email, while it is pending. It gives what the invitation is to.
+func (o *Operations) checkInvitee(ctx context.Context, caller *models.Identity, inv *models.Invitation) (target, error) {
 	actor, err := o.DB.GetActorByID(ctx, caller.Sub.ID)
 	if err != nil {
-		return err
+		return target{}, err
 	}
 	if actor.VerifiedAt == nil {
-		return errs.ErrEmailNotVerified
+		return target{}, errs.ErrEmailNotVerified
 	}
 	// Return 404 on email mismatch so callers cannot probe other people's invitation IDs.
 	if actor.Email == nil || !strings.EqualFold(*actor.Email, inv.Email) {
-		return errs.ErrInvitationNotFound
+		return target{}, errs.ErrInvitationNotFound
 	}
-	return o.pending(inv)
+	err = o.pending(inv)
+	if err != nil {
+		return target{}, err
+	}
+	return o.targetOf(ctx, inv)
 }
 
 // targetOf is what an invitation is to. One whose target is gone is gone too.

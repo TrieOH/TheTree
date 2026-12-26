@@ -39,6 +39,7 @@ type lgpdFixture struct {
 	pool      *pgxpool.Pool
 	db        *sqlc.DB
 	audit     *audit.Log
+	noQueue   libjobs.DelayedEnqueuer
 	tokensMgr *tokens.Manager
 	authnOps  *authn.Operations
 	actorsOps *actors.Operations
@@ -81,6 +82,7 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 		pool:      w.Pool,
 		db:        w.DB,
 		audit:     w.Audit,
+		noQueue:   w.NoQueue,
 		tokensMgr: tokensMgr,
 		authnOps: authn.New(authn.Deps{
 			DB:     w.DB,
@@ -282,7 +284,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	work(t, jobs.Deps{DB: f.db, Audit: f.audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
+	work(t, jobs.Deps{DB: f.db, Audit: f.audit, Hasher: testseed.Hasher, Jobs: f.noQueue}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 

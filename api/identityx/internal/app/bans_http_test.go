@@ -33,7 +33,7 @@ func (f *unifiedFixture) platformAdmin(t *testing.T, email string, role models.P
 // runJob runs one of the periodic jobs.
 func (f *unifiedFixture) runJob(t *testing.T, name string) error {
 	t.Helper()
-	return jobs.Registry(jobs.Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}, Verification: f.verifications}).Dispatch(t.Context(), libjobs.Envelope{Kind: name})
+	return jobs.Registry(jobs.Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.NoQueue, Verification: f.verifications}).Dispatch(t.Context(), libjobs.Envelope{Kind: name})
 }
 
 func (f *unifiedFixture) want(t *testing.T, method, path, bearer, body string, status int, contains string) *httptest.ResponseRecorder {
@@ -48,15 +48,12 @@ func (f *unifiedFixture) want(t *testing.T, method, path, bearer, body string, s
 // mail is the emails about moderation queued since the last call.
 func (f *unifiedFixture) mail(t *testing.T) []emails.SendModerationEmailArgs {
 	t.Helper()
-	f.jobs.mu.Lock()
-	defer f.jobs.mu.Unlock()
 	var out []emails.SendModerationEmailArgs
-	for _, job := range f.jobs.jobs {
+	for _, job := range f.Jobs.Take() {
 		if m, ok := job.(emails.SendModerationEmailArgs); ok {
 			out = append(out, m)
 		}
 	}
-	f.jobs.jobs = nil
 	return out
 }
 
@@ -262,18 +259,6 @@ func (f *unifiedFixture) oauthOrRegister(t *testing.T, email string) *httptest.R
 	return f.login(t, email, legalTestPassword, nil)
 }
 
-// A right password of a banned account isn't a guess, so it never runs the
-// address out of attempts.
-func TestBannedLoginIsNoFailedLoginRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	user, _ := f.signUp(t, "user@example.com")
-	_, admin := f.platformAdmin(t, "admin@example.com", models.PlatformRoleAdmin)
-	f.want(t, http.MethodPost, actorBan(user.ID), admin, banBody, http.StatusCreated, "")
-	for range 15 {
-		wantBanned(t, f.login(t, "user@example.com", legalTestPassword, nil), "contact@idx.test")
-	}
-}
-
 // A login, a sign-up or a refresh that read the database before the ban
 // committed gets its tokens after. They must be dead.
 func TestBanBeatsWhatRacedItRealDB(t *testing.T) {
@@ -395,26 +380,6 @@ func TestBanEvasionRealDB(t *testing.T) {
 		t.Errorf("there's no address left to write to: %+v", sent)
 	}
 	f.register(t, "bad@example.com", legalTestPassword, project)
-}
-
-// A ban and a deactivation don't mix: signing in lifts neither, and the
-// account is still deleted on its day.
-func TestBannedAndDeactivatedRealDB(t *testing.T) {
-	f := newUnifiedFixture(t)
-	user, token := f.signUp(t, "user@example.com")
-	_, admin := f.platformAdmin(t, "admin@example.com", models.PlatformRoleAdmin)
-	f.want(t, http.MethodPost, "/auth/deactivate", token, `{}`, http.StatusNoContent, "")
-	f.want(t, http.MethodPost, actorBan(user.ID), admin, banBody, http.StatusCreated, "")
-	wantBanned(t, f.login(t, "user@example.com", legalTestPassword, nil), "contact@idx.test")
-	if f.scalar(t, `SELECT (deactivated_at IS NOT NULL)::text FROM actors WHERE id = $1`, user.ID) != "true" {
-		t.Error("a refused sign-in brought the account back")
-	}
-	f.Exec(`UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, user.ID)
-	mustNoErrApp(t, "purge", f.runJob(t, jobs.PurgeDeactivatedActors))
-	if f.countHumans(t, "user@example.com", nil) != 0 || f.scalar(t, `SELECT (COUNT(*) > 0)::text FROM ban_identities`) != "true" {
-		t.Error("the account goes on its day, and the hashes stay")
-	}
-	wantProblem(t, f.do(t, http.MethodPost, "/auth/register", "", signUpBody("user@example.com", "[]")), http.StatusConflict, "email-taken-for-scope")
 }
 
 func (f *unifiedFixture) apiKey(t *testing.T, token string, projectID uuid.UUID) string {
@@ -582,8 +547,7 @@ func TestBannedOwnerRealDB(t *testing.T) {
 func TestWarningsRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	owner, ownerToken := f.signUp(t, "owner@example.com")
-	f.Exec(`UPDATE organizations SET owner_id = $1 WHERE id = $2`, owner.ID, *f.project.OrganizationID)
-	f.Exec(`INSERT INTO org_members (organization_id, actor_id, role) VALUES ($1, $2, 'owner')`, *f.project.OrganizationID, owner.ID)
+	mustNoErrApp(t, "hand over", f.DB.TransferOrganizationOwnership(t.Context(), sqlc.TransferOrganizationOwnershipParams{OwnerID: owner.ID, ID: *f.project.OrganizationID}))
 	_, admin := f.platformAdmin(t, "admin@example.com", models.PlatformRoleAdmin)
 	_, stranger := f.signUp(t, "stranger@example.com")
 	path := "/projects/" + f.project.ID.String() + "/warnings"

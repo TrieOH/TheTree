@@ -1,0 +1,106 @@
+# Load testing
+
+- **Order:** 10
+- **Summary:** How to find out how many people a backend holds at once.
+
+A load test sends made-up people to a backend, more and more of them, until the backend gets too slow or starts to fail. It tells you how many people it holds, and which part fills up first.
+
+The steps are the same for any backend. We use [k6](https://grafana.com/docs/k6/latest/), a tool that acts as those people by following a script.
+
+<Callout type="danger" title="Test a copy on your own computer">Production has a monthly budget that all our APIs share. A load test there spends it, and once it's gone the APIs answer 503 until the next cycle.</Callout>
+
+## Three kinds of test
+
+| Test | People | What it tells you |
+| --- | --- | --- |
+| **Normal day** | Most are already using it. Some leave and new ones arrive | How many people the backend holds |
+| **Rush** | The same, but many more of them do the expensive action, for the whole test | How much of that action it holds |
+| **Spike** | Many arrive within seconds, as when tickets go on sale | Whether it survives, and how long it takes to get back to normal |
+
+Run each one as a test of its own, with its own result. If you mix them, you can't tell which one broke the backend.
+
+A rush is about what people do, and a spike is about how suddenly they come. In a spike, new people keep arriving at a set rate, even when the backend is slow.
+
+These are guesses to check with whoever knows the backend:
+
+| Backend | A rush or spike worth testing | Probably expensive |
+| --- | --- | --- |
+| IdentityX | Everyone logging in | Checking passwords |
+| Univents | Tickets going on sale, check-in at the door | Checkout |
+| Payssage | Many payments at once | Payments and their webhooks |
+| Informd | A form everyone answers at once | Saving answers |
+| WSPR | Many services starting right after a secret changed | Opening secrets |
+
+## Plan it
+
+<Steps>
+
+### Write down who uses it
+
+List the people, and the other services that call the backend. For each one, write what they do, how often, how long they pause and how they leave:
+
+```
+buyer, in a loop:
+  60%  view an event, read 5 to 30 s
+  30%  view another event
+  10%  buy a ticket
+then 80% close the tab, 20% log out
+```
+
+Ask someone who knows the product to check it.
+
+### Check how often they act
+
+Use real numbers when there are some. Otherwise guess, and mark it as a guess. This changes the result more than anything else: a person who buys a ticket every minute costs the backend far more than one who buys one a month.
+
+### Find the expensive action
+
+Most backends have one action that costs much more than the rest, like checking a password. Time it on its own first. It's often what fills the backend up.
+
+### Agree on what passes
+
+Do this before the first run. We use these limits, and start counting after everyone has arrived:
+
+| Measure | Limit | In words |
+| --- | --- | --- |
+| p95 | 500 ms | 95 of every 100 requests are faster than this |
+| p99 | 1 second | 99 of every 100 are faster than this |
+| Errors | 1% | Requests that got a wrong answer, or none |
+
+A refusal you expect, like a wrong password, counts as a right answer. If an action is slow on purpose, give it a limit of its own and say so in the report.
+
+</Steps>
+
+## Set it up
+
+- **Use production's size.** Production runs each backend in a container, a box with a fixed share of a computer. `instance_type` in `api/<backend>/cloudflare/wrangler.jsonc` names its size. All of ours are `lite`: 1/16 of a CPU and 256 MiB of memory. Copy `GOMEMLIMIT` and `GOGC` from the same file.
+- **Check the size you got.** Docker can round the CPU up, so 6.25% becomes 7%. On Linux, `cpu.max` in the container's folder under `/sys/fs/cgroup` has the real limit: `6000 100000` means 6%.
+- **Decide what to run.** If the backend calls another of ours, run that one too, at its production size. Replace outside companies, like a payment provider, with a fake that answers as slowly as the real one.
+- **Fill the database** with about as much data as production has.
+- **Turn off rate limits.** All the made-up people come from one address.
+- **Protect your computer.** Limit the CPU and memory of everything the test starts. Add a watchdog, a small script that kills the whole test when the computer passes 80% of its CPU or memory. Before a big run, check that it really kills a test.
+
+## Run it
+
+In a normal day or a rush, have people start in the middle of what they do, or let them arrive slowly.
+
+1. **Small.** Make a few people act very fast until every route has been used, and fix what fails.
+2. **Wide.** Run four tests at the same time for 2 minutes, for example with 50, 100, 250 and 500 people. Give each one its own backend, database and CPU core. This shows roughly where the limit is. Short runs often pass by luck, so count one as passed only if its p95 is under 300 ms.
+3. **Narrow.** Run four more for 5 minutes, between the highest number that passed and the lowest that didn't. If all four pass, go higher. If none do, go lower.
+4. **Alone.** Run the highest number that passed by itself for 5 minutes. If it passes, that's your answer. If it fails, try 10% fewer people.
+
+A problem that builds up slowly, like a memory leak, needs a longer run: leave the answer running for an hour.
+
+## Read the result
+
+- **Strange graph?** Check the test before the backend. For example, see whether everyone started at the same moment, or whether k6 itself ran out of CPU.
+- **What filled up?** Look at CPU, memory, database connections, and time spent waiting for other services.
+- **Far too many people?** Once the CPU is full, response times jump, and they can't show how far over you are. Use the CPU instead. Divide the CPU time the backend used by the requests it answered, for example 2 ms each. A `lite` container gets about 60 ms every second, so it can answer at most 30 requests a second, and about 25 comfortably.
+
+## Compare two versions
+
+Run both at the same time, with the same people making the same choices, and run each one twice. Trust a difference between the versions only when it's clearly bigger than the difference between two runs of the same one.
+
+## Write the report
+
+Say how many people it held, what filled up first, what you guessed, and how the test differs from production. Compare numbers only when they come from the same setup.

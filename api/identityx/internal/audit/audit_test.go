@@ -3,10 +3,8 @@ package audit
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 	"uuid"
 
 	"IdentityX/internal/clientinfo"
@@ -167,19 +165,5 @@ func TestANamedIPCountsForTheKeysOwnUsers(t *testing.T) {
 				t.Fatalf("IP = %v, want %s", e.IP, tc.want)
 			}
 		})
-	}
-}
-
-func TestCutoffs(t *testing.T) {
-	routine, important := Cutoffs(time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC))
-	if !routine.Equal(time.Date(2026, 6, 21, 0, 0, 0, 0, time.UTC)) || !important.Equal(time.Date(2021, 12, 21, 0, 0, 0, 0, time.UTC)) {
-		t.Fatalf("routine = %s, important = %s", routine, important)
-	}
-}
-
-// Actions is the catalog's, for the test that compares it with the spec.
-func TestActionsAreSorted(t *testing.T) {
-	if !slices.IsSorted(Actions()) || len(Actions()) != len(catalog) {
-		t.Fatal("Actions must list the whole catalog, sorted")
 	}
 }

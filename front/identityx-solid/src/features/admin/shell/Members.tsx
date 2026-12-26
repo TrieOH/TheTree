@@ -120,18 +120,12 @@ export function Members(props: {
   const [busy, setBusy] = createSignal(false);
   async function mutate<T>(
     action: () => Promise<T>,
-    redirect?: string,
-    success?: (result: T) => string,
+    onSuccess: (result: T) => void = () => toast.success("Membership updated."),
   ) {
     if (busy()) return;
     setBusy(true);
     try {
-      const result = await action();
-      if (redirect) {
-        location.assign(redirect);
-        return;
-      }
-      toast.success(success?.(result) ?? "Membership updated.");
+      onSuccess(await action());
     } catch (e) {
       toast.error(httpMessage(e) ?? "Could not update membership.");
     } finally {
@@ -168,18 +162,20 @@ export function Members(props: {
   const askTransfer = (item: MemberItem, organizationId: string) =>
     setConfirming({
       title: "Transfer ownership?",
-      description: `${labelOf(item)} will own this organization and its projects.`,
+      description: `${labelOf(item)} will own this organization and its projects. Once the transfer is complete, you will no longer be a member.`,
       note: "If it has projects, they may have to accept the project agreement first, within 7 days. You stay the owner until then.",
       label: "Transfer ownership",
       destructive: true,
       run: () =>
         void mutate(
           () => transferWorkspace(organizationId, item.actor_id),
-          undefined,
-          (organization) =>
-            organization.pending_transfer
-              ? `Waiting for ${labelOf(item)} to accept.`
-              : "Ownership transferred.",
+          (organization) => {
+            if (organization.pending_transfer) {
+              toast.success(`Waiting for ${labelOf(item)} to accept.`);
+            } else {
+              location.assign("/admin/projects");
+            }
+          },
         ),
     });
   const askLeave = () =>
@@ -196,7 +192,7 @@ export function Members(props: {
             projectId
               ? leaveProject(projectId)
               : leaveOrganization(organizationId!),
-          "/admin/projects",
+          () => location.assign("/admin/projects"),
         );
       },
     });

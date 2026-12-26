@@ -149,17 +149,6 @@ func (f *fixture) state(projectID *uuid.UUID, edits ...func(*sqlc.CreateOAuthLog
 	}
 }
 
-// theState is the one login state there is.
-func (f *fixture) theState() *models.OAuthLoginState {
-	f.t.Helper()
-	token := testseed.Read[string](f.World, `SELECT state FROM oauth_login_states`)
-	state, err := f.DB.GetOAuthLoginState(context.Background(), token)
-	if err != nil {
-		f.t.Fatalf("read state: %v", err)
-	}
-	return state
-}
-
 func (f *fixture) callback() (*models.UserTokensOutput, error) {
 	return f.ops.GetOAuthCallback(context.Background(), "google", "code", "state-token")
 }
@@ -184,10 +173,10 @@ func (f *fixture) signsIn(projectID *uuid.UUID) *models.Actor {
 	return f.Reload(&models.Actor{ID: identity.ActorID})
 }
 
-// count is how many rows a table has.
-func (f *fixture) count(table string) int {
+// accounts is how many accounts there are.
+func (f *fixture) accounts() int {
 	f.t.Helper()
-	return testseed.Read[int](f.World, `SELECT count(*) FROM `+table)
+	return testseed.Read[int](f.World, `SELECT count(*) FROM actors`)
 }
 
 // as signs in as a new member of the project with a role.

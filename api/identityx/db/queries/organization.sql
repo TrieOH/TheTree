@@ -113,7 +113,7 @@ WHERE om.organization_id = @organization_id;
 
 -- name: TransferOrganizationOwnership :exec
 -- The new owner becomes a member with the owner role, and owns the projects
--- too. A CPF is the person's who answered for them until now, so it leaves
+-- too. The last one is out of all of it. A CPF is the person's who answered for them until now, so it leaves
 -- with them; a CNPJ is the organization's.
 WITH org AS (
     UPDATE organizations
@@ -124,6 +124,21 @@ WITH org AS (
     INSERT INTO org_members (actor_id, organization_id, role, joined_at)
     VALUES (@owner_id::uuid, @id::uuid, 'owner', NOW())
     ON CONFLICT (organization_id, actor_id) DO UPDATE SET role = EXCLUDED.role
+), out_of_it AS (
+    DELETE FROM org_members om
+    USING organizations o
+    WHERE o.id = @id::uuid
+      AND om.organization_id = o.id
+      AND om.actor_id = o.owner_id
+      AND o.owner_id <> @owner_id::uuid
+), out_of_its_projects AS (
+    DELETE FROM project_members pm
+    USING projects p, organizations o
+    WHERE o.id = @id::uuid
+      AND p.organization_id = o.id
+      AND pm.project_id = p.id
+      AND pm.actor_id = o.owner_id
+      AND o.owner_id <> @owner_id::uuid
 ), personal_tax_ids AS (
     DELETE FROM project_legal_identities i
     USING projects p

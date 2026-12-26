@@ -266,7 +266,7 @@ func (f *projMemberMgmtFixture) testTransferToPersonal(t *testing.T) {
 		t.Fatalf("alice direct row after org->personal: (%+v, %v)", aliceDirect, err)
 	}
 
-	// (4) personal -> personal (alice transfers to bob; alice demoted to admin).
+	// (4) personal -> personal (alice transfers to bob; alice is out).
 	p4, err := f.projOps.TransferProject(f.aliceCtx, testseed.Caller(f.aliceCtx), models.TransferProjectInput{
 		ProjectID: f.proj.ID, TargetActorID: &f.bob.ID,
 	})
@@ -278,8 +278,8 @@ func (f *projMemberMgmtFixture) testTransferToPersonal(t *testing.T) {
 		t.Fatalf("bob direct row after personal->personal: (%+v, %v)", bobDirect, err)
 	}
 	aliceAfter, err := f.db.GetProjectMemberByID(f.ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.alice.ID, ProjectID: f.proj.ID})
-	if err != nil || aliceAfter.Role != models.ProjectRoleAdmin {
-		t.Fatalf("alice direct row after personal->personal: (%+v, %v), want admin", aliceAfter, err)
+	if err != nil || aliceAfter != nil {
+		t.Fatalf("alice direct row after personal->personal: (%+v, %v), want none", aliceAfter, err)
 	}
 }
 

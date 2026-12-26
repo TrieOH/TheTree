@@ -96,4 +96,4 @@ Verifying an email twice succeeds when the account is already verified. `Redeem`
 
 ## Tests
 
-`internal/tokens/manager_test.go` tests these rules with a fixed clock (`WithClock`), and `lifecycle_oracle_test.go` checks the session lifecycle rules against generated call sequences and injected database failures. `action_tokens_test.go` tests action tokens (`WithActionTokenClock` is available when a test needs a fixed clock).
+`internal/tokens/lifecycle_oracle_test.go` checks these rules against generated call sequences and injected database failures. `manager_test.go` keeps what it doesn't cover: a tampered signature and the signing key cache. Action tokens are tested through what uses them, such as the password reset and the support email.

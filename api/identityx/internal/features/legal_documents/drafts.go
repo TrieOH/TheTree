@@ -231,7 +231,7 @@ func (o *Operations) SendPlatformLegalTestEmail(ctx context.Context, caller *mod
 
 func (o *Operations) sendTestEmail(ctx context.Context, caller *models.Identity, projectID *uuid.UUID, kind models.LegalDocumentKind) error {
 	// An API key has no inbox of its own.
-	if caller.Sub.Type != models.HumanActorType || caller.Cred.Type != models.TokenCredentialType {
+	if !caller.InPerson() {
 		return errs.ErrHumanOnly
 	}
 	return o.Jobs.Enqueue(ctx, SendTestEmailArgs{ActorID: caller.Sub.ID, ProjectID: projectID, Document: kind})

@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"errors"
 	"uuid"
 
 	"IdentityX/errs"
@@ -9,6 +10,7 @@ import (
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
 )
 
@@ -60,14 +62,42 @@ func (s *Service) ScopeCheckers() map[string]httpserver.ScopeChecker {
 	}
 }
 
-// CheckProject gates a project-scoped operation. The caller is resolved
-// from the context identity; they pass when they hold at least minRole on
-// the project, either directly through a project_members row or by org
-// membership: a project's organization is its enclosing scope, so an org
-// role casts onto the project (org member → project member, org admin →
-// project admin, org owner → project owner). The fallback is what makes
-// org management work — the org owner who created a project holds no
-// project_members row, only the org role.
+// ProjectRole is an actor's role in a project: the higher of the one they have
+// in it and the one they have in its organization, which counts the same (org
+// admin → project admin). It is nil when they have neither.
+func (s *Service) ProjectRole(ctx context.Context, actorID uuid.UUID, project *models.Project) (*models.ProjectRole, error) {
+	var role *models.ProjectRole
+	direct, err := s.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
+	if err != nil {
+		return nil, err
+	}
+	if direct != nil {
+		role = &direct.Role
+	}
+	if project.OrganizationID == nil {
+		return role, nil
+	}
+	inOrg, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: *project.OrganizationID})
+	if errors.Is(err, database.ErrNotFound) {
+		return role, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return new(HigherRole(role, inOrg.Role)), nil
+}
+
+// HigherRole is the higher of a role in a project, if any, and one in its
+// organization.
+func HigherRole(direct *models.ProjectRole, inOrg models.OrganizationRole) models.ProjectRole {
+	if direct != nil && direct.Rank() >= inOrg.Rank() {
+		return *direct
+	}
+	return models.ProjectRole(inOrg)
+}
+
+// CheckProject gates a project-scoped operation: the caller, resolved from
+// the context identity, needs at least minRole on the project (ProjectRole).
 //
 // A missing project surfaces as NotFound (the resource does not exist); a
 // missing role surfaces as Forbidden.
@@ -82,34 +112,19 @@ func (s *Service) CheckProject(ctx context.Context, projectID uuid.UUID, minRole
 		return err
 	}
 
-	member, err := s.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: userID, ProjectID: projectID})
+	return s.CheckProjectOf(ctx, userID, project, minRole)
+}
+
+// CheckProjectOf is CheckProject for somebody other than the caller.
+func (s *Service) CheckProjectOf(ctx context.Context, actorID uuid.UUID, project *models.Project, minRole models.ProjectRole) error {
+	role, err := s.ProjectRole(ctx, actorID, project)
 	if err != nil {
 		return err
 	}
-	if member != nil {
-		return libauthz.AtLeast(member.Role, minRole)
-	}
-	if project.OrganizationID == nil {
+	if role == nil {
 		return libauthz.ErrInsufficientRole
 	}
-	orgMember, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: *project.OrganizationID})
-	if err != nil {
-		return libauthz.DenyIfNotFound(err)
-	}
-	return libauthz.AtLeast(models.ProjectRole(orgMember.Role), minRole)
-}
-
-// ProjectOwner is who owns the project: for an organization's project, the
-// organization's owner.
-func (s *Service) ProjectOwner(ctx context.Context, project *models.Project) (uuid.UUID, error) {
-	if project.OrganizationID == nil {
-		return project.OwnerID, nil
-	}
-	org, err := s.db.GetOrganizationByID(ctx, *project.OrganizationID)
-	if err != nil {
-		return uuid.Nil(), err
-	}
-	return org.OwnerID, nil
+	return libauthz.AtLeast(*role, minRole)
 }
 
 // CheckProjectOwner gates what only the project's owner decides, in person:
@@ -119,18 +134,14 @@ func (s *Service) CheckProjectOwner(ctx context.Context, projectID uuid.UUID) er
 	if err != nil {
 		return err
 	}
-	if ident.Sub.Type != models.HumanActorType || ident.Cred.Type != models.TokenCredentialType {
+	if !ident.InPerson() {
 		return errs.ErrHumanOnly
 	}
 	project, err := s.db.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	owner, err := s.ProjectOwner(ctx, project)
-	if err != nil {
-		return err
-	}
-	if owner != ident.Sub.ID {
+	if project.OwnerID != ident.Sub.ID {
 		return libauthz.ErrInsufficientRole
 	}
 	return nil
@@ -146,7 +157,12 @@ func (s *Service) CheckOrg(ctx context.Context, orgID uuid.UUID, minRole models.
 		return err
 	}
 
-	member, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: orgID})
+	return s.CheckOrgOf(ctx, userID, orgID, minRole)
+}
+
+// CheckOrgOf is CheckOrg for somebody other than the caller.
+func (s *Service) CheckOrgOf(ctx context.Context, actorID, orgID uuid.UUID, minRole models.OrganizationRole) error {
+	member, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID})
 	if err != nil {
 		return err
 	}

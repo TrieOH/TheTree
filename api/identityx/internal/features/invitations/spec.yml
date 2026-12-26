@@ -193,11 +193,13 @@ paths:
         Accepts a pending invitation belonging to the authenticated platform
         actor's verified email address, adds the actor to the target
         organization or project, resolves the invitee notification, and
-        notifies the inviter in-app.
+        notifies the inviter in-app. An invitation only works while whoever
+        sent it could still send it: not once they left, were removed, or
+        have a lower role than it takes.
       security:
         - bearerAuth: []
       parameters: !path
-      x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
+      x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, invitation-no-longer-valid, already-org-member, already-project-member, org-member-already-in-project, not-found]
       responses:
         200: !json Invitation
 
@@ -230,7 +232,7 @@ paths:
       security:
         - bearerAuth: []
       requestBody: !body AcceptInvitationByTokenRequest
-      x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
+      x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, invitation-no-longer-valid, already-org-member, already-project-member, org-member-already-in-project, not-found]
       responses:
         200: !json Invitation
 
@@ -274,6 +276,12 @@ components:
         status: 410
         description: "The invitation has expired."
         detail: "this invitation has expired; ask an admin to send a new invitation"
+
+    InvitationNoLongerValid:
+      x-problem:
+        status: 409
+        description: "Whoever sent the invitation could no longer send it."
+        detail: "whoever sent this invitation can't invite you anymore; ask an admin to send a new one"
 
     InvitationNotPending:
       x-problem:

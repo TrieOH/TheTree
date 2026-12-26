@@ -105,7 +105,7 @@ func TestProjectAdminCantRemoveOrgMember(t *testing.T) {
 }
 
 // An org project's members list its own rows and the org's members, marked
-// inherited; a direct row wins over the org membership.
+// inherited; whoever has both is listed once, with the higher role.
 func TestOrgProjectMembersIncludeTheOrg(t *testing.T) {
 	f := newOrgProject(t, models.OrganizationRoleMember, "", "")
 	outsider, both := f.Actor("direct@example.com"), f.Actor("both@example.com")
@@ -141,8 +141,8 @@ func TestOrgProjectMembersIncludeTheOrg(t *testing.T) {
 	if m := got[outsider.ID]; m.Inherited || m.Role != models.ProjectRoleAdmin || !is(m.Email, "direct@example.com") || !is(m.Handle, "direct-admin") {
 		t.Fatalf("outsider = %+v, want a direct admin with email/handle", m)
 	}
-	if m := got[both.ID]; m.Inherited || m.Role != models.ProjectRoleMember {
-		t.Fatalf("direct row = %+v, want it to win over the org role", m)
+	if m := got[both.ID]; m.Inherited || m.Role != models.ProjectRoleAdmin {
+		t.Fatalf("member of both = %+v, want their higher role, from the org", m)
 	}
 	if m := got[f.owner.ID]; !m.Inherited || m.Role != models.ProjectRoleOwner || !is(m.Email, "owner@trieoh.com") || !is(m.Handle, "org-owner") || !is(m.PfpURL, orgPfp) {
 		t.Fatalf("org owner = %+v, want an inherited owner with email/handle/pfp", m)
