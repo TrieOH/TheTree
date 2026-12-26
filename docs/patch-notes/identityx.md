@@ -1,5 +1,39 @@
 # IdentityX
 
+## Legal documents, bans and verified projects
+
+- **Date:** 2026-12-26
+- **Tag:** identityx/v0.63.0
+- **Type:** new
+- **For:** users, developers
+
+Projects can now run their own terms, moderation and records through the API.
+
+- **Terms and privacy policy**: publish versions of both, ask people to accept again when something big changes, and see who accepted. Tokens carry `legal_acceptance_due` when someone still has to accept.
+- **Bans**: keep someone out of your project. They're signed out right away, get the reason by email, and you can undo it.
+- **Audit log**: see who did what in your project or organization, and your own activity.
+- **Verified projects**: a project becomes verified when it meets every item on its checklist, like a verified domain and a confirmed support email. The others stop taking new accounts at 50 people. Projects that already exist have 60 days before that applies.
+- **Public directory**: every active project is now listed with its name, description, logo and verified domain, and anyone can report one.
+- **Deleted for good**: deleted projects and organizations are erased after 30 days, with their users.
+
+Sign-in is safer too:
+
+- An account now goes only to whoever proves its email. If Google or GitHub hasn't verified an address, the sign-in answers `oauth-email-unverified`.
+- An invitation stops working when whoever sent it could no longer send it.
+
+## New rules for API keys and terms of service
+
+- **Date:** 2026-12-26
+- **Tag:** identityx/v0.63.0
+- **Type:** breaking
+- **For:** developers
+
+- **API keys belong to a project's actor**: `subject_id` is now required to create one. Admins and owners make keys for services and machines, and those make keys for the project's users.
+- **Keys of IdentityX accounts stopped working**: use a key of a service in your project instead.
+- **Keys can't do what needs a role in the project**, like changing email templates or login providers. Sign in to do that.
+- **Terms of service moved**: `/projects/{project_id}/terms-of-service` is gone. Use `/projects/{project_id}/legal-documents/terms`, with the text in Markdown.
+- **New reasons to refuse a sign-in**: `account-banned`, `project-banned` and, for new accounts, `sign-ups-closed`. Show people the reason in the answer.
+
 ## Faster project creation and steadier logins
 
 - **Date:** 2026-12-22
