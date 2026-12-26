@@ -5,6 +5,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/domains"
+	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/features/verification"
@@ -35,6 +36,9 @@ type Deps struct {
 	DNS   domains.Resolver
 	// Verification hears of every change to what a project is verified by.
 	Verification *verification.Operations
+	// APIKeys forgets the keys that go with a removed member or a deleted
+	// project.
+	APIKeys *api_keys.Operations
 }
 
 type Operations struct{ Deps }
@@ -270,7 +274,12 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Ide
 		return err
 	}
 	m := o.members()
-	return members.Remove(ctx, m, caller, m.Project(project), string(in.ActorEmail))
+	revokeKeys := in.RevokeAPIKeys != nil && *in.RevokeAPIKeys
+	err = members.Remove(ctx, m, caller, m.Project(project), string(in.ActorEmail), revokeKeys)
+	if err == nil && revokeKeys {
+		o.APIKeys.Forget()
+	}
+	return err
 }
 
 func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models.Identity, in models.UpdateProjectMemberRoleInput) (*models.ProjectMember, error) {
@@ -378,6 +387,7 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 		return err
 	}
 
+	o.APIKeys.Forget()
 	purgePublic(ctx, project)
 	return nil
 }

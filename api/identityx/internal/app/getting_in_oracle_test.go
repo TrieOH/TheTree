@@ -315,6 +315,8 @@ type house struct {
 	oauth      *oauth_providers.Operations
 	actors     *actors.Operations
 	moderation *moderation.Operations
+	keys       *api_keys.Operations
+	action     *tokens.ActionTokenManager
 	sessions   httpserver.Authenticators
 	openData   dataAccessAuthenticator
 	jobs       *libjobs.Registry
@@ -348,10 +350,11 @@ func newHouse(t *testing.T) *house {
 	legal, sender := testops.Legal(w.World), emails.NewSender(action, "https://idx.test", "IdentityX", w.Jobs)
 	invites := invitations.New(invitations.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: w.Jobs})
 	keys := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit})
+	w.keys, w.action = keys, action
 	w.provider = newFakeProvider(t)
 	w.authn = authn.New(authn.Deps{
 		DB: w.DB, Tokens: manager, ActionTokens: action, EmailSender: sender, Legal: legal, Gate: gate, Invitations: invites, Audit: w.Audit,
-		Now: w.now, DisableLoginLimit: true,
+		Now: w.now, DisableLoginLimit: true, APIKeys: keys,
 	})
 	w.oauth = oauth_providers.New(oauth_providers.Deps{
 		DB: w.DB, Authz: w.Authz, Tokens: manager, Gate: gate, Invitations: invites, Audit: w.Audit,

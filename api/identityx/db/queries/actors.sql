@@ -28,6 +28,14 @@ SELECT *
 FROM actors
 WHERE id = @id;
 
+-- name: GetProjectActor :one
+-- An actor of the project itself. Anybody else isn't found: whether they have
+-- an account somewhere else isn't the project's to know.
+SELECT *
+FROM actors
+WHERE id = @id
+  AND project_id = @project_id;
+
 -- name: GetActorByIDForUpdate :one
 -- Locks the actor row until the transaction ends, so checks on its sign-in
 -- methods (password, linked identities) and the change they guard cannot

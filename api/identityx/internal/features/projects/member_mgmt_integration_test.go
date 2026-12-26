@@ -295,7 +295,11 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 		t.Fatalf("MarkDomainVerified: %v", err)
 	}
 
-	minted, err := f.apiKeyOps.CreateAPIKey(f.bobCtx, testseed.Caller(f.bobCtx), nil, new("k1"), new("test"), nil, f.proj.ID)
+	service, err := f.db.RegisterActor(f.ctx, sqlc.RegisterActorParams{ProjectID: &f.proj.ID, AuthMethod: models.APIKeyAuthMethod, Type: models.ServiceActorType})
+	if err != nil {
+		t.Fatalf("RegisterActor: %v", err)
+	}
+	minted, err := f.apiKeyOps.CreateAPIKey(f.bobCtx, testseed.Caller(f.bobCtx), service.ID, new("k1"), new("test"), nil, f.proj.ID)
 	if err != nil {
 		t.Fatalf("CreateAPIKey: %v", err)
 	}

@@ -44,12 +44,13 @@ When one operation handles both a platform resource and a project resource, call
 
 ## The access checks
 
-`authz.Service` has three. Each one reads the caller from the request context, so there is no caller to pass in.
+`authz.Service` has four. Each one reads the caller from the request context, so there is no caller to pass in.
 
 | Check | Passes when the caller has at least |
 | --- | --- |
 | `CheckOrg(ctx, orgID, minRole)` | `minRole` in the organization |
 | `CheckProject(ctx, projectID, minRole)` | `minRole` in the project, set on the project or coming from its organization |
+| `CheckProjectBackend(ctx, projectID, minRole)` | `minRole` in the project, or is one of its own services and machines |
 | `CheckPlatform(ctx, minRole)` | `minRole` as a platform role |
 
 Roles rank from low to high: `member`, `admin`, `owner` for organizations and projects, and `support`, `admin`, `super_admin` for the platform.

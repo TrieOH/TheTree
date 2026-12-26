@@ -64,7 +64,7 @@ paths:
         project admins/owners may update any profile in the project.
       parameters: !path
       requestBody: !body UpsertProfileRequest
-      x-problems: [profile-schema-violation, actor-outside-project, insufficient-role, not-found, handle-taken, actor-profile-exists, organization-profile-exists]
+      x-problems: [profile-schema-violation, insufficient-role, not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
         200: !json ActorProfile
 

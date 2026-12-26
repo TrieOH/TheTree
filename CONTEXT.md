@@ -141,7 +141,7 @@ The public list of active projects, with only their public fields.
 The record that a person ticked the box for one version of a legal document. Using the product is never an acceptance. It outlives the account.
 
 **API key**:
-A long-lived secret a service uses instead of signing in. It acts as the actor it was made for.
+A long-lived secret that a project's service, machine or user calls an API with, instead of signing in. It acts as the actor it was made for, and can do no more than that actor.
 
 **Action token**:
 A single-use link token, like the one in a verify or reset email.

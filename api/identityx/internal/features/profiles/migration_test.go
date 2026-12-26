@@ -10,7 +10,6 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/errs"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
@@ -147,8 +146,8 @@ func TestUpsertProfileDeniesCrossProjectActor(t *testing.T) {
 	stranger := w.Actor("stranger@other.com", testseed.InProject(w.AProject("other").ID))
 
 	_, err := w.upsert(testseed.As(w.admin), stranger, fitsOnlyV1)
-	if !errors.Is(err, errs.ErrActorOutsideProject) {
-		t.Fatalf("want forbidden for cross-project actor, got %v", err)
+	if !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("want not found for cross-project actor, got %v", err)
 	}
 }
 

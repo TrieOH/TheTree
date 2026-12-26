@@ -11,7 +11,6 @@ import (
 	"time"
 	"uuid"
 
-	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/xslices"
 )
 
@@ -28,20 +27,13 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// requireActorReadAccess gates reads of the project's actors to the
-// project's own backends and to its members. A caller scoped to the project
-// passes when it is a backend: an API key, or a service or machine actor.
-// A human signed in to the project is one of its end users and never sees
-// the others. A platform-level client (nil project_id) passes only as a
-// member, never by virtue of being platform-level. Never public.
-func (o *Operations) requireActorReadAccess(ctx context.Context, ident *models.Identity, projectID uuid.UUID) error {
-	if ident.Sub.ProjectID != nil && *ident.Sub.ProjectID == projectID {
-		if ident.Cred.Type == models.APIKeyCredentialType || ident.Sub.Type != models.HumanActorType {
-			return nil
-		}
-		return libauthz.ErrInsufficientRole
-	}
-	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
+// checkReader gates reads of the project's actors to its members, and to its
+// own services and machines. A person of the project is one of its end users
+// and never sees the others, with an API key or without. A platform-level
+// client passes only as a member. Never public.
+func (o *Operations) checkReader(ctx context.Context, projectID uuid.UUID) error {
+	_, err := o.Authz.CheckProjectBackend(ctx, projectID, models.ProjectRoleMember)
+	return err
 }
 
 func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActorInput) (*models.Actor, error) {
@@ -99,8 +91,8 @@ func (o *Operations) register(ctx context.Context, actor sqlc.RegisterActorParam
 	return created, place, err
 }
 
-func (o *Operations) GetActorByEmail(ctx context.Context, caller *models.Identity, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {
-	err := o.requireActorReadAccess(ctx, caller, projectID)
+func (o *Operations) GetActorByEmail(ctx context.Context, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {
+	err := o.checkReader(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -111,26 +103,17 @@ func (o *Operations) GetActorByEmail(ctx context.Context, caller *models.Identit
 func (o *Operations) GetActor(ctx context.Context, caller *models.Identity, actorID, projectID uuid.UUID) (*models.Actor, error) {
 	// An end user may read their own actor; everything else needs read access.
 	if caller.Sub.ID != actorID {
-		err := o.requireActorReadAccess(ctx, caller, projectID)
+		err := o.checkReader(ctx, projectID)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	actor, err := o.DB.GetActorByID(ctx, actorID)
-	if err != nil {
-		return nil, err
-	}
-
-	if actor.ProjectID == nil || *actor.ProjectID != projectID {
-		return nil, errs.ErrActorOutsideProject
-	}
-
-	return actor, nil
+	return o.DB.GetProjectActor(ctx, sqlc.GetProjectActorParams{ID: actorID, ProjectID: &projectID})
 }
 
-func (o *Operations) ListActors(ctx context.Context, caller *models.Identity, projectID uuid.UUID) ([]models.Actor, error) {
-	err := o.requireActorReadAccess(ctx, caller, projectID)
+func (o *Operations) ListActors(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
+	err := o.checkReader(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -140,8 +123,8 @@ func (o *Operations) ListActors(ctx context.Context, caller *models.Identity, pr
 
 // BatchGetActors reads up to 200 project-scoped actors in a single query.
 // Actors outside the project or missing are simply omitted.
-func (o *Operations) BatchGetActors(ctx context.Context, caller *models.Identity, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
-	err := o.requireActorReadAccess(ctx, caller, projectID)
+func (o *Operations) BatchGetActors(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
+	err := o.checkReader(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}

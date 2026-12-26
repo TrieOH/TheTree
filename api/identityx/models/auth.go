@@ -65,6 +65,8 @@ type ResetPasswordInput struct {
 	Token string `json:"token" validate:"required" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
 	// @ New password.
 	Password values.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
+	// @ Also revokes the account's API keys. Default false.
+	RevokeAPIKeys *bool `json:"revoke_api_keys"`
 }
 
 // EmailChangeTTL is how long dual-confirmation email change links stay valid.
@@ -76,6 +78,8 @@ type ChangePasswordInput struct {
 	CurrentPassword string `json:"current_password" validate:"required"`
 	// @ The new password to set.
 	NewPassword values.Password `json:"new_password" validate:"required"`
+	// @ Also revokes the account's API keys. Default false.
+	RevokeAPIKeys *bool `json:"revoke_api_keys"`
 }
 
 // @ Request body for `POST /auth/set-password`.

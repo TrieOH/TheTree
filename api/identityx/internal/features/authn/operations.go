@@ -6,7 +6,9 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/clientinfo"
+	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/members"
 	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/sqlc"
@@ -49,10 +51,12 @@ type Deps struct {
 	Legal        *legal_documents.Operations
 	// Gate refuses sign-ins and sign-ups to the banned, and to a closed
 	// project. Nil lets everybody through.
-	Gate              *sessiongate.Gate
-	Invitations       accounts.InvitationBackfiller
-	SetupState        *setup.State
-	Audit             *audit.Log
+	Gate        *sessiongate.Gate
+	Invitations accounts.InvitationBackfiller
+	SetupState  *setup.State
+	Audit       *audit.Log
+	// APIKeys forgets the keys that a new password or a closed account stops.
+	APIKeys           *api_keys.Operations
 	Now               func() time.Time
 	DisableLoginLimit bool
 }
@@ -392,13 +396,35 @@ func (o *Operations) PostChangePassword(ctx context.Context, caller *models.Iden
 		if err != nil {
 			return err
 		}
+		err = o.revokeKeys(ctx, actor, in.RevokeAPIKeys, &event)
+		if err != nil {
+			return err
+		}
 		return o.Tokens.EndSessions(ctx, actor, "password_changed")
 	})
 	if err != nil {
 		return err
 	}
+	o.forgetKeys(in.RevokeAPIKeys)
 	o.Audit.Observe(ctx, event)
 	return nil
+}
+
+// revokeKeys ends the account's API keys when whoever sets a new password asks
+// for it, in the caller's transaction. forgetKeys comes after it.
+func (o *Operations) revokeKeys(ctx context.Context, actor *models.Actor, asked *bool, event *audit.Event) error {
+	if asked == nil || !*asked {
+		return nil
+	}
+	n, err := o.DB.RevokeApiKeysOf(ctx, actor.ID)
+	event.After = audit.Fields{"revoked_api_keys": n}
+	return err
+}
+
+func (o *Operations) forgetKeys(asked *bool) {
+	if asked != nil && *asked {
+		o.APIKeys.Forget()
+	}
 }
 
 // PostChangeEmail initiates a dual-confirmation email change for the
@@ -598,12 +624,17 @@ func (o *Operations) PostDeactivate(ctx context.Context, caller *models.Identity
 				return err
 			}
 		}
+		err = members.TellOfKeysLeft(ctx, o.DB, actor.ID, nil, nil)
+		if err != nil {
+			return err
+		}
 		return o.Tokens.EndSessions(ctx, actor, "account_deactivated")
 	})
 	if err != nil {
 		return err
 	}
 
+	o.APIKeys.Forget()
 	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 	event := audit.ByUser(models.AuditUserDeactivated, actor)
 	event.After = audit.Fields{"paused_projects": len(ownedProjects)}
@@ -713,6 +744,7 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 		return err
 	}
 	var proves bool
+	var event audit.Event
 	actor, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Actor, error) {
 		actor, err := o.DB.GetActorByIDForUpdate(ctx, actorID)
 		if err != nil {
@@ -730,12 +762,18 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 		if err != nil {
 			return nil, err
 		}
+		event = audit.ByUser(models.AuditUserPasswordReset, actor)
+		err = o.revokeKeys(ctx, actor, in.RevokeAPIKeys, &event)
+		if err != nil {
+			return nil, err
+		}
 		return actor, o.Tokens.EndSessions(ctx, actor, "password_reset")
 	})
 	if err != nil {
 		return err
 	}
-	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserPasswordReset, actor))
+	o.forgetKeys(in.RevokeAPIKeys)
+	o.Audit.Observe(ctx, event)
 	if proves {
 		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserEmailVerified, actor))
 		accounts.Verified(ctx, o.Invitations, actor)

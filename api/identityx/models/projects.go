@@ -305,6 +305,9 @@ type PublicOrgProjects struct {
 type RemoveProjectMemberInput struct {
 	ActorEmail values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
 	ProjectID  uuid.UUID    `json:"-"`
+	// @ Also revokes the API keys they made for the services and machines of
+	// @ the project. Default false.
+	RevokeAPIKeys *bool `json:"revoke_api_keys"`
 }
 
 // @ Request body for updating a project member's role.

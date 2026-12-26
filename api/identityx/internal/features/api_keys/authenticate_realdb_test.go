@@ -39,13 +39,15 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
+	service := w.Actor("svc@acme.test", testseed.InProject(proj.ID), testseed.OfType(models.ServiceActorType))
+
 	secret := []byte("benchmark-hmac-secret-32-bytes!!")
 	gen, err := apikeys.GenerateAPIKey("cacheproj", "prod", secret)
 	if err != nil {
 		t.Fatalf("GenerateAPIKey: %v", err)
 	}
 	created, err := w.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
-		SubjectID:     actor.ID,
+		SubjectID:     service.ID,
 		ProjectID:     &proj.ID,
 		Name:          "revokable-key",
 		DisplayPrefix: gen.DisplayPrefix,
@@ -68,7 +70,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	}
 
 	w.ProjectMember(proj, actor, models.ProjectRoleOwner)
-	err = ops.RevokeAPIKey(testseed.As(actor), proj.ID, created.ID)
+	err = ops.RevokeAPIKey(testseed.As(actor), proj.ID, created.ID, nil)
 	if err != nil {
 		t.Fatalf("RevokeAPIKey: %v", err)
 	}
