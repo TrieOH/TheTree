@@ -2,7 +2,7 @@ import { putSignedUpload } from "./browser";
 import { convertToWebP } from "./preprocess-image";
 import { SIGNED_UPLOAD_PATH } from "./routes";
 import type { StorageUploadRequest, StorageUploadResponse } from "./types";
-import { withSpan } from "../tracing/browser";
+import { withSpan } from "../tracing/spans";
 
 export const uploadFile = async (file: File, path?: string): Promise<string> =>
   withSpan("action:file-upload", async () => {

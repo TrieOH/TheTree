@@ -1,5 +1,5 @@
 import { encodeImage, encodeWebP, isRasterImageType, postImageForModeration } from "./browser";
-import { withSpan } from "../tracing/browser";
+import { withSpan } from "../tracing/spans";
 
 import type { StoragePreprocessResponse } from "./types";
 

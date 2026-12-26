@@ -24,6 +24,7 @@
     "./storage/types": "./src/storage/types.ts",
     "./storage/worker": "./src/storage/worker.ts",
     "./storage/routes": "./src/storage/routes.ts",
+    "./tracing": "./src/tracing/index.ts",
     "./tracing/browser": "./src/tracing/browser.ts",
     "./tracing/server": "./src/tracing/server.ts",
     "./tracing/constants": "./src/tracing/constants.ts",

@@ -17,7 +17,7 @@ import {
   getTraceparent,
   setActiveSpanAttributes,
   withSpan,
-} from "../../tracing/browser";
+} from "../../tracing/spans";
 import { BFF_PATH } from "./constants";
 import type {
   IdentityProblem,
