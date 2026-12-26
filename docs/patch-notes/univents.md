@@ -1,5 +1,22 @@
 # Univents
 
+## Clear terms and control over your data
+
+- **Date:** 2026-12-25
+- **Tag:** univents-ui/v0.20.0
+- **Type:** new
+- **For:** users
+
+- **Terms and privacy**: you now read and accept them when you create your account. When they change, a notice shows the deadline to accept the new version.
+- **Your data**: download a copy of what we keep about you, in your profile settings.
+- **Usage analytics**: you can turn it off in the same place.
+- **Close your account**: you have 30 days to change your mind. Just sign in again.
+- **Banned accounts**: you now see the reason and who to contact.
+
+![Creating an account in Univents, with the terms and the privacy policy to accept](../../assets/patch-notes/univents/2026-12-25-sign-up.webp)
+
+![The account options in the Univents profile settings](../../assets/patch-notes/univents/2026-12-25-account.webp)
+
 ## Safer edits and clearer check-ins
 
 - **Date:** 2026-12-23
