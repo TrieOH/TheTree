@@ -24,7 +24,6 @@ it.each(["@ana", "ana@example", "8000-000000000001"])(
     render(() => (
       <PersonSelect
         caption="User"
-        placeholder="Choose who"
         people={people}
         value=""
         onChange={choose}

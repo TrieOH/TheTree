@@ -131,7 +131,6 @@ export function AddMemberDialog(
         <AccessSelect
           caption="Role"
           aria-label="Member role"
-          placeholder="Select a role"
           options={props.projectId ? projectRoles : organizationRoles}
           value={role()}
           disabled={saving()}

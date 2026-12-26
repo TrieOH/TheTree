@@ -132,8 +132,6 @@ export function OAuthProviderDialog(props: {
         <Show when={!isEditing()}>
           <AccessSelect
             caption="Provider"
-            placeholder="Provider"
-            aria-label="Provider"
             searchable={false}
             value={provider()}
             options={availableProviders().map((item) => ({

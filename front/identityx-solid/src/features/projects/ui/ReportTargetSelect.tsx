@@ -77,8 +77,7 @@ export function ReportTargetSelect(props: {
   return (
     <AccessSelect
       caption="Project or website"
-      aria-label="Project or website"
-      placeholder="Choose what to report"
+      required
       searchable
       searchPlaceholder="Project name or website address"
       emptyMessage="No project found. Type the website address, like shop.example.com."

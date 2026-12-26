@@ -14,7 +14,6 @@ export interface Person {
 /** Picks an account by name, @handle, email or ID, so nobody has to know the ID. */
 export function PersonSelect(props: {
   caption: string;
-  placeholder: string;
   people: readonly Person[];
   value: string;
   onChange: (id: string) => void;
@@ -29,8 +28,7 @@ export function PersonSelect(props: {
   return (
     <AccessSelect
       caption={props.caption}
-      aria-label={props.caption}
-      placeholder={props.placeholder}
+      required
       searchable
       searchPlaceholder="Name, @handle, email or ID"
       emptyMessage={props.emptyMessage}

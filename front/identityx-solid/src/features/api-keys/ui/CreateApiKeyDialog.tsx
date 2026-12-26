@@ -87,8 +87,6 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
             />
             <AccessSelect
               caption="Key subject"
-              placeholder="My account"
-              aria-label="Key subject"
               value={subject()}
               onChange={setSubject}
               searchPlaceholder="Name, email or ID"

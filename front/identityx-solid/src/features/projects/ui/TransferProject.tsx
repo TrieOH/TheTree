@@ -168,7 +168,6 @@ export function TransferProject(props: { project: Project }) {
           </Show>
           <AccessSelect
             caption="Destination"
-            placeholder="Choose destination"
             aria-label="Transfer destination"
             searchable={false}
             value={target()}
@@ -178,7 +177,6 @@ export function TransferProject(props: { project: Project }) {
           <Show when={target() === "other"}>
             <PersonSelect
               caption="New owner"
-              placeholder="Choose a person"
               people={people()}
               value={person()?.id ?? ""}
               onChange={(id) =>
