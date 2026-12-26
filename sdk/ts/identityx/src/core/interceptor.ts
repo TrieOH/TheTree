@@ -54,7 +54,9 @@ export class AuthInterceptor {
   private baseURL: string;
   private authBaseURL: string;
   // Only requests already in flight retain the previous generation.
-  private generation: { renewedToken?: string } = {};
+  private generation: {
+    renewal?: { previous: string | null; refreshToken: string; accessToken: string };
+  } = {};
   private refreshPromise: Promise<void> | null = null;
   private onTokenRefreshed?: (claims: AuthTokenClaims) => void;
   private onRefreshFailed?: (error: Error) => void;
@@ -79,6 +81,7 @@ export class AuthInterceptor {
     this.refreshPromise = (async () => {
       let shouldClear = false;
       try {
+        const previous = this.tokenStore.getAccessToken();
         const refreshToken = getStoredRefreshToken(this.tokenStore);
         if (!refreshToken) {
           shouldClear = true;
@@ -97,7 +100,10 @@ export class AuthInterceptor {
           }
         );
         const res = await readRefresh(response);
-        if (getStoredRefreshToken(this.tokenStore) !== refreshToken) {
+        if (
+          getStoredRefreshToken(this.tokenStore) !== refreshToken ||
+          this.tokenStore.getAccessToken() !== previous
+        ) {
           throw new Error("Session changed during refresh");
         }
         const isSuccessfulCode = res.code >= 200 && res.code < 300;
@@ -107,7 +113,7 @@ export class AuthInterceptor {
         }
 
         saveAuthSession(res.data, this.tokenStore);
-        generation.renewedToken = res.data.access_token;
+        generation.renewal = { previous, refreshToken, accessToken: res.data.access_token };
         this.generation = {};
 
         const claims = getTokenClaims(this.tokenStore);
@@ -173,30 +179,31 @@ export class AuthInterceptor {
 
     const generation = this.generation;
     const sentToken = this.tokenStore.getAccessToken();
-    let response = await executeFetch(sentToken);
+    const session = shouldAuth && !isRefreshReq ? getStoredRefreshToken(this.tokenStore) : null;
+    const response = await executeFetch(sentToken);
+    if (response.status !== 401 || !session) return response;
 
-    if (response.status === 401 && shouldAuth && !isRefreshReq) {
-      const hasRefreshToken = !!getStoredRefreshToken(this.tokenStore);
-
-      if (hasRefreshToken) {
-        try {
-          const current = this.tokenStore.getAccessToken();
-          if (generation === this.generation && current === sentToken) {
-            await this.refreshToken();
-          }
-          // Never replay a request under a different login.
-          if (
-            !generation.renewedToken ||
-            generation.renewedToken !== this.tokenStore.getAccessToken()
-          ) return response;
-          response = await executeFetch(generation.renewedToken);
-        } catch (e) {
-          logger.error("Retry failed after refresh error");
-        }
+    try {
+      if (generation === this.generation) {
+        if (
+          this.tokenStore.getAccessToken() !== sentToken ||
+          getStoredRefreshToken(this.tokenStore) !== session
+        ) return response;
+        await this.refreshToken();
       }
+      // A different login may have refreshed while this request was in flight.
+      const renewal = generation.renewal;
+      if (
+        !renewal ||
+        renewal.previous !== sentToken ||
+        renewal.refreshToken !== session ||
+        renewal.accessToken !== this.tokenStore.getAccessToken()
+      ) return response;
+      return await executeFetch(renewal.accessToken);
+    } catch {
+      logger.error("Retry failed after refresh error");
+      return response;
     }
-
-    return response;
   }
 }
 

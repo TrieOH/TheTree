@@ -18,23 +18,22 @@ export function toSuccess<T>(raw: unknown): DefaultSuccessEnvelope & { data: T }
 
 /** `toFailure` for the fetch client: the HTTP status and the problem's detail (else its title). */
 export function toFailure(raw: unknown, status: number): DefaultFailureEnvelope {
+  const problem = isRecord(raw) ? raw : {};
   if (
     status === 403 &&
-    isRecord(raw) &&
     typeof window !== "undefined" &&
-    [raw.type, raw.code, raw.error_id].some(
+    [problem.type, problem.code, problem.error_id].some(
       (value) => typeof value === "string" && value.split("/").pop() === "password-setup-required",
     )
   ) {
     window.dispatchEvent(new Event("identityx:password-required"));
   }
-  const message = isRecord(raw)
-    ? [raw.detail, raw.title].find((m): m is string => typeof m === "string" && m !== "")
-    : undefined;
+  const message = [problem.detail, problem.title].find(
+    (value): value is string => typeof value === "string" && value !== "",
+  );
   // The problem's slug, from `type` ({API_URL}/problems/{slug}).
-  const slug = isRecord(raw) && typeof raw.type === "string" && raw.type.includes("/")
-    ? raw.type.split("/").pop()
-    : undefined;
+  const { type } = problem;
+  const slug = typeof type === "string" && type.includes("/") ? type.split("/").pop() : undefined;
   return defaultToFailure(
     {
       module: "IdentityX",

@@ -78,3 +78,25 @@ test("a refresh finishing after logout cannot restore the session", async () => 
   expect(store.getAccessToken()).toBeNull();
   expect(store.getRefreshToken()).toBeNull();
 });
+
+test("a refresh of a different login cannot authorize an earlier request", async () => {
+  const { client, store, calls, started, pending } = setup();
+  const slow = client.fetch("/slow", { method: "POST" });
+  await started.promise;
+  store.setAccessToken("other");
+  store.setRefreshToken("other-refresh");
+  await client.refreshToken();
+  pending.resolve(new Response(null, { status: 401 }));
+  expect((await slow).status).toBe(401);
+  expect(calls).toEqual(["Bearer old", "refresh"]);
+});
+
+test("a changed refresh session alone prevents a late retry", async () => {
+  const { client, store, calls, started, pending } = setup();
+  const slow = client.fetch("/slow");
+  await started.promise;
+  store.setRefreshToken("other-refresh");
+  pending.resolve(new Response(null, { status: 401 }));
+  expect((await slow).status).toBe(401);
+  expect(calls).toEqual(["Bearer old"]);
+});
