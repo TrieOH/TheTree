@@ -1,6 +1,5 @@
 import { Checkbox } from "@trieoh/ui-solid/auth";
 import { For, Show } from "solid-js";
-import type { SignUpLegalDocument } from "../ModernSignUp";
 import { FormError } from "./FormError";
 import { useAuthUI } from "./ui";
 
@@ -9,9 +8,16 @@ export const legalDocumentsChanged = (failure: { error_id?: string }) =>
   failure.error_id === "legal-version-outdated" ||
   failure.error_id === "legal-acceptance-required";
 
+export interface ConsentDocument {
+  document: string;
+  version: string;
+  label: string;
+  url?: string;
+}
+
 /** One checkbox per legal document the person has to accept. */
 export function LegalConsent(props: {
-  documents?: SignUpLegalDocument[];
+  documents?: ConsentDocument[];
   accepted: Record<string, boolean>;
   error?: string;
   onToggle: (document: string, checked: boolean) => void;

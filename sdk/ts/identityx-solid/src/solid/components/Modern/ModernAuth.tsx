@@ -114,6 +114,9 @@ function ModernAuthView(props: ModernAuthProps) {
   const label = (view: AuthView, key: keyof AuthViewLabels) =>
     props.labels?.[view]?.[key] ?? ui.text[viewConfig[view][key]];
 
+  const documentsFailed = (view: AuthView) =>
+    view === "signup" && props.legalDocumentsState === "error";
+
   const signupSuccess = async (message?: string) => {
     setView("signin");
     await props.onSignUpSuccess?.(message);
@@ -142,7 +145,11 @@ function ModernAuthView(props: ModernAuthProps) {
                 <Heading
                   compact={ui.compact}
                   title={label(v, "title")}
-                  subtitle={label(v, "subtitle")}
+                  subtitle={
+                    documentsFailed(v)
+                      ? ui.text.documentsFailed
+                      : label(v, "subtitle")
+                  }
                 />
 
                 {v === "signin" && (
@@ -167,20 +174,13 @@ function ModernAuthView(props: ModernAuthProps) {
                         ? "Loading legal documents…"
                         : "Carregando documentos…"}
                     </p>
-                  ) : props.legalDocumentsState === "error" ? (
-                    <div class="space-y-3 rounded-xl border border-border bg-card p-4 text-center">
-                      <p role="alert" class="text-sm text-muted-foreground">
-                        {ui.locale === "en"
-                          ? "Could not load the legal documents."
-                          : "Não foi possível carregar os documentos."}
-                      </p>
-                      <Button
-                        variant="outline"
-                        onClick={() => void props.onLegalDocumentsChanged?.()}
-                      >
-                        {ui.text.retry}
-                      </Button>
-                    </div>
+                  ) : documentsFailed(v) ? (
+                    <Button
+                      class="w-full"
+                      onClick={() => void props.onLegalDocumentsChanged?.()}
+                    >
+                      {ui.text.retry}
+                    </Button>
                   ) : (
                     <ModernSignUp
                       preview={props.preview}

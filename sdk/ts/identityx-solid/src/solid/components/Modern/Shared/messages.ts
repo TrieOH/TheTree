@@ -69,6 +69,8 @@ const ptBR = {
     "Confirme os dois endereços, antigo e novo, para concluir a alteração. Depois, entre novamente.",
   emailChangeConfirmed: "Endereço confirmado.",
   invalidLink: "Link inválido.",
+  documentsFailed:
+    "Não foi possível carregar os termos que você precisa aceitar.",
   agreeTo: "Li e aceito:",
   acceptDocument: "Aceite este documento para continuar:",
   documentsUpdated:
@@ -148,6 +150,7 @@ const en: typeof ptBR = {
     "Confirm both the old and new addresses to complete the change. You’ll then need to sign in again.",
   emailChangeConfirmed: "Address confirmed.",
   invalidLink: "Invalid link.",
+  documentsFailed: "We couldn’t load the terms you need to accept.",
   agreeTo: "I have read and accept the",
   acceptDocument: "Accept this document to continue:",
   documentsUpdated:
