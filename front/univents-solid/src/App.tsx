@@ -14,7 +14,7 @@ import {
   TanStackQueryProvider,
 } from "@trieoh/front-core-solid";
 import type { RouterSession } from "@trieoh/front-core-solid";
-import { initBrowserTracing } from "@trieoh/front-core/tracing/browser";
+import { startBrowserTracing } from "@trieoh/front-core/tracing";
 import { AuthProvider, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { onSettled, untrack } from "solid-js";
 import { AuthActionPage } from "@/features/auths/ui/AuthActionPage";
@@ -29,11 +29,9 @@ import { Loading } from "@trieoh/ui-solid";
 
 const authProjectId = import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID;
 
-initBrowserTracing(
-  "univents-web",
-  import.meta.env.VITE_TRACING_ENABLED === "true",
-  [import.meta.env.VITE_API_URL].filter((url): url is string => !!url),
-);
+if (import.meta.env.VITE_TRACING_ENABLED === "true") {
+  void startBrowserTracing("univents-web", import.meta.env.VITE_API_URL);
+}
 
 // Public traffic goes straight to the API; anything authenticated goes through
 // the BFF (whose transport carries its own resilience wrapper).

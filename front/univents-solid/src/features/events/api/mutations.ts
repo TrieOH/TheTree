@@ -3,7 +3,7 @@ import type { CreateEventRequest, PatchEventRequest } from "@trieoh/univents-api
 import { orvalData } from "@trieoh/api-client";
 import { createEvent, discontinueEvent, patchEvent, publishEvent, addEventMember, removeEventMember } from "@trieoh/univents-api";
 import type { AddEventMemberInput, RemoveEventMemberInput, EventMemberWithEmailI } from "./members";
-import { withSpan } from "@trieoh/front-core/tracing/browser";
+import { withSpan } from "@trieoh/front-core/tracing";
 import { Effect } from "effect";
 import { apiEffect, useEffectMutation } from "@/shared/lib/effect-query";
 import type { EventI } from "../model";

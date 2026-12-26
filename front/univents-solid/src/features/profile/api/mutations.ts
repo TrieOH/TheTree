@@ -1,6 +1,6 @@
 import { useQueryClient } from "@trieoh/front-core-solid";
 import type { ProfileData } from "@trieoh/identityx-sdk-ts-solid";
-import { withSpan } from "@trieoh/front-core/tracing/browser";
+import { withSpan } from "@trieoh/front-core/tracing";
 import { Effect } from "effect";
 
 import { preprocessImageUpload } from "@/features/storage/api/index";

@@ -2,7 +2,7 @@ import { useQueryClient } from "@trieoh/front-core-solid";
 import { orvalData } from "@trieoh/api-client";
 import { createEdition, patchEdition, publishEdition } from "@trieoh/univents-api";
 import type { CreateEditionRequest, PatchEditionRequest } from "@trieoh/univents-api/schemas";
-import { withSpan } from "@trieoh/front-core/tracing/browser";
+import { withSpan } from "@trieoh/front-core/tracing";
 import { Effect } from "effect";
 import { apiEffect, useEffectMutation } from "@/shared/lib/effect-query";
 import { normalizeEdition, type EditionI } from "../model";
