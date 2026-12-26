@@ -547,8 +547,7 @@ func TestBannedOwnerRealDB(t *testing.T) {
 func TestWarningsRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	owner, ownerToken := f.signUp(t, "owner@example.com")
-	f.Exec(`UPDATE organizations SET owner_id = $1 WHERE id = $2`, owner.ID, *f.project.OrganizationID)
-	f.Exec(`INSERT INTO org_members (organization_id, actor_id, role) VALUES ($1, $2, 'owner')`, *f.project.OrganizationID, owner.ID)
+	mustNoErrApp(t, "hand over", f.DB.TransferOrganizationOwnership(t.Context(), sqlc.TransferOrganizationOwnershipParams{OwnerID: owner.ID, ID: *f.project.OrganizationID}))
 	_, admin := f.platformAdmin(t, "admin@example.com", models.PlatformRoleAdmin)
 	_, stranger := f.signUp(t, "stranger@example.com")
 	path := "/projects/" + f.project.ID.String() + "/warnings"

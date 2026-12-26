@@ -9,18 +9,15 @@ import (
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keys"
+	"IdentityX/internal/members"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	"encoding/json"
-	"errors"
 	"lib/crypto"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/validator"
-
-	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Deps struct {
@@ -43,6 +40,8 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+func (o *Operations) members() *members.Service { return members.New(o.DB, o.Authz, o.Audit) }
 
 func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity, in models.CreateProjectInput) (*models.Project, error) {
 	// A project inside an organization belongs to the organization's
@@ -265,183 +264,40 @@ func (o *Operations) ListProjectMembers(ctx context.Context, projectID uuid.UUID
 	return members, nil
 }
 
-// inProjectOrg reports whether the actor is a member of the project's
-// organization, and so already a member of the project through it.
-func (o *Operations) inProjectOrg(ctx context.Context, project *models.Project, actorID uuid.UUID) (bool, error) {
-	if project.OrganizationID == nil {
-		return false, nil
-	}
-	_, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: *project.OrganizationID})
-	if errors.Is(err, database.ErrNotFound) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
-// manageable is the direct member whose role the caller, at least an admin,
-// wants to change or take away, if they may.
-func (o *Operations) manageable(ctx context.Context, caller *models.Identity, actorID uuid.UUID, project *models.Project) (*models.ProjectMember, error) {
-	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
-	if err != nil {
-		return nil, err
-	}
-	if member == nil {
-		return nil, errs.ErrNotProjectMember
-	}
-	mine, err := o.Authz.ProjectRole(ctx, caller.Sub.ID, project)
-	if err != nil {
-		return nil, err
-	}
-	theirs, err := o.Authz.ProjectRole(ctx, actorID, project)
-	if err != nil {
-		return nil, err
-	}
-	if mine == nil || theirs == nil { // gone since they were checked
-		return nil, libauthz.ErrInsufficientRole
-	}
-	return member, authz.CheckManage(*mine, *theirs)
-}
-
-func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Identity, payload models.RemoveProjectMemberInput) error {
-	// First, so nobody outside learns who has an account, or owns the project.
-	err := o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleAdmin)
+func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Identity, in models.RemoveProjectMemberInput) error {
+	project, err := o.DB.GetProjectByID(ctx, in.ProjectID)
 	if err != nil {
 		return err
 	}
-
-	// An email without an account is one of nobody here, and answers the same.
-	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: string(payload.ActorEmail)})
-	if errors.Is(err, database.ErrNotFound) {
-		return errs.ErrNotProjectMember
-	}
-	if err != nil {
-		return err
-	}
-
-	if caller.Sub.ID == actor.ID {
-		return errs.ErrRemoveSelfFromProject
-	}
-
-	project, err := o.DB.GetProjectByID(ctx, payload.ProjectID)
-	if err != nil {
-		return err
-	}
-	if actor.ID == project.OwnerID {
-		return errs.ErrRemoveProjectOwner
-	}
-
-	member, err := o.manageable(ctx, caller, actor.ID, project)
-	if errors.Is(err, errs.ErrNotProjectMember) {
-		// An organization member has no row here to remove: their
-		// membership is the organization's.
-		inOrg, orgErr := o.inProjectOrg(ctx, project, actor.ID)
-		if orgErr != nil {
-			return orgErr
-		}
-		if inOrg {
-			return errs.ErrRemoveOrgMemberFromProject
-		}
-	}
-	if err != nil {
-		return err
-	}
-
-	return o.removeMember(ctx, models.AuditProjectMemberRemoved, member)
-}
-
-// removeMember takes the member's role away and records it, together.
-func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.ProjectMember) error {
-	event := audit.Event{
-		Action:    action,
-		Target:    &member.ActorID,
-		ProjectID: &member.ProjectID,
-		Before:    audit.Fields{"role": member.Role},
-	}
-	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		return o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: member.ActorID, ProjectID: member.ProjectID})
-	})
-}
-
-func validateProjectRole(role models.ProjectRole) error {
-	switch role {
-	case models.ProjectRoleMember, models.ProjectRoleAdmin, models.ProjectRoleOwner:
-		return nil
-	default:
-		return errs.ErrInvalidProjectRole
-	}
+	m := o.members()
+	return members.Remove(ctx, m, caller, m.Project(project), string(in.ActorEmail))
 }
 
 func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models.Identity, in models.UpdateProjectMemberRoleInput) (*models.ProjectMember, error) {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	err = validateProjectRole(in.Role)
-	if err != nil {
-		return nil, err
-	}
-
-	if caller.Sub.ID == in.ActorID {
-		return nil, errs.ErrCannotChangeOwnRole
-	}
-
 	project, err := o.DB.GetProjectByID(ctx, in.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	if in.ActorID == project.OwnerID {
-		return nil, errs.ErrCannotDemoteProjectOwner
-	}
-
-	member, err := o.manageable(ctx, caller, in.ActorID, project)
-	if err != nil {
-		return nil, err
-	}
-	// Nobody gives a role above their own.
-	err = o.Authz.CheckProject(ctx, in.ProjectID, in.Role)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.DB.InTx(ctx, func(ctx context.Context) (*models.ProjectMember, error) {
-		updated, err := o.DB.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: in.Role, ProjectID: in.ProjectID, ActorID: in.ActorID})
-		if err != nil || in.Role == member.Role {
-			return updated, err
-		}
-		return updated, o.Audit.Record(ctx, audit.Event{
-			Action:    models.AuditProjectMemberRoleChanged,
-			Target:    &in.ActorID,
-			ProjectID: &in.ProjectID,
-			Before:    audit.Fields{"role": member.Role},
-			After:     audit.Fields{"role": in.Role},
-		})
-	})
+	m := o.members()
+	return members.ChangeRole(ctx, m, caller, m.Project(project), in.ActorID, in.Role)
 }
 
 func (o *Operations) LeaveProject(ctx context.Context, caller *models.Identity, projectID uuid.UUID) error {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
-	if err != nil {
-		return err
-	}
-
 	project, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	if caller.Sub.ID == project.OwnerID {
-		return errs.ErrOwnerCannotLeaveProject
-	}
+	m := o.members()
+	return members.Leave(ctx, m, caller, m.Project(project))
+}
 
-	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: caller.Sub.ID, ProjectID: projectID})
+// ownedBy gives the project to its main owner, and refuses anybody else.
+func (o *Operations) ownedBy(ctx context.Context, caller *models.Identity, projectID uuid.UUID) (*models.Project, error) {
+	project, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if member == nil {
-		return errs.ErrNotDirectProjectMember
-	}
-
-	return o.removeMember(ctx, models.AuditProjectMemberLeft, member)
+	return project, members.CheckMainOwner(ctx, caller, o.members().Project(project))
 }
 
 // TransferProject moves the project, or offers it to its new owner when they
@@ -453,26 +309,9 @@ func (o *Operations) TransferProject(ctx context.Context, caller *models.Identit
 		return nil, errs.ErrInvalidTransferTarget
 	}
 
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleOwner)
+	project, err := o.ownedBy(ctx, caller, in.ProjectID)
 	if err != nil {
 		return nil, err
-	}
-
-	project, err := o.DB.GetProjectByID(ctx, in.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	if caller.Sub.ID != project.OwnerID {
-		return nil, libauthz.ErrInsufficientRole
-	}
-	if project.OrganizationID != nil {
-		oldOrg, err := o.DB.GetOrganizationByID(ctx, *project.OrganizationID)
-		if err != nil {
-			return nil, err
-		}
-		if caller.Sub.ID != oldOrg.OwnerID {
-			return nil, libauthz.ErrInsufficientRole
-		}
 	}
 
 	newOwnerID := in.TargetActorID
@@ -518,17 +357,9 @@ func (o *Operations) checkTargetActor(ctx context.Context, project *models.Proje
 }
 
 func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity, projectID uuid.UUID) error {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleOwner)
+	project, err := o.ownedBy(ctx, caller, projectID)
 	if err != nil {
 		return err
-	}
-
-	project, err := o.DB.GetProjectByID(ctx, projectID)
-	if err != nil {
-		return err
-	}
-	if caller.Sub.ID != project.OwnerID {
-		return libauthz.ErrInsufficientRole
 	}
 
 	event := audit.Event{
