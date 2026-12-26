@@ -11,6 +11,7 @@ import { initBrowserTracing } from "@trieoh/front-core/tracing/browser";
 import { AuthProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { appQueryClient } from "./shared/lib/query-client";
 import { RouteError } from "./features/admin/shell/RouteError";
+import { GatePage } from "./features/auth/ui/GatePage";
 import { legalUrls } from "./shared/lib/legal-urls";
 import { postHogConfig } from "./shared/lib/posthog";
 import { routeTree } from "./routeTree.gen";
@@ -61,6 +62,7 @@ export default function App() {
           <AccountGate
             locale="en"
             legalUrls={legalUrls}
+            page={GatePage}
           >
             <RouterProvider router={router} />
           </AccountGate>

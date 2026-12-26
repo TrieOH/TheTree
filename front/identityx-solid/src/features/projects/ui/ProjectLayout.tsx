@@ -1,14 +1,18 @@
 import { workspaceLink } from "@/shared/lib/workspace-search";
 import { Link, Outlet } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Button, Skeleton } from "@trieoh/ui-solid";
+import {
+  Button,
+  Skeleton,
+  StatusPage,
+  buttonVariants,
+} from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import FolderLock from "~icons/lucide/folder-lock";
 import RefreshCw from "~icons/lucide/refresh-cw";
 import { httpStatus } from "@/features/admin/shell/errors";
-import { StatusCard, statusLink } from "@/features/admin/shell/StatusCard";
 import { projectQueryOptions } from "../api";
 
 export function ProjectLayout(props: {
@@ -27,16 +31,12 @@ export function ProjectLayout(props: {
     <Show
       when={!projectQuery().isError || currentProject()}
       fallback={
-        <StatusCard
+        <StatusPage
           icon={
-            <Show
-              when={isNotFound()}
-              fallback={<AlertTriangle aria-hidden="true" />}
-            >
-              <FolderLock aria-hidden="true" />
+            <Show when={isNotFound()} fallback={<AlertTriangle />}>
+              <FolderLock />
             </Show>
           }
-          missing={isNotFound()}
           title={
             isNotFound()
               ? "Project not found or no access"
@@ -56,20 +56,21 @@ export function ProjectLayout(props: {
           }
           actions={
             <>
+              <Show when={!isNotFound()}>
+                <Button onClick={() => void projectQuery().refetch()}>
+                  <RefreshCw class="size-3.5" aria-hidden="true" />
+                  Try again
+                </Button>
+              </Show>
               <Link
                 {...workspaceLink(props.organizationId)}
-                class={statusLink}
+                class={buttonVariants({
+                  variant: isNotFound() ? "default" : "outline",
+                })}
               >
                 <ArrowLeft class="size-3.5" aria-hidden="true" />
                 Back to projects
               </Link>
-              <Button
-                variant="outline"
-                onClick={() => void projectQuery().refetch()}
-              >
-                <RefreshCw class="size-3.5" aria-hidden="true" />
-                Try again
-              </Button>
             </>
           }
         />

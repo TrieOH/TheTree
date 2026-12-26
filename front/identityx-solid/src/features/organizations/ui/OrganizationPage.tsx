@@ -6,7 +6,9 @@ import {
   Avatar,
   Button,
   Skeleton,
+  StatusPage,
   Tabs,
+  buttonVariants,
 } from "@trieoh/ui-solid";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
@@ -20,7 +22,6 @@ import Settings from "~icons/lucide/settings";
 import Users from "~icons/lucide/users";
 import { Directory } from "@/features/admin/directory/Directory";
 import { Members } from "@/features/admin/shell/Members";
-import { StatusCard, statusLink } from "@/features/admin/shell/StatusCard";
 import {
   WorkspaceHeader,
   workspaceTabs,
@@ -74,16 +75,12 @@ export function OrganizationPage(props: { organizationId: string }) {
         !isMissing() && (!orgsQuery().isError || org())
       }
       fallback={
-        <StatusCard
+        <StatusPage
           icon={
-            <Show
-              when={isMissing()}
-              fallback={<AlertTriangle aria-hidden="true" />}
-            >
-              <FolderLock aria-hidden="true" />
+            <Show when={isMissing()} fallback={<AlertTriangle />}>
+              <FolderLock />
             </Show>
           }
-          missing={isMissing()}
           title={
             isMissing()
               ? "Organization not found or no access"
@@ -96,17 +93,21 @@ export function OrganizationPage(props: { organizationId: string }) {
           }
           actions={
             <>
-              <Link to="/admin" class={statusLink}>
+              <Show when={!isMissing()}>
+                <Button onClick={() => void orgsQuery().refetch()}>
+                  <RefreshCw class="size-3.5" aria-hidden="true" />
+                  Try again
+                </Button>
+              </Show>
+              <Link
+                to="/admin"
+                class={buttonVariants({
+                  variant: isMissing() ? "default" : "outline",
+                })}
+              >
                 <ArrowLeft class="size-3.5" aria-hidden="true" />
                 All organizations
               </Link>
-              <Button
-                variant="outline"
-                onClick={() => void orgsQuery().refetch()}
-              >
-                <RefreshCw class="size-3.5" aria-hidden="true" />
-                Try again
-              </Button>
             </>
           }
         />

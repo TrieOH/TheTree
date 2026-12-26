@@ -1,6 +1,6 @@
 import { Button, cn } from "@trieoh/ui-solid";
 import { Show, type Component } from "solid-js";
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import CloudOff from "~icons/lucide/cloud-off";
 import Lock from "~icons/lucide/lock";
 import RefreshCw from "~icons/lucide/refresh-cw";
@@ -71,7 +71,7 @@ export function RetryButton(props: { onRetry: () => void }) {
       variant="outline"
       size="sm"
       title="Try again"
-      class="w-[var(--control-sm,2rem)] shrink-0 border-transparent bg-transparent px-0 @sm:w-auto @sm:border-border @sm:bg-background @sm:px-3"
+      class="w-(--control-sm,2rem) shrink-0 border-transparent bg-transparent px-0 @sm:w-auto @sm:border-border @sm:bg-background @sm:px-3"
       onClick={() => props.onRetry()}
     >
       <RefreshCw class="size-4 @sm:size-3.5" aria-hidden="true" />
@@ -94,6 +94,7 @@ export function LoadError(props: {
   class?: string;
 }) {
   const failure = () => describeFailure(props.error, props.what);
+  const Icon = dynamic(() => failure().icon);
   const row = () => props.variant === "row";
   return (
     <div
@@ -101,7 +102,7 @@ export function LoadError(props: {
       class={cn(
         "@container font-body text-foreground",
         (props.variant ?? "card") === "card" &&
-          "rounded-2xl border border-border bg-card",
+        "rounded-2xl border border-border bg-card",
         props.class,
       )}
     >
@@ -109,7 +110,7 @@ export function LoadError(props: {
         class={cn(
           "flex min-h-12.5 items-center gap-3 py-1.25 pl-3.5 pr-2 @sm:pr-3.5",
           !row() &&
-            "py-3 pl-4 @md:flex-col @md:justify-center @md:px-6 @md:py-10 @md:text-center",
+          "py-3 pl-4 @md:flex-col @md:justify-center @md:px-6 @md:py-10 @md:text-center",
         )}
       >
         <span
@@ -117,10 +118,10 @@ export function LoadError(props: {
           class={cn(
             "grid shrink-0 place-items-center text-muted-foreground [&>svg]:size-4.5",
             !row() &&
-              "@md:size-11 @md:rounded-xl @md:border @md:border-border @md:bg-background @md:[&>svg]:size-5",
+            "@md:size-11 @md:rounded-full @md:bg-primary/10 @md:text-primary @md:[&>svg]:size-5",
           )}
         >
-          <Dynamic component={failure().icon} />
+          <Icon />
         </span>
         <div class={cn("min-w-0 flex-1", !row() && "@md:mb-1 @md:max-w-sm")}>
           <p
