@@ -6,7 +6,6 @@ export class ImageRejected extends Data.TaggedError("ImageRejected") {}
 
 export const uploadImageEffect = (image: Blob) =>
   uploadProfileImageEffect(new File([image], "avatar.webp", { type: image.type }), "pfpUrl").pipe(
-    Effect.map((key) => `/storage/${key}`),
     Effect.mapError((error) =>
       error instanceof StorageModerationError &&
       error.cause instanceof StorageImageError &&

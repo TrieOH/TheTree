@@ -20,7 +20,7 @@ it("converts the avatar to the configured format and returns the key from the Wo
     .mockResolvedValueOnce(Response.json({ approved: true, key }));
   vi.stubGlobal("fetch", fetch);
 
-  await expect(uploadImage(new Blob(["webp"], { type: "image/webp" }))).resolves.toBe("/storage/" + key);
+  await expect(uploadImage(new Blob(["webp"], { type: "image/webp" }))).resolves.toBe(key);
   const [, preprocess] = fetch.mock.calls[1];
   expect(((preprocess.body as FormData).get("file") as File).type).toBe("image/png");
   expect(fetch).toHaveBeenCalledTimes(2);

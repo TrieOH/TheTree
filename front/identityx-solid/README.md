@@ -27,8 +27,8 @@ To try a published SDK in this app only, run `bun --cwd front/identityx-solid ad
 The browser accepts source images up to 10 MiB and converts avatars to 256 px squares before upload. The shared upload handler limits each image to 10 MiB by default, configurable via `STORAGE_IMAGE_MAX_SIZE_BYTES`.
 
 IdentityX and Univents use the same moderated upload client and Worker handler
-from `@trieoh/front-core`. The response carries the R2 object key. IdentityX
-adds its `/storage/` prefix before saving the avatar URL.
+from `@trieoh/front-core`. The response carries the R2 object key, which is what
+both save.
 Set `STORAGE_IMAGE_ALLOWED_TYPES` to a comma-separated list of
 `image/webp`, `image/png`, or `image/jpeg` (default `image/webp`).
 

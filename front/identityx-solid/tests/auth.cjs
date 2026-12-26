@@ -30,7 +30,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   const pendingRoutes = new Map();
   let uploadedPhoto;
   const photoPath =
-    "/storage/avatars/12345678-1234-1234-1234-123456789abc.webp";
+    "avatars/12345678-1234-1234-1234-123456789abc.webp";
   const organizations = [];
   const projects = [
     {
@@ -72,9 +72,9 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       const file = body.get("file");
       assert.equal(file.type, "image/webp");
       uploadedPhoto = Buffer.from(await file.arrayBuffer());
-      return browserRoute.fulfill({ json: { approved: true, key: photoPath.slice("/storage/".length) } });
+      return browserRoute.fulfill({ json: { approved: true, key: photoPath } });
     }
-    if (browserPath === photoPath)
+    if (browserPath === "/" + photoPath)
       return browserRoute.fulfill({ contentType: "image/webp", body: uploadedPhoto });
     if (browserPath !== "/auth/bff") return browserRoute.continue();
 
