@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import InfoIcon from "~icons/lucide/info";
 import LightbulbIcon from "~icons/lucide/lightbulb";
@@ -39,6 +39,7 @@ const tones: Record<CalloutTone, string> = {
 /** A highlighted note inside a page: context, a tip, a warning or a danger. */
 export function Callout(props: CalloutProps) {
   const tone = () => props.tone ?? "info";
+  const ToneIcon = dynamic(() => icons[tone()]);
   return (
     <aside
       class={cn(
@@ -56,7 +57,7 @@ export function Callout(props: CalloutProps) {
         >
           <Show
             when={props.icon}
-            fallback={<Dynamic component={icons[tone()]} class="size-4" />}
+            fallback={<ToneIcon class="size-4" />}
           >
             {props.icon}
           </Show>

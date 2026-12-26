@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { createMemo, For } from "solid-js";
 import { cn } from "./lib/cn";
 
@@ -174,23 +174,26 @@ const headingClasses: Record<number, string> = {
 
 function renderBlock(block: Block): JSX.Element {
   switch (block.type) {
-    case "heading":
+    case "heading": {
+      // The page owns the h1, so the document's headings start one level down.
+      const Heading = dynamic(
+        () => `h${Math.min(6, block.level + 1)}` as "h2",
+      );
       return (
-        // The page owns the h1, so the document's headings start one level down.
-        <Dynamic
-          component={`h${Math.min(6, block.level + 1)}` as "h2"}
+        <Heading
           class={cn(
             "mt-8 font-heading font-semibold tracking-tight text-foreground first:mt-0",
             headingClasses[block.level] ?? "text-sm",
           )}
         >
           {renderInline(block.text)}
-        </Dynamic>
+        </Heading>
       );
-    case "list":
+    }
+    case "list": {
+      const List = dynamic(() => (block.ordered ? "ol" : "ul") as "ol");
       return (
-        <Dynamic
-          component={(block.ordered ? "ol" : "ul") as "ol"}
+        <List
           start={block.ordered && block.start !== 1 ? block.start : undefined}
           class={cn(
             "space-y-1.5 pl-5 marker:text-muted-foreground",
@@ -207,8 +210,9 @@ function renderBlock(block: Block): JSX.Element {
               </li>
             )}
           </For>
-        </Dynamic>
+        </List>
       );
+    }
     case "quote":
       return (
         <blockquote class="border-l-2 border-border pl-4 whitespace-pre-line">

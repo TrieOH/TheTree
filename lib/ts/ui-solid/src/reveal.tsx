@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { onCleanup, untrack } from "solid-js";
 import { cn } from "./lib/cn";
@@ -238,9 +238,9 @@ export function Reveal(props: RevealProps): JSX.Element {
     stop();
   });
 
+  const Tag = dynamic(tag);
   return (
-    <Dynamic
-      component={tag()}
+    <Tag
       class={cn(
         props.stagger === undefined
           ? "data-[reveal=hidden]:invisible data-[reveal=hidden]:opacity-0"
@@ -254,6 +254,6 @@ export function Reveal(props: RevealProps): JSX.Element {
       }}
     >
       {props.children}
-    </Dynamic>
+    </Tag>
   );
 }
