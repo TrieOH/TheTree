@@ -1,9 +1,22 @@
-import type { AdminShellState } from "./AdminShell";
+import type { Project } from "@trieoh/identityx-api/schemas";
 import { ConsoleNav } from "./ConsoleNav";
 import { TopBar } from "./TopBar";
 import { Drawer, cn } from "@trieoh/ui-solid";
 import { createSignal, Show, type ParentProps } from "solid-js";
 import { Mark } from "@/features/home/Brand";
+
+export type AdminShellState = {
+  /** Section open inside a project. */
+  activeId?: string;
+  /** Set as soon as the address names a project, before it loads. */
+  projectId?: string;
+  project?: Project;
+  projects?: Project[];
+  /** The open project or organization is on its way, still without a name. */
+  loading?: boolean;
+  organization?: string;
+  organizationId?: string;
+};
 
 export function Console(props: ParentProps<AdminShellState>) {
   const [mobile, setMobile] = createSignal(false);

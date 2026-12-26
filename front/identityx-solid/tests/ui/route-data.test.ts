@@ -61,3 +61,12 @@ it("opens the page anyway when a picture is slow or broken", async () => {
     loadQueries(new QueryClient(), [broken]),
   ).resolves.toBeUndefined();
 });
+
+it("stops reading a large list once the first 24 distinct images are queued", async () => {
+  const records = Array.from({ length: 25 }, (_, i) => ({ logo_url: `https://x/early-${i}` }));
+  const last = vi.fn(() => ({ logo_url: "https://x/unseen" }));
+  Object.defineProperty(records, 24, { get: last });
+  await loadQueries(new QueryClient(), [query("early", records)]);
+  expect(asked).toHaveLength(24);
+  expect(last).not.toHaveBeenCalled();
+});

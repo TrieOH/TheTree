@@ -1,3 +1,4 @@
+import { startBrowserTracing } from "@trieoh/front-core/tracing";
 import {
   AccountGate,
   AuthenticatedPostHogProvider,
@@ -7,7 +8,6 @@ import { RouterProvider, createRouter } from "@tanstack/solid-router";
 import { configureApiClient, createOrvalTransport } from "@trieoh/api-client";
 import { createBffAuthAdapter, createBffProxyFetchers, httpBffTransport } from "@trieoh/front-core/auth/bff/client";
 import { defaultTokenStore } from "@trieoh/identityx-sdk-ts";
-import { initBrowserTracing } from "@trieoh/front-core/tracing/browser";
 import { AuthProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { appQueryClient } from "./shared/lib/query-client";
 import { RouteError } from "./features/admin/shell/RouteError";
@@ -21,12 +21,9 @@ const apiURL =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? "http://localhost:8080" : undefined);
 
-initBrowserTracing(
-  "identityx-web",
-  import.meta.env.VITE_TRACING_ENABLED === "true",
-  // Direct IdentityX requests include sensitive authentication flows.
-  apiURL ? [apiURL] : [],
-);
+if (import.meta.env.VITE_TRACING_ENABLED === "true") {
+  void startBrowserTracing("identityx-web", apiURL);
+}
 
 const authAdapter = createBffAuthAdapter(httpBffTransport);
 const { authFetcher } = createBffProxyFetchers(httpBffTransport);

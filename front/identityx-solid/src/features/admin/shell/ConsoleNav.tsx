@@ -4,7 +4,7 @@ import { CopyButton, Sidebar, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import { projectItems, projectSections } from "@/features/projects/model/navigation";
-import type { AdminShellState } from "./AdminShell";
+import type { AdminShellState } from "./Console";
 import { prefetchConsoleSection } from "../api/prefetch";
 
 /** Sections of the open project. */

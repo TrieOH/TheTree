@@ -29,13 +29,24 @@ const PICTURES_LIMIT = 24;
 function picturesIn(data: unknown): string[] {
   if (!Predicate.isObjectOrArray(data)) return [];
   const found = new Set<string>();
-  // A record on its own, a list of them, or a map of them by id.
-  for (const record of [data, ...Object.values(data)]) {
-    if (!Predicate.isObject(record)) continue;
-    const { pfp_url, logo_url } = record;
-    const path = pfp_url || logo_url;
-    if (typeof path === "string") found.add(resolveStorageUrl(path));
-    if (found.size === PICTURES_LIMIT) break;
+  function collect(record: unknown) {
+    if (!Predicate.isObject(record)) return;
+    const path = record.pfp_url || record.logo_url;
+    if (Predicate.isString(path)) found.add(resolveStorageUrl(path));
+  }
+
+  // Stop at the first screen without copying or scanning the rest of a long list.
+  if (Array.isArray(data)) {
+    for (const record of data) {
+      collect(record);
+      if (found.size >= PICTURES_LIMIT) break;
+    }
+  } else {
+    collect(data);
+    for (const key in data) {
+      if (Object.hasOwn(data, key)) collect(data[key]);
+      if (found.size >= PICTURES_LIMIT) break;
+    }
   }
   return [...found];
 }
