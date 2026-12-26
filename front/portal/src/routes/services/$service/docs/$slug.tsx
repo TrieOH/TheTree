@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 import { findService } from "@/features/catalog/services";
@@ -26,6 +26,8 @@ const hrefOf = (doc: ServiceDocLink) => `/services/${doc.service}/docs/${doc.slu
 
 function ServiceDocPage() {
   const data = Route.useLoaderData();
+  // Dynamic, so moving to another doc swaps the body, not just the header.
+  const Content = dynamic(() => data().Content);
   const at = () => data().set.findIndex((doc) => doc.slug === data().slug);
   const next = () => data().set[at() + 1];
   return (
@@ -45,8 +47,7 @@ function ServiceDocPage() {
       next={next() && { label: `Next: ${next()!.meta.title ?? next()!.slug}`, note: `${at() + 2} of ${data().set.length}`, href: hrefOf(next()!) }}
     >
       <article class="prose-doc">
-        {/* Dynamic, so moving to another doc swaps the body, not just the header. */}
-        <Dynamic component={data().Content} components={docComponents} />
+        <Content components={docComponents} />
       </article>
     </Reading>
   );

@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { CopyButton } from "@trieoh/ui-solid";
 import { omit } from "solid-js";
 import LinkIcon from "~icons/lucide/link";
@@ -8,9 +8,10 @@ import LinkIcon from "~icons/lucide/link";
 type Props = { id?: string; children?: JSX.Element } & Record<string, unknown>;
 
 /** h2–h4 get a hover anchor to their id (mdx/rehype-heading-ids.ts). */
-function heading(Tag: "h2" | "h3" | "h4") {
+function heading(tag: "h2" | "h3" | "h4") {
+  const Heading = dynamic(() => tag, { static: true });
   return (props: Props) => (
-    <Dynamic component={Tag} id={props.id} class="group scroll-mt-20 lg:scroll-mt-32">
+    <Heading id={props.id} class="group scroll-mt-20 lg:scroll-mt-32">
       {props.children}
       {props.id ? (
         <a
@@ -21,7 +22,7 @@ function heading(Tag: "h2" | "h3" | "h4") {
           <LinkIcon class="size-3.5" />
         </a>
       ) : null}
-    </Dynamic>
+    </Heading>
   );
 }
 
