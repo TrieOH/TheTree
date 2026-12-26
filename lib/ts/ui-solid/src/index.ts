@@ -33,7 +33,9 @@ export {
   type TextareaResize,
 } from "./input";
 export { InputLabel, type InputLabelProps, type InputLabelVariant } from "./input-label";
+export { TextareaLabel, type TextareaLabelProps } from "./textarea-label";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
+export { StatusPage, type StatusPageProps } from "./status-page";
 export { CardSkeleton, Skeleton, type SkeletonProps } from "./skeleton";
 export {
   Dialog,

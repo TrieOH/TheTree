@@ -80,7 +80,14 @@ export function Pagination(props: PaginationProps) {
         props.class,
       )}
     >
-      <div class="flex min-w-0 flex-1 basis-full flex-wrap items-center justify-between gap-x-6 gap-y-3 text-xs text-muted-foreground @[800px]/pagination:basis-0">
+      <div
+        class={cn(
+          "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-3 text-xs text-muted-foreground",
+          // Without a total there are only two arrows, which always fit beside it.
+          props.totalItems !== undefined &&
+            "basis-full @[800px]/pagination:basis-0",
+        )}
+      >
         <span class="min-w-0 wrap-anywhere" aria-live="polite">
           <Show
             when={props.totalItems !== undefined}

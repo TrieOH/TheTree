@@ -19,7 +19,8 @@ export const buttonVariants = cva(
           "border border-border bg-background hover:bg-muted hover:text-foreground",
         ghost: "hover:bg-muted hover:text-foreground",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+          // Some dark themes use a red foreground for error text, unreadable on red.
+          "bg-destructive text-[var(--destructive-button-text,var(--color-destructive-foreground))] hover:bg-destructive/90",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

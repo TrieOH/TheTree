@@ -37,14 +37,17 @@ const inputClasses: Record<InputLabelVariant, string> = {
     "h-13 border-secondary/20 bg-muted/40 px-3.5 pt-4 pb-1 selection:bg-primary/20 selection:text-foreground outline-none transition-[background-color,border-color,box-shadow] duration-200 placeholder:text-transparent focus:bg-muted/60 focus-visible:ring-0 focus-visible:ring-offset-0 aria-invalid:border-destructive/50 aria-invalid:bg-destructive/5 aria-invalid:ring-1 aria-invalid:ring-destructive/20 aria-invalid:focus:bg-destructive/5 aria-invalid:focus-visible:ring-1 aria-invalid:focus-visible:ring-destructive/20",
 };
 
+/** Sits inside an empty field like a placeholder, and moves up once it has text or focus. */
+export const filledLabelClass =
+  "pointer-events-none absolute start-3.5 top-1.5 text-[10px] font-semibold tracking-wider text-primary/70 transition-all duration-200 ease-out motion-reduce:transition-none peer-[:placeholder-shown:not(:focus)]:top-3.5 peer-[:placeholder-shown:not(:focus)]:text-[15px] peer-[:placeholder-shown:not(:focus)]:font-normal peer-[:placeholder-shown:not(:focus)]:tracking-normal peer-[:placeholder-shown:not(:focus)]:text-muted-foreground peer-focus:top-1.5 peer-focus:text-[10px] peer-focus:font-semibold peer-focus:tracking-wider peer-focus:text-primary/70 peer-aria-invalid:text-destructive/80 peer-[[aria-invalid=true]:focus]:text-destructive/80 peer-[[aria-invalid=true]:placeholder-shown:not(:focus)]:text-muted-foreground";
+
 const labelClasses: Record<InputLabelVariant, string> = {
   underline: "absolute inset-x-0 top-0 h-6 px-3 pt-2 text-xs",
   outlined:
     "absolute start-2.5 top-0 -translate-y-1/2 bg-background px-0.5 text-xs transition-[top,color,font-size] motion-reduce:transition-none peer-[:placeholder-shown:not(:focus)]:top-1/2 peer-[:placeholder-shown:not(:focus)]:bg-transparent peer-[:placeholder-shown:not(:focus)]:text-sm",
   "outlined-top": "order-1 text-xs",
   "outlined-contained": "absolute start-3 top-2 text-xs",
-  filled:
-    "pointer-events-none absolute start-3.5 top-1.5 text-[10px] font-semibold tracking-wider text-primary/70 transition-all duration-200 ease-out motion-reduce:transition-none peer-[:placeholder-shown:not(:focus)]:top-3.5 peer-[:placeholder-shown:not(:focus)]:text-[15px] peer-[:placeholder-shown:not(:focus)]:font-normal peer-[:placeholder-shown:not(:focus)]:tracking-normal peer-[:placeholder-shown:not(:focus)]:text-muted-foreground peer-focus:top-1.5 peer-focus:text-[10px] peer-focus:font-semibold peer-focus:tracking-wider peer-focus:text-primary/70 peer-aria-invalid:text-destructive/80 peer-[[aria-invalid=true]:focus]:text-destructive/80 peer-[[aria-invalid=true]:placeholder-shown:not(:focus)]:text-muted-foreground",
+  filled: filledLabelClass,
 };
 
 /** Date and time fields always show a mask, so their label never sits inside as a placeholder. */

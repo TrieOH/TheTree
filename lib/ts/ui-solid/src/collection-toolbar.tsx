@@ -44,7 +44,7 @@ export function CollectionToolbar(props: CollectionToolbarProps) {
       >
         <Show when={props.onSearchChange}>
           <SearchInput
-            class="min-w-0 flex-1 basis-40"
+            class="min-w-0 flex-1 basis-48"
             aria-label={props.searchPlaceholder ?? "Buscar"}
             placeholder={props.searchPlaceholder ?? "Buscar…"}
             value={props.search ?? ""}

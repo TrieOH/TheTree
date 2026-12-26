@@ -495,7 +495,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
         {/* SEARCH */}
         <Show when={props.onFilterChange}>
           <DebouncedSearchInput
-            class="min-w-0 flex-1 basis-40"
+            class="min-w-0 shrink grow-999 basis-48"
             value={props.filterValue ?? ""}
             delayMs={props.filterDebounceMs}
             placeholder={
@@ -512,7 +512,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
 
         {/* HEADER ACTIONS & SORT */}
         <Show when={props.headerActions || props.sortFields?.length}>
-          <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <div class="flex grow items-center gap-2 sm:ml-auto sm:grow-0">
             {props.headerActions}
 
             {/* SORT */}
