@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import Calendar from "~icons/lucide/calendar";
@@ -103,12 +103,13 @@ type IconComponent = (props: JSX.IntrinsicElements["svg"]) => JSX.Element;
 
 function TypeIcon(props: { type: string }) {
   const label = () => props.type.charAt(0).toUpperCase() + props.type.slice(1);
+  const Icon = dynamic(() => TYPE_ICON[props.type] ?? TextIcon);
   return (
     <span
       title={label()}
       class={cn("shrink-0 inline-flex", TYPE_COLOR[props.type] ?? "text-muted-foreground/30")}
     >
-      <Dynamic component={TYPE_ICON[props.type] ?? TextIcon} class="size-[13px]" />
+      <Icon class="size-[13px]" />
     </span>
   );
 }

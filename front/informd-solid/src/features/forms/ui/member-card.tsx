@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { FormMemberRole } from "@trieoh/informd-api/schemas";
 import { Button, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
@@ -34,6 +34,7 @@ const roleConfig = {
 
 export function MemberCard(props: PropsI) {
   const role = () => roleConfig[props.data.role] ?? roleConfig[FormMemberRole.member];
+  const RoleIcon = dynamic(() => role().icon);
   const isOwner = () => props.data.role === FormMemberRole.owner;
 
   return (
@@ -60,7 +61,7 @@ export function MemberCard(props: PropsI) {
               role().class,
             )}
           >
-            <Dynamic component={role().icon} class="size-3" />
+            <RoleIcon class="size-3" />
             {role().label}
           </span>
         </div>
