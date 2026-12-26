@@ -2,7 +2,7 @@ import { clearAuthTokens, getStoredRefreshToken, getUserInfo, saveAuthSession } 
 import { validateProjectKey } from "../utils/env-validator";
 import type { Api, ApiResponse } from "./api";
 import { env } from "./env";
-import { itemsOf } from "./wire";
+import { itemsOf, toFailure } from "./wire";
 import type { IntrospectResponse } from "../types/instropect-types";
 import type { AuthTokens } from "../types/token-types";
 import type { OAuthProviderI } from "../types/common-types";
@@ -137,10 +137,11 @@ export const createAuthService = (apiInstance: Api, callbacks?: AuthCallbacks) =
   confirmEmailChange: (token: string) =>
     apiInstance.post<void>("/auth/change-email:confirm", { token }, { requiresAuth: false }),
 
-  resetPassword: async (token: string, password: string) => {
+  /** With `revokeApiKeys`, the user's API keys stop working too. */
+  resetPassword: async (token: string, password: string, options?: { revokeApiKeys?: boolean }) => {
     const res = await apiInstance.post<void>(
       "/auth/reset-password",
-      { token, password },
+      { token, password, ...(options?.revokeApiKeys ? { revoke_api_keys: true } : {}) },
       { requiresAuth: false },
     );
     if (res.success) callbacks?.onResetPassword?.(res);
@@ -166,11 +167,15 @@ export const createAuthService = (apiInstance: Api, callbacks?: AuthCallbacks) =
     );
   },
 
+  /** Who a session or an API key belongs to. A key of another project is refused. */
   introspect: async (apiKey?: string) => {
     const response = await apiInstance.get<IntrospectResponse>("/auth/introspect", {
       requiresAuth: !apiKey,
       headers: apiKey ? { "X-API-KEY": apiKey } : undefined,
     });
+    // IdentityX says who any valid key belongs to, so the project is ours to check.
+    if (apiKey && env.PROJECT_ID && response.success && response.data.subject.project_id !== env.PROJECT_ID)
+      return { ...toFailure({ detail: "the API key isn't one of this project" }, 401), success: false as const };
     if (!apiKey && response.success && response.data.has_password === false && typeof window !== "undefined")
       window.dispatchEvent(new Event("identityx:password-required"));
     return response;

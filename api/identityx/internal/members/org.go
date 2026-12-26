@@ -54,6 +54,9 @@ func (o Org) drop(ctx context.Context, actorID uuid.UUID) error {
 	return o.s.db.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{ActorID: actorID, OrganizationID: o.id})
 }
 
+//nolint:unparam // a project says the other one
+func (o Org) where() (project, org *uuid.UUID) { return nil, &o.id }
+
 func (o Org) setRole(ctx context.Context, actorID uuid.UUID, to role) (*models.OrganizationMember, error) {
 	return o.s.db.UpdateOrganizationMemberRole(ctx, sqlc.UpdateOrganizationMemberRoleParams{Role: models.OrganizationRole(to), OrganizationID: o.id, ActorID: actorID})
 }

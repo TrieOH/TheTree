@@ -24,6 +24,7 @@ import (
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/keyedhash"
+	"IdentityX/internal/members"
 	"IdentityX/internal/plaintext"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -91,6 +92,10 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 			return err
 		}
 		event = userEvent(models.AuditUserBanned, ban)
+		err = members.TellOfKeysLeft(ctx, o.DB, actorID, nil, nil)
+		if err != nil {
+			return err
+		}
 		return o.takeBackOffers(ctx, actorID)
 	})
 	if err != nil {
@@ -102,19 +107,16 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 }
 
 // BanProjectUser bans one of a project's users, for the project's owner and
-// admins.
+// admins, and for its services and machines: whoever looks after the users in
+// the project's app may have no account here.
 func (o *Operations) BanProjectUser(ctx context.Context, caller *models.Identity, projectID, actorID uuid.UUID, reason string) (*models.Ban, error) {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	_, err := o.Authz.CheckProjectBackend(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	actor, err := o.DB.GetActorByID(ctx, actorID)
+	actor, err := o.DB.GetProjectActor(ctx, sqlc.GetProjectActorParams{ID: actorID, ProjectID: &projectID})
 	if err != nil {
 		return nil, err
-	}
-	if actor.ProjectID == nil || *actor.ProjectID != projectID {
-		// Whether it's an account of somewhere else isn't theirs to know.
-		return nil, &database.NotFoundError{Named: errs.ErrActorNotFound}
 	}
 	reason, err = checkBannable(caller, actor, reason)
 	if err != nil {
@@ -197,28 +199,38 @@ func (o *Operations) UnbanPlatformUser(ctx context.Context, caller *models.Ident
 	if err != nil {
 		return err
 	}
-	err = o.unbanUser(ctx, caller, nil, actorID)
+	ban, err := o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ActorID: &actorID})
 	if err != nil {
 		return err
 	}
-	return nil
+	return o.unbanUser(ctx, caller, ban)
 }
 
-// UnbanProjectUser lifts the ban of a project's user.
+// UnbanProjectUser lifts the ban of a project's user. The project's admins are
+// above its services and machines, which can't undo what an admin decided.
 func (o *Operations) UnbanProjectUser(ctx context.Context, caller *models.Identity, projectID, actorID uuid.UUID) error {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	backend, err := o.Authz.CheckProjectBackend(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return err
 	}
-	return o.unbanUser(ctx, caller, &projectID, actorID)
+	ban, err := o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ProjectID: &projectID, ActorID: &actorID})
+	if err != nil {
+		return err
+	}
+	if backend {
+		byBackend, err := o.DB.IsBanByBackend(ctx, ban.ID)
+		if err != nil {
+			return err
+		}
+		if !byBackend {
+			return errs.ErrBannedByAdmin
+		}
+	}
+	return o.unbanUser(ctx, caller, ban)
 }
 
-func (o *Operations) unbanUser(ctx context.Context, caller *models.Identity, projectID *uuid.UUID, actorID uuid.UUID) error {
-	ban, err := o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ProjectID: projectID, ActorID: &actorID})
-	if err != nil {
-		return err
-	}
-	err = o.Audit.Change(ctx, o.DB, new(userEvent(models.AuditUserUnbanned, ban)), func(ctx context.Context) error {
+func (o *Operations) unbanUser(ctx context.Context, caller *models.Identity, ban *models.Ban) error {
+	err := o.Audit.Change(ctx, o.DB, new(userEvent(models.AuditUserUnbanned, ban)), func(ctx context.Context) error {
 		return o.lift(ctx, caller, ban)
 	})
 	if err != nil {

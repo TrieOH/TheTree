@@ -4,6 +4,7 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/handles"
 	"IdentityX/internal/members"
@@ -26,6 +27,8 @@ type Deps struct {
 	Audit   *audit.Log
 	// Transfers hands the organization to another owner.
 	Transfers *transfers.Operations
+	// APIKeys forgets the keys that go with a removed member.
+	APIKeys *api_keys.Operations
 }
 
 type Operations struct{ Deps }
@@ -209,7 +212,12 @@ func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID
 
 func (o *Operations) RemoveOrganizationMember(ctx context.Context, caller *models.Identity, in models.RemoveOrganizationMemberInput) error {
 	m := o.members()
-	return members.Remove(ctx, m, caller, m.Org(in.OrganizationID), string(in.ActorEmail))
+	revokeKeys := in.RevokeAPIKeys != nil && *in.RevokeAPIKeys
+	err := members.Remove(ctx, m, caller, m.Org(in.OrganizationID), string(in.ActorEmail), revokeKeys)
+	if err == nil && revokeKeys {
+		o.APIKeys.Forget()
+	}
+	return err
 }
 
 func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, caller *models.Identity, in models.UpdateOrganizationMemberRoleInput) (*models.OrganizationMember, error) {

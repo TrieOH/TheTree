@@ -12,6 +12,8 @@ export interface IntrospectSubject {
   project_id?: string;
   email?: string;
   type: IntrospectActorType;
+  /** When the email was proven. Null when it wasn't. */
+  verified_at?: string | null;
   metadata: Record<string, unknown>;
 }
 

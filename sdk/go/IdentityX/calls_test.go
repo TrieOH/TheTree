@@ -15,11 +15,13 @@ import (
 
 const ownKey = "test-api-key"
 
+var ourProject = uuid.New()
+
 func clientFor(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	client, err := NewClient(Config{BaseURL: srv.URL, APIKey: ownKey, ProjectID: uuid.New()})
+	client, err := NewClient(Config{BaseURL: srv.URL, APIKey: ownKey, ProjectID: ourProject})
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
@@ -43,7 +45,7 @@ func TestCallsForSomeoneElseLeaveOurKeyOut(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		answer(w, http.StatusOK, `{}`)
+		answer(w, http.StatusOK, `{"subject":{"project_id":"`+ourProject.String()+`"}}`)
 	})
 	ctx := context.Background()
 
@@ -94,13 +96,28 @@ func TestIntrospectReadsTheIdentity(t *testing.T) {
 		t.Fatalf("identity = %+v", ident)
 	}
 
-	body = `{"subject":{"type":"service"},"cred":{"type":"api_key"},"has_password":false,"legal_acceptance_required":false}`
+	body = `{"subject":{"type":"service","project_id":"` + ourProject.String() + `"},"cred":{"type":"api_key"},"has_password":false,"legal_acceptance_required":false}`
 	ident, err = client.Tokens.IntrospectAPIKey(context.Background(), "k")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ident.NeedsPasswordSetup() {
 		t.Fatal("a service never has to set a password")
+	}
+}
+
+// IdentityX says who any valid key belongs to, so the project is ours to check.
+func TestIntrospectRefusesKeysOfOtherProjects(t *testing.T) {
+	for name, project := range map[string]string{"another project's": `"` + uuid.New().String() + `"`, "no project's": "null"} {
+		t.Run(name, func(t *testing.T) {
+			client := clientFor(t, func(w http.ResponseWriter, _ *http.Request) {
+				answer(w, http.StatusOK, `{"subject":{"type":"human","project_id":`+project+`},"cred":{"type":"api_key"}}`)
+			})
+			ident, err := client.Tokens.IntrospectAPIKey(context.Background(), "k")
+			if ident != nil || !IsUnauthorized(err) {
+				t.Fatalf("got %+v, %v; want a 401", ident, err)
+			}
+		})
 	}
 }
 

@@ -6,31 +6,32 @@ paths:
     get:
       tags: [apikeys]
       operationId: listAPIKeys
-      x-scope: platform-only
       summary: List project API keys
       description: |
-        Lists all API keys belonging to the project, including keys bound
-        to service/machine actors in the project as well as keys created
-        against the project. The authenticated actor must be an admin or
-        owner of the project.
-      parameters: !path
+        An admin or owner of the project sees every key in it. The project's
+        own services and machines see only the keys of its users.
+      parameters:
+        - !path
+        - $ref: '#/components/parameters/KeySubject'
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list APIKey
     post:
       tags: [apikeys]
       operationId: createAPIKey
-      x-scope: platform-only
       summary: Create an API key
       description: |
-        Creates an API key bound to a subject (actor) in the project,
-        with an optional expiry. The
-        full raw key is returned exactly once in `data.raw_key` — store
-        it, it cannot be retrieved again. The authenticated actor must be
-        a platform-level client.
+        Creates an API key that acts as an actor of the project, with an
+        optional expiry. The full raw key is returned exactly once in
+        `raw_key`: store it, it cannot be retrieved again.
+
+        An admin or owner of the project makes keys for its services and
+        machines. Those make keys for the project's users with their own key,
+        after checking in the app that the user asked for it. IdentityX
+        accounts can't have keys.
       parameters: !path
       requestBody: !body CreateAPIKeyRequest
-      x-problems: [actor-outside-project, insufficient-role, not-found, api-key-prefix-taken]
+      x-problems: [insufficient-role, not-found, api-key-prefix-taken]
       responses:
         201: !json CreateAPIKeyResponse
 
@@ -38,14 +39,18 @@ paths:
     delete:
       tags: [apikeys]
       operationId: revokeAPIKey
-      x-scope: platform-only
       summary: Revoke a project API key
       description: |
-        Revokes an API key belonging to the project. Once revoked, the key
-        is immediately rejected by authentication. Idempotent if already
-        revoked. The authenticated actor must be an admin or owner of the
-        project.
-      parameters: !path
+        Revokes an API key of the project, for good. Another running
+        instance of IdentityX can still take it for 30 seconds. Idempotent if
+        already revoked. An admin or owner of the project revokes any key. The
+        project's own services and machines revoke only the keys of its users.
+
+        When the key of a service or machine leaked, `revoke_made` revokes
+        the keys that were made with it too.
+      parameters:
+        - !path
+        - $ref: '#/components/parameters/RevokeMade'
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -59,17 +64,32 @@ components:
       description: UUID of the API key.
       schema:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    KeySubject:
+      name: subject_id
+      in: query
+      required: false
+      description: Only the keys of this actor.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    RevokeMade:
+      name: revoke_made
+      in: query
+      required: false
+      description: Also revokes every key that was made with this one. Default false.
+      schema:
+        type: boolean
   schemas:
     APIKey: { x-go-type: models.APIKey }
 
     CreateAPIKeyRequest:
       type: object
       description: Request body for API key creation.
+      required: [subject_id]
       properties:
         subject_id:
           example: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Actor the key is bound to. Defaults to the authenticated actor.
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          description: Actor of the project the key acts as.
         name:
           example: "checkout-prod"
           type: string

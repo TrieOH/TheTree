@@ -392,9 +392,10 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, caller *models.I
 }
 
 // UpsertProjectProfile upserts an actor's profile against the project's
-// schema, for the actor themselves or an admin of the project.
+// schema, for the actor themselves or an admin of the project. A person's API
+// key can't: it only tells who they are.
 func (o *Operations) UpsertProjectProfile(ctx context.Context, caller *models.Identity, payload models.UpsertProfileInput, projectID uuid.UUID) (*models.ActorProfile, error) {
-	if caller.Sub.ID != payload.ActorID {
+	if caller.Sub.ID != payload.ActorID || caller.IsPersonsKey() {
 		err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 		if err != nil {
 			return nil, err
@@ -402,12 +403,9 @@ func (o *Operations) UpsertProjectProfile(ctx context.Context, caller *models.Id
 	}
 	// Platform actors have no project, and are never reachable through
 	// project routes.
-	actor, err := o.DB.GetActorByID(ctx, payload.ActorID)
+	_, err := o.DB.GetProjectActor(ctx, sqlc.GetProjectActorParams{ID: payload.ActorID, ProjectID: &projectID})
 	if err != nil {
 		return nil, err
-	}
-	if actor.ProjectID == nil || *actor.ProjectID != projectID {
-		return nil, errs.ErrActorOutsideProject
 	}
 	return o.upsert(ctx, payload, &projectID)
 }

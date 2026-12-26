@@ -16,7 +16,10 @@ export interface ApiKey {
   expires_at?: string;
   revoked_at?: string;
   last_used_at?: string;
-  created_by: string;
+  /** Null once that account is gone. */
+  created_by?: string | null;
+  /** The key a service or machine made this one with. Null when a person made it. */
+  created_with?: string | null;
   created_at: string;
 }
 
@@ -34,6 +37,10 @@ export interface Actor {
 }
 
 export interface CreateApiKeyRequest {
+  /**
+   * The user of the project the key is for. IdentityX refuses a request
+   * without it, and the key of an IdentityX account.
+   */
   subject_id?: string;
   name: string;
   env: string;
@@ -43,6 +50,16 @@ export interface CreateApiKeyRequest {
 export interface CreateApiKeyResponse {
   key?: ApiKey;
   raw_key: string;
+}
+
+export interface Ban {
+  id: string;
+  project_id: string | null;
+  actor_id: string | null;
+  email: string | null;
+  reason: string;
+  banned_by: string | null;
+  banned_at: string;
 }
 
 export interface CreateActorRequest {
@@ -65,5 +82,6 @@ export interface CreateIdentityXAccessClientConfig extends IdentityXAccessClient
 
 export interface ApiKeyCreateResponseI extends CreateApiKeyResponse { }
 export interface ApiKeyI extends ApiKey { }
+export interface BanI extends Ban { }
 export interface ActorI extends Actor { }
 export interface CreateActorRequestI extends CreateActorRequest { }

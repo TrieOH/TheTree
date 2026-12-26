@@ -147,11 +147,10 @@ paths:
     post:
       tags: [moderation]
       operationId: banProjectUser
-      x-scope: platform-only
       summary: Ban a user of a project
       description: |
-        For the project's owner and admins, and only for the project's own
-        users: its members are IdentityX accounts, which only platform admins
+        For the project's owner and admins, and its own services and machines.
+        It's only for the project's users: its members are IdentityX accounts, which only platform admins
         ban.
 
         The person can't sign in to the project, and can't sign up again with
@@ -171,13 +170,14 @@ paths:
     delete:
       tags: [moderation]
       operationId: unbanProjectUser
-      x-scope: platform-only
       summary: Lift the ban of a project's user
       description: |
-        For the project's owner and admins. The person can sign in or sign up
-        again, and gets an email. Sessions from before don't come back.
+        For the project's owner and admins, who lift any ban. The project's own
+        services and machines lift only one that a service or machine made.
+        The person can sign in or sign up again, and gets an email. Sessions
+        from before don't come back.
       parameters: !path
-      x-problems: [insufficient-role, not-found, already-banned]
+      x-problems: [insufficient-role, banned-by-admin, not-found, already-banned]
       responses:
         204: !empty
 
@@ -267,6 +267,11 @@ components:
         status: 409
         description: "The account can't be banned here."
         detail: "only a person's account can be banned, and never a super admin's or your own; a project's user is banned through their project"
+    BannedByAdmin:
+      x-problem:
+        status: 403
+        description: "An admin of the project made this ban."
+        detail: "a service or machine can't lift a ban that an admin of the project made; ask an admin to lift it"
     AlreadyBanned:
       x-problem:
         status: 409

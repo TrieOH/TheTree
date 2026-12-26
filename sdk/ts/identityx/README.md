@@ -245,7 +245,7 @@ the `traceparent` header to the server, which forwards it to IdentityX.
 | `refresh()`                                                     | refresh token    |
 | `profile()`                                                     | local only       |
 | `sendForgotPassword`, `resetPassword`, `verifyEmail`, `resendVerifyEmail` | no      |
-| `introspect(apiKey?)`                                           | yes, or `X-API-KEY` |
+| `introspect(apiKey?)`, which refuses a key of another project    | yes, or `X-API-KEY` |
 | `getOAuthProviders(projectId?)`                                 | no               |
 | `getProjectProfile` / `getPlatformProfile` / `getActorProfile`   | yes              |
 | `upsertActorProfile` / `upsertPlatformProfile` / `upsertProjectProfile` | yes       |

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"IdentityX/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 // fixture is a project, and the operations as a caller who may hold a role
@@ -39,13 +39,9 @@ func newFixture(t *testing.T, role models.ProjectRole) *fixture {
 	return f
 }
 
-// create mints a key for subject, or for the caller when it's nil.
+// create mints a key for subject.
 func (f *fixture) create(subject *models.Actor) (*models.CreateAPIKeyResponse, error) {
-	who := testseed.Caller(f.ctx)
-	if subject == nil {
-		return f.ops.CreateAPIKey(f.ctx, who, nil, new("deploy key"), new("prod"), nil, f.project.ID)
-	}
-	return f.ops.CreateAPIKey(f.ctx, who, &subject.ID, new("deploy key"), new("prod"), nil, f.project.ID)
+	return f.ops.CreateAPIKey(f.ctx, testseed.Caller(f.ctx), subject.ID, new("deploy key"), new("prod"), nil, f.project.ID)
 }
 
 // service is one of project's own service actors.
@@ -53,32 +49,11 @@ func (f *fixture) service(project *models.Project, email string) *models.Actor {
 	return f.Actor(email, testseed.InProject(project.ID), testseed.OfType(models.ServiceActorType))
 }
 
-// TestCreateAPIKeySelfBoundMintRequiresAdmin pins the fix: a platform-level
-// client minting a self-bound key in a project they hold no role in is
-// forbidden. Before the fix the membership check only fired for
-// impersonation mints, so the self-bound path silently bypassed the seam.
-func TestCreateAPIKeySelfBoundMintRequiresAdmin(t *testing.T) {
-	_, err := newFixture(t, "").create(nil)
+func TestCreateAPIKeyStrangerForbidden(t *testing.T) {
+	f := newFixture(t, "")
+	_, err := f.create(f.service(f.project, "svc@testco.com"))
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("expected forbidden for non-member self-bound mint, got %v", err)
-	}
-}
-
-func TestCreateAPIKeySelfBoundAdminPasses(t *testing.T) {
-	f := newFixture(t, models.ProjectRoleAdmin)
-
-	created, err := f.create(nil)
-	if err != nil {
-		t.Fatalf("expected admin self-bound mint to pass, got %v", err)
-	}
-	if created.Key == nil || created.RawKey == "" {
-		t.Fatalf("expected a minted key, got %+v", created)
-	}
-	if created.Key.SubjectID != f.caller.ID {
-		t.Fatalf("self-bound key subject = %v, want caller %v", created.Key.SubjectID, f.caller.ID)
-	}
-	if created.Key.CreatedBy != f.caller.ID {
-		t.Fatalf("created_by = %v, want caller %v", created.Key.CreatedBy, f.caller.ID)
+		t.Fatalf("expected forbidden for a stranger's mint, got %v", err)
 	}
 }
 
@@ -102,6 +77,9 @@ func TestCreateAPIKeyImpersonationAdminPasses(t *testing.T) {
 	if created.Key.SubjectID != subject.ID {
 		t.Fatalf("key subject = %v, want %v", created.Key.SubjectID, subject.ID)
 	}
+	if created.RawKey == "" || created.Key.CreatedBy == nil || *created.Key.CreatedBy != f.caller.ID || created.Key.CreatedWith != nil {
+		t.Fatalf("expected a key made by the caller in person, got %+v", created.Key)
+	}
 }
 
 // A key acts as its subject, so an admin can't mint one for anyone outside
@@ -113,8 +91,9 @@ func TestCreateAPIKeySubjectRefused(t *testing.T) {
 		subject *models.Actor
 		want    error
 	}{
-		{"platform actor", f.Actor("human@trieoh.com"), errs.ErrActorOutsideProject},
-		{"another project's service", f.service(f.AProject("other"), "svc@other.com"), errs.ErrActorOutsideProject},
+		{"the caller", f.caller, database.ErrNotFound},
+		{"platform actor", f.Actor("human@trieoh.com"), database.ErrNotFound},
+		{"another project's service", f.service(f.AProject("other"), "svc@other.com"), database.ErrNotFound},
 		{"human of the project", f.Actor("human@testco.com", testseed.InProject(f.project.ID)), libauthz.ErrInsufficientRole},
 	}
 	for _, tc := range cases {

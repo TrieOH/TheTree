@@ -65,6 +65,15 @@ Some routes are only for platform actors, like creating an organization or a pro
 
 ## API key
 
-An API key is a long-lived secret for a caller with no person behind it, like a backend or a script. It belongs to a project, and it acts as the actor it was made for. A key can have an end date.
+An API key is a long-lived secret for calling an API without signing in, from a backend or a script. It belongs to a project, and it acts as the actor it was made for: a service, a machine or a user of that project. An IdentityX account can't have one. A key can have an end date.
+
+| Key of | Made by | In IdentityX it can |
+| --- | --- | --- |
+| A service or machine | An admin or owner of the project, signed in | Read the project's users, look after their keys, and ban them |
+| A user | The project's own service or machine | Only say who it is |
+
+A user's key is for your app: IdentityX tells you whose it is, and you decide what they may do, as when they are signed in. Ask for the key from your backend, after checking that the user wants it, and show them the secret once.
+
+Admins and owners can revoke any key of the project. When a service's key leaked, revoke it with `revoke_made=true`, which also revokes the keys that were made with it.
 
 The caller sends it in the `X-API-KEY` header.

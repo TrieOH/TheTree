@@ -1,7 +1,8 @@
 import { createDefaultFetchClient, type DefaultFetchResult } from "@trieoh/envoy-fetch-ts";
 import type {
   ApiKeyCreateResponseI,
-  // ApiKeyI,
+  ApiKeyI,
+  BanI,
   ActorI,
   CreateActorRequestI,
   CreateIdentityXAccessClientConfig,
@@ -42,9 +43,18 @@ export class IdentityXAccessClient {
     this.client = createClient(config);
   }
 
+  /** The keys of the project's users. Check in your app who is asking first. */
   apiKeys = {
-    // list: (projectId: string) =>
-    //   this.client.get<ApiKeyI[]>(`/projects/${projectId}/api-keys`),
+    list: (projectId: string, options?: { subjectId?: string }) =>
+      this.client
+        .get<unknown>(
+          `/projects/${projectId}/api_keys${
+            options?.subjectId ? `?subject_id=${encodeURIComponent(options.subjectId)}` : ""
+          }`,
+        )
+        .then(items<ApiKeyI>),
+    revoke: (projectId: string, apiKeyId: string) =>
+      this.client.delete<void>(`/projects/${projectId}/api_keys/${apiKeyId}`),
     create: (projectId: string, payload: CreateApiKeyRequest) =>
       this.client.post<ApiKeyCreateResponseI>(`/projects/${projectId}/api_keys`, payload),
   };
@@ -60,6 +70,12 @@ export class IdentityXAccessClient {
       ),
     create: (projectId: string, payload: CreateActorRequestI) =>
       this.client.post<ActorI>(`/projects/${projectId}/actors`, payload),
+    /** Bans a user of the project. They read the reason. */
+    ban: (projectId: string, actorId: string, reason: string) =>
+      this.client.post<BanI>(`/projects/${projectId}/actors/${actorId}/ban`, { reason }),
+    /** Lifts a ban that a service made. Only the project's admins lift their own. */
+    unban: (projectId: string, actorId: string) =>
+      this.client.delete<void>(`/projects/${projectId}/actors/${actorId}/ban`),
   };
 }
 

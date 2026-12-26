@@ -104,6 +104,18 @@ func (i *Identity) InPerson() bool {
 	return i.Sub.Type == HumanActorType && i.Cred.Type == TokenCredentialType
 }
 
+// BackendOf is whether it is a service or machine of the project itself, which
+// looks after its users. A user never is, whatever they sign in with.
+func (i *Identity) BackendOf(projectID uuid.UUID) bool {
+	return i.Sub.Type != HumanActorType && i.Sub.ProjectID != nil && *i.Sub.ProjectID == projectID
+}
+
+// IsPersonsKey is whether it is a person's API key. It tells who they are, but
+// changes nothing about them here.
+func (i *Identity) IsPersonsKey() bool {
+	return i.Sub.Type == HumanActorType && i.Cred.Type == APIKeyCredentialType
+}
+
 const accessTokenContextKey contextKey = "access_token"
 
 // WithAccessToken puts the raw access token the request authenticated with

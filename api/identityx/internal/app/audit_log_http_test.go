@@ -57,19 +57,20 @@ func TestWorkerRunsEveryPeriodicJob(t *testing.T) {
 }
 
 // TestBuildRefusesAHalfWiredFeature — a nil audit log records nothing, and a
-// nil verification hears of nothing, so forgetting one must not go unnoticed.
+// nil verification hears of nothing, and nil API keys go on for a while, so forgetting one must not go unnoticed.
 func TestBuildRefusesAHalfWiredFeature(t *testing.T) {
-	log, verifications := audit.New(nil, nil), verification.New(verification.Deps{})
+	log, verifications, keys := audit.New(nil, nil), verification.New(verification.Deps{}), api_keys.New(api_keys.Deps{})
 	for lacks, deps := range map[string]projects.Deps{
-		"Audit":        {Verification: verifications},
-		"Verification": {Audit: log},
+		"Audit":        {Verification: verifications, APIKeys: keys},
+		"Verification": {Audit: log, APIKeys: keys},
+		"APIKeys":      {Audit: log, Verification: verifications},
 	} {
 		err := requireWiring(operations{projects: projects.New(deps)})
 		if err == nil || !strings.Contains(err.Error(), "projects feature lacks "+lacks) {
 			t.Fatalf("err = %v, want it to name the feature and %s", err, lacks)
 		}
 	}
-	mustNoErrApp(t, "with both", requireWiring(operations{projects: projects.New(projects.Deps{Audit: log, Verification: verifications})}))
+	mustNoErrApp(t, "with all", requireWiring(operations{projects: projects.New(projects.Deps{Audit: log, Verification: verifications, APIKeys: keys})}))
 }
 
 func (f *unifiedFixture) auditLog(t *testing.T, path, bearer string) models.AuditEntryList {
@@ -223,7 +224,7 @@ func TestRefusedLoginsAreAuditedOnceRealDB(t *testing.T) {
 	mustNoErrApp(t, "owner", err)
 	ctx := testseed.As(owner)
 	keys := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: f.DB, Authz: f.Authz, Audit: f.Audit})
-	key, err := keys.CreateAPIKey(ctx, testseed.Caller(ctx), nil, new("server"), nil, nil, f.project.ID)
+	key, err := keys.CreateAPIKey(ctx, testseed.Caller(ctx), f.service(t, f.project.ID).ID, new("server"), nil, nil, f.project.ID)
 	mustNoErrApp(t, "create key", err)
 	f.register(t, email, password, &f.project.ID)
 	attempt := func(password string) *httptest.ResponseRecorder {

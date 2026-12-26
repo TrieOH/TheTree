@@ -45,6 +45,13 @@ WHERE b.kind = 'user'
   AND b.project_id IS NOT DISTINCT FROM sqlc.narg('project_id')::uuid
   AND b.lifted_at IS NULL;
 
+-- name: IsBanByBackend :one
+-- Whether a service or machine made the ban, and not a person.
+SELECT EXISTS (
+    SELECT 1 FROM bans b
+    INNER JOIN actors a ON a.id = b.banned_by
+    WHERE b.id = @id AND a.type <> 'human') AS by_backend;
+
 -- name: LiftBan :execrows
 -- @not_found ErrBanNotFound
 UPDATE bans

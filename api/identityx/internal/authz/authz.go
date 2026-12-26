@@ -127,6 +127,20 @@ func (s *Service) CheckProjectOf(ctx context.Context, actorID uuid.UUID, project
 	return libauthz.AtLeast(*role, minRole)
 }
 
+// CheckProjectBackend is CheckProject, and lets the project's own services and
+// machines through too: they have no role, but look after its users. It says
+// whether the caller is one.
+func (s *Service) CheckProjectBackend(ctx context.Context, projectID uuid.UUID, minRole models.ProjectRole) (backend bool, err error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return false, err
+	}
+	if ident.BackendOf(projectID) {
+		return true, nil
+	}
+	return false, s.CheckProject(ctx, projectID, minRole)
+}
+
 // CheckProjectOwner gates what only the project's owner decides, in person:
 // an API key is refused, the owner's own included.
 func (s *Service) CheckProjectOwner(ctx context.Context, projectID uuid.UUID) error {

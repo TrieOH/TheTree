@@ -51,6 +51,8 @@ type place interface {
 	direct(ctx context.Context, actorID uuid.UUID) (*role, error)
 	mainOwner(ctx context.Context) (uuid.UUID, error)
 	drop(ctx context.Context, actorID uuid.UUID) error
+	// where is the place, for the API keys somebody made in it.
+	where() (project, org *uuid.UUID)
 	event(action change, actorID uuid.UUID) audit.Event
 
 	notMember(ctx context.Context, actorID uuid.UUID) error
@@ -69,8 +71,9 @@ const (
 	roleChanged
 )
 
-// Remove takes somebody out, by email.
-func Remove[P place](ctx context.Context, s *Service, caller *models.Identity, p P, email string) error {
+// Remove takes somebody out, by email. With revokeKeys, the API keys they made
+// for the services and machines there stop too.
+func Remove[P place](ctx context.Context, s *Service, caller *models.Identity, p P, email string, revokeKeys bool) error {
 	// First, so nobody outside learns who has an account, or who owns it.
 	err := p.check(ctx, caller.Sub.ID, models.ProjectRoleAdmin)
 	if err != nil {
@@ -106,10 +109,23 @@ func Remove[P place](ctx context.Context, s *Service, caller *models.Identity, p
 	if err != nil {
 		return err
 	}
-	return drop(ctx, s, p, actor.ID, *had, removed)
+	event := p.event(removed, actor.ID)
+	event.Before = audit.Fields{"role": *had}
+	return s.audit.Change(ctx, s.db, &event, func(ctx context.Context) error {
+		if revokeKeys {
+			project, org := p.where()
+			n, err := s.db.RevokeApiKeysMadeBy(ctx, sqlc.RevokeApiKeysMadeByParams{CreatedBy: &actor.ID, ProjectID: project, OrganizationID: org})
+			if err != nil {
+				return err
+			}
+			event.After = audit.Fields{"revoked_api_keys": n}
+		}
+		return p.drop(ctx, actor.ID)
+	})
 }
 
-// Leave takes the caller out.
+// Leave takes the caller out. The API keys they made keep working, so the
+// owner is told of them.
 func Leave[P place](ctx context.Context, s *Service, caller *models.Identity, p P) error {
 	err := p.check(ctx, caller.Sub.ID, models.ProjectRoleMember)
 	if err != nil {
@@ -129,15 +145,28 @@ func Leave[P place](ctx context.Context, s *Service, caller *models.Identity, p 
 	if had == nil {
 		return p.cantLeave()
 	}
-	return drop(ctx, s, p, caller.Sub.ID, *had, left)
+	event := p.event(left, caller.Sub.ID)
+	event.Before = audit.Fields{"role": *had}
+	return s.audit.Change(ctx, s.db, &event, func(ctx context.Context) error {
+		project, org := p.where()
+		err := TellOfKeysLeft(ctx, s.db, caller.Sub.ID, project, org)
+		if err != nil {
+			return err
+		}
+		return p.drop(ctx, caller.Sub.ID)
+	})
 }
 
-func drop[P place](ctx context.Context, s *Service, p P, actorID uuid.UUID, had role, why change) error {
-	event := p.event(why, actorID)
-	event.Before = audit.Fields{"role": had}
-	return s.audit.Change(ctx, s.db, &event, func(ctx context.Context) error {
-		return p.drop(ctx, actorID)
+// TellOfKeysLeft tells the owners of the projects where actorID made API keys
+// for services and machines that these still work: in one project, in an
+// organization's, or in every one when both are nil. It's for whoever goes
+// without somebody removing them.
+func TellOfKeysLeft(ctx context.Context, db *sqlc.DB, actorID uuid.UUID, projectID, orgID *uuid.UUID) error {
+	_, err := db.NotifyApiKeysLeft(ctx, sqlc.NotifyApiKeysLeftParams{
+		CreatedBy: actorID, ProjectID: projectID, OrganizationID: orgID,
+		Kind: models.NotificationAPIKeysLeft, Category: string(models.NotificationCategoryAlert),
 	})
+	return err
 }
 
 // rolePlace is a place whose members, M, can get another role.

@@ -43,6 +43,9 @@ func (p Project) drop(ctx context.Context, actorID uuid.UUID) error {
 	return p.s.db.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: actorID, ProjectID: p.row.ID})
 }
 
+//nolint:unparam // an organization says the other one
+func (p Project) where() (project, org *uuid.UUID) { return &p.row.ID, nil }
+
 func (p Project) setRole(ctx context.Context, actorID uuid.UUID, to role) (*models.ProjectMember, error) {
 	return p.s.db.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: to, ProjectID: p.row.ID, ActorID: actorID})
 }
