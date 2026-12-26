@@ -211,8 +211,8 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 		t.Errorf("%d acceptances", n)
 	}
 	ana, err := f.DB.GetProjectMemberByID(t.Context(), sqlc.GetProjectMemberByIDParams{ActorID: f.ana.ID, ProjectID: f.project.ID})
-	if err != nil || ana.Role != models.ProjectRoleAdmin {
-		t.Errorf("the old owner is now %+v, %v", ana, err)
+	if err != nil || ana != nil {
+		t.Errorf("the old owner is still %+v, %v", ana, err)
 	}
 	f.wantFreshStart(t, f.project)
 	if len(f.notified(t, f.ana, models.NotificationTransferAccepted)) != 1 {

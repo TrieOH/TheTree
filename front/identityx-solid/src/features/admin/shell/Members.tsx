@@ -250,10 +250,14 @@ export function Members(props: {
                 confirm(
                   "Transfer ownership of the organization and its projects to " +
                     (item.email ?? item.actor_id) +
-                    "?",
+                    "? You will no longer be a member of it.",
                 )
               )
-                void mutate(() => transferWorkspace(orgId, item.actor_id));
+                void mutate(async () => {
+                  const moved = await transferWorkspace(orgId, item.actor_id);
+                  if (!moved.pending_transfer)
+                    location.assign("/admin/projects");
+                });
             }}
           >
             Transfer ownership

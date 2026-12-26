@@ -240,13 +240,13 @@ func (o *Operations) ListProjectMembers(ctx context.Context, projectID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	direct := make(map[uuid.UUID]bool, len(members))
-	for _, m := range members {
-		direct[m.ActorID] = true
+	direct := make(map[uuid.UUID]int, len(members))
+	for i, m := range members {
+		direct[m.ActorID] = i
 	}
 	for _, m := range orgMembers {
-		// A direct row wins: it's the role the access check uses.
-		if direct[m.ActorID] {
+		if i, ok := direct[m.ActorID]; ok {
+			members[i].Role = authz.HigherRole(&members[i].Role, m.Role)
 			continue
 		}
 		members = append(members, models.ProjectMember{
@@ -278,8 +278,42 @@ func (o *Operations) inProjectOrg(ctx context.Context, project *models.Project, 
 	return err == nil, err
 }
 
+// manageable is the direct member whose role the caller, at least an admin,
+// wants to change or take away, if they may.
+func (o *Operations) manageable(ctx context.Context, caller *models.Identity, actorID uuid.UUID, project *models.Project) (*models.ProjectMember, error) {
+	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
+	if err != nil {
+		return nil, err
+	}
+	if member == nil {
+		return nil, errs.ErrNotProjectMember
+	}
+	mine, err := o.Authz.ProjectRole(ctx, caller.Sub.ID, project)
+	if err != nil {
+		return nil, err
+	}
+	theirs, err := o.Authz.ProjectRole(ctx, actorID, project)
+	if err != nil {
+		return nil, err
+	}
+	if mine == nil || theirs == nil { // gone since they were checked
+		return nil, libauthz.ErrInsufficientRole
+	}
+	return member, authz.CheckManage(*mine, *theirs)
+}
+
 func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Identity, payload models.RemoveProjectMemberInput) error {
+	// First, so nobody outside learns who has an account, or owns the project.
+	err := o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return err
+	}
+
+	// An email without an account is one of nobody here, and answers the same.
 	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: string(payload.ActorEmail)})
+	if errors.Is(err, database.ErrNotFound) {
+		return errs.ErrNotProjectMember
+	}
 	if err != nil {
 		return err
 	}
@@ -296,33 +330,20 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Ide
 		return errs.ErrRemoveProjectOwner
 	}
 
-	err = o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleAdmin)
-	if err != nil {
-		return err
-	}
-
-	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actor.ID, ProjectID: project.ID})
-	if err != nil {
-		return err
-	}
-	if member == nil {
+	member, err := o.manageable(ctx, caller, actor.ID, project)
+	if errors.Is(err, errs.ErrNotProjectMember) {
 		// An organization member has no row here to remove: their
 		// membership is the organization's.
-		inOrg, err := o.inProjectOrg(ctx, project, actor.ID)
-		if err != nil {
-			return err
+		inOrg, orgErr := o.inProjectOrg(ctx, project, actor.ID)
+		if orgErr != nil {
+			return orgErr
 		}
 		if inOrg {
 			return errs.ErrRemoveOrgMemberFromProject
 		}
-		return errs.ErrNotProjectMember
 	}
-
-	if member.Role != models.ProjectRoleMember {
-		err = o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleOwner)
-		if err != nil {
-			return err
-		}
+	if err != nil {
+		return err
 	}
 
 	return o.removeMember(ctx, models.AuditProjectMemberRemoved, member)
@@ -373,19 +394,14 @@ func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models
 		return nil, errs.ErrCannotDemoteProjectOwner
 	}
 
-	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: in.ActorID, ProjectID: in.ProjectID})
+	member, err := o.manageable(ctx, caller, in.ActorID, project)
 	if err != nil {
 		return nil, err
 	}
-	if member == nil {
-		return nil, errs.ErrNotProjectMember
-	}
-
-	if in.Role == models.ProjectRoleOwner || member.Role == models.ProjectRoleOwner {
-		err = o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleOwner)
-		if err != nil {
-			return nil, err
-		}
+	// Nobody gives a role above their own.
+	err = o.Authz.CheckProject(ctx, in.ProjectID, in.Role)
+	if err != nil {
+		return nil, err
 	}
 
 	return o.DB.InTx(ctx, func(ctx context.Context) (*models.ProjectMember, error) {

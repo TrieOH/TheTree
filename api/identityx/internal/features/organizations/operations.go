@@ -57,6 +57,20 @@ func (o *Operations) requireMember(ctx context.Context, actorID, orgID uuid.UUID
 	return member, err
 }
 
+// manageable is the member whose role the caller, at least an admin, wants to
+// change or take away, if they may.
+func (o *Operations) manageable(ctx context.Context, caller *models.Identity, actorID, orgID uuid.UUID) (*models.OrganizationMember, error) {
+	member, err := o.requireMember(ctx, actorID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := o.requireMember(ctx, caller.Sub.ID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return member, authz.CheckManage(mine.Role, member.Role)
+}
+
 // requirePrimaryOwner lets through only the one owner on the organization
 // itself: members can also have the owner role. It gives the organization.
 func (o *Operations) requirePrimaryOwner(ctx context.Context, caller *models.Identity, orgID uuid.UUID) (*models.Organization, error) {
@@ -240,7 +254,11 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, caller *model
 		return err
 	}
 
+	// An email without an account is one of nobody here, and answers the same.
 	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: string(payload.ActorEmail)})
+	if errors.Is(err, database.ErrNotFound) {
+		return errs.ErrNotOrgMember
+	}
 	if err != nil {
 		return err
 	}
@@ -257,16 +275,9 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, caller *model
 		return errs.ErrRemoveOrgOwner
 	}
 
-	member, err := o.requireMember(ctx, actor.ID, org.ID)
+	member, err := o.manageable(ctx, caller, actor.ID, org.ID)
 	if err != nil {
 		return err
-	}
-
-	if member.Role != models.OrganizationRoleMember {
-		err = o.Authz.CheckOrg(ctx, org.ID, models.OrganizationRoleOwner)
-		if err != nil {
-			return err
-		}
 	}
 
 	return o.removeMember(ctx, models.AuditOrganizationMemberRemoved, member)
@@ -317,16 +328,14 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, caller *m
 		return nil, errs.ErrCannotDemoteOrgOwner
 	}
 
-	member, err := o.requireMember(ctx, in.ActorID, in.OrganizationID)
+	member, err := o.manageable(ctx, caller, in.ActorID, in.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
-
-	if in.Role == models.OrganizationRoleOwner || member.Role == models.OrganizationRoleOwner {
-		err = o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleOwner)
-		if err != nil {
-			return nil, err
-		}
+	// Nobody gives a role above their own.
+	err = o.Authz.CheckOrg(ctx, in.OrganizationID, in.Role)
+	if err != nil {
+		return nil, err
 	}
 
 	return o.DB.InTx(ctx, func(ctx context.Context) (*models.OrganizationMember, error) {

@@ -108,7 +108,8 @@ paths:
       description: |
         Transfers primary ownership of the organization (and all of its
         active projects) to another existing member. Requires the
-        organization's primary owner.
+        organization's primary owner, who is no longer a member of it, or of
+        its projects, afterwards.
 
         When the organization has projects, their new owner has to accept the
         project agreement first, once the platform requires it and one is
@@ -166,7 +167,8 @@ paths:
       description: |
         Removes an actor (by email) from the organization. The
         authenticated actor must be an admin or owner of the
-        organization.
+        organization, and above whoever they remove: only an owner removes
+        an admin or another owner.
       security:
         - bearerAuth: []
       parameters: !path
@@ -183,8 +185,8 @@ paths:
       summary: Update an organization member's role
       description: |
         Changes an existing organization member's role. Requires admin or
-        owner; promoting to `owner` or changing an existing `owner`'s role
-        requires an owner. Cannot change your own role or demote the primary
+        owner; promoting to `owner`, or changing the role of an admin or
+        another owner, requires an owner. Cannot change your own role or demote the primary
         organization owner.
       security:
         - bearerAuth: []
