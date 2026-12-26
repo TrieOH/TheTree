@@ -2,7 +2,7 @@
 
 ## Legal documents, project safety and a simpler workspace
 
-- **Date:** 2026-12-25
+- **Date:** 2026-12-26
 - **Tag:** identityx-ui/v0.17.0
 - **Type:** new
 - **For:** users, developers

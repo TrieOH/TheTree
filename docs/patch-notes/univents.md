@@ -2,7 +2,7 @@
 
 ## Clear terms and control over your data
 
-- **Date:** 2026-12-25
+- **Date:** 2026-12-26
 - **Tag:** univents-ui/v0.20.0
 - **Type:** new
 - **For:** users

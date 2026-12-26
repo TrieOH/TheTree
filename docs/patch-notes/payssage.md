@@ -2,7 +2,7 @@
 
 ## Your account, terms and password recovery
 
-- **Date:** 2026-12-25
+- **Date:** 2026-12-26
 - **Tag:** payssage-ui/v0.7.0
 - **Type:** new
 - **For:** users

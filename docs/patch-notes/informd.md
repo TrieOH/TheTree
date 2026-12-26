@@ -2,7 +2,7 @@
 
 ## Your account, terms and privacy
 
-- **Date:** 2026-12-25
+- **Date:** 2026-12-26
 - **Tag:** informd-ui/v0.7.0
 - **Type:** new
 - **For:** users
