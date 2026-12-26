@@ -45,7 +45,7 @@ Setup is reported as complete
 
 The specification describes the IdentityX API
     Response Status Should Be    200    ${RESPONSE}
-    Should Start With    ${RESPONSE.text}    openapi: 3.1
+    Should Match Regexp    ${RESPONSE.text}    (?m)^openapi: 3[.]1[.][0-9]+$
     Should Contain    ${RESPONSE.text}    title: IdentityX API
 
 They get Ed25519 public keys
