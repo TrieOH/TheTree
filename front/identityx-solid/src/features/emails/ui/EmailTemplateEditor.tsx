@@ -10,6 +10,8 @@ import {
   Button,
   cn,
   DropdownMenu,
+  Input,
+  Label,
   type DropdownMenuItem,
   toast,
 } from "@trieoh/ui-solid";
@@ -234,20 +236,20 @@ export function EmailTemplateEditor(props: {
     >
       <div class="border-b border-border px-4 focus-within:bg-foreground/2">
         <div class="flex items-center gap-3">
-          <label for={subjectId} class="text-xs text-muted-foreground">
+          <Label for={subjectId} class="text-xs font-normal text-muted-foreground">
             Subject
-          </label>
-          <input
+          </Label>
+          <Input
             id={subjectId}
             name="subject"
             maxlength={200}
             autocomplete="off"
             disabled={saving()}
             value={subject()}
-            aria-invalid={errors().subject ? "true" : undefined}
+            aria-invalid={!!errors().subject}
             aria-describedby={`${subjectId}-error`}
             onInput={(event) => patch({ subject: event.currentTarget.value })}
-            class="h-12 min-w-0 flex-1 bg-transparent text-sm font-medium outline-none pointer-coarse:text-base"
+            class="h-12 min-w-0 flex-1 border-0 bg-transparent px-0 font-medium shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
           />
         </div>
         <p
@@ -291,11 +293,11 @@ export function EmailTemplateEditor(props: {
                 disabled={saving()}
                 items={insertItems()}
                 trigger={(trigger) => (
-                  <button {...trigger} type="button" class={barButton}>
+                  <Button {...trigger} variant="ghost" size="sm" class={barButton}>
                     <Plus class="size-3.5" aria-hidden="true" />
                     Insert
                     <ChevronDown class="size-3" aria-hidden="true" />
-                  </button>
+                  </Button>
                 )}
               />
               <DropdownMenu
@@ -305,15 +307,16 @@ export function EmailTemplateEditor(props: {
                 disabled={saving()}
                 items={moreItems()}
                 trigger={(trigger) => (
-                  <button
+                  <Button
                     {...trigger}
-                    type="button"
+                    variant="ghost"
+                    size="sm"
                     aria-label="More options"
                     title="More options"
                     class={barButton}
                   >
                     <Ellipsis class="size-4" aria-hidden="true" />
-                  </button>
+                  </Button>
                 )}
               />
             </div>
@@ -414,9 +417,10 @@ export function EmailTemplateEditor(props: {
                 The email needs its link,{" "}
                 <code class="font-mono text-accent">{ACTION_LINK}</code>, to be
                 saved.{" "}
-                <button
-                  type="button"
-                  class="font-medium text-accent hover:underline"
+                <Button
+                  variant="link"
+                  size="sm"
+                  class="inline h-auto p-0 text-[length:inherit] text-accent"
                   onClick={() => {
                     setPane("edit");
                     // The editor can't take the text while it is hidden.
@@ -424,7 +428,7 @@ export function EmailTemplateEditor(props: {
                   }}
                 >
                   Insert it
-                </button>
+                </Button>
               </span>
             </span>
           </Show>
@@ -466,8 +470,9 @@ function WidthButton(props: {
   children: JSX.Element;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="sm"
       aria-label={props.label}
       title={props.label}
       aria-pressed={props.pressed ? "true" : "false"}
@@ -475,9 +480,9 @@ function WidthButton(props: {
       onClick={() => props.onClick()}
     >
       {props.children}
-    </button>
+    </Button>
   );
 }
 
 const barButton =
-  "inline-flex h-[var(--control-sm)] items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-expanded:bg-foreground/5 aria-expanded:text-foreground";
+  "gap-1.5 px-2.5 text-xs text-muted-foreground aria-expanded:bg-muted aria-expanded:text-foreground";

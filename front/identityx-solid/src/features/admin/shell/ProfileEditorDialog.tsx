@@ -188,9 +188,10 @@ export function ProfileEditorDialog(props: {
           <div class="flex items-center justify-between">
             <span class="font-medium">Profile photo</span>
             <Show when={photo()}>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:text-destructive disabled:opacity-50"
+              <Button
+                variant="ghost"
+                size="sm"
+                class="gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-destructive"
                 disabled={busy()}
                 onClick={() => {
                   clearPreview();
@@ -199,7 +200,7 @@ export function ProfileEditorDialog(props: {
               >
                 <Trash class="size-3.5" aria-hidden="true" />
                 Remove
-              </button>
+              </Button>
             </Show>
           </div>
           <input

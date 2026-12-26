@@ -170,14 +170,15 @@ export function InvitePage() {
                         {busy() ? "Accepting…" : "Accept invitation"}
                       </Button>
                       <div class="flex items-center justify-between gap-2 pt-1 text-xs">
-                        <button
-                          type="button"
+                        <Button
+                          variant="link"
+                          size="sm"
                           onClick={() => void switchAccount()}
-                          class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                          class="gap-1 px-0 text-xs font-normal text-muted-foreground hover:text-foreground"
                         >
                           <LogOut class="size-3.5" aria-hidden="true" />
                           Switch account
-                        </button>
+                        </Button>
                         <Link
                           to="/auth/resend-verification"
                           class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"

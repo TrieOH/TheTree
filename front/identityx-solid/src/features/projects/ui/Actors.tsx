@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/solid-router";
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import type { Actor, ActorProfile } from "@trieoh/identityx-api/schemas";
-import { Avatar, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
+import { Avatar, Button, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
 import { createSignal, createMemo, Show } from "solid-js";
 
 import Ban from "~icons/lucide/ban";
@@ -10,7 +10,7 @@ import Key from "~icons/lucide/key-round";
 import Lock from "~icons/lucide/lock";
 import Box from "~icons/lucide/box";
 import { Logo } from "@/features/home/Brand";
-import { previewButton, serviceIcon } from "@/features/home/PreviewUI";
+import { serviceIcon } from "@/features/home/PreviewUI";
 
 import { formatShortDate as date } from "@trieoh/shared-utils";
 import { Records } from "@/features/admin/shell/Records";
@@ -89,7 +89,7 @@ export function Actors(props: {
             aria-label="Filter by actor type"
             placeholder="All actors"
             searchable={false}
-            class="w-36"
+            class="w-36 max-sm:flex-1"
             shape="soft"
             options={[
               { value: "", label: "All actors" },
@@ -169,13 +169,15 @@ export function Actors(props: {
               align="end"
               class="space-y-2 break-all p-4 font-body text-sm"
               trigger={(trigger) => (
-                <button
+                <Button
                   {...trigger}
-                  class={cn(previewButton, "grid w-8 place-items-center")}
+                  variant="ghost"
+                  size="icon"
+                  class="text-muted-foreground aria-expanded:bg-muted"
                   aria-label={"Details for " + displayName(actor)}
                 >
                   <More class="size-4" />
-                </button>
+                </Button>
               )}
             >
               <strong>{displayName(actor)}</strong>

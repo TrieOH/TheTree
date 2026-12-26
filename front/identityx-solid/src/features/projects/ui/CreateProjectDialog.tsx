@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import type { LegalLanguage } from "@trieoh/identityx-api/schemas";
 import { Checkbox, InputLabel, ToggleGroup, toast } from "@trieoh/ui-solid";
@@ -137,10 +138,10 @@ export function CreateProjectDialog(props: {
           {(doc) => (
             <div class="overflow-hidden rounded-xl border border-border bg-background/60 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
-                <a
-                  href="/legal/project_agreement"
+                <Link
+                  to="/legal/$kind"
+                  params={{ kind: "project_agreement" }}
                   target="_blank"
-                  rel="noreferrer"
                   class="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-accent"
                 >
                   Project Agreement
@@ -148,7 +149,7 @@ export function CreateProjectDialog(props: {
                     v{doc().version}
                   </span>
                   <ExternalLink class="size-3" aria-hidden="true" />
-                </a>
+                </Link>
                 <Show when={doc().languages.length > 1}>
                   <ToggleGroup<LegalLanguage>
                     ariaLabel="Agreement language"

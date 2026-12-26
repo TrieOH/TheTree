@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/solid-router";
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import type { Project } from "@trieoh/identityx-api/schemas";
-import { Avatar, Popover } from "@trieoh/ui-solid";
+import { Avatar, Button, Popover } from "@trieoh/ui-solid";
 import { For, Show } from "solid-js";
 import Check from "~icons/lucide/check";
 import ChevronDown from "~icons/lucide/chevron-down";
@@ -23,15 +23,16 @@ export function ProjectSwitcher(props: {
       trigger={(trigger) => (
         // Pulled left by its own padding, so the name starts where it does on
         // pages that show plain text here.
-        <button
+        <Button
           {...trigger}
-          class="-ml-1.5 flex h-9 min-w-0 items-center gap-2 rounded-lg px-1.5 pointer-coarse:h-11 hover:bg-foreground/5 aria-expanded:bg-muted sm:-ml-2.5 sm:px-2.5"
+          variant="ghost"
+          class="-ml-1.5 min-w-0 shrink gap-2 px-1.5 font-normal aria-expanded:bg-muted sm:-ml-2.5 sm:px-2.5"
           aria-label={"Switch project, " + props.project.name}
         >
           <Layers class="size-4 shrink-0 text-accent" />
           <span class="truncate">{props.project.name}</span>
           <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" />
-        </button>
+        </Button>
       )}
     >
       {(close) => (

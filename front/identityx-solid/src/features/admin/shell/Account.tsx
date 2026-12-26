@@ -6,7 +6,6 @@ import {
   organizationsQueryOptions,
 } from "@/features/organizations/api";
 import { projectsQueryOptions } from "@/features/projects/api";
-import Search from "~icons/lucide/search";
 import ChevronDown from "~icons/lucide/chevron-down";
 import Building from "~icons/lucide/building-2";
 import { Link } from "@tanstack/solid-router";
@@ -17,6 +16,7 @@ import {
   Button,
   cn,
   Popover,
+  SearchInput,
   toast,
 } from "@trieoh/ui-solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
@@ -112,11 +112,12 @@ export function Account(props: {
           const label = () =>
             props.organizationId ? `Org. ${orgName()}` : "Personal";
           return (
-            <button
+            <Button
               {...trigger}
+              variant="ghost"
               aria-label="Account menu"
               title={props.organizationId ? orgName() : personalName()}
-              class="group flex h-10 shrink-0 items-center gap-1.5 rounded-full pl-1.5 pr-2.5 transition-colors hover:bg-foreground/5 aria-expanded:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-accent"
+              class="group h-10 shrink-0 gap-1.5 rounded-full pl-1.5 pr-2.5 aria-expanded:bg-muted"
             >
               <Show when={props.organizationId} fallback={personalAvatar()}>
                 <OrganizationAvatar
@@ -131,7 +132,7 @@ export function Account(props: {
                 {label()}
               </span>
               <ChevronDown class="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180" />
-            </button>
+            </Button>
           );
         }}
       >
@@ -182,17 +183,13 @@ export function Account(props: {
                   </span>
                 </div>
                 <Show when={items().length > 5}>
-                  <label class="mx-1 mb-2 flex items-center gap-2 rounded-lg border border-border bg-foreground/5 px-2.5 focus-within:border-accent">
-                    <Search class="size-4 shrink-0 text-muted-foreground" />
-                    <input
-                      type="search"
-                      aria-label="Search organizations"
-                      placeholder="Search by name or @slug"
-                      class="h-9 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm"
-                      value={filter()}
-                      onInput={(event) => setFilter(event.currentTarget.value)}
-                    />
-                  </label>
+                  <SearchInput
+                    aria-label="Search organizations"
+                    placeholder="Search by name or @slug"
+                    class="mb-2 px-1"
+                    value={filter()}
+                    onInput={(event) => setFilter(event.currentTarget.value)}
+                  />
                 </Show>
               </Show>
               <div class="max-h-[min(15rem,30dvh)] overflow-y-auto overscroll-contain">

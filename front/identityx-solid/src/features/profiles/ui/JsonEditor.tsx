@@ -41,10 +41,11 @@ export function JsonEditor(props: {
             }
           >
             {(found) => (
-              <button
-                type="button"
+              <Button
+                variant="link"
+                size="sm"
                 title="Go to this line"
-                class="inline-flex items-start gap-1.5 text-left text-destructive hover:underline"
+                class="h-auto items-start justify-start gap-1.5 p-0 text-left text-xs font-normal whitespace-normal text-destructive"
                 onClick={() => editor?.goTo(found().offset)}
               >
                 <CircleAlert
@@ -55,7 +56,7 @@ export function JsonEditor(props: {
                   <span class="font-medium">Line {found().line}:</span>{" "}
                   {found().message}
                 </span>
-              </button>
+              </Button>
             )}
           </Show>
         </div>

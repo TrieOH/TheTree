@@ -6,8 +6,8 @@ import { useQuery } from "@trieoh/front-core-solid";
 import {
   Badge,
   Button,
-  cn,
   EmptyState,
+  Label,
   Switch,
   toast,
 } from "@trieoh/ui-solid";
@@ -284,20 +284,16 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                           const added = () =>
                             fields().some((item) => item.key === preset.key);
                           return (
-                            <button
-                              type="button"
+                            <Button
+                              variant="outline"
+                              size="sm"
                               disabled={saving() || added()}
-                              class={cn(
-                                "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs transition-colors",
-                                added()
-                                  ? "border-border/60 bg-muted/40 text-muted-foreground/50"
-                                  : "border-border bg-card text-muted-foreground hover:border-accent/60 hover:bg-accent/10 hover:text-accent",
-                              )}
+                              class="shrink-0 gap-1 px-2.5 text-xs font-normal"
                               onClick={() => addPreset(preset)}
                             >
                               <Plus class="size-3" aria-hidden="true" />
                               {preset.title}
-                            </button>
+                            </Button>
                           );
                         }}
                       </For>
@@ -347,14 +343,17 @@ export function ProjectProfilesPage(props: { projectId: string }) {
               </Show>
 
               <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/30 px-4 py-3">
-                <label class="inline-flex cursor-pointer items-center gap-2.5 text-xs font-medium has-disabled:cursor-not-allowed">
+                <div class="flex items-center gap-2.5">
                   <Switch
+                    id="schema-active"
                     checked={active()}
                     disabled={saving()}
                     onChange={setDraftActive}
                   />
-                  {active() ? "Schema active" : "Schema inactive"}
-                </label>
+                  <Label for="schema-active" class="cursor-pointer text-xs">
+                    {active() ? "Schema active" : "Schema inactive"}
+                  </Label>
+                </div>
                 <div class="flex items-center gap-2">
                   <Show when={isDirty()}>
                     <Button

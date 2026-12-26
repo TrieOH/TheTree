@@ -61,7 +61,7 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
                 <Combobox
                   aria-label="Filter by status"
                   placeholder="All statuses"
-                  class="w-36"
+                  class="w-36 max-sm:flex-1"
                   options={statusFilterOptions}
                   value={statusFilter()}
                   onChange={(value) => setStatusFilter(value ?? "")}

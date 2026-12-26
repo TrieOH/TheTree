@@ -9,7 +9,7 @@ import {
 } from "@trieoh/identityx-api";
 import type { Organization } from "@trieoh/identityx-api/schemas";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { Button, cn, Dialog, InputLabel, Skeleton, toast } from "@trieoh/ui-solid";
+import { Button, Dialog, InputLabel, Label, Skeleton, Switch, toast } from "@trieoh/ui-solid";
 import { createSignal, For, Show } from "solid-js";
 import ExternalLink from "~icons/lucide/external-link";
 import Github from "~icons/lucide/github";
@@ -208,36 +208,21 @@ export function OrganizationSettings(props: { org: Organization }) {
             max={39}
           />
 
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/40 px-3.5 py-3">
-            <div class="space-y-0.5">
-              <p class="text-xs font-medium text-foreground">
+          <div class="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 px-3.5 py-3">
+            <div class="min-w-0 space-y-0.5">
+              <Label for="organization-public" class="text-xs">
                 Public organization
-              </p>
+              </Label>
               <p class="text-xs text-muted-foreground">
                 Allow anyone to view this organization&apos;s public page and
                 projects.
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isPublic() ? "true" : "false"}
-              aria-label="Public organization"
-              onClick={() => setDraftPublic(!isPublic())}
-              class={cn(
-                "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors",
-                isPublic()
-                  ? "border-accent/40 bg-accent"
-                  : "border-border bg-muted",
-              )}
-            >
-              <span
-                class={cn(
-                  "inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform",
-                  isPublic() ? "translate-x-4" : "translate-x-0.5",
-                )}
-              />
-            </button>
+            <Switch
+              id="organization-public"
+              checked={isPublic()}
+              onChange={setDraftPublic}
+            />
           </div>
 
           <Show when={org().visibility === "public"}>

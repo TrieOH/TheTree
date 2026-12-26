@@ -149,7 +149,7 @@ export function Invitations(props: {
                   value={roleFilter()}
                   onChange={setRoleFilter}
                   options={roleFilterOptions}
-                  class="w-34"
+                  class="w-36 max-sm:flex-1"
                 />
               </Show>
             }

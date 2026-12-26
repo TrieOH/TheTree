@@ -50,12 +50,14 @@ export function Inbox() {
       }}
       class="overflow-hidden p-0 font-body text-sm"
       trigger={(trigger) => (
-        <button
+        <Button
           {...trigger}
+          variant="ghost"
+          size="icon"
           aria-label={
             count() > 0 ? `Notifications (${count()} unread)` : "Notifications"
           }
-          class="relative grid size-9 place-items-center rounded-full text-muted-foreground pointer-coarse:size-11 transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          class="relative rounded-full text-muted-foreground"
         >
           <Bell class="size-4" aria-hidden="true" />
           <Show when={count() > 0}>
@@ -63,7 +65,7 @@ export function Inbox() {
               {count() > 9 ? "9+" : count()}
             </span>
           </Show>
-        </button>
+        </Button>
       )}
     >
       <div class="flex flex-col">

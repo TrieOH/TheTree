@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Switch } from "@trieoh/ui-solid";
+import { Label, Switch } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId, Show } from "solid-js";
 import { describeFailure } from "@/features/admin/shell/LoadError";
 import LoaderCircle from "~icons/lucide/loader-circle";
@@ -49,15 +49,15 @@ export function SettingToggle(props: {
       }
       title={
         // Covers the row, so there is no need to aim at the switch.
-        <label
+        <Label
           for={id}
           class={
-            "after:absolute after:inset-0 after:content-[''] " +
+            "text-[length:inherit] font-semibold after:absolute after:inset-0 after:content-[''] " +
             (saving() ? "after:cursor-wait" : "after:cursor-pointer")
           }
         >
           {props.title}
-        </label>
+        </Label>
       }
       description={
         <>

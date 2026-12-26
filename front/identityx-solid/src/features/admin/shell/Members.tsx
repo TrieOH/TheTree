@@ -249,11 +249,13 @@ export function Members(props: {
             ariaLabel={"Change role for " + (item.email ?? item.actor_id)}
             class="p-1 font-body text-xs"
             trigger={(trigger) => (
-              <button
+              <Button
                 {...trigger}
-                type="button"
+                variant="outline"
+                size="sm"
+                shape="pill"
                 disabled={busy()}
-                class="inline-flex h-6.5 items-center gap-1.5 rounded-full pointer-coarse:h-9 border border-border bg-muted/70 px-2.5 text-xs font-medium capitalize text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                class="h-6.5 gap-1.5 bg-muted/70 px-2.5 text-xs capitalize pointer-coarse:h-9"
               >
                 <RoleIcon role={item.role} />
                 {item.role}
@@ -261,16 +263,17 @@ export function Members(props: {
                   class="size-3 text-muted-foreground"
                   aria-hidden="true"
                 />
-              </button>
+              </Button>
             )}
           >
             {(close) => (
               <div class="flex flex-col gap-0.5">
                 <For each={canEditRole() ? roleOptions() : []}>
                   {(opt) => (
-                    <button
-                      type="button"
-                      class="flex min-h-8 items-center justify-between rounded-md px-2.5 text-left capitalize hover:bg-muted pointer-coarse:min-h-11"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="justify-between px-2.5 text-xs font-normal capitalize"
                       onClick={() => {
                         close();
                         if (
@@ -287,7 +290,7 @@ export function Members(props: {
                       <Show when={opt.value === item.role}>
                         <span class="size-1.5 rounded-full bg-accent" />
                       </Show>
-                    </button>
+                    </Button>
                   )}
                 </For>
                 <Show when={canEditRole() && transferTo()}>
@@ -295,9 +298,10 @@ export function Members(props: {
                 </Show>
                 <Show when={transferTo()}>
                   {(organizationId) => (
-                    <button
-                      type="button"
-                      class="flex min-h-8 items-center rounded-md px-2.5 text-left hover:bg-muted pointer-coarse:min-h-11"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="justify-start px-2.5 text-xs font-normal"
                       onClick={() => {
                         const target = organizationId();
                         close();
@@ -305,7 +309,7 @@ export function Members(props: {
                       }}
                     >
                       Transfer ownership…
-                    </button>
+                    </Button>
                   )}
                 </Show>
               </div>
@@ -442,7 +446,7 @@ export function Members(props: {
               <Combobox
                 aria-label="Filter by role"
                 placeholder="All roles"
-                class="w-36"
+                class="w-36 max-sm:flex-1"
                 options={roleFilterOptions}
                 value={roleFilter()}
                 onChange={(value) => setRoleFilter(value ?? "")}
