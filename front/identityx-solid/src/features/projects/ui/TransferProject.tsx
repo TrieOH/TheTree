@@ -87,14 +87,20 @@ export function TransferProject(props: { project: Project }) {
         label: `${org.name} (@${org.slug})`,
       })) ?? []),
   ];
-  const destinationLabel = () => {
+  const transferDescription = () => {
     const destination = target();
-    const newOwner = person()?.name;
+    const newOwner = person()?.name ?? "another account";
     const organization = orgs().data?.find((org) => org.id === destination);
     return Match.value(destination).pipe(
-      Match.when("personal", () => "your personal account"),
-      Match.when("other", () => newOwner ?? "another account"),
-      Match.orElse(() => organization?.name ?? "that organization"),
+      Match.when("personal", () =>
+        "Transfer this project to your personal account? You will own it directly. Organization membership will no longer grant access.",
+      ),
+      Match.when("other", () =>
+        `Transfer this project to ${newOwner}? Once the transfer is complete, you will no longer be a project member and will lose access.`,
+      ),
+      Match.orElse(() => {
+        return `Transfer this project to ${organization?.name ?? "that organization"}? Once the transfer is complete, your access will depend on your role in that organization.`;
+      }),
     );
   };
 
@@ -210,7 +216,7 @@ export function TransferProject(props: { project: Project }) {
             if (!open) setConfirmTransfer(false);
           }}
           title={`Transfer "${props.project.name}"?`}
-          description={`Transfer this project to ${destinationLabel()}? You may lose access depending on your role there.`}
+          description={transferDescription()}
           footer={
             <>
               <Button

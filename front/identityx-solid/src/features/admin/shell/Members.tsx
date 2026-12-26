@@ -1,4 +1,5 @@
 import { changeMemberRole, transferWorkspace } from "../api/membership";
+import { canManageMember } from "./member-permissions";
 import { MemberIdentity } from "./MemberIdentity";
 import { invitationKeys } from "../api/query-keys";
 import { Invitations } from "./Invitations";
@@ -132,12 +133,9 @@ export function Members(props: {
       setBusy(false);
     }
   }
-  const canRemove = (item: MemberItem) =>
-    manager() &&
+  const canManage = (item: MemberItem) =>
     Boolean(props.projectId || props.organizationId) &&
-    !isInherited(item) &&
-    item.actor_id !== currentActorId() &&
-    item.role.toLowerCase() !== "owner";
+    canManageMember(me(), item, props.ownerId);
 
   const filteredData = createMemo(() => {
     const role = roleFilter();
@@ -206,14 +204,6 @@ export function Members(props: {
   );
 
   const roleCell = (item: MemberItem) => {
-    const canEditRole = () =>
-      Boolean(
-        manager() &&
-        item.actor_id !== currentActorId() &&
-        !isInherited(item) &&
-        props.ownerId !== item.actor_id &&
-        (item.role !== "owner" || me()?.role === "owner"),
-      );
     const transferTo = () =>
       props.ownerId === currentActorId() && item.actor_id !== currentActorId()
         ? props.organizationId
@@ -227,7 +217,7 @@ export function Members(props: {
     return (
       <div class="flex flex-wrap items-center gap-1.5">
         <Show
-          when={canEditRole() || transferTo()}
+          when={canManage(item) || transferTo()}
           fallback={
             <Badge
               variant={roleVariant(item.role)}
@@ -264,7 +254,7 @@ export function Members(props: {
           >
             {(close) => (
               <div class="flex flex-col gap-0.5">
-                <For each={canEditRole() ? roleOptions() : []}>
+                <For each={canManage(item) ? roleOptions() : []}>
                   {(opt) => (
                     <Button
                       variant="ghost"
@@ -289,7 +279,7 @@ export function Members(props: {
                     </Button>
                   )}
                 </For>
-                <Show when={canEditRole() && transferTo()}>
+                <Show when={canManage(item) && transferTo()}>
                   <div class="my-0.5 h-px bg-border" />
                 </Show>
                 <Show when={transferTo()}>
@@ -366,7 +356,7 @@ export function Members(props: {
                 {date(item.joined_at)}
               </span>
             </span>
-            <Show when={canRemove(item)}>
+            <Show when={canManage(item)}>
               <Button
                 size="sm"
                 variant="ghost"
@@ -490,7 +480,7 @@ export function Members(props: {
               header: "",
               class: "w-px whitespace-nowrap text-right",
               cell: (item) => (
-                <Show when={canRemove(item)}>
+                <Show when={canManage(item)}>
                   <Button
                     size="sm"
                     variant="ghost"
