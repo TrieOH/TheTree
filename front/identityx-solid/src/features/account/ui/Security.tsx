@@ -1,4 +1,6 @@
 import { postLogoutAll } from "@trieoh/identityx-api";
+import { auditKeys, fetchMyAuditLog } from "@/features/audit/api";
+import { AuditLogSection } from "@/features/audit/ui/AuditLogSection";
 import { Button, toast } from "@trieoh/ui-solid";
 import { signedOut } from "../api/session";
 import { SettingRow } from "./SettingRow";
@@ -33,6 +35,12 @@ export function Security() {
           Sign out everywhere
         </Button>
       </SettingRow>
+      <AuditLogSection
+        title="Account activity"
+        description="Recent security events on your account."
+        queryKey={auditKeys.my()}
+        fetcher={fetchMyAuditLog}
+      />
     </>
   );
 }

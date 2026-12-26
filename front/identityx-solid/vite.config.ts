@@ -15,7 +15,16 @@ export default defineConfig(({ command, mode }) => {
       ...(mode === "test" ? [] : [cloudflare()]),
       tailwindcss(),
       Icons({ compiler: "solid" }),
-      tanstackRouter({ target: "solid", autoCodeSplitting: true }),
+      tanstackRouter({
+        target: "solid",
+        autoCodeSplitting: true,
+        codeSplittingOptions: {
+          // Load each admin page and its data dependencies in the same request.
+          splitBehavior: ({ routeId }) => routeId.startsWith("/admin/")
+            ? [["loader", "component"], ["errorComponent"], ["notFoundComponent"]]
+            : undefined,
+        },
+      }),
       solid({ start: true, diagnostics: true }),
     ],
     server: { port: 3000, strictPort: true },

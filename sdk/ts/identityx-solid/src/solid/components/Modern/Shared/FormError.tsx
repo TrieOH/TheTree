@@ -8,7 +8,7 @@ export function FormError(props: FormErrorProps) {
     <Show when={props.message}>
       <p
         id={props.id}
-        class={`text-[11px] font-medium text-destructive tracking-tight leading-none px-1 mt-1.5 ${props.class ?? ""}`}
+        class={`mt-1.5 border-l-2 border-destructive pl-2 text-xs font-medium text-foreground ${props.class ?? ""}`}
       >
         {props.message}
       </p>

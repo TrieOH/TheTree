@@ -12,7 +12,6 @@ export type PendingImage = File | "" | undefined;
 export function resolvePendingImage(
   pending: PendingImage,
   currentUrl?: string | null,
-  field = "pfpUrl",
 ): Promise<string | undefined> {
   if (pending === undefined) return Promise.resolve(currentUrl || undefined);
   if (pending === "") return Promise.resolve("");
@@ -22,7 +21,7 @@ export function resolvePendingImage(
       const processed = yield* Effect.tryPromise(() =>
         createSquareWebpThumbnail(pending),
       );
-      return yield* uploadImageEffect(processed, field);
+      return yield* uploadImageEffect(processed);
     }).pipe(
       Effect.tapError((err) =>
         Effect.sync(() => {

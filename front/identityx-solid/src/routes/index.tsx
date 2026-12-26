@@ -112,7 +112,7 @@ function Home() {
 
           <nav
             class="hidden items-center gap-1 text-muted-foreground home-md:flex home-lg:justify-self-center home-lg:gap-2"
-            aria-label="On this page"
+            aria-label="Main"
           >
             {["Product", "Quickstart", "SDKs", "FAQ"].map((section) => (
               <a
@@ -122,6 +122,12 @@ function Home() {
                 {section}
               </a>
             ))}
+            <Link
+              class="whitespace-nowrap rounded-md px-2.5 py-2 transition-colors hover:bg-foreground/5 hover:text-foreground home-lg:px-3.5"
+              to="/introspect"
+            >
+              Introspect
+            </Link>
           </nav>
 
           <div class="flex shrink-0 items-center justify-end gap-1.5 home-sm:gap-2.5 home-lg:gap-3">
@@ -162,7 +168,7 @@ function Home() {
         {open() && (
           <nav
             id="sections"
-            aria-label="On this page"
+            aria-label="Main"
             class="border-t border-border bg-card px-4 py-3 shadow-lg home-md:hidden"
           >
             <div class="grid gap-1">
@@ -175,6 +181,12 @@ function Home() {
                   {section}
                 </a>
               ))}
+              <Link
+                class="rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+                to="/introspect"
+              >
+                Introspect
+              </Link>
             </div>
             <div class="mt-3 flex flex-col gap-2 border-t border-border pt-3 home-sm:hidden">
               {!signedIn() && (
@@ -288,10 +300,18 @@ function Home() {
       </main>
       <footer class={cn(pageRow, "border-t border-border py-9")}>
         <Brand />
-        <DestLink view="signup" class={action({ variant: "primary" })}>
-          {signedIn() ? "Dashboard" : "Get started"}{" "}
-          <ArrowRight width={18} height={18} aria-hidden="true" />
-        </DestLink>
+        <div class="flex items-center gap-3 home-sm:gap-6">
+          <Link
+            to="/introspect"
+            class="rounded-md py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Introspect
+          </Link>
+          <DestLink view="signup" class={action({ variant: "primary" })}>
+            {signedIn() ? "Dashboard" : "Get started"}{" "}
+            <ArrowRight width={18} height={18} aria-hidden="true" />
+          </DestLink>
+        </div>
       </footer>
     </div>
   );

@@ -7,36 +7,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("converts the avatar to the configured format and publishes its key after PUT", async () => {
+it("converts the avatar to the configured format and returns the key from the Worker", async () => {
   vi.stubGlobal("createImageBitmap", async () => ({ width: 64, height: 64, close() {} }));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext")
     .mockReturnValue({ drawImage() {} } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob")
     .mockImplementation((callback, type) => callback(new Blob(["png"], { type })));
 
-  const key = "/storage/avatars/photo.png";
-  const uploadUrl = "https://bucket.example/photos/photo.png?X-Amz-Signature=test";
+  const key = "avatars/photo.png";
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response())
-    .mockResolvedValueOnce(Response.json({ allowedTypes: ["image/png"] }, { status: 415 }))
-    .mockResolvedValueOnce(Response.json({
-      approved: true,
-      key,
-      uploadUrl,
-      headers: { "Content-Type": "image/png", "x-amz-checksum-sha256": "digest" },
-    }));
+    .mockResolvedValueOnce(Response.json({ allowedTypes: ["image/png"] }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ approved: true, key }));
   vi.stubGlobal("fetch", fetch);
 
-  await expect(uploadImage(new Blob(["webp"], { type: "image/webp" }))).resolves.toBe(key);
+  await expect(uploadImage(new Blob(["webp"], { type: "image/webp" }))).resolves.toBe("/storage/" + key);
   const [, preprocess] = fetch.mock.calls[1];
   expect(((preprocess.body as FormData).get("file") as File).type).toBe("image/png");
-  const [url, put] = fetch.mock.calls[2];
-  expect(url).toBe(uploadUrl);
-  expect(put).toMatchObject({
-    method: "PUT",
-    credentials: "omit",
-    headers: { "Content-Type": "image/png", "x-amz-checksum-sha256": "digest" },
-  });
-  expect((put.body as Blob).type).toBe("image/png");
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(preprocess.method).toBe("POST");
 });
 
 

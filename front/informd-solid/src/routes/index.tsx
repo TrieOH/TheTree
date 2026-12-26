@@ -1,5 +1,9 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { Schema, createSchema } from "@trieoh/front-core-solid";
+import {
+  Schema,
+  createSchema,
+  useSignUpDocuments,
+} from "@trieoh/front-core-solid";
 import { ModernAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { toast } from "@trieoh/ui-solid";
 import { useAuthActions } from "@/features/auths/hooks/use-auth-actions";
@@ -18,6 +22,11 @@ export const Route = createFileRoute("/")({
 });
 
 function AuthPage() {
+  const signup = useSignUpDocuments({
+    locale: "en",
+    projectId: import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID,
+    urls: { terms: "/terms", privacy_policy: "/privacy" },
+  });
   const search = Route.useSearch();
   const { handleLoginSuccess } = useAuthActions();
 
@@ -36,12 +45,15 @@ function AuthPage() {
   // in after a sign up), like the React page did with SignIn/SignUp.
   // No OAuth providers: Informd has no OAuth callback route.
   return (
-    <main class="flex h-screen items-center justify-center py-2">
+    <main class="flex h-screen items-center justify-center px-4 py-2">
       <ModernAuth
         as="div"
         locale="en"
         initialView="signin"
         providers={[]}
+        legalDocumentsState={signup.state()}
+        legalDocuments={signup.documents()}
+        onLegalDocumentsChanged={signup.refresh}
         compact
         onLoginSuccess={onLoginSuccess}
         onSignUpSuccess={onSignUpSuccess}

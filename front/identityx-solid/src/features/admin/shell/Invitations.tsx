@@ -22,13 +22,13 @@ import {
 import { createSignal, For, Show } from "solid-js";
 import Clock from "~icons/lucide/clock";
 import Mail from "~icons/lucide/mail";
-import RefreshCw from "~icons/lucide/refresh-cw";
 import Send from "~icons/lucide/send";
 import Trash2 from "~icons/lucide/trash-2";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { invitationKeys } from "../api/query-keys";
 import { AdminEmptyState } from "./AdminEmptyState";
 import { httpMessage, httpStatus } from "./errors";
+import { LoadError } from "./LoadError";
 
 const MAX_PENDING_INVITATIONS = 50;
 
@@ -126,22 +126,11 @@ export function Invitations(props: {
         <Show
           when={!query().isError}
           fallback={
-            <div
-              role="alert"
-              class="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card px-6 py-10 text-center"
-            >
-              <p class="text-sm text-destructive">
-                Could not load invitations.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void query().refetch()}
-              >
-                <RefreshCw class="size-3.5" aria-hidden="true" />
-                Try again
-              </Button>
-            </div>
+            <LoadError
+              what="invitations"
+              error={query().error}
+              onRetry={() => void query().refetch()}
+            />
           }
         >
           <PaginatedContainer<Invitation>
@@ -160,7 +149,7 @@ export function Invitations(props: {
                   value={roleFilter()}
                   onChange={setRoleFilter}
                   options={roleFilterOptions}
-                  class="w-34"
+                  class="w-36 max-sm:flex-1"
                 />
               </Show>
             }

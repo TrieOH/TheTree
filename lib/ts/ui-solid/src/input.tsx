@@ -2,6 +2,7 @@ import { shapeClass, type Shape } from "./lib/shape";
 import type { JSX } from "@solidjs/web";
 import { Show, createEffect, createSignal, onSettled, untrack } from "solid-js";
 import { cn } from "./lib/cn";
+import { controlHeight } from "./lib/control";
 
 export interface InputProps {
   shape?: Shape;
@@ -51,8 +52,11 @@ export interface InputProps {
   onKeyDown?: JSX.EventHandler<HTMLInputElement, KeyboardEvent>;
 }
 
-const fieldBase =
-  "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+// 16px text on touch screens: iOS zooms the page into any field with less.
+const fieldBase = cn(
+  controlHeight.md,
+  "flex w-full rounded-md border border-input bg-background px-3 py-1 text-sm pointer-coarse:text-base shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+);
 
 export const underlineFieldClass =
   "rounded-b-none border-0 border-b border-input bg-transparent shadow-none focus:border-primary focus:shadow-[inset_0_-1px_var(--primary)] focus-visible:ring-0 focus-visible:ring-offset-0 aria-invalid:border-destructive aria-invalid:focus:border-destructive aria-invalid:focus:shadow-[inset_0_-1px_var(--destructive)]";

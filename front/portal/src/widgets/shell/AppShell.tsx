@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/solid-router";
 import { cn } from "@trieoh/ui-solid";
-import { Dynamic, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { For, Show, createEffect, createMemo } from "solid-js";
 import BookIcon from "~icons/lucide/book-open";
 import BoxesIcon from "~icons/lucide/boxes";
@@ -40,8 +40,8 @@ function ThemeToggle() {
       class={cn("grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground", focus)}
       onClick={() => setTheme(dark() ? "light" : "dark")}
     >
-      <Show when={dark()} fallback={<MoonIcon class="size-[19px]" />}>
-        <SunIcon class="size-[19px]" />
+      <Show when={dark()} fallback={<MoonIcon class="size-4.75" />}>
+        <SunIcon class="size-4.75" />
       </Show>
     </button>
   );
@@ -86,7 +86,7 @@ function SectionBar(props: { path: string }) {
           bar = element;
         }}
         aria-label="In this section"
-        class="relative flex h-12 items-center gap-1 overflow-x-auto border-b border-border bg-background px-3 [scrollbar-width:none] sm:px-5 lg:sticky lg:top-14 lg:z-20"
+        class="relative flex h-12 items-center gap-1 overflow-x-auto border-b border-border bg-background px-3 scrollbar-none sm:px-5 lg:sticky lg:top-14 lg:z-20"
       >
         <For each={tabs().start} keyed={(tab) => tab.label}>{(tab) => <TabLink tab={tab()} />}</For>
         <span class="min-w-3 flex-1" />
@@ -107,7 +107,7 @@ export function AppShell(props: { children: JSX.Element }) {
       {/* Above the bottom bar, since the search opens from here and covers everything. */}
       <header class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-background px-4 sm:px-5 lg:gap-3">
         <Link to="/" class={cn("mr-2 flex items-center gap-2.5 rounded-md font-heading text-[18px] font-bold tracking-[-0.045em]", focus)}>
-          <Mark class="size-[26px]" />
+          <Mark class="size-6.5" />
           Portal
         </Link>
         <nav aria-label="Portal" class="flex gap-0.5 max-lg:hidden">
@@ -144,20 +144,23 @@ export function AppShell(props: { children: JSX.Element }) {
         class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-card px-1 pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <For each={SECTIONS}>
-          {(item) => (
-            <Link
-              to={item.to as never}
-              aria-current={section() === item.id ? "true" : undefined}
-              class={cn(
-                "flex h-[68px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium",
-                focus,
-                section() === item.id ? "text-foreground [&>svg]:text-accent" : "text-muted-foreground",
-              )}
-            >
-              <Dynamic component={ICONS[item.id]} class="size-[21px]" />
-              {item.label}
-            </Link>
-          )}
+          {(item) => {
+            const Icon = ICONS[item.id];
+            return (
+              <Link
+                to={item.to as never}
+                aria-current={section() === item.id ? "true" : undefined}
+                class={cn(
+                  "flex h-17 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium",
+                  focus,
+                  section() === item.id ? "text-foreground [&>svg]:text-accent" : "text-muted-foreground",
+                )}
+              >
+                <Icon class="size-5.25" />
+                {item.label}
+              </Link>
+            );
+          }}
         </For>
       </nav>
     </div>

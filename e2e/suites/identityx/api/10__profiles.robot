@@ -93,9 +93,10 @@ A stricter schema flags existing profiles as outdated
     And a user signed in to that project
     And they have the full name "Jane Doe" and a handle
     When the owner starts requiring an age as well
-    And the owner lists the outdated profiles
+    # Profiles migrate on read. The list only contains already flagged profiles.
     Then their profile is flagged as outdated
-    And their profile is in the list
+    When the owner lists the outdated profiles
+    Then their profile is in the list
 
 Project users cannot list outdated profiles
     Given a signed-in user who owns a project

@@ -14,12 +14,13 @@ import {
   TanStackQueryProvider,
 } from "@trieoh/front-core-solid";
 import type { RouterSession } from "@trieoh/front-core-solid";
-import { initBrowserTracing } from "@trieoh/front-core/tracing/browser";
+import { startBrowserTracing } from "@trieoh/front-core/tracing";
 import { AuthProvider, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { onSettled, untrack } from "solid-js";
 import { AuthActionPage } from "@/features/auths/ui/AuthActionPage";
 import { bffTransport } from "@/features/auths/api/bff-client";
 import { ThemeProvider } from "@/shared/lib/theme";
+import { legalUrls } from "@/shared/lib/legal-urls";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { withApiResilience } from "@/shared/lib/resilient-transport";
 import { NotFoundPage, RouteError } from "@/widgets/ui/RouteStatus";
@@ -28,11 +29,9 @@ import { Loading } from "@trieoh/ui-solid";
 
 const authProjectId = import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID;
 
-initBrowserTracing(
-  "univents-web",
-  import.meta.env.VITE_TRACING_ENABLED === "true",
-  [import.meta.env.VITE_API_URL].filter((url): url is string => !!url),
-);
+if (import.meta.env.VITE_TRACING_ENABLED === "true") {
+  void startBrowserTracing("univents-web", import.meta.env.VITE_API_URL);
+}
 
 // Public traffic goes straight to the API; anything authenticated goes through
 // the BFF (whose transport carries its own resilience wrapper).
@@ -43,13 +42,17 @@ const { publicFetcher } = createAppFetchers({
 });
 
 const { authFetcher } = createBffProxyFetchers(bffTransport, {
+  routeAccountRequests: true,
   projectId: authProjectId,
 });
 
 configureApiClient({
   baseURL: "",
   transport: createOrvalTransport(authFetcher),
-  publicTransport: withApiResilience(createOrvalTransport(publicFetcher), "api"),
+  publicTransport: withApiResilience(
+    createOrvalTransport(publicFetcher),
+    "api",
+  ),
 });
 
 const authAdapter = createBffAuthAdapter(bffTransport, {
@@ -64,7 +67,7 @@ import WaveSpinnerLoading from "./shared/ui/loader/WaveSpinnerLoading";
 
 const router = createRouter({
   routeTree,
-  defaultPreload: 'intent',
+  defaultPreload: "intent",
   scrollRestoration: true,
   // Loaders are bounded (see shared/lib/route-data), so the pending screen is
   // for slow route chunks only. Show it late and keep it long enough to read,
@@ -136,7 +139,17 @@ function AuthenticatedApp() {
   return (
     <AccountGate
       locale="pt"
-      passwordPage={(props) => <AuthActionPage {...props} logoHome={false} />}
+      projectId={import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID || undefined}
+      legalUrls={legalUrls}
+      subscribePath={(update) => router.subscribe("onResolved", update)}
+      publicPath={(path) =>
+        ["/auth/verify", "/auth/reset", "/auth/forgot-password"].includes(
+          path,
+        ) ||
+        (!/^\/(?:admin|profile|checkouts|auth)(?:\/|$)/.test(path) &&
+          !/^\/events\/[^/]+\/checkout/.test(path))
+      }
+      page={(props) => <AuthActionPage {...props} logoHome={false} />}
     >
       <RouterHost />
     </AccountGate>

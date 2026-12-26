@@ -10,6 +10,7 @@ const errorDataSchema = createSchema(
 const errorEnvelopeSchema = createSchema(
   Schema.Struct({
     code: Schema.optional(Schema.Number),
+    error_id: Schema.optional(Schema.Unknown),
     status: Schema.optional(Schema.Number),
     detail: Schema.optional(Schema.String),
     message: Schema.optional(Schema.String),
@@ -23,7 +24,7 @@ const wrappedErrorSchema = createSchema(
   }),
 );
 
-function unwrapError(error: unknown) {
+export function unwrapError(error: unknown) {
   const wrapped = wrappedErrorSchema.safeParse(error);
   const target = wrapped.success ? wrapped.data.envelope : error;
   const parsed = errorEnvelopeSchema.safeParse(target);
@@ -39,6 +40,9 @@ export function httpStatus(error: unknown): number | undefined {
 export function httpMessage(error: unknown): string | undefined {
   const parsed = unwrapError(error);
   if (!parsed) return undefined;
+  if (parsed.error_id === "invitation-no-longer-valid") {
+    return "The sender can no longer invite you. Ask an admin to send a new invitation.";
+  }
   const data = errorDataSchema.safeParse(parsed.data);
   const detail = data.success
     ? (data.data.detail ?? data.data.message)
@@ -47,7 +51,7 @@ export function httpMessage(error: unknown): string | undefined {
   return text?.trim() || undefined;
 }
 
-export class PanelError extends Error {}
+export class PanelError extends Error { }
 
 export function actionError(
   error: unknown,

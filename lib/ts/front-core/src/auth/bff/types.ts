@@ -38,22 +38,33 @@ export interface IdentityXTransportLogEvent {
   traceparent?: string;
 }
 
-export interface ServerAuthResult {
+export interface IdentityProblem {
+  error_id?: string;
+  reason?: string;
+  contact_email?: string;
+  current_version?: string;
+  document?: string;
+  documents?: string[];
+  data_access_token?: string;
+  data_access_expires_in?: number;
+}
+
+export interface ServerAuthResult extends IdentityProblem {
   has_password?: boolean;
   success: boolean;
   code: number;
   message?: string;
-  error_id?: string;
   trace?: string[];
   profile?: TokenSubject | null;
 }
 
-export interface ServerSessionSnapshot {
+export interface ServerSessionSnapshot extends IdentityProblem {
   isAuthenticated: boolean;
   profile: TokenSubject | null;
 }
 
 export interface ServerProxyRequest {
+  dataAccessToken?: string;
   path: string;
   target?: "api" | "identityx";
   method?: ProxyHttpMethod;
@@ -66,12 +77,11 @@ export interface ServerOperationResult<T extends SerializableValue = Serializabl
   data?: T;
 }
 
-export interface ServerProxyResult<T = SerializableValue> {
+export interface ServerProxyResult<T = SerializableValue> extends IdentityProblem {
   has_password?: boolean;
   success: boolean;
   code: number;
   data?: T;
   message?: string;
-  error_id?: string;
   trace?: string[];
 }

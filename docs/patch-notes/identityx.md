@@ -1,5 +1,50 @@
 # IdentityX
 
+## Legal documents, project safety and a simpler workspace
+
+- **Date:** 2026-12-26
+- **Tag:** identityx-ui/v0.17.0
+- **Type:** new
+- **For:** users, developers
+
+### A simpler workspace
+
+Your projects and organizations are now two tabs of the same page, and every organization's page works the same way. The bar at the top stays the same as you move around, with your notifications, your account and a quick way to switch projects.
+
+![The workspace, with the Projects and Organizations tabs](../../assets/patch-notes/identityx/2026-12-25-workspace.webp)
+
+### Legal documents
+
+Write your project's terms of service and privacy policy, and keep every version.
+
+- **Revision**: fixes the wording. It applies right away and notifies nobody.
+- **Major update**: active users are told by email and accept again. It takes effect in 30 days or more.
+
+You can save a draft, schedule it for a day, and see who accepted each version.
+
+![The versions of a project's terms of service](../../assets/patch-notes/identityx/2026-12-25-legal-documents.webp)
+
+### Project settings
+
+- **Verification**: a checklist shows what your project still needs. A project that isn't verified takes up to 50 users.
+- **Bans**: keep someone out of your project. They get the reason by email, and you can undo it.
+- **Audit log**: see the security and administrative events of your project.
+
+![The verification checklist in a project's settings](../../assets/patch-notes/identityx/2026-12-25-verification.webp)
+
+### Introspect
+
+Paste an IdentityX token or API key to see what it says and check that it's genuine. Tokens are read in your browser and never sent anywhere. You don't need an account to use it.
+
+![A token opened in Introspect, with a valid signature](../../assets/patch-notes/identityx/2026-12-25-introspect.webp)
+
+### Also in this release
+
+- **Find people by name**: when you ban someone or transfer a project, search for the person instead of pasting an ID.
+- **Cleaner editors**: the email and JSON editors have more room and fewer buttons.
+- **Projects directory**: a public page lists the projects on IdentityX, and anyone can report one.
+- **Usage analytics**: you can turn it off in your account's privacy settings.
+
 ## Legal documents, bans and verified projects
 
 - **Date:** 2026-12-26

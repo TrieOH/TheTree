@@ -6,7 +6,6 @@ import {
   organizationsQueryOptions,
 } from "@/features/organizations/api";
 import { projectsQueryOptions } from "@/features/projects/api";
-import Search from "~icons/lucide/search";
 import ChevronDown from "~icons/lucide/chevron-down";
 import Building from "~icons/lucide/building-2";
 import { Link } from "@tanstack/solid-router";
@@ -16,8 +15,8 @@ import {
   Badge,
   Button,
   cn,
-  Dialog,
   Popover,
+  SearchInput,
   toast,
 } from "@trieoh/ui-solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
@@ -26,10 +25,9 @@ import Settings from "~icons/lucide/settings";
 import LogOut from "~icons/lucide/log-out";
 import User from "~icons/lucide/user-round-pen";
 import { appQueryClient } from "@/shared/lib/query-client";
-import {
-  profileDisplayLabel,
-  ProfileEditorDialog,
-} from "./ProfileEditorDialog";
+import { EditProfile } from "./EditProfile";
+import { LoadError } from "./LoadError";
+import { profileDisplayLabel } from "./ProfileEditorDialog";
 
 const ROLE_VARIANTS = {
   owner: "accent",
@@ -63,10 +61,10 @@ export function Account(props: {
   const { auth } = useAuth();
 
   const [pending, setPending] = createSignal(false);
-  const subject = auth.profile();
-  const email = subject?.email || "Account";
+  const subject = () => auth.profile();
+  const email = () => subject()?.email || "Account";
 
-  const personalName = () => profileDisplayLabel(profile()) || email;
+  const personalName = () => profileDisplayLabel(profile()) || email();
   const row =
     "flex min-h-12 items-center gap-3 rounded-lg px-2.5 transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
   const activeRow = "bg-accent/12 text-accent hover:bg-accent/15";
@@ -93,9 +91,8 @@ export function Account(props: {
   }
 
   const [editing, setEditing] = createSignal(false);
-  const { query, updated } = useAccountProfile();
+  const { query } = useAccountProfile();
   const profile = () => query().data;
-  const load = () => void query().refetch();
 
   return (
     <>
@@ -115,11 +112,12 @@ export function Account(props: {
           const label = () =>
             props.organizationId ? `Org. ${orgName()}` : "Personal";
           return (
-            <button
+            <Button
               {...trigger}
+              variant="ghost"
               aria-label="Account menu"
               title={props.organizationId ? orgName() : personalName()}
-              class="group flex h-10 shrink-0 items-center gap-1.5 rounded-full pl-1.5 pr-2.5 transition-colors hover:bg-foreground/5 aria-expanded:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-accent"
+              class="group h-10 shrink-0 gap-1.5 rounded-full pl-1.5 pr-2.5 aria-expanded:bg-muted"
             >
               <Show when={props.organizationId} fallback={personalAvatar()}>
                 <OrganizationAvatar
@@ -134,7 +132,7 @@ export function Account(props: {
                 {label()}
               </span>
               <ChevronDown class="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180" />
-            </button>
+            </Button>
           );
         }}
       >
@@ -170,7 +168,7 @@ export function Account(props: {
                     {profileDisplayLabel(profile()) || "Personal"}
                   </span>
                   <span class="block truncate text-xs text-muted-foreground">
-                    {email}
+                    {email()}
                   </span>
                 </span>
                 <Show when={!props.organizationId}>
@@ -185,17 +183,13 @@ export function Account(props: {
                   </span>
                 </div>
                 <Show when={items().length > 5}>
-                  <label class="mx-1 mb-2 flex items-center gap-2 rounded-lg border border-border bg-foreground/5 px-2.5 focus-within:border-accent">
-                    <Search class="size-4 shrink-0 text-muted-foreground" />
-                    <input
-                      type="search"
-                      aria-label="Search organizations"
-                      placeholder="Search by name or @slug"
-                      class="h-9 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm"
-                      value={filter()}
-                      onInput={(event) => setFilter(event.currentTarget.value)}
-                    />
-                  </label>
+                  <SearchInput
+                    aria-label="Search organizations"
+                    placeholder="Search by name or @slug"
+                    class="mb-2 px-1"
+                    value={filter()}
+                    onInput={(event) => setFilter(event.currentTarget.value)}
+                  />
                 </Show>
               </Show>
               <div class="max-h-[min(15rem,30dvh)] overflow-y-auto overscroll-contain">
@@ -213,9 +207,12 @@ export function Account(props: {
                   </p>
                 </Show>
                 <Show when={organizations().isError}>
-                  <p role="alert" class="p-3">
-                    Could not load organizations.
-                  </p>
+                  <LoadError
+                    variant="row"
+                    what="organizations"
+                    error={organizations().error}
+                    onRetry={() => void organizations().refetch()}
+                  />
                 </Show>
                 <For each={matches()}>
                   {(org) => {
@@ -273,7 +270,7 @@ export function Account(props: {
                 <Building class="size-4" /> Manage organizations
               </Link>
             </nav>
-            <Show when={subject}>
+            <Show when={subject()}>
               <Button
                 variant="ghost"
                 class="w-full justify-start"
@@ -322,39 +319,8 @@ export function Account(props: {
           </>
         )}
       </Popover>
-      <Show when={editing() && subject} keyed>
-        {(actor) => (
-          <Show
-            when={profile()}
-            keyed
-            fallback={
-              <Dialog
-                open
-                title="Edit profile"
-                onOpenChange={(open) => setEditing(open)}
-              >
-                <Show
-                  when={query().isError}
-                  fallback={<p role="status">Loading profile…</p>}
-                >
-                  <p role="alert" class="mb-3">
-                    Could not load your profile.
-                  </p>
-                  <Button onClick={load}>Try again</Button>
-                </Show>
-              </Dialog>
-            }
-          >
-            {(data) => (
-              <ProfileEditorDialog
-                data={data}
-                actorId={actor.id}
-                close={() => setEditing(false)}
-                saved={updated}
-              />
-            )}
-          </Show>
-        )}
+      <Show when={editing()}>
+        <EditProfile close={() => setEditing(false)} />
       </Show>
     </>
   );

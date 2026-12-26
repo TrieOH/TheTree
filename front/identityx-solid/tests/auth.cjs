@@ -71,20 +71,8 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       assert.equal(body.get("field"), "pfpUrl");
       const file = body.get("file");
       assert.equal(file.type, "image/webp");
-      return browserRoute.fulfill({
-        json: {
-          approved: true,
-          key: photoPath,
-          uploadUrl: origin + "/signed-avatar-test",
-          headers: { "Content-Type": "image/webp" },
-        },
-      });
-    }
-    if (browserPath === "/signed-avatar-test") {
-      assert.equal(request.method(), "PUT");
-      assert.equal(request.headers()["content-type"], "image/webp");
-      uploadedPhoto = request.postDataBuffer();
-      return browserRoute.fulfill({ status: 200 });
+      uploadedPhoto = Buffer.from(await file.arrayBuffer());
+      return browserRoute.fulfill({ json: { approved: true, key: photoPath.slice("/storage/".length) } });
     }
     if (browserPath === photoPath)
       return browserRoute.fulfill({ contentType: "image/webp", body: uploadedPhoto });

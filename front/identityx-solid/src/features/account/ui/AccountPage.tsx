@@ -7,7 +7,7 @@ import { createSignal, Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import Shield from "~icons/lucide/shield-check";
 import Eye from "~icons/lucide/eye";
-import { PageHeader } from "@/features/admin/shell/PageHeader";
+import { TopBar } from "@/features/admin/shell/TopBar";
 import { useAccountProfile } from "../api/profile";
 import { Security } from "./Security";
 import { Privacy } from "./Privacy";
@@ -15,7 +15,11 @@ export function AccountPage(props: { organizationId?: string }) {
   const { isInitializing, isAuthenticated } = useAuth();
   return (
     <main class="ix ix-admin min-h-svh bg-background font-body text-foreground">
-      <PageHeader organizationId={props.organizationId} />
+      <TopBar
+        organizationId={props.organizationId}
+        parentId={props.organizationId}
+        title="Security & privacy"
+      />
       <Show when={!isInitializing()}>
         <Show
           when={isAuthenticated()}
@@ -41,10 +45,10 @@ function Preferences(props: { organizationId?: string }) {
   const [privacy, setPrivacy] = createSignal(location.hash === "#privacy");
   return (
     <div class="mx-auto grid max-w-5xl items-start gap-7 px-4 py-7 sm:px-7 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:py-12">
-      <aside class="space-y-5 md:sticky md:top-8">
+      <aside class="space-y-5 md:sticky md:top-23">
         <Link
           {...workspaceLink(props.organizationId)}
-          class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          class="touch-target inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft class="size-3.5" aria-hidden="true" />
           Back to workspace

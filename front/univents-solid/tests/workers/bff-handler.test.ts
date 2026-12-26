@@ -1,3 +1,4 @@
+import { handleSecurity } from "../../src/features/auths/api/security-handler";
 import { describe, expect, it, vi } from "vitest";
 import type { BffBindings } from "@trieoh/front-core/auth/bff/core";
 import { createBffHandler } from "@trieoh/front-core/auth/bff/handler";
@@ -64,6 +65,32 @@ const stubIdentityX = () => {
 };
 
 describe("BFF handler", () => {
+  it("accepts an API key belonging to the configured project", async () => {
+    const identity = { subject: { project_id: "project-1" }, cred: { type: "api_key" } };
+    stubIdentityX().mockResolvedValueOnce(Response.json(identity));
+    const result = await call("introspect", { apiKey: "local" });
+    expect(await result.json()).toEqual({ success: true, code: 200, data: identity });
+  });
+
+  it.each(["foreign", null, undefined])(
+    "rejects API keys with project %s without disclosing the subject",
+    async (project_id) => {
+      stubIdentityX().mockResolvedValueOnce(Response.json({
+        subject: { id: "private", project_id }, cred: { type: "api_key" },
+      }));
+      const result = await call("introspect", { apiKey: "other" });
+      expect(await result.json()).toEqual({
+        success: false, code: 401, message: "Invalid API key for this project",
+      });
+    },
+  );
+
+  it("preserves IdentityX errors during API key introspection", async () => {
+    stubIdentityX().mockResolvedValueOnce(Response.json({ detail: "Unavailable" }, { status: 503 }));
+    const result = await call("introspect", { apiKey: "local" });
+    expect(await result.json()).toMatchObject({ success: false, code: 503 });
+  });
+
   it("rejects an unknown operation without touching IdentityX", async () => {
     const spy = stubIdentityX();
 
@@ -293,13 +320,18 @@ describe("BFF bindings", () => {
 });
 
 describe("Password setup", () => {
-  it("reads it from the token when the answer doesn't say", async () => {
+  it("restores password setup and the legal deadline from the token subject", async () => {
+    const deadline = "2027-01-31T03:00:00Z";
     const upstream = stubIdentityX();
     upstream.mockResolvedValueOnce(
       Response.json({
         ...tokens,
         access_token: jwt({
-          subject: { id: "actor-1", password_setup_required: true },
+          subject: {
+            id: "actor-1",
+            password_setup_required: true,
+            legal_acceptance_due: deadline,
+          },
           exp: Math.floor(Date.now() / 1000) + 3600,
         }),
       }),
@@ -312,7 +344,7 @@ describe("Password setup", () => {
     const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
     const restored = await call("restore", undefined, cookie);
     expect(await restored.json()).toMatchObject({
-      profile: { has_password: false },
+      profile: { has_password: false, legal_acceptance_due: deadline },
     });
   });
   it("replaces the gated OAuth session and keeps both token pairs out of the response", async () => {
@@ -388,5 +420,159 @@ describe("Password setup", () => {
       code: 403,
       error_id: "password-setup-required",
     });
+  });
+});
+
+describe("IdentityX account restrictions", () => {
+  it("keeps the problem slug and recovery fields on login and restore", async () => {
+    const upstream = stubIdentityX();
+    const failure = {type:"https://identityx.test/problems/project-banned",data_access_token:"limited",data_access_expires_in:300};
+    upstream.mockResolvedValueOnce(Response.json(failure,{status:403}));
+    const credentials={email:"a@example.test",password:"example"};
+    expect(await (await call("login",credentials)).json()).toMatchObject({error_id:"project-banned",data_access_token:"limited",data_access_expires_in:300});
+    upstream.mockResolvedValueOnce(Response.json({...tokens,access_expires_at:new Date(0).toISOString()}));
+    const login=await call("login",credentials);
+    upstream.mockResolvedValueOnce(Response.json({type:"https://identityx.test/problems/account-banned",reason:"Reason",contact_email:"contact@example.test"},{status:403}));
+    const restored=await call("restore",undefined,login.headers.get("Set-Cookie")!.split(";")[0]);
+    expect(await restored.json()).toMatchObject({isAuthenticated:false,error_id:"account-banned",reason:"Reason",contact_email:"contact@example.test"});
+  });
+  it("only uses a limited token for IdentityX export and deactivation", async () => {
+    const upstream=stubIdentityX();
+    const request={target:"identityx",dataAccessToken:"limited"};
+    for (const [path,method] of [["/me/export","GET"],["/auth/deactivate","POST"]]) {
+      upstream.mockResolvedValueOnce(Response.json({ok:true}));
+      const result=await call("request",{...request,path,method});
+      expect(await result.json()).toMatchObject({success:true});
+      const [url,init]=upstream.mock.calls.at(-1)!;
+      expect(url).toBe("https://identityx.test"+path);
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer limited");
+    }
+    for (const input of [{path:"/me/export",target:"api"},{path:"/me/organizations"},{path:"/auth/deactivate",method:"GET"}]){
+      expect(await (await call("request",{...request,...input})).json()).toMatchObject({code:403});
+    }
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+  it("passes explicit consent and preserves outdated version details", async () => {
+    const upstream=stubIdentityX();
+    const credentials={email:"a@example.test",password:"example"};
+    const doc={document:"terms",version:"1.0",language:"pt",accepted:true};
+    expect((await call("register",{...credentials,documents:[{...doc,accepted:"false"}]})).status).toBe(400);
+    upstream.mockResolvedValueOnce(Response.json({type:"https://identityx.test/problems/legal-version-outdated",current_version:"2.0",document:"terms"},{status:409}));
+    const result=await call("register",{...credentials,documents:[doc]});
+    expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toMatchObject({documents:[doc]});
+    expect(await result.json()).toMatchObject({error_id:"legal-version-outdated",current_version:"2.0",document:"terms"});
+  });
+});
+
+describe("Univents account security", () => {
+  const actor = "10000000-0000-4000-8000-000000000001";
+  const other = "20000000-0000-4000-8000-000000000002";
+  const key = "30000000-0000-4000-8000-000000000003";
+
+  const keyFields = { display_prefix: "prefix", revoked_at: null, expires_at: null };
+  const ownKey = "40000000-0000-4000-8000-000000000004";
+
+  async function setup(project = "project-1") {
+    stubIdentityX();
+    const login = await call("login", { email: "someone@example.test", password: "secret" });
+    const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
+    const upstream = vi.fn(async (url: string, _init: RequestInit) => {
+      if (url.endsWith("/auth/introspect")) return Response.json({
+        subject: { type: "human", id: actor, project_id: project }, cred: { type: "token" },
+      });
+      if (url.includes("?subject_id=")) return Response.json({
+        items: [
+          { ...keyFields, subject_id: other, id: key, name: "private" },
+          { ...keyFields, subject_id: actor, id: ownKey, name: "own", raw_key: "never expose" },
+        ],
+      });
+      if (url.endsWith("/api_keys")) return Response.json({ raw_key: "once", key: { subject_id: actor } });
+      return new Response(null, { status: 204 });
+    });
+    vi.stubGlobal("fetch", upstream);
+    const env = {
+      VITE_AUTH_API_URL: "https://identityx.test",
+      VITE_API_URL: "https://api.test",
+      VITE_TRIEOH_AUTH_PROJECT_ID: "project-1",
+      AUTH_SESSION_PASSWORD: PASSWORD,
+      IDENTITYX_ACCESS_API_KEY: "service",
+    } as unknown as Env;
+    const post = (body: object, origin = "https://app.test") => handleSecurity(
+      new Request("https://app.test/api/account/security", {
+        method: "POST", headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }), env);
+    return { post, upstream };
+  }
+
+  it("rejects invalid requests before contacting IdentityX", async () => {
+    const { post, upstream } = await setup();
+    for (const body of [
+      { action: "create", name: "   " },
+      { action: "create", name: 42 },
+      { action: "revoke", id: "invalid" },
+      { action: "password", current_password: false, new_password: "replacement" },
+      { action: "list", target: other },
+    ]) {
+      expect((await post(body)).status).toBe(400);
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed key records before deleting anything", async () => {
+    const { post, upstream } = await setup();
+    upstream.mockResolvedValueOnce(Response.json({
+      subject: { type: "human", id: actor, project_id: "project-1" },
+      cred: { type: "token" },
+    })).mockResolvedValueOnce(Response.json({
+      items: [{ subject_id: actor, id: ownKey, name: 42 }],
+    }));
+    expect((await post({ action: "revoke", id: ownKey })).status).toBe(502);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks other projects and cross-origin requests before using the service key", async () => {
+    const { post, upstream } = await setup("foreign");
+    expect((await post({ action: "list" }, "https://other.test")).status).toBe(403);
+    expect((await post({ action: "list" })).status).toBe(401);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it("scopes creation and deletion to the session, even with an unfiltered response", async () => {
+    const { post, upstream } = await setup();
+    expect((await post({ action: "ban", target: other, reason: "test" })).status).toBe(400);
+    expect((await post({ action: "list", target: other })).status).toBe(400);
+    expect((await post({ action: "revoke", id: key })).status).toBe(404);
+    expect(upstream.mock.calls.some(([, init]) => init.method === "DELETE")).toBe(false);
+    const created = await post({ action: "create", name: "App", subject_id: other });
+    expect(await created.json()).toEqual({ raw_key: "once" });
+    const init = upstream.mock.calls.at(-1)![1];
+    expect(JSON.parse(String(init.body)).subject_id).toBe(actor);
+    expect(new Headers(init.headers).get("X-API-Key")).toBe("service");
+    expect(created.headers.get("Cache-Control")).toContain("no-store");
+  });
+
+  it("only lists and revokes keys owned by the session user", async () => {
+    const { post, upstream } = await setup();
+    const list = await post({ action: "list" });
+    expect(await list.json()).toEqual({ items: [{ ...keyFields, id: ownKey, name: "own" }] });
+    expect(upstream).toHaveBeenLastCalledWith(
+      expect.stringContaining("/api_keys?subject_id=" + actor), expect.anything(),
+    );
+    expect((await post({ action: "revoke", id: ownKey })).status).toBe(200);
+    expect(upstream).toHaveBeenLastCalledWith(
+      expect.stringContaining("/api_keys/" + ownKey), expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("changes passwords with the user's bearer token and clears the session", async () => {
+    const { post, upstream } = await setup();
+    const body = { current_password: "previous", new_password: "replacement", revoke_api_keys: true };
+    const response = await post({ action: "password", ...body });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    const init = upstream.mock.calls.at(-1)![1];
+    expect(JSON.parse(String(init.body))).toEqual(body);
+    expect(new Headers(init.headers).get("Authorization")).toBe("Bearer " + tokens.access_token);
   });
 });

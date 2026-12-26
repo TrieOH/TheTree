@@ -258,7 +258,7 @@ function DialogSurface(surfaceProps: {
                   <button
                     type="button"
                     aria-label="Fechar"
-                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    class="inline-flex size-[var(--control-sm,2rem)] shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     onClick={handleCloseBtnClick}
                   >
                     <XIcon class="size-4" aria-hidden="true" />
@@ -270,31 +270,37 @@ function DialogSurface(surfaceProps: {
             <Show
               when={displayHeader()}
               fallback={
-                <header class="flex shrink-0 items-start justify-between gap-3 border-b border-border/40 px-5 py-3.5 sm:px-6 sm:py-4">
-                  <div class="flex min-w-0 flex-1 flex-col pr-2">
-                    <Show when={displayTitle()}>
-                      <h2
-                        id={titleId}
-                        class="text-base sm:text-lg font-semibold tracking-tight text-foreground leading-snug"
-                      >
-                        {displayTitle()}
-                      </h2>
-                    </Show>
-                    <Show when={displayDescription()}>
-                      <p
-                        id={descriptionId}
-                        class="text-xs sm:text-sm text-muted-foreground mt-0.5 leading-relaxed"
-                      >
-                        {displayDescription()}
-                      </p>
-                    </Show>
-                  </div>
+                <header
+                  class={cn(
+                    "relative shrink-0 px-5 py-3.5 sm:px-6 sm:py-4",
+                    displayChildren() && "border-b border-border/40",
+                  )}
+                >
+                  <Show when={displayTitle()}>
+                    <h2
+                      id={titleId}
+                      class="pr-9 text-base sm:text-lg font-semibold tracking-tight text-foreground leading-snug"
+                    >
+                      {displayTitle()}
+                    </h2>
+                  </Show>
+                  <Show when={displayDescription()}>
+                    <p
+                      id={descriptionId}
+                      class={cn(
+                        "text-xs sm:text-sm text-muted-foreground mt-1 leading-relaxed text-pretty",
+                        !displayTitle() && "pr-9",
+                      )}
+                    >
+                      {displayDescription()}
+                    </p>
+                  </Show>
 
                   <Show when={props.closable !== false}>
                     <button
                       type="button"
                       aria-label="Fechar"
-                      class="-mr-1.5 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                      class="absolute top-2.5 right-3.5 inline-flex size-[var(--control-sm,2rem)] shrink-0 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                       onClick={handleCloseBtnClick}
                     >
                       <XIcon class="size-4" aria-hidden="true" />

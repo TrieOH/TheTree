@@ -83,7 +83,7 @@ export function OccurrenceAttendanceModal(
     enabled: Boolean(props.open && occId()),
   }));
 
-  const markMutation = useMarkParticipationAttendedMutation(occId);
+  const markMutation = useMarkParticipationAttendedMutation();
   const checkInMutation = useCheckpointCheckInMutation(occId);
 
   const participants = createMemo(

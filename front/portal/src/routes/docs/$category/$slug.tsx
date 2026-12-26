@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { createFileRoute, notFound } from "@tanstack/solid-router";
 import { Match, Show, Switch } from "solid-js";
 import { formatDate, isSuperseded } from "@/features/docs/adr";
@@ -22,6 +22,8 @@ export const Route = createFileRoute("/docs/$category/$slug")({
 
 function DocPage() {
   const data = Route.useLoaderData();
+  // Dynamic, so moving to another doc swaps the body, not just the header.
+  const Content = dynamic(() => data().Content);
   const meta = () => data().meta;
   const kind = () => data().category.id;
   const decision = () => kind() === "decisions";
@@ -67,8 +69,7 @@ function DocPage() {
         <IncidentFacts meta={meta()} />
       </Show>
       <article class="prose-doc">
-        {/* Dynamic, so moving to another doc swaps the body, not just the header. */}
-        <Dynamic component={data().Content} components={docComponents} />
+        <Content components={docComponents} />
       </article>
       <Show when={decision()}>
         <DecisionLinks meta={meta()} />

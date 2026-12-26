@@ -160,10 +160,9 @@ export function AlertModal(props: AlertModalProps): JSX.Element {
         <div class="mt-6 flex items-center justify-end gap-2.5">
           <Button
             variant="ghost"
-            size="sm"
             disabled={props.loading}
             onClick={handleCancel}
-            class="h-9 px-3.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl"
+            class="px-3.5 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl"
           >
             {cancelLabel()}
           </Button>
@@ -171,11 +170,10 @@ export function AlertModal(props: AlertModalProps): JSX.Element {
             variant={
               displayVariant() === "destructive" ? "destructive" : "default"
             }
-            size="sm"
             disabled={props.loading}
             onClick={handleConfirm}
             class={cn(
-              "h-9 min-w-20 px-4 text-xs sm:text-sm font-medium rounded-xl shadow-xs transition-all active:scale-95",
+              "min-w-20 px-4 text-xs sm:text-sm font-medium rounded-xl shadow-xs transition-all active:scale-95",
               displayVariant() === "warning" &&
                 "bg-accent text-accent-foreground hover:bg-accent/90",
               displayVariant() === "info" &&

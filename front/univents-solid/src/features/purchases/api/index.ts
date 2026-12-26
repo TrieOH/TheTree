@@ -64,14 +64,7 @@ export const checkoutPageQueryOptions = (slug: string, editionId?: string) => ({
 export const purchaseCatalogQueryOptions = (purchase: Purchase) => ({
   queryKey: purchaseKeys.catalog(purchase.purchase_id),
   queryFn: ({ client }: { client: QueryClient }) =>
-    resolvePurchaseCatalog(
-      client,
-      purchase.items.map((item) => ({
-        item_type: item.item_type,
-        item_id: item.item_id,
-        edition_id: purchase.edition_id,
-      })),
-    ),
+    resolvePurchaseCatalog(client, purchase),
 });
 
 export const purchaseWsToken = (purchaseId: string) =>

@@ -103,6 +103,7 @@ function AdminProductVariantsRoute(): JSX.Element {
     if (!current) return;
     try {
       await deleteMutation.mutateAsync({
+        editionId: editionId(),
         variantId: current.id,
         productId: productId(),
       });

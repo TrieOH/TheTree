@@ -1,6 +1,7 @@
 import { createSignal, untrack, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Key } from "./Shared/Icons";
+import { Button } from "./Shared/Button";
+import { Key, Loader2 } from "./Shared/Icons";
 import { AuthLayout, type AuthLayoutProps } from "./Shared/AuthLayout";
 import { Heading, LinkButton } from "./Shared/Misc";
 import { AnimatedHeight, ViewTransition } from "./Shared/motion";
@@ -11,7 +12,7 @@ import {
   type AuthLocale,
 } from "./Shared/ui";
 import { ModernSignIn } from "./ModernSignIn";
-import { ModernSignUp } from "./ModernSignUp";
+import { ModernSignUp, type SignUpLegalDocument } from "./ModernSignUp";
 import { ModernForgotPassword } from "./ModernForgotPassword";
 
 export type AuthView = "signin" | "signup" | "forgot-password";
@@ -31,6 +32,11 @@ export interface ModernAuthProps {
   onSignUpSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   providers?: ("google" | "github")[];
+  /** Documents the person has to accept to sign up. */
+  legalDocuments?: SignUpLegalDocument[];
+  legalDocumentsState?: "loading" | "error" | "ready";
+  /** The API refused the versions sent. Load `legalDocuments` again. */
+  onLegalDocumentsChanged?: () => Promise<void> | void;
   backLink?: ParentProps["children"];
   /** `page` pins the back link to the page corner; `form` puts it above the form, aligned with it. */
   backLinkPosition?: "page" | "form";
@@ -108,6 +114,9 @@ function ModernAuthView(props: ModernAuthProps) {
   const label = (view: AuthView, key: keyof AuthViewLabels) =>
     props.labels?.[view]?.[key] ?? ui.text[viewConfig[view][key]];
 
+  const documentsFailed = (view: AuthView) =>
+    view === "signup" && props.legalDocumentsState === "error";
+
   const signupSuccess = async (message?: string) => {
     setView("signin");
     await props.onSignUpSuccess?.(message);
@@ -136,7 +145,11 @@ function ModernAuthView(props: ModernAuthProps) {
                 <Heading
                   compact={ui.compact}
                   title={label(v, "title")}
-                  subtitle={label(v, "subtitle")}
+                  subtitle={
+                    documentsFailed(v)
+                      ? ui.text.documentsFailed
+                      : label(v, "subtitle")
+                  }
                 />
 
                 {v === "signin" && (
@@ -150,14 +163,34 @@ function ModernAuthView(props: ModernAuthProps) {
                   />
                 )}
 
-                {v === "signup" && (
-                  <ModernSignUp
-                    preview={props.preview}
-                    onSuccess={signupSuccess}
-                    onFailed={props.onFailed}
-                    signInRedirect={() => setView("signin")}
-                  />
-                )}
+                {v === "signup" &&
+                  (props.legalDocumentsState === "loading" ? (
+                    <p
+                      role="status"
+                      class="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
+                    >
+                      <Loader2 class="size-4 animate-spin" />
+                      {ui.locale === "en"
+                        ? "Loading legal documents…"
+                        : "Carregando documentos…"}
+                    </p>
+                  ) : documentsFailed(v) ? (
+                    <Button
+                      class="w-full"
+                      onClick={() => void props.onLegalDocumentsChanged?.()}
+                    >
+                      {ui.text.retry}
+                    </Button>
+                  ) : (
+                    <ModernSignUp
+                      preview={props.preview}
+                      legalDocuments={props.legalDocuments}
+                      onVersionOutdated={props.onLegalDocumentsChanged}
+                      onSuccess={signupSuccess}
+                      onFailed={props.onFailed}
+                      signInRedirect={() => setView("signin")}
+                    />
+                  ))}
 
                 {v === "forgot-password" && (
                   <ModernForgotPassword

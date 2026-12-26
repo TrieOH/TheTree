@@ -1,0 +1,130 @@
+import * as Predicate from "effect/Predicate";
+import type { useAuth } from "@trieoh/identityx-sdk-ts-solid";
+import { formatTimestamp } from "@/features/domains/model";
+import type { DecodedToken, JsonObject } from "./credential";
+
+type Introspect = ReturnType<typeof useAuth>["auth"]["introspect"];
+
+/** Who a credential belongs to, as IdentityX answers. */
+export type Identity = Extract<
+  Awaited<ReturnType<Introspect>>,
+  { success: true }
+>["data"];
+
+export interface ClaimRow {
+  label: string;
+  value: string;
+  /** An id or other code, shown in monospace with a copy button. */
+  code?: boolean;
+}
+
+export interface ClaimGroup {
+  title: string;
+  rows: ClaimRow[];
+}
+
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+function asObject(value: unknown): JsonObject {
+  return Predicate.isObject(value) ? value : {};
+}
+
+function text(value: unknown): string {
+  return Predicate.isString(value) ? value : JSON.stringify(value);
+}
+
+function date(value: unknown): string | undefined {
+  if (Predicate.isNumber(value))
+    return formatTimestamp(new Date(value * 1000).toString());
+  return Predicate.isString(value) ? formatTimestamp(value) : undefined;
+}
+
+/** Leaves out the rows with nothing to show, and the groups left without rows. */
+function groups(
+  list: [title: string, rows: [label: string, value: unknown, code?: boolean][]][],
+): ClaimGroup[] {
+  return list
+    .map(([title, rows]) => ({
+      title,
+      rows: rows
+        .filter(([, value]) => value !== undefined && value !== null && value !== "")
+        .map(([label, value, code]) => ({ label, value: text(value), code })),
+    }))
+    .filter((group) => group.rows.length > 0);
+}
+
+/** The project whose keys sign the token. Without one, the platform's do. */
+export function tokenProject(token: DecodedToken): string | undefined {
+  const id = asObject(token.payload.subject).project_id;
+  return Predicate.isString(id) && UUID.test(id) ? id : undefined;
+}
+
+const TYPES = new Map([
+  ["human", "Person"],
+  ["service", "Service"],
+  ["machine", "Machine"],
+]);
+
+function tokenUse(subject: JsonObject) {
+  if (!Object.keys(subject).length) return undefined;
+  return subject.access_jti !== undefined ? "Refresh token" : "Access token";
+}
+
+function subjectRows(subject: JsonObject): [string, unknown, boolean?][] {
+  return [
+    ["ID", subject.id, true],
+    ["Type", TYPES.get(text(subject.type)) ?? subject.type],
+    ["Email", subject.email],
+    ["Email verified", date(subject.verified_at)],
+    ["Project", subject.project_id ?? "IdentityX platform", Boolean(subject.project_id)],
+    ["Domain", subject.domain],
+  ];
+}
+
+function metadataRows(subject: JsonObject): [string, unknown][] {
+  return Object.entries(asObject(subject.metadata));
+}
+
+const REGISTERED = new Set(["iss", "aud", "iat", "nbf", "exp", "jti", "subject"]);
+
+export function tokenClaims(token: DecodedToken): ClaimGroup[] {
+  const { header, payload } = token;
+  const subject = asObject(payload.subject);
+  const use = tokenUse(subject);
+  return groups([
+    [
+      "Token",
+      [
+        ["Use", use],
+        ["Issued", date(payload.iat)],
+        ["Not before", date(payload.nbf)],
+        ["Expires", date(payload.exp)],
+        ["Issuer", payload.iss],
+        ["Audience", Array.isArray(payload.aud) ? payload.aud.join(", ") : payload.aud],
+        ["ID", payload.jti, true],
+        ["Signing key", header.kid, true],
+      ],
+    ],
+    ["Subject", use ? subjectRows(subject) : []],
+    ["Metadata", metadataRows(subject)],
+    [
+      "Other claims",
+      Object.entries(payload).filter(([name]) => !REGISTERED.has(name)),
+    ],
+  ]);
+}
+
+export function identityClaims(identity: Identity): ClaimGroup[] {
+  const subject: JsonObject = { ...identity.subject };
+  return groups([
+    [
+      "Credential",
+      [
+        ["Type", identity.cred.type === "api_key" ? "API key" : "Session"],
+        ["ID", identity.cred.id, true],
+      ],
+    ],
+    ["Subject", subjectRows(subject)],
+    ["Metadata", metadataRows(subject)],
+  ]);
+}

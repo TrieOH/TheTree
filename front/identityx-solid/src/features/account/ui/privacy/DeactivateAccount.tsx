@@ -1,17 +1,36 @@
+import { Skeleton } from "@trieoh/ui-solid";
 import { For, Show } from "solid-js";
 import { Field, SettingsForm } from "@/features/admin/shell/Settings";
 import { useDeactivation } from "../../api/deactivation";
-import { SettingRow } from "../SettingRow";
+import { SettingRow, SettingRowError } from "../SettingRow";
 import Alert from "~icons/lucide/triangle-alert";
 
 export function DeactivateAccount() {
-  const { personal, ownsOrganization, ready, failed, deactivate } =
-    useDeactivation();
+  const {
+    personal,
+    ownsOrganization,
+    ready,
+    failed,
+    error,
+    retry,
+    deactivate,
+  } = useDeactivation();
   return (
     <Show
       when={ready()}
       fallback={
-        <p>{failed() ? "Unable to verify ownership." : "Checking ownership…"}</p>
+        <Show
+          when={failed()}
+          fallback={<Skeleton class="h-20 w-full rounded-2xl" />}
+        >
+          <SettingRowError
+            icon={<Alert class="size-5" />}
+            title="Deactivate account"
+            what="your projects and organizations"
+            error={error()}
+            onRetry={retry}
+          />
+        </Show>
       }
     >
       <Show

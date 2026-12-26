@@ -54,7 +54,7 @@ export function ProjectOAuthPage(props: { projectId: string }) {
 
   return (
     <>
-      <Panel query={query}>
+      <Panel query={query} what="sign-in providers">
         {(items) => {
           const configured = () => items().map((item) => item.provider);
           const canAdd = () =>

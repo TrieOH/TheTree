@@ -55,12 +55,6 @@ export const projectSections: {
     title: "Configuration",
     items: [
       {
-        id: "settings",
-        label: "Settings",
-        icon: Settings,
-        to: "/admin/projects/$projectID/settings",
-      },
-      {
         id: "oauth",
         label: "OAuth",
         icon: Chain,
@@ -86,9 +80,15 @@ export const projectSections: {
       },
       {
         id: "tos",
-        label: "Terms of service",
+        label: "Legal documents",
         icon: FileText,
         to: "/admin/projects/$projectID/tos",
+      },
+      {
+        id: "settings",
+        label: "Settings",
+        icon: Settings,
+        to: "/admin/projects/$projectID/settings",
       },
     ],
   },

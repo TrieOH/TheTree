@@ -1,16 +1,16 @@
 import { createEffect, createSignal } from "solid-js";
-import { Data, Effect, Fiber, Schedule } from "effect";
+import { Data, Effect, Fiber, Schedule, Predicate } from "effect";
 import { appSessionStorage } from "@/shared/lib/browser-storage";
 import { purchaseWsToken } from "../api";
 
 export class PurchaseWsTokenError extends Data.TaggedError("PurchaseWsTokenError")<{
   readonly cause: unknown;
   readonly message: string;
-}> {}
+}> { }
 
 export class PurchaseSocketConnectionError extends Data.TaggedError("PurchaseSocketConnectionError")<{
   readonly message?: string;
-}> {}
+}> { }
 
 export const isTerminalPurchaseFrame = (frame: {
   type?: string;
@@ -145,12 +145,9 @@ export const purchaseSocketSessionEffect = (
 
     yield* Effect.retry(singleAttempt, {
       schedule,
-      while: (err: unknown) =>
-        typeof err === "object" &&
-        err !== null &&
-        "_tag" in err &&
-        ((err as { _tag: string })._tag === "PurchaseWsTokenError" ||
-          (err as { _tag: string })._tag === "PurchaseSocketConnectionError"),
+      while: (err) =>
+        Predicate.isTagged(err, "PurchaseWsTokenError") ||
+        Predicate.isTagged(err, "PurchaseSocketConnectionError"),
     });
   });
 

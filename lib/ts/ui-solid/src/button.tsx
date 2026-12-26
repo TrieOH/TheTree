@@ -2,6 +2,7 @@ import { shapeClass, type Shape } from "./lib/shape";
 import type { JSX } from "@solidjs/web";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./lib/cn";
+import { controlHeight, controlSquare } from "./lib/control";
 
 /**
  * Variant names and tokens mirror `@trieoh/ui-react`'s button so the two
@@ -18,14 +19,15 @@ export const buttonVariants = cva(
           "border border-border bg-background hover:bg-muted hover:text-foreground",
         ghost: "hover:bg-muted hover:text-foreground",
         destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+          // Some dark themes use a red foreground for error text, unreadable on red.
+          "bg-destructive text-[var(--destructive-button-text,var(--color-destructive-foreground))] hover:bg-destructive/90",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        sm: "h-8 px-3",
-        md: "h-9 px-4",
-        lg: "h-10 px-5",
-        icon: "size-9",
+        sm: [controlHeight.sm, "px-3"],
+        md: [controlHeight.md, "px-4"],
+        lg: [controlHeight.lg, "px-5"],
+        icon: controlSquare.md,
       },
     },
     defaultVariants: { variant: "default", size: "md" },

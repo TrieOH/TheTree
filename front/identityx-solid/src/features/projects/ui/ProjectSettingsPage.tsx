@@ -1,80 +1,128 @@
-import { assertDataResponse } from "@/shared/lib/api-response";
 import { useQuery } from "@trieoh/front-core-solid";
-import { updateProject } from "@trieoh/identityx-api";
+import { createProjectAuditLogFetcher } from "@/features/audit/api";
+import { AuditLogSection } from "@/features/audit/ui/AuditLogSection";
+import { ProjectBansSection } from "./ProjectBansSection";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { toast } from "@trieoh/ui-solid";
-import { createSignal, Show } from "solid-js";
-import { Field, SettingsForm, value } from "@/features/admin/shell/Settings";
-import { projectQueryOptions } from "../api";
-import { syncProjectCaches } from "../api/cache";
-import { TransferProject } from "./TransferProject";
-import { DeleteProject } from "./DeleteProject";
+import { Skeleton } from "@trieoh/ui-solid";
+import { createSignal, Show, untrack } from "solid-js";
+import Ban from "~icons/lucide/ban";
+import History from "~icons/lucide/history";
+import ShieldCheck from "~icons/lucide/shield-check";
+import SlidersHorizontal from "~icons/lucide/sliders-horizontal";
+import { LoadError } from "@/features/admin/shell/LoadError";
+import { SectionTabs } from "@/features/admin/shell/SectionTabs";
 import {
-  ImageUploadAvatar,
-  type PendingImage,
-  resolvePendingImage,
-} from "@/features/storage/ui/ImageUploadAvatar";
-import { appQueryClient } from "@/shared/lib/query-client";
-export function ProjectSettingsPage(props: { projectId: string }) {
-  const { auth } = useAuth();
-  const [draftLogo, setDraftLogo] = createSignal<PendingImage>();
-  const query = useQuery(() => projectQueryOptions(props.projectId));
+  projectKeys,
+  projectQueryOptions,
+  projectVerificationQueryOptions,
+} from "../api";
+import { ProjectGeneralSettings } from "./ProjectGeneralSettings";
+import { ProjectVerificationSection } from "./ProjectVerificationSection";
+import type { SettingsTab } from "../model/settings";
 
-  async function save(data: FormData) {
-    const project = query().data;
-    if (!project) return;
-    const logoUrl = await resolvePendingImage(draftLogo(), project.logo_url);
-    const res = await updateProject(project.id, {
-      name: value(data, "name"),
-      logo_url: logoUrl,
-    });
-    assertDataResponse(res);
-    syncProjectCaches(appQueryClient, res.data);
-    setDraftLogo(undefined);
-    toast.success("Project updated.");
+export function ProjectSettingsPage(props: {
+  projectId: string;
+  initialTab?: SettingsTab;
+  /** Already chosen in the ban form. */
+  banUser?: string;
+}) {
+  const { auth } = useAuth();
+  const initial = untrack(() => props.initialTab ?? "general");
+  const [tab, setTab] = createSignal<SettingsTab>(initial);
+  const [visited, setVisited] = createSignal(new Set<SettingsTab>([initial]));
+  function openTab(next: SettingsTab) {
+    setTab(next);
+    setVisited((tabs) => tabs.has(next) ? tabs : new Set(tabs).add(next));
   }
+
+  const query = useQuery(() => projectQueryOptions(props.projectId));
+  const verification = useQuery(() =>
+    projectVerificationQueryOptions(props.projectId),
+  );
+  /** "4/7" while requirements are missing, nothing once it's verified. */
+  const verificationProgress = () => {
+    const data = verification().data;
+    if (!data || data.verified) return undefined;
+    const met = data.requirements.filter((item) => item.met).length;
+    return `${met}/${data.requirements.length}`;
+  };
 
   return (
     <Show
       when={query().data}
       fallback={
-        <p class="text-sm text-muted-foreground">
-          {query().isError ? "Project not found or no access." : "Loading…"}
-        </p>
+        <Show
+          when={query().isError}
+          fallback={<Skeleton class="h-44 w-full rounded-xl" />}
+        >
+          <LoadError
+            what="this project"
+            error={query().error}
+            onRetry={() => void query().refetch()}
+          />
+        </Show>
       }
     >
       {(p) => {
         const isOwner = () => auth.profile()?.id === p().owner_id;
         return (
           <div class="flex flex-col gap-5">
-            <div>
-              <h1 class="font-heading text-xl font-semibold tracking-tight">
-                Settings
-              </h1>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                Manage general details, ownership, and deletion for this
-                project.
-              </p>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="font-heading text-xl font-semibold tracking-tight">
+                  Settings
+                </h1>
+                <p class="mt-0.5 text-xs text-muted-foreground">
+                  Manage this project&apos;s details, verification, bans, and
+                  ownership.
+                </p>
+              </div>
+              <SectionTabs<SettingsTab>
+                ariaLabel="Settings sections"
+                value={tab()}
+                onChange={openTab}
+                items={[
+                  { id: "general", label: "General", icon: SlidersHorizontal },
+                  {
+                    id: "verification",
+                    label: "Verification",
+                    icon: ShieldCheck,
+                    badge: verificationProgress(),
+                  },
+                  { id: "bans", label: "Bans", icon: Ban },
+                  { id: "activity", label: "Audit log", icon: History },
+                ]}
+              />
             </div>
 
-            <SettingsForm
-              title="General"
-              description="Update the project display name and logo."
-              onSave={save}
-            >
-              <ImageUploadAvatar
-                name={p().name}
-                src={p().logo_url}
-                pending={draftLogo()}
-                label="Project logo"
-                onChange={setDraftLogo}
-              />
-              <Field name="name" label="Name" required initial={p().name} />
-            </SettingsForm>
+            {/* Mount each form on first visit and keep unsaved input across tabs. */}
+            <Show when={visited().has("general")}>
+              <div class={tab() === "general" ? "flex flex-col gap-5" : "hidden"}>
+                <ProjectGeneralSettings project={p()} isOwner={isOwner()} />
+              </div>
+            </Show>
 
-            <Show when={isOwner()}>
-              <TransferProject project={p()} />
-              <DeleteProject project={p()} />
+            <Show when={visited().has("verification")}>
+              <div class={tab() === "verification" ? undefined : "hidden"}>
+                <ProjectVerificationSection
+                  project={p()}
+                  isOwner={isOwner()}
+                  verification={verification}
+                />
+              </div>
+            </Show>
+
+            <Show when={tab() === "bans"}>
+              <ProjectBansSection projectId={p().id} userId={props.banUser} />
+            </Show>
+
+            <Show when={tab() === "activity"}>
+              <AuditLogSection
+                title="Project audit log"
+                description="Administrative and security events for this project."
+                queryKey={projectKeys.auditLog(p().id)}
+                fetcher={createProjectAuditLogFetcher(p().id)}
+              />
             </Show>
           </div>
         );

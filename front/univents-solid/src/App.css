@@ -171,6 +171,7 @@ svg.ts-chart:focus-visible {
   --accent: oklch(0.6999 0.157 61.76);
   --destructive: oklch(0.396 0.141 25.723);
   --destructive-foreground: oklch(0.637 0.237 25.331);
+  --destructive-button-text: oklch(1 0 0);
   --border: oklch(0.35 0.02 260);
   --input: oklch(0.35 0.02 260);
   --ring: oklch(0.55 0.15 260);
@@ -197,6 +198,7 @@ svg.ts-chart:focus-visible {
     --accent: oklch(0.6999 0.157 61.76);
     --destructive: oklch(0.396 0.141 25.723);
     --destructive-foreground: oklch(0.637 0.237 25.331);
+    --destructive-button-text: oklch(1 0 0);
     --border: oklch(0.35 0.02 260);
     --input: oklch(0.35 0.02 260);
     --ring: oklch(0.55 0.15 260);

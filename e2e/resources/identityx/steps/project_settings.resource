@@ -342,14 +342,14 @@ Their profile is in the list
 # ── social login providers ────────────────────────────────────────────────
 
 They configure GitHub login for the project
-    ${callback}=    Set Variable    ${PROJECT}[domain]/auth/github/callback
+    ${callback}=    Set Variable    https://${PROJECT}[domain]/auth/github/callback
     ${response}=    IDX Configure OAuth Provider    ${TOKENS}[access_token]    ${PROJECT}[id]
     ...    github    e2e-client-id    e2e-client-secret    ${callback}
     Remember The Response    ${response}
 
 The project offers GitHub login
     ${actor}=    Set Variable If    $OWNER_TOKENS is not None    ${OWNER_TOKENS}    ${TOKENS}
-    ${callback}=    Set Variable    ${PROJECT}[domain]/auth/github/callback
+    ${callback}=    Set Variable    https://${PROJECT}[domain]/auth/github/callback
     ${response}=    IDX Configure OAuth Provider    ${actor}[access_token]    ${PROJECT}[id]
     ...    github    e2e-client-id    e2e-client-secret    ${callback}
     Response Status Should Be    201    ${response}

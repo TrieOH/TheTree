@@ -6,6 +6,7 @@ import { For, Show, Switch, Match, createMemo } from "solid-js";
 import { Button } from "./button";
 import { Combobox } from "./combobox";
 import { cn } from "./lib/cn";
+import { controlHeight, controlSquare } from "./lib/control";
 
 export interface PaginationProps {
   locale?: "pt-BR" | "en";
@@ -79,7 +80,14 @@ export function Pagination(props: PaginationProps) {
         props.class,
       )}
     >
-      <div class="flex min-w-0 flex-1 basis-full flex-wrap items-center justify-between gap-x-6 gap-y-3 text-xs text-muted-foreground @[800px]/pagination:basis-0">
+      <div
+        class={cn(
+          "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-3 text-xs text-muted-foreground",
+          // Without a total there are only two arrows, which always fit beside it.
+          props.totalItems !== undefined &&
+            "basis-full @[800px]/pagination:basis-0",
+        )}
+      >
         <span class="min-w-0 wrap-anywhere" aria-live="polite">
           <Show
             when={props.totalItems !== undefined}
@@ -130,7 +138,7 @@ export function Pagination(props: PaginationProps) {
             size="sm"
             variant="outline"
             shape="subtle"
-            class="size-7 p-0 text-muted-foreground"
+            class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
             aria-label={en() ? "First page" : "Primeira página"}
             disabled={props.disabled || current() === 1}
             onClick={() => go(1)}
@@ -143,7 +151,7 @@ export function Pagination(props: PaginationProps) {
           variant="outline"
           shape="subtle"
           disabled={props.disabled || !previous()}
-          class="size-7 p-0 text-muted-foreground"
+          class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
           aria-label={en() ? "Previous page" : "Página anterior"}
           onClick={() => go(current() - 1)}
         >
@@ -166,7 +174,8 @@ export function Pagination(props: PaginationProps) {
                     variant="outline"
                     shape="subtle"
                     class={cn(
-                      "h-7 min-w-7 px-1.5 text-xs text-muted-foreground",
+                      controlHeight.xs,
+                      "min-w-7 px-1.5 text-xs text-muted-foreground",
                       entry === current() &&
                         "border-primary/30 bg-primary/10 text-primary",
                     )}
@@ -190,7 +199,7 @@ export function Pagination(props: PaginationProps) {
           variant="outline"
           shape="subtle"
           disabled={props.disabled || !next()}
-          class="size-7 p-0 text-muted-foreground"
+          class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
           aria-label={en() ? "Next page" : "Próxima página"}
           onClick={() => go(current() + 1)}
         >
@@ -201,7 +210,7 @@ export function Pagination(props: PaginationProps) {
             size="sm"
             variant="outline"
             shape="subtle"
-            class="size-7 p-0 text-muted-foreground"
+            class={cn(controlSquare.xs, "p-0 text-muted-foreground")}
             aria-label={en() ? "Last page" : "Última página"}
             disabled={props.disabled || current() === pages()}
             onClick={() => go(pages())}

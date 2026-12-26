@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute, Link } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
+import { buttonVariants } from "@trieoh/ui-solid";
 import { createEffect, createSignal } from "solid-js";
 import Loader2Icon from "~icons/lucide/loader-2";
 
@@ -87,12 +88,9 @@ function OAuthCallbackPage() {
               Erro na Autenticação
             </h2>
             <p class="text-sm text-muted-foreground">{error()}</p>
-            <a
-              href="/auth"
-              class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
-            >
+            <Link to="/auth" class={buttonVariants()}>
               Voltar para o login
-            </a>
+            </Link>
           </div>
         ) : (
           <div class="space-y-4">

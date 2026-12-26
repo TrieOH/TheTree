@@ -6,6 +6,7 @@ import type { JSX } from "@solidjs/web";
 import {
   For,
   Show,
+  createEffect,
   createMemo,
   createSignal,
   onSettled,
@@ -245,9 +246,11 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
   const [resized, setResized] = createSignal(false);
   const [measured, setMeasured] = createSignal(false);
 
+  const [gridElement, setGridElement] = createSignal<
+    HTMLDivElement | undefined
+  >(undefined, { ownedWrite: true });
   let grid: HTMLDivElement | undefined;
   let sortRoot: HTMLDivElement | undefined;
-  let resizeObserver: ResizeObserver | undefined;
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
   let measuredOnce = false;
 
@@ -286,19 +289,21 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
     settleTimer = setTimeout(measureColumns, 150);
   };
 
-  /** Called by Solid with the element on mount, and with `undefined` on removal. */
-  const observeGrid = (element: HTMLDivElement | undefined) => {
+  // Solid hands over the element before it is in the page, where it has no
+  // columns to count yet. Measuring right then would draw the page for one
+  // column and draw it all again, images included, once the real count is known.
+  // An effect runs after the element is placed, and still before it is painted.
+  createEffect(gridElement, (element) => {
     grid = element;
-    resizeObserver?.disconnect();
-    resizeObserver = undefined;
     if (!element) return;
 
     measureColumns();
     if (typeof ResizeObserver === "undefined") return;
 
-    resizeObserver = new ResizeObserver(scheduleMeasure);
+    const resizeObserver = new ResizeObserver(scheduleMeasure);
     resizeObserver.observe(element);
-  };
+    return () => resizeObserver.disconnect();
+  });
 
   onSettled(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -329,8 +334,6 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
 
       document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", handleResize);
-
-      resizeObserver?.disconnect();
 
       clearTimeout(settleTimer);
     };
@@ -407,14 +410,23 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
   const currentPage = () =>
     Math.min(Math.max(props.pagination?.page ?? page(), 1), totalPages());
 
-  const slice = createMemo(() => {
-    if (props.pagination) return props.items;
-    const size = pageSize();
+  const slice = createMemo(
+    () => {
+      if (props.pagination) return props.items;
+      const size = pageSize();
 
-    const start = (currentPage() - 1) * size;
+      const start = (currentPage() - 1) * size;
 
-    return sorted().slice(start, start + size);
-  });
+      return sorted().slice(start, start + size);
+    },
+    // The same items in the same order are the same page: drawing it again
+    // would only make its images flicker.
+    {
+      equals: (a, b) =>
+        a.length === b.length && a.every((item, index) => item === b[index]),
+    },
+  );
+  const headingCount = createMemo(() => totalItems() ?? props.items.length);
 
   const goTo = (next: number) => {
     setResized(false);
@@ -478,12 +490,12 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
 
   return (
     <div class={cn("flex w-full min-w-0 flex-col gap-4", props.class)}>
-      {props.renderHeading?.(totalItems() ?? props.items.length)}
+      {props.renderHeading?.(headingCount())}
       <header class="flex w-full flex-wrap items-center gap-2 empty:hidden">
         {/* SEARCH */}
         <Show when={props.onFilterChange}>
           <DebouncedSearchInput
-            class="min-w-0 flex-1 basis-40"
+            class="min-w-0 shrink grow-999 basis-48"
             value={props.filterValue ?? ""}
             delayMs={props.filterDebounceMs}
             placeholder={
@@ -500,7 +512,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
 
         {/* HEADER ACTIONS & SORT */}
         <Show when={props.headerActions || props.sortFields?.length}>
-          <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <div class="flex grow items-center gap-2 sm:ml-auto sm:grow-0">
             {props.headerActions}
 
             {/* SORT */}
@@ -518,7 +530,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
                   aria-expanded={sortOpen() ? "true" : "false"}
                   aria-haspopup="dialog"
                   onClick={() => setSortOpen((open) => !open)}
-                  class="inline-flex size-9 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  class="inline-flex size-[var(--control-md,2.25rem)] items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   {/* FILTER / SORT ICON */}
                   <SortIcon class="size-4" aria-hidden="true" />
@@ -721,7 +733,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
       >
         <Show when={props.layout !== "custom"}>
           <div
-            ref={observeGrid}
+            ref={setGridElement}
             class={cn(
               props.layout === "list" ? "flex w-full flex-col" : "grid w-full",
 

@@ -10,6 +10,7 @@ import { AuthContextUpdater } from "@trieoh/front-core-react";
 import type { useAuth } from "@trieoh/identityx-sdk-ts-react";
 import { AuthProvider } from "@trieoh/identityx-sdk-ts-react";
 import { env } from "#/env";
+import { AccountGate } from "#/features/account/ui/account-gate";
 import { Toaster } from "#/shared/ui/shadcn/sonner";
 import PostHogProvider from "../app/integrations/posthog/provider";
 import TanStackQueryDevtools from "../app/integrations/tanstack-query/devtools";
@@ -72,7 +73,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           >
             <PostHogProvider>
               <AuthContextUpdater>
-                {children}
+                <AccountGate>{children}</AccountGate>
                 <TanStackDevtools
                   config={{
                     position: "bottom-right",

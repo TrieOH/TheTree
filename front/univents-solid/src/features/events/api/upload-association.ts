@@ -70,20 +70,7 @@ async function associateEventImage(
       queryKey: eventKeys.joinedLists(),
     });
   } catch (err: unknown) {
-    if (err instanceof UploadAssociationError) {
-      throw err;
-    }
-    const error = err instanceof Error ? err : undefined;
-    const details =
-      err && typeof err === "object"
-        ? (err as { status?: number; message?: string })
-        : undefined;
-    throw new UploadAssociationError(
-      error?.message ||
-        details?.message ||
-        "Não foi possível associar a imagem.",
-      { status: details?.status || 500 },
-    );
+    throw UploadAssociationError.from(err);
   }
 }
 

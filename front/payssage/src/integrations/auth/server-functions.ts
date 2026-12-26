@@ -25,9 +25,28 @@ export const loginServerFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.email(), password: z.string().min(1) }))
   .handler(({ data }) => bff.login(data.email, data.password));
 
+const passwordInput = z.object({
+  password: z.string().min(1),
+  documents: z
+    .array(
+      z.object({
+        document: z.string(),
+        version: z.string(),
+        accepted: z.boolean(),
+        language: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
+export const setPasswordServerFn = createServerFn({ method: "POST" })
+  .validator(passwordInput)
+  .handler(({ data }) => bff.setPassword(data.password, data.documents));
+
 export const registerServerFn = createServerFn({ method: "POST" })
-  .validator(z.object({ email: z.email(), password: z.string().min(1) }))
-  .handler(({ data }) => bff.register(data.email, data.password));
+  .validator(passwordInput.extend({ email: z.email() }))
+  .handler(({ data }) =>
+    bff.register(data.email, data.password, data.documents),
+  );
 
 export const logoutServerFn = createServerFn({ method: "POST" }).handler(() =>
   bff.logout(),
@@ -44,6 +63,8 @@ export const restoreSessionServerFn = createServerFn({ method: "GET" }).handler(
 export const authenticatedProxyServerFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
+      target: z.enum(["identityx", "api"]).optional(),
+      dataAccessToken: z.string().min(1).optional(),
       path: z
         .string()
         .startsWith("/")

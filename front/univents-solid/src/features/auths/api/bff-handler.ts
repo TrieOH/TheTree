@@ -1,5 +1,5 @@
 import { BFF_PATH } from "@trieoh/front-core/auth/bff/constants";
-import { createBffHandler } from "@trieoh/front-core/auth/bff/handler";
+import { createBffHandler, type BffHandlerConfig } from "@trieoh/front-core/auth/bff/handler";
 import { emitServerSpan } from "@trieoh/front-core/tracing/server";
 
 export { BFF_PATH };
@@ -14,7 +14,11 @@ export function handleBffRequest(
   env: Env,
   ctx?: ExecutionContext,
 ): Promise<Response> {
-  return createBffHandler({
+  return createBffHandler(bffConfig(env, ctx))(request);
+}
+
+export function bffConfig(env: Env, ctx?: ExecutionContext): BffHandlerConfig {
+  return {
     identityX: {
       baseURL: env.VITE_AUTH_API_URL,
       projectId: env.VITE_TRIEOH_AUTH_PROJECT_ID,
@@ -55,5 +59,5 @@ export function handleBffRequest(
         else void span;
       },
     },
-  })(request);
+  };
 }

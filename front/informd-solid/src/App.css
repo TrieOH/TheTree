@@ -1,5 +1,6 @@
 @import url("https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Space+Grotesk:wght@300..700&display=swap");
 @import "tailwindcss";
+@import "@trieoh/front-core-solid/sources.css";
 @import "@trieoh/ui-solid/tailwind.css";
 @import "@trieoh/identityx-sdk-ts-solid/sources.css";
 
@@ -81,6 +82,7 @@
   --accent-foreground: oklch(0.1139 0.0789 264.05);
   --destructive: oklch(0.396 0.141 25.723);
   --destructive-foreground: oklch(0.637 0.237 25.331);
+  --destructive-button-text: oklch(1 0 0);
   --border: oklch(0.35 0.02 260);
   --input: oklch(0.35 0.02 260);
   --ring: oklch(0.55 0.15 260);
@@ -106,6 +108,7 @@
     --accent-foreground: oklch(0.1139 0.0789 264.05);
     --destructive: oklch(0.396 0.141 25.723);
     --destructive-foreground: oklch(0.637 0.237 25.331);
+    --destructive-button-text: oklch(1 0 0);
     --border: oklch(0.35 0.02 260);
     --input: oklch(0.35 0.02 260);
     --ring: oklch(0.55 0.15 260);

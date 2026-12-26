@@ -1,6 +1,8 @@
+import * as Predicate from "effect/Predicate";
 import { readFailure } from "@trieoh/api-client/wire";
 import type { AuthTokens, TokenClaims, TokenSubject } from "@trieoh/identityx-sdk-ts";
 import type {
+  IdentityProblem,
   BffIntrospectResponse,
   ServerAuthResult,
   ServerOperationResult,
@@ -97,7 +99,7 @@ async function problemSlug(response: Response): Promise<string | undefined> {
 }
 
 /** What a Backend answered: the payload on success, else the error's code and message. */
-interface Answer<T> {
+interface Answer<T> extends IdentityProblem {
   data?: T;
   message?: string;
   error_id?: string;
@@ -147,17 +149,19 @@ function getProfile(
     (!options.allowExpired && claims.exp * 1000 <= Date.now())
   )
     return null;
-  const hasPassword = tokens.has_password ?? (claims.subject.password_setup_required ? false : undefined);
-  return hasPassword === undefined ? claims.subject : { ...claims.subject, has_password: hasPassword };
+  const hasPassword =
+    tokens.has_password ??
+    (claims.subject.password_setup_required ? false : undefined);
+  return hasPassword === undefined
+    ? claims.subject
+    : { ...claims.subject, has_password: hasPassword };
 }
 
 function normalize<T>(response: Response, answer: Answer<T>): ServerProxyResult<T> {
   return {
+    ...answer,
     success: response.ok,
     code: response.status,
-    ...(answer.data === undefined ? {} : { data: answer.data }),
-    ...(answer.message ? { message: answer.message } : {}),
-    ...(answer.error_id ? { error_id: answer.error_id } : {}),
   };
 }
 
@@ -168,15 +172,24 @@ async function readAnswer<T>(response: Response): Promise<Answer<T>> {
     const body: unknown = await response.json();
     if (response.ok) return { data: body as T };
     const failure = readFailure(body);
-    const type = body && typeof body === "object" && "type" in body ? body.type : undefined;
-    const slug = typeof type === "string" ? type.split("/").pop() : undefined;
+    const fields = Predicate.isObject(body) ? body : {};
+    const { type } = fields;
+    // IdentityX names its problems in `type` ({API_URL}/problems/{slug}) and
+    // sends no `code`.
+    const slug = typeof type === "string" && type.includes("/")
+      ? type.split("/").pop()
+      : undefined;
+    const errorId = slug || failure.code;
+    const extra: IdentityProblem = {};
+    for (const key of ["reason", "contact_email", "current_version", "document", "data_access_token"] as const) {
+      if (typeof fields[key] === "string") extra[key] = fields[key];
+    }
+    if (typeof fields.data_access_expires_in === "number") extra.data_access_expires_in = fields.data_access_expires_in;
+    if (Array.isArray(fields.documents)) extra.documents = fields.documents.filter(Predicate.isString);
     return {
+      ...extra,
       ...(failure.message ? { message: failure.message } : {}),
-      ...(slug === "password-setup-required"
-        ? { error_id: "password-setup-required" }
-        : failure.code
-          ? { error_id: failure.code }
-          : {}),
+      ...(errorId ? { error_id: errorId } : {}),
     };
   } catch {
     return { message: response.statusText };
@@ -229,6 +242,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       // Cloudflare sets CF-Connecting-IP on the request the user made.
       const clientIP = config.request().headers.get("CF-Connecting-IP");
       if (binding && clientIP) headers.set("X-Client-IP", clientIP);
+      const userAgent = config.request().headers.get("User-Agent");
+      if (userAgent && !headers.has("User-Agent")) {
+        headers.set("User-Agent", userAgent);
+      }
 
       const response = await (binding ? binding.fetch.bind(binding) : fetch)(url, {
         ...init,
@@ -422,6 +439,34 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
     return refreshTokens();
   }
 
+  async function fetchIdentity(
+    operation: "introspect" | "introspectApiKey",
+    headers: HeadersInit,
+  ) {
+    const response = await observedFetch(
+      operation,
+      joinURL(config.identityX.baseURL, "/auth/introspect"),
+      { headers },
+      { timeout: true },
+    );
+    return normalize(response, await readAnswer<BffIntrospectResponse>(response));
+  }
+
+  async function introspectApiKey(apiKey: string) {
+    const result = await fetchIdentity("introspectApiKey", { "X-API-KEY": apiKey });
+    const { projectId } = config.identityX;
+    if (!result.success || !projectId) return result;
+
+    // IdentityX identifies the key globally. Project-scoped apps must check ownership.
+    if (result.data?.subject?.project_id === projectId) return result;
+
+    return {
+      success: false,
+      code: 401,
+      message: "Invalid API key for this project",
+    };
+  }
+
   return {
     async isSetupDone(): Promise<ServerAuthResult> {
       const response = await observedFetch(
@@ -436,36 +481,14 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
     async introspect(
       apiKey?: string,
     ): Promise<ServerProxyResult<BffIntrospectResponse>> {
-      if (apiKey) {
-        const response = await observedFetch(
-          "introspectApiKey",
-          joinURL(config.identityX.baseURL, "/auth/introspect"),
-          { headers: { "X-API-KEY": apiKey } },
-          { timeout: true },
-        );
-        return normalize(
-          response,
-          await readAnswer<BffIntrospectResponse>(response),
-        );
-      }
+      if (apiKey) return introspectApiKey(apiKey);
 
       const resolution = await validTokens();
       if (!resolution.success) return resolution.error;
 
-      const response = await observedFetch(
-        "introspect",
-        joinURL(config.identityX.baseURL, "/auth/introspect"),
-        {
-          headers: {
-            Authorization: `Bearer ${resolution.tokens.access_token}`,
-          },
-        },
-        { timeout: true },
-      );
-      return normalize(
-        response,
-        await readAnswer<BffIntrospectResponse>(response),
-      );
+      return fetchIdentity("introspect", {
+        Authorization: `Bearer ${resolution.tokens.access_token}`,
+      });
     },
 
     async setup(email: string, password: string): Promise<ServerAuthResult> {
@@ -476,7 +499,15 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       });
     },
 
-    async setPassword(password: string): Promise<ServerAuthResult> {
+    async setPassword(
+      password: string,
+      documents?: Array<{
+        document: string;
+        version: string;
+        accepted: boolean;
+        language?: string;
+      }>,
+    ): Promise<ServerAuthResult> {
       const req = config.request();
       const origin = req.headers.get("Origin");
       if (origin && origin !== new URL(req.url).origin)
@@ -489,7 +520,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
           "Content-Type": "application/json",
           Authorization: "Bearer " + resolution.tokens.access_token,
         },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({
+          password,
+          ...(documents?.length ? { documents } : {}),
+        }),
       });
     },
 
@@ -501,14 +535,27 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       });
     },
 
-    async register(email: string, password: string): Promise<ServerAuthResult> {
+    async register(
+      email: string,
+      password: string,
+      documents?: Array<{
+        document: string;
+        version: string;
+        accepted: boolean;
+        language?: string;
+      }>,
+    ): Promise<ServerAuthResult> {
       const response = await observedFetch(
         "register",
         joinURL(config.identityX.baseURL, `/auth/register${projectQuery()}`),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({
+            email,
+            password,
+            ...(documents?.length ? { documents } : {}),
+          }),
         },
       );
       return normalize(response, await readAnswer(response));
@@ -558,11 +605,11 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       const resolution = await refreshTokens();
       return resolution.success
         ? {
-            success: true,
-            code: 200,
-            has_password: resolution.tokens.has_password,
-            profile: getProfile(resolution.tokens),
-          }
+          success: true,
+          code: 200,
+          has_password: resolution.tokens.has_password,
+          profile: getProfile(resolution.tokens),
+        }
         : resolution.error;
     },
 
@@ -578,7 +625,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         const profile = getProfile(tokens, { allowExpired: true });
         return { isAuthenticated: !!profile, profile };
       }
-      return { isAuthenticated: false, profile: null };
+      return {
+        ...(resolution.error.code === 403 ? resolution.error : {}),
+        isAuthenticated: false, profile: null,
+      };
     },
 
     async request<T extends SerializableValue = SerializableValue>(
@@ -601,6 +651,12 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         }
       }
 
+      const restricted = input.dataAccessToken;
+      if (restricted && !(input.target === "identityx" &&
+        ((method === "GET" && input.path === "/me/export") ||
+          (method === "POST" && input.path === "/auth/deactivate")))) {
+        return { success: false, code: 403, message: "Invalid data access operation" };
+      }
       const anonymousAuthRequest =
         input.target === "identityx" &&
         method === "POST" &&
@@ -611,16 +667,18 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
           "/auth/reset-password",
           "/auth/change-email:confirm",
         ].includes(input.path);
-      const resolution = anonymousAuthRequest ? undefined : await validTokens();
+      const publicDocument = input.target === "identityx" && method === "GET" &&
+        /^\/(?:projects\/[^/]+\/)?legal-documents\/(?:terms|privacy_policy|project_agreement)$/.test(input.path);
+      const resolution = restricted || anonymousAuthRequest || publicDocument ? undefined : await validTokens();
       if (
         resolution &&
         !resolution.success &&
-        (method !== "GET" || !resolution.sessionInvalid)
+        (method !== "GET" || !resolution.sessionInvalid || resolution.error.code === 403)
       ) {
         return resolution.error;
       }
 
-      const headers = new Headers(input.headers);
+      const headers = restricted ? new Headers({ Authorization: `Bearer ${restricted}` }) : new Headers(input.headers);
       if (resolution?.success) {
         headers.set("Authorization", `Bearer ${resolution.tokens.access_token}`);
       }
@@ -659,7 +717,7 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         }
         const result = normalize(response, await readAnswer<T>(response));
         if (
-          result.success &&
+          !restricted && result.success &&
           targetBaseURL === config.identityX.baseURL &&
           method === "POST" &&
           ["/auth/change-password", "/auth/deactivate", "/auth/logout-all"].includes(input.path)
@@ -677,11 +735,11 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         return isTimeout(error)
           ? { success: false, code: 504, error_id: "UPSTREAM_TIMEOUT", message: "Upstream service timed out" }
           : {
-              success: false,
-              code: 503,
-              error_id: "UPSTREAM_UNAVAILABLE",
-              message: "Upstream service unavailable",
-            };
+            success: false,
+            code: 503,
+            error_id: "UPSTREAM_UNAVAILABLE",
+            message: "Upstream service unavailable",
+          };
       }
     },
   };

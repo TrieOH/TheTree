@@ -1,3 +1,4 @@
+import { createOrvalTransport } from "@trieoh/api-client";
 import { describe, expect, it } from "vitest";
 import { Cause, Effect, Exit, Schedule } from "effect";
 import {
@@ -10,6 +11,17 @@ import {
 
 describe("effect-query bridge", () => {
   describe("isTransientNetworkError", () => {
+    it("prefers a numeric status and falls back to the SDK code", () => {
+      const envelope = { code: 503 };
+      expect(isTransientNetworkError({ status: 409, envelope })).toBe(false);
+      expect(isTransientNetworkError({ status: "invalid", envelope })).toBe(true);
+    });
+
+    it.each([null, undefined, "error", { envelope: null }, { envelope: { code: "503" } }])(
+      "ignores malformed failure data %j",
+      (error) => expect(isTransientNetworkError(error)).toBe(false),
+    );
+
     it("identifies 5xx server errors as transient", () => {
       expect(isTransientNetworkError({ status: 500 })).toBe(true);
       expect(isTransientNetworkError({ status: 502 })).toBe(true);
@@ -78,6 +90,42 @@ describe("effect-query bridge", () => {
   });
 
   describe("toMutationFn with retry policy", () => {
+    it.each([
+      { code: 429, attempts: 3 },
+      { code: 503, attempts: 3 },
+      { code: 409, attempts: 1 },
+    ])("makes $attempts attempt(s) for an SDK failure with code $code", async ({ code, attempts }) => {
+      let calls = 0;
+      const transport = createOrvalTransport({
+        async request() {
+          calls++;
+          return { success: false, code, message: "Request failed" };
+        },
+      });
+      const save = toMutationFn(
+        () => apiEffect(() => transport("/resource", { method: "PATCH" })),
+        { retryTransient: true },
+      );
+
+      const result = save(undefined);
+      if (code === 409) {
+        await expect(result).rejects.toMatchObject({ status: 409 });
+      } else {
+        await expect(result).rejects.toBeInstanceOf(MutationNetworkError);
+      }
+      expect(calls).toBe(attempts);
+    });
+
+    it("does not repeat a write by default if the response is lost", async () => {
+      let attempts = 0;
+      const submit = toMutationFn(() => apiEffect(async () => {
+        attempts++;
+        throw new TypeError("Failed to fetch");
+      }));
+      await expect(submit(undefined)).rejects.toThrow("Failed to fetch");
+      expect(attempts).toBe(1);
+    });
+
     it("retries transient failures and resolves when subsequent attempt succeeds", async () => {
       let callCount = 0;
       const effectFn = () =>

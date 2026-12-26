@@ -1,47 +1,36 @@
-import { assertDataResponse } from "@/shared/lib/api-response";
-import { refreshMembership } from "../api/invitations";
 import { useQuery } from "@trieoh/front-core-solid";
-import {
-  acceptInvitation,
-  declineInvitation,
-  listMyNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-} from "@trieoh/identityx-api";
-import { Badge, Button, cn, Popover, toast } from "@trieoh/ui-solid";
+import { Button, Popover, Skeleton, toast } from "@trieoh/ui-solid";
 import { createSignal, For, Show } from "solid-js";
 import Bell from "~icons/lucide/bell";
-import Check from "~icons/lucide/check";
 import CheckCheck from "~icons/lucide/check-check";
 import ChevronLeft from "~icons/lucide/chevron-left";
 import ChevronRight from "~icons/lucide/chevron-right";
-import X from "~icons/lucide/x";
-import { notificationKeys } from "@/features/admin/api/query-keys";
-import { formatTimestamp } from "@/features/domains/model";
-import { appQueryClient } from "@/shared/lib/query-client";
+import {
+  acceptInboxInvitation,
+  acceptInboxTransfer,
+  declineInboxInvitation,
+  declineInboxTransfer,
+  INBOX_PAGE_SIZE,
+  markAllRead,
+  markOneRead,
+  notificationsPageQueryOptions,
+} from "../api/notifications";
 import { httpMessage } from "./errors";
+import { LoadError } from "./LoadError";
+import { NotificationItem } from "./NotificationItem";
 
 export function Inbox() {
   const [offset, setOffset] = createSignal(0);
   const [busy, setBusy] = createSignal(false);
 
-  const query = useQuery(() => ({
-    queryKey: notificationKeys.page(offset()),
-    queryFn: async () => {
-      const r = await listMyNotifications({ offset: offset(), limit: 10 });
-      assertDataResponse(r);
-      return r.data;
-    },
-  }));
+  const query = useQuery(() => notificationsPageQueryOptions(offset()));
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>, successMessage?: string) {
     if (busy()) return;
     setBusy(true);
     try {
       await action();
-      await appQueryClient.invalidateQueries({
-        queryKey: notificationKeys.all,
-      });
+      if (successMessage) toast.success(successMessage);
     } catch (e) {
       toast.error(httpMessage(e) ?? "Could not update notifications.");
     } finally {
@@ -61,12 +50,14 @@ export function Inbox() {
       }}
       class="overflow-hidden p-0 font-body text-sm"
       trigger={(trigger) => (
-        <button
+        <Button
           {...trigger}
+          variant="ghost"
+          size="icon"
           aria-label={
             count() > 0 ? `Notifications (${count()} unread)` : "Notifications"
           }
-          class="relative grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          class="relative rounded-full text-muted-foreground"
         >
           <Bell class="size-4" aria-hidden="true" />
           <Show when={count() > 0}>
@@ -74,7 +65,7 @@ export function Inbox() {
               {count() > 9 ? "9+" : count()}
             </span>
           </Show>
-        </button>
+        </Button>
       )}
     >
       <div class="flex flex-col">
@@ -84,7 +75,9 @@ export function Inbox() {
               Notifications
             </h2>
             <Show when={count() > 0}>
-              <Badge variant="destructive">{count()}</Badge>
+              <span class="rounded-md bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent tabular-nums">
+                {count()} new
+              </span>
             </Show>
           </div>
           <Button
@@ -92,7 +85,7 @@ export function Inbox() {
             size="sm"
             class="px-2 text-xs"
             disabled={busy() || count() === 0}
-            onClick={() => void run(() => markAllNotificationsRead())}
+            onClick={() => void run(markAllRead)}
           >
             <CheckCheck class="size-3.5" aria-hidden="true" />
             Mark all read
@@ -100,9 +93,20 @@ export function Inbox() {
         </div>
 
         <Show when={query().isError}>
-          <p role="alert" class="p-4 text-xs text-destructive">
-            Could not load notifications.
-          </p>
+          <LoadError
+            variant="row"
+            what="notifications"
+            error={query().error}
+            onRetry={() => void query().refetch()}
+          />
+        </Show>
+
+        <Show when={query().isPending}>
+          <div class="space-y-3 p-4">
+            <Skeleton class="h-10 w-full" />
+            <Skeleton class="h-10 w-full" />
+            <Skeleton class="h-10 w-full" />
+          </div>
         </Show>
 
         <Show when={query().data}>
@@ -112,130 +116,67 @@ export function Inbox() {
                 <For
                   each={data().items}
                   fallback={
-                    <div class="flex flex-col items-center gap-1.5 px-4 py-8 text-center">
-                      <Bell
-                        class="size-5 text-muted-foreground/50"
-                        aria-hidden="true"
-                      />
-                      <p class="text-xs text-muted-foreground">
-                        You&apos;re all caught up.
-                      </p>
+                    <div class="flex flex-col items-center gap-3 px-4 py-10 text-center">
+                      <span class="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
+                        <Bell class="size-4.5" aria-hidden="true" />
+                      </span>
+                      <div class="space-y-0.5">
+                        <p class="text-[13px] font-medium">
+                          You&apos;re all caught up
+                        </p>
+                        <p class="text-xs text-muted-foreground">
+                          Invitations and project alerts show up here.
+                        </p>
+                      </div>
                     </div>
                   }
                 >
-                  {(item) => {
-                    const id = String(
-                      item.payload.invitation_id ?? item.reference_id ?? "",
-                    );
-                    const isPendingInvite =
-                      Boolean(id) &&
-                      (item.kind === "org_invitation" ||
-                        item.kind === "project_invitation") &&
-                      item.payload.status === "pending";
-                    const unread = !item.read_at;
-
-                    return (
-                      <article
-                        class={cn(
-                          "space-y-2 px-4 py-3 transition-colors",
-                          unread && "bg-accent/5",
-                        )}
-                      >
-                        <div class="flex items-start justify-between gap-2">
-                          <div class="flex min-w-0 items-center gap-2">
-                            <Show when={unread}>
-                              <span
-                                class="size-2 shrink-0 rounded-full bg-destructive"
-                                aria-hidden="true"
-                              />
-                            </Show>
-                            <p class="truncate text-xs font-semibold capitalize text-foreground">
-                              {item.kind.replaceAll("_", " ")}
-                            </p>
-                          </div>
-                          <span class="shrink-0 text-xs text-muted-foreground">
-                            {formatTimestamp(item.created_at)}
-                          </span>
-                        </div>
-
-                        <p class="text-xs text-muted-foreground">
-                          {String(
-                            item.payload.target_name ??
-                              item.payload.message ??
-                              "",
-                          )}
-                          <Show when={item.payload.role}>
-                            {" · "}
-                            <span class="capitalize text-foreground">
-                              {String(item.payload.role)}
-                            </span>
-                          </Show>
-                        </p>
-
-                        <Show when={isPendingInvite || unread}>
-                          <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            <Show when={isPendingInvite}>
-                              <Button
-                                size="sm"
-                                class="px-2.5 text-xs"
-                                disabled={busy()}
-                                onClick={() =>
-                                  void run(async () => {
-                                    const result = await acceptInvitation(id);
-                                    assertDataResponse(result);
-                                    await refreshMembership(result.data);
-                                    toast.success("Invitation accepted.");
-                                  })
-                                }
-                              >
-                                <Check class="size-3" aria-hidden="true" />
-                                Accept
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                class="px-2.5 text-xs"
-                                disabled={busy()}
-                                onClick={() =>
-                                  void run(async () => {
-                                    await declineInvitation(id);
-                                    toast.success("Invitation declined.");
-                                  })
-                                }
-                              >
-                                <X class="size-3" aria-hidden="true" />
-                                Decline
-                              </Button>
-                            </Show>
-                            <Show when={unread}>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                class="ml-auto px-2 text-xs text-muted-foreground"
-                                disabled={busy()}
-                                onClick={() =>
-                                  void run(() => markNotificationRead(item.id))
-                                }
-                              >
-                                Mark read
-                              </Button>
-                            </Show>
-                          </div>
-                        </Show>
-                      </article>
-                    );
-                  }}
+                  {(item) => (
+                    <NotificationItem
+                      item={item}
+                      busy={busy()}
+                      onAcceptInvite={(id) =>
+                        void run(
+                          () => acceptInboxInvitation(id),
+                          "Invitation accepted.",
+                        )
+                      }
+                      onDeclineInvite={(id) =>
+                        void run(
+                          () => declineInboxInvitation(id),
+                          "Invitation declined.",
+                        )
+                      }
+                      onAcceptTransfer={(id) =>
+                        void run(
+                          () => acceptInboxTransfer(id),
+                          "Transfer accepted.",
+                        )
+                      }
+                      onDeclineTransfer={(id) =>
+                        void run(
+                          () => declineInboxTransfer(id),
+                          "Transfer declined.",
+                        )
+                      }
+                      onMarkRead={(id) => void run(() => markOneRead(id))}
+                    />
+                  )}
                 </For>
               </div>
 
-              <Show when={offset() > 0 || data().items.length === 10}>
+              <Show
+                when={offset() > 0 || data().items.length === INBOX_PAGE_SIZE}
+              >
                 <div class="flex items-center justify-between border-t border-border bg-background/30 px-3 py-2">
                   <Button
                     size="sm"
                     variant="ghost"
                     class="px-2 text-xs"
                     disabled={offset() === 0}
-                    onClick={() => setOffset((n) => Math.max(0, n - 10))}
+                    onClick={() =>
+                      setOffset((n) => Math.max(0, n - INBOX_PAGE_SIZE))
+                    }
                   >
                     <ChevronLeft class="size-3.5" aria-hidden="true" />
                     Previous
@@ -244,8 +185,8 @@ export function Inbox() {
                     size="sm"
                     variant="ghost"
                     class="px-2 text-xs"
-                    disabled={data().items.length < 10}
-                    onClick={() => setOffset((n) => n + 10)}
+                    disabled={data().items.length < INBOX_PAGE_SIZE}
+                    onClick={() => setOffset((n) => n + INBOX_PAGE_SIZE)}
                   >
                     Next
                     <ChevronRight class="size-3.5" aria-hidden="true" />

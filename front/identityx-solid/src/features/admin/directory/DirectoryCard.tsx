@@ -9,7 +9,7 @@ import Calendar from "~icons/lucide/calendar-days";
 import Verified from "~icons/lucide/badge-check";
 import Globe from "~icons/lucide/globe";
 import Plus from "~icons/lucide/plus";
-import fingerprint from "@/features/home/fingerprint.svg?url";
+import fingerprint from "@/features/home/fingerprint.svg?inline";
 import { organizationLink, projectLink } from "@/shared/lib/workspace-search";
 import { formatShortDate as date } from "@trieoh/shared-utils";
 import "./directory.css";
@@ -43,7 +43,7 @@ export const directoryCardFooter =
   "mx-4 flex items-center justify-between gap-2 border-t border-border text-xs text-muted-foreground";
 
 const descriptions = {
-  member: "Grant access to this organization",
+  member: "Give someone else access",
   organization: "Group projects and manage team access",
   project: "Connect an app to IdentityX",
 };

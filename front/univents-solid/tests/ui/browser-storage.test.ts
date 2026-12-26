@@ -114,7 +114,7 @@ describe("cart storage sanitization", () => {
         edition_2: [
           { id: "invalid_no_price", type: "ticket", name: "Corrompido" },
           { id: "invalid_wrong_type", type: "other", name: "Invalido", price_cents: 100, quantity: 1 },
-          { id: "valid", type: "product", name: "Camiseta", price_cents: 3500, quantity: 2, stock: 5 },
+          { id: "valid", type: "product", productId: "p", name: "Camiseta", price_cents: 3500, quantity: 2, stock: 5 },
         ],
       },
     };
@@ -122,6 +122,20 @@ describe("cart storage sanitization", () => {
     const sanitized = sanitizeCarts(corrupted);
     expect(sanitized.edition_2?.length).toBe(1);
     expect(sanitized.edition_2?.[0]?.id).toBe("valid");
+  });
+
+  it("rejects invalid prices, quantities and stock and caps restored items", () => {
+    const item = { id: "a", type: "product", productId: "p", name: "A", price_cents: 0, quantity: 4, stock: 2 };
+    const invalid = [
+      { productId: undefined }, { productId: "../bad" },
+      { price_cents: -1 }, { price_cents: 1.5 }, { quantity: -1 }, { quantity: 1.5 },
+      { quantity: 0 }, { stock: "5" }, { stock: -1 }, { stock: 0 }, { stock: undefined },
+    ];
+    const items = [...invalid.map((patch) => ({ ...item, ...patch })), item,
+      { ...item, id: "b", type: "ticket", productId: undefined, stock: null }];
+    expect(sanitizeCarts({ carts: { edition: items } }).edition).toMatchObject([
+      { id: "a", quantity: 2 }, { id: "b", quantity: 1, stock: null },
+    ]);
   });
 
   it("handles null, non-object, and missing carts cleanly", () => {

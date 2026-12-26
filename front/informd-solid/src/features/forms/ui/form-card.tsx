@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { Link, useNavigate } from "@tanstack/solid-router";
 import { FormStatus } from "@trieoh/informd-api/schemas";
 import type { DropdownMenuItem } from "@trieoh/ui-solid";
@@ -87,6 +87,7 @@ interface FormCardProps {
 export function FormCard(props: FormCardProps) {
   const navigate = useNavigate();
   const meta = () => STATUS_META[props.data.status];
+  const Icon = dynamic(() => meta().Icon);
   const isNamespaceForm = () => Boolean(props.data.namespace_id);
   const namespaceSearch = () => ({ namespaceID: props.data.namespace_id || undefined });
 
@@ -194,8 +195,7 @@ export function FormCard(props: FormCardProps) {
             {isNamespaceForm() ? "Namespace" : "Personal"}
           </span>
           <div class={cn("flex size-12 items-center justify-center rounded-full", meta().iconBg)}>
-            <Dynamic
-              component={meta().Icon}
+            <Icon
               class={cn("size-6", meta().iconColor)}
               stroke-width={1.5}
             />

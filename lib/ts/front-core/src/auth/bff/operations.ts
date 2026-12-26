@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import type { IdentityXBff } from "./core";
 import type { ServerProxyRequest, SerializableValue } from "./types";
 
@@ -5,10 +6,10 @@ import type { ServerProxyRequest, SerializableValue } from "./types";
 export class BffInputError extends Error { }
 
 function asRecord(input: unknown): Record<string, unknown> {
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
+  if (!Predicate.isObject(input)) {
     throw new BffInputError("Expected an object");
   }
-  return input as Record<string, unknown>;
+  return input;
 }
 
 function asString(input: unknown, field: string): string {
@@ -20,12 +21,13 @@ function asString(input: unknown, field: string): string {
 }
 
 function credentials(input: unknown): { email: string; password: string } {
-  if (typeof asRecord(input).password !== "string") {
+  const { password } = asRecord(input);
+  if (!Predicate.isString(password)) {
     throw new BffInputError(`Expected a string at "password"`);
   }
   return {
     email: asString(input, "email"),
-    password: asRecord(input).password as string,
+    password,
   };
 }
 
@@ -41,6 +43,7 @@ function proxyRequest(input: unknown): ServerProxyRequest {
   const record = asRecord(input);
   const request: ServerProxyRequest = { path: asString(input, "path") };
 
+  if (record.dataAccessToken !== undefined) request.dataAccessToken = asString(record, "dataAccessToken");
   if (record.target !== undefined) {
     if (record.target !== "api" && record.target !== "identityx") {
       throw new BffInputError(`Unsupported target "${String(record.target)}"`);
@@ -63,10 +66,10 @@ function proxyRequest(input: unknown): ServerProxyRequest {
   }
 
   if (record.headers !== undefined) {
-    if (typeof record.headers !== "object" || record.headers === null) {
+    if (!Predicate.isObjectOrArray(record.headers)) {
       throw new BffInputError("Headers must be an object");
     }
-    for (const value of Object.values(record.headers as Record<string, unknown>)) {
+    for (const value of Object.values(record.headers)) {
       if (typeof value !== "string") {
         throw new BffInputError("Header values must be strings");
       }
@@ -82,6 +85,33 @@ function proxyRequest(input: unknown): ServerProxyRequest {
  * functions, an HTTP endpoint, a test) dispatches from here instead of
  * redeclaring the operations and their payload shapes.
  */
+function optionalDocuments(
+  input: unknown,
+):
+  | Array<{
+    document: string;
+    version: string;
+    accepted: boolean;
+    language?: string;
+  }>
+  | undefined {
+  const raw = asRecord(input ?? {}).documents;
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new BffInputError("documents must be an array");
+  }
+  return raw.map((item) => {
+    const rec = asRecord(item);
+    if (typeof rec.accepted !== "boolean") throw new BffInputError("accepted must be a boolean");
+    return {
+      document: asString(rec, "document"),
+      version: asString(rec, "version"),
+      accepted: rec.accepted,
+      ...(typeof rec.language === "string" ? { language: rec.language } : {}),
+    };
+  });
+}
+
 export const bffOperations: Record<
   string,
   (bff: IdentityXBff, input: unknown) => Promise<unknown>
@@ -91,14 +121,15 @@ export const bffOperations: Record<
     const { email, password } = credentials(input);
     return bff.setup(email, password);
   },
-  setPassword: (bff, input) => bff.setPassword(asString(input, "password")),
+  setPassword: (bff, input) =>
+    bff.setPassword(asString(input, "password"), optionalDocuments(input)),
   login: (bff, input) => {
     const { email, password } = credentials(input);
     return bff.login(email, password);
   },
   register: (bff, input) => {
     const { email, password } = credentials(input);
-    return bff.register(email, password);
+    return bff.register(email, password, optionalDocuments(input));
   },
   loginWithProvider: (bff, input) => bff.loginWithProvider(provider(input)),
   completeProviderLogin: (bff, input) =>

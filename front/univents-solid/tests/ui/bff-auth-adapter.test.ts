@@ -90,3 +90,26 @@ describe("BFF auth adapter", () => {
     });
   });
 });
+
+it("routes project documents and account operations to IdentityX without redirecting app traffic",async()=>{
+  const { createBffProxyFetchers } = await import("@trieoh/front-core/auth/bff/client");
+  const {authFetcher}=createBffProxyFetchers(transport,{routeAccountRequests:true});
+  calls.length=0;
+  for(const path of ["/projects/p/legal-documents/terms","/projects/p/legal-documents/privacy_policy/acceptances","/me/legal-documents","/me/export","/auth/deactivate"]){
+    await authFetcher.get(path);
+    expect(calls.at(-1)?.input).toMatchObject({path,target:"identityx"});
+  }
+  await authFetcher.get("/events");
+  expect(calls.at(-1)?.input).not.toHaveProperty("target");
+});
+
+it("only revokes API keys on password reset when requested", async () => {
+  const { auth } = createAuth();
+  await auth.resetPassword("token", "password");
+  await auth.resetPassword("token", "password", { revokeApiKeys: true });
+  expect(calls[0]?.input).toMatchObject({ path: "/auth/reset-password", target: "identityx" });
+  expect(calls[0]?.input).not.toHaveProperty("body.revoke_api_keys");
+  expect(calls[1]?.input).toMatchObject({
+    body: { token: "token", password: "password", revoke_api_keys: true },
+  });
+});

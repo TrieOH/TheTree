@@ -30,7 +30,7 @@ export function Switch(props: SwitchProps) {
       aria-describedby={props["aria-describedby"]}
       onChange={(event) => props.onChange(event.currentTarget.checked)}
       class={cn(
-        "relative m-0 inline-block h-[18px] w-[30px] shrink-0 appearance-none rounded-full border border-transparent bg-input align-middle transition-colors checked:bg-primary",
+        "touch-target m-0 inline-block h-[18px] w-[30px] shrink-0 appearance-none rounded-full border border-transparent bg-input align-middle transition-colors checked:bg-primary",
         "before:absolute before:left-[2px] before:top-[2px] before:size-3 before:rounded-full before:bg-background before:shadow-sm before:transition-transform before:content-[''] checked:before:translate-x-3 checked:before:bg-primary-foreground",
         "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none motion-reduce:before:transition-none forced-colors:appearance-auto",
         props.class,

@@ -1,8 +1,14 @@
 import Shield from "~icons/lucide/shield";
 import { createFileRoute } from "@tanstack/solid-router";
+import {
+  fetchLegalDocument,
+  LegalDocumentState,
+  useQuery,
+} from "@trieoh/front-core-solid";
+import { Show } from "solid-js";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
-const sections = [
+const fallbackSections = [
   {
     title: "Conta e perfil",
     content:
@@ -31,7 +37,7 @@ const sections = [
   {
     title: "Análise de uso",
     content:
-      "Quando a análise de uso está habilitada, o PostHog registra visualizações de páginas. Se você estiver conectado, a integração associa essas informações ao identificador da conta e ao e-mail, quando disponível. O ambiente de produção está configurado para enviar esses dados à infraestrutura do PostHog nos Estados Unidos.",
+      "Quando a análise de uso está habilitada, o PostHog registra visualizações de páginas após o login, usando apenas o identificador da conta. Você pode desativar essa coleta nas configurações de privacidade.",
   },
   {
     title: "Suporte e solicitações de privacidade",
@@ -40,15 +46,45 @@ const sections = [
   },
 ] as const;
 
+function PrivacyRoute() {
+  const projectId = import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID as
+    string | undefined;
+  const docQuery = useQuery(() => ({
+    queryKey: ["univents-legal", "privacy_policy", projectId] as const,
+    enabled: Boolean(projectId),
+    queryFn: async ({ signal }) => {
+      if (!projectId) return null;
+      return fetchLegalDocument("privacy_policy", projectId, signal);
+    },
+  }));
+
+  return (
+    <Show
+      when={!projectId || (!docQuery().isPending && !docQuery().isError)}
+      fallback={
+        <div class="mx-auto max-w-[76ch] px-4 py-8">
+          <LegalDocumentState
+            locale="pt"
+            loading={docQuery().isPending}
+            failed={docQuery().isError}
+            retry={() => void docQuery().refetch()}
+          />
+        </div>
+      }
+    >
+      <LegalPage
+        icon={<Shield class="size-5" />}
+        title="Política de Privacidade"
+        description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
+        sections={fallbackSections}
+        document={docQuery().data}
+      />
+    </Show>
+  );
+}
+
 export const Route = createFileRoute("/privacy")({
   staticData: { publicFooter: true },
   head: () => ({ meta: [{ title: "Política de Privacidade | Univents" }] }),
-  component: () => (
-    <LegalPage
-      icon={<Shield class="size-5" />}
-      title="Política de Privacidade"
-      description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
-      sections={sections}
-    />
-  ),
+  component: PrivacyRoute,
 });

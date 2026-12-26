@@ -7,21 +7,11 @@ import {
 } from "@trieoh/front-core/tracing/ingest";
 import { BFF_PATH } from "@trieoh/front-core/auth/bff/constants";
 import { handleBffRequest, isSameOrigin, openIdentityXSession, type BffEnv } from "./features/auth/api/bff-handler";
-import { resolveImageAllowedTypes, resolveImageMaxSize, resolveSignedUploadExpiry } from "@trieoh/front-core/storage/limits";
-import { IMAGE_PREPROCESS_PATH } from "@trieoh/front-core/storage/routes";
-import { moderateImage, type ImageModerationEnv } from "@trieoh/front-core/storage/moderation";
+import { routeStorageUpload, type StorageRuntimeEnv } from "@trieoh/front-core/storage/worker";
+import { avatarContentType, detectAvatarExtension } from "./features/storage/api/avatar-format";
 
-import { avatarContentType, detectAvatarExtension, supportedAvatarTypes } from "./features/storage/api/avatar-format";
-
-interface StorageEnv extends ImageModerationEnv {
-  STORAGE_IMAGE_ALLOWED_TYPES?: string;
-  STORAGE_IMAGE_MAX_SIZE_BYTES?: string;
-  STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS?: string;
+interface StorageEnv extends StorageRuntimeEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
-  S3_ENDPOINT: string;
-  S3_BUCKET: string;
-  S3_ACCESS_KEY_ID: string;
-  S3_SECRET_ACCESS_KEY: string;
 }
 
 const imageCacheControl = "public, max-age=31536000, immutable";
@@ -55,7 +45,11 @@ const introspectSchema = Schema.decodeUnknownOption(
   }),
 );
 
-async function upload(request: Request, env: StorageEnv & BffEnv) {
+async function authorizeUpload(
+  request: Request,
+  env: BffEnv,
+  upload: () => Promise<Response>,
+) {
   if (!isSameOrigin(request)) return new Response(null, { status: 403 });
   const { bff, cookie } = await openIdentityXSession(request, env, api);
   const session = await bff.introspect();
@@ -68,58 +62,18 @@ async function upload(request: Request, env: StorageEnv & BffEnv) {
   )
     return cookie.applyTo(new Response(null, { status: 403 }));
 
-  return cookie.applyTo(await uploadPhoto(request, env));
+  return cookie.applyTo(await upload());
 }
 
-async function uploadPhoto(request: Request, env: StorageEnv) {
-  const size = Number(request.headers.get("Content-Length"));
-  const limit = resolveImageMaxSize(env.STORAGE_IMAGE_MAX_SIZE_BYTES, 512 * 1024);
-  if (!size || size > limit) return new Response(null, { status: 413 });
-  const form = await request.formData().catch(() => null);
-  const file = form?.get("file");
-  if (form?.get("field") !== "pfpUrl" || !(file instanceof File))
-    return new Response(null, { status: 400 });
-  if (file.size > limit) return new Response(null, { status: 413 });
-
+async function avatarKey(file: File) {
   const bytes = await file.arrayBuffer();
   const extension = detectAvatarExtension(bytes);
-  const type = extension && avatarContentType(extension);
-  if (!type || type !== file.type) return new Response(null, { status: 415 });
-  const allowedTypes = resolveImageAllowedTypes(env.STORAGE_IMAGE_ALLOWED_TYPES)
-    .filter((type) => supportedAvatarTypes.includes(type));
-  if (!allowedTypes.includes(type)) return Response.json({ allowedTypes }, { status: 415 });
+  if (!extension || avatarContentType(extension) !== file.type)
+    throw new Error("Invalid avatar format");
 
-  let verdict: Awaited<ReturnType<typeof moderateImage>>;
-  try {
-    verdict = await moderateImage(file, env);
-  } catch (error) {
-    console.error("[storage/image/preprocess] Moderation unavailable:", error);
-    return new Response(null, { status: 503 });
-  }
-  if (verdict === "unknown") return new Response(null, { status: 503 });
-  if (verdict === "unsafe") return Response.json({ approved: false });
-
-  // Bind the PUT to the exact reviewed bytes. The browser only publishes the
-  // returned key after the bucket accepts the checksum and completes the PUT.
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const key = `avatars/${hash}.${extension}`;
-  const headers = {
-    "Content-Type": type,
-    "Cache-Control": imageCacheControl,
-    "x-amz-checksum-sha256": btoa(String.fromCharCode(...digest)),
-  };
-  const url = storageUrl(env, key);
-  url.searchParams.set("X-Amz-Expires", String(resolveSignedUploadExpiry(env.STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS)));
-  const signed = await storageClient(env).sign(url, {
-    method: "PUT",
-    headers,
-    aws: { signQuery: true, allHeaders: true },
-  });
-  return Response.json(
-    { approved: true, uploadUrl: signed.url, key: "/storage/" + key, headers },
-    { headers: { "Cache-Control": "private, no-store" } },
-  );
+  return `avatars/${hash}.${extension}`;
 }
 
 export default {
@@ -136,8 +90,13 @@ export default {
     )
       return new Response(null, { status: 503 });
     try {
-      if (request.method === "POST" && pathname === IMAGE_PREPROCESS_PATH)
-        return await upload(request, env);
+      const upload = routeStorageUpload(request, env, {
+        authorize: (handle) => authorizeUpload(request, env, handle),
+        moderated: { keyFromFile: avatarKey, moderateStoredFile: true },
+        // Direct uploads cannot target objects published by the moderated avatar route.
+        signedKey: () => `uploads/${crypto.randomUUID()}`,
+      });
+      if (upload) return await upload;
       const avatar = /^\/storage\/(avatars\/(?:[a-f0-9-]{36}|[a-f0-9]{64})\.(webp|png|jpg))$/.exec(pathname);
       if (request.method === "GET" && avatar) {
         const image = await storageClient(env).fetch(storageUrl(env, avatar[1]), {

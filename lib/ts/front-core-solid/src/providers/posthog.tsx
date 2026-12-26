@@ -1,6 +1,43 @@
+import {
+  setAnalyticsOptOut as savePreference,
+  analyticsPrivacy,
+  restoreAnalyticsConsent,
+  isAnalyticsOptedOut,
+  sanitizeAnalyticsEvent,
+  subscribePreference,
+} from "@trieoh/front-core/analytics"
+export {
+  ANALYTICS_OPT_OUT_KEY,
+  isAnalyticsOptedOut,
+} from "@trieoh/front-core/analytics"
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid"
-import type { PostHog, PostHogConfig as SDKConfig } from "posthog-js"
-import { createEffect, onSettled, type ParentProps } from "solid-js"
+import type {
+  CaptureResult,
+  PostHog,
+  PostHogConfig as SDKConfig,
+} from "posthog-js"
+import {
+  createEffect,
+  createSignal,
+  onCleanup,
+  onSettled,
+  type ParentProps,
+} from "solid-js"
+
+export function setAnalyticsOptOut(optedOut: boolean) {
+  savePreference(optedOut)
+  if (!client?.__loaded) return
+  if (optedOut) client.opt_out_capturing()
+  else client.opt_in_capturing()
+}
+
+export function useAnalyticsOptOut() {
+  const [optedOut, setOptedOut] = createSignal(isAnalyticsOptedOut())
+  if (typeof window !== "undefined") {
+    onCleanup(subscribePreference(() => setOptedOut(isAnalyticsOptedOut())))
+  }
+  return optedOut
+}
 
 export interface PostHogConfig {
   key: string
@@ -12,47 +49,47 @@ export interface PostHogConfig {
   personProfiles?: "identified_only" | "always" | "never"
   options?: Pick<
     Partial<SDKConfig>,
-    "autocapture" | "before_send" | "disable_session_recording" | "save_campaign_params"
+    | "autocapture"
+    | "before_send"
+    | "disable_session_recording"
+    | "save_campaign_params"
   >
 }
 
 /**
  * Boot PostHog analytics.
- * Usage:
- *   <PostHogProvider config={{ key: import.meta.env.VITE_POSTHOG_KEY, host: import.meta.env.VITE_POSTHOG_HOST }}>
- *     {children}
- *   </PostHogProvider>
  */
 export function PostHogProvider(props: ParentProps<{ config: PostHogConfig }>) {
-  onSettled(() => initPostHog(props.config))
+  onSettled(() => {
+    if (!isAnalyticsOptedOut()) initPostHog(props.config)
+  })
 
   return props.children
 }
 
 /**
- * {@link PostHogProvider} plus person identification: the IdentityX subject is
- * the distinct id, and its email travels with it as a person property.
- *
- * The subject carries no display name (id, email, project and free-form
- * metadata only) — the name lives in the actor's profile document, so
- * an app that loads it can enrich the person afterwards with
- * `posthog.people.set({ name })`.
+ * Starts PostHog only after login, identifies with the user ID only (no email),
+ * strips sensitive tokens from URLs, and respects the analytics opt-out toggle.
  */
 export function AuthenticatedPostHogProvider(
   props: ParentProps<{ config: PostHogConfig }>,
 ) {
-  onSettled(() => initPostHog(props.config))
-
   const { auth, isAuthenticated, isInitializing } = useAuth()
+  const optedOut = useAnalyticsOptOut()
+  onCleanup(() => identify(undefined))
 
   createEffect(
     () => {
-      if (isInitializing()) return
-      const subject = isAuthenticated() ? auth.profile() : null
-      return [subject?.id, subject?.email] as const
+      if (isInitializing()) return undefined
+      const subject = isAuthenticated() && !optedOut() ? auth.profile() : null
+      return subject?.id ?? null
     },
-    (subject) => {
-      if (subject) identify(...subject)
+    (id) => {
+      if (id === undefined) return
+      if (id && !isAnalyticsOptedOut()) {
+        initPostHog(props.config, true)
+      }
+      identify(id ?? undefined)
     },
   )
 
@@ -63,14 +100,16 @@ export function AuthenticatedPostHogProvider(
 // is idle, so analytics never competes with the first render for bandwidth.
 let client: PostHog | undefined
 let booting = false
-let identity: readonly [string | undefined, string | null | undefined] | undefined
+let identity: string | undefined
 
-function identify(id: string | undefined, email: string | null | undefined) {
-  identity = [id, email]
+function identify(id: string | undefined) {
+  identity = id
   if (!client?.__loaded) return
 
-  if (id) client.identify(id, email ? { email } : undefined)
-  else if (client.get_property("$user_id")) client.reset()
+  if (id) {
+    restoreAnalyticsConsent(client)
+    client.identify(id)
+  } else if (client.get_property("$user_id")) client.reset()
 }
 
 function whenIdle(task: () => void) {
@@ -81,34 +120,60 @@ function whenIdle(task: () => void) {
   }
 }
 
-function initPostHog(config: PostHogConfig) {
+function initPostHog(config: PostHogConfig, authenticatedOnly = false) {
   // SSR renders the provider too, and a placeholder key means "not configured"
   if (
     typeof window === "undefined" ||
     !config.key ||
     config.key === "phc_xxx" ||
-    booting
+    isAnalyticsOptedOut() ||
+    booting ||
+    client?.__loaded
   ) {
     return
   }
   booting = true
 
   whenIdle(() => {
-    void import("posthog-js").then(({ default: posthog }) => {
-      if (!posthog.__loaded) {
-        posthog.init(config.key, {
-          api_host: config.host || "https://us.i.posthog.com",
-          person_profiles: config.personProfiles ?? "identified_only",
-          capture_pageview: config.capturePageview ?? "history_change",
-          defaults: "2026-05-30",
-          ...config.options,
-        })
-      }
-      client = posthog
-      // The subject may have settled while the chunk was loading.
-      if (identity) identify(...identity)
-    }).finally(() => {
-      booting = false
-    })
+    void import("posthog-js")
+      .then(({ default: posthog }) => {
+        if (isAnalyticsOptedOut() || (authenticatedOnly && !identity)) return
+        if (!posthog.__loaded) {
+          const userBeforeSend = config.options?.before_send
+          posthog.init(config.key, {
+            api_host: config.host || "https://us.i.posthog.com",
+            person_profiles: config.personProfiles ?? "identified_only",
+            capture_pageview: config.capturePageview ?? "history_change",
+            defaults: "2026-05-30",
+            ...config.options,
+            ...analyticsPrivacy,
+            before_send: (event) => {
+              if (authenticatedOnly && !identity) return null
+              let current: CaptureResult | null = sanitizeAnalyticsEvent(
+                event,
+                config.key,
+              )
+              for (const hook of Array.isArray(userBeforeSend)
+                ? userBeforeSend
+                : userBeforeSend
+                  ? [userBeforeSend]
+                  : []) {
+                if (!current) return null
+                current = sanitizeAnalyticsEvent(hook(current), config.key)
+              }
+              return current
+            },
+          })
+        }
+        client = posthog
+        if (isAnalyticsOptedOut()) {
+          posthog.opt_out_capturing()
+        } else if (identity) {
+          identify(identity)
+        }
+      })
+      .finally(() => {
+        booting = false
+      })
   })
 }

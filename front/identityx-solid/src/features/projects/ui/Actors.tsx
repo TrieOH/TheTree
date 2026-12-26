@@ -1,50 +1,54 @@
+import { Link } from "@tanstack/solid-router";
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import type { Actor, ActorProfile } from "@trieoh/identityx-api/schemas";
-import { Avatar, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
+import { Avatar, Button, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
 import { createSignal, createMemo, Show } from "solid-js";
 
+import Ban from "~icons/lucide/ban";
 import More from "~icons/lucide/ellipsis";
 import Key from "~icons/lucide/key-round";
 import Lock from "~icons/lucide/lock";
 import Box from "~icons/lucide/box";
 import { Logo } from "@/features/home/Brand";
-import { previewButton, serviceIcon } from "@/features/home/PreviewUI";
+import { serviceIcon } from "@/features/home/PreviewUI";
 
 import { formatShortDate as date } from "@trieoh/shared-utils";
 import { Records } from "@/features/admin/shell/Records";
+import { actorName } from "../model/actor";
 
-function name(actor: Actor) {
-  const label = actor.metadata?.name;
-  return typeof label === "string" && label.trim()
-    ? label
-    : actor.email || actor.id;
-}
-
-const methods = {
+const methods: Record<string, string> = {
   password: "Password",
   api_key: "API key",
   github: "GitHub",
+  github_auth: "GitHub",
   google: "Google",
-} as const;
+  google_auth: "Google",
+};
 
-function MethodIcon(props: { method: (typeof methods)[keyof typeof methods] }) {
-  const icons = {
-    "API key": () => <Key class="size-4" />,
-    Password: () => <Lock class="size-4" />,
-    GitHub: () => <Logo name="GitHub" size={16} />,
-    Google: () => <Logo name="Google" size={16} />,
-  };
-  return <>{icons[props.method]()}</>;
+function formatMethod(method: string) {
+  return methods[method] ?? method;
+}
+
+const methodIcons: Record<string, () => unknown> = {
+  "API key": () => <Key class="size-4" />,
+  Password: () => <Lock class="size-4" />,
+  GitHub: () => <Logo name="GitHub" size={16} />,
+  Google: () => <Logo name="Google" size={16} />,
+};
+
+function MethodIcon(props: { method: string }) {
+  return <>{methodIcons[props.method]?.()}</>;
 }
 
 export function Actors(props: {
+  projectId: string;
   onCreate?: () => void;
   items: Actor[];
   profiles?: Record<string, ActorProfile>;
 }) {
   const [type, setType] = createSignal("");
   const displayName = (actor: Actor) =>
-    props.profiles?.[actor.id]?.handle?.trim() || name(actor);
+    actorName(actor, props.profiles?.[actor.id]);
   const avatarUrl = (actor: Actor) =>
     resolveStorageUrl(props.profiles?.[actor.id]?.pfp_url) || undefined;
   const items = createMemo(() =>
@@ -61,12 +65,12 @@ export function Actors(props: {
       tableClass="max-[681px]:[&_:is(td,th):is(:nth-child(2),:nth-child(4))]:hidden"
       data={items()}
       filterKey={type()}
-      filterFields={[name, "email", "id"]}
+      filterFields={[displayName, "email", "id"]}
       sortFields={[
         {
           key: "id",
           label: "Name",
-          comparator: (a, b) => name(a).localeCompare(name(b)),
+          comparator: (a, b) => displayName(a).localeCompare(displayName(b)),
           ascLabel: "A to Z",
           descLabel: "Z to A",
         },
@@ -85,7 +89,7 @@ export function Actors(props: {
             aria-label="Filter by actor type"
             placeholder="All actors"
             searchable={false}
-            class="w-36"
+            class="w-36 max-sm:flex-1"
             shape="soft"
             options={[
               { value: "", label: "All actors" },
@@ -139,7 +143,7 @@ export function Actors(props: {
           id: "method",
           header: "Auth method",
           cell: (actor) => {
-            const method = methods[actor.auth_method];
+            const method = formatMethod(actor.auth_method);
             return (
               <div class="flex items-center gap-2 whitespace-nowrap">
                 <MethodIcon method={method} />
@@ -165,13 +169,15 @@ export function Actors(props: {
               align="end"
               class="space-y-2 break-all p-4 font-body text-sm"
               trigger={(trigger) => (
-                <button
+                <Button
                   {...trigger}
-                  class={cn(previewButton, "grid w-8 place-items-center")}
-                  aria-label={"Details for " + name(actor)}
+                  variant="ghost"
+                  size="icon"
+                  class="text-muted-foreground aria-expanded:bg-muted"
+                  aria-label={"Details for " + displayName(actor)}
                 >
                   <More class="size-4" />
-                </button>
+                </Button>
               )}
             >
               <strong>{displayName(actor)}</strong>
@@ -187,9 +193,24 @@ export function Actors(props: {
                 />
               </div>
               <p class="capitalize">
-                {actor.type} · {methods[actor.auth_method]}
+                {actor.type} · {formatMethod(actor.auth_method)}
               </p>
               <p>Created {date(actor.created_at)}</p>
+              <Show when={actor.type === "human"}>
+                <Link
+                  to="/admin/projects/$projectID/settings"
+                  params={{ projectID: props.projectId }}
+                  search={(previous) => ({
+                    ...previous,
+                    tab: "bans" as const,
+                    user: actor.id,
+                  })}
+                  class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 pointer-coarse:h-10"
+                >
+                  <Ban class="size-3.5" aria-hidden="true" />
+                  Ban user…
+                </Link>
+              </Show>
             </Popover>
           ),
         },

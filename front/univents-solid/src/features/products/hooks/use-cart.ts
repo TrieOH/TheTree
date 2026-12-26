@@ -1,5 +1,5 @@
 import { createMemo } from "solid-js";
-import { cart, type CartItem } from "../model/cart";
+import { cart, type CartInput, type CartItem } from "../model/cart";
 
 export function useCart(editionId: string) {
   const items = createMemo(() => cart.items(editionId));
@@ -13,7 +13,7 @@ export function useCart(editionId: string) {
     items,
     count,
     total,
-    add: (item: Omit<CartItem, "quantity">) => cart.add(editionId, item),
+    add: (item: CartInput) => cart.add(editionId, item),
     quantity: (item: CartItem, quantity: number) =>
       cart.quantity(editionId, item, quantity),
     remove: (item: CartItem) => cart.remove(editionId, item.id, item.type),

@@ -51,6 +51,9 @@ export function tabClass(options: TabOptions): string {
     vertical ? "justify-start" : "shrink-0",
     fullWidth && !vertical && "flex-1 justify-center",
     small ? "text-xs" : "text-sm",
+    variant === "segmented"
+      ? "pointer-coarse:min-h-9"
+      : "pointer-coarse:min-h-11",
     variant === "underline" && [
       small ? "px-2.5 py-1.5" : "px-3.5 py-2.5",
       vertical ? "border-l-2" : "border-b-2",

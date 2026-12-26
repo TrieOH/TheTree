@@ -2,6 +2,44 @@
 
 @source "./";
 
+/* One height per control size, used by buttons, inputs and selects alike.
+   Fingers need more room than a mouse pointer. */
+:root {
+  --control-xs: 1.75rem;
+  --control-sm: 2rem;
+  --control-md: 2.25rem;
+  --control-lg: 2.5rem;
+}
+@media (pointer: coarse) {
+  :root {
+    --control-xs: 2.25rem;
+    --control-sm: 2.5rem;
+    --control-md: 2.75rem;
+    --control-lg: 3rem;
+  }
+}
+
+/* For controls that must stay small beside text: on touch screens the tappable
+   area reaches past what is drawn. */
+@utility touch-target {
+  position: relative;
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: calc(var(--spacing) * -2.5);
+    }
+  }
+}
+
+/* Set for an instant by `withoutTransitions`. */
+[data-no-transitions],
+[data-no-transitions] *,
+[data-no-transitions] *::before,
+[data-no-transitions] *::after {
+  transition: none !important;
+}
+
 /* Status and accent fallbacks cover apps that bring their own palette instead of theme.css. */
 @theme {
   --color-secondary: var(--secondary, oklch(0.1139 0.0789 264.05));

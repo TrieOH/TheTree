@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import ClosedIcon from "~icons/lucide/circle-check";
 import OpenedIcon from "~icons/lucide/circle-dot";
@@ -59,22 +59,25 @@ export function Feed(props: { title: string; happenings: readonly Happening[] })
               <h3 class="pb-1.5 pt-5 font-heading text-[14px] font-semibold">{dayName(day().day)}</h3>
               <ol class="divide-y divide-border border-b border-border">
                 <For each={day().items} keyed={(item) => item.id}>
-                  {(item) => (
-                    <li>
-                      <TargetLink target={item().target} class="grid grid-cols-[42px_18px_minmax(0,1fr)] gap-2.5 py-2.5 hover:text-accent">
-                        <time class="text-[13px] leading-5 tabular-nums text-muted-foreground" datetime={item().at ?? item().day}>
-                          {item().at ? formatClock(new Date(item().at!)) : ""}
-                        </time>
-                        <span class="pt-px" style={{ color: item().kind === "failed" ? "var(--warn)" : item().color }}>
-                          <Dynamic component={ICON[item().kind]} class="size-[17px]" />
-                        </span>
-                        <span>
-                          <b class="block font-medium leading-snug">{item().title}</b>
-                          <small class="text-[12.5px] text-muted-foreground">{item().detail}</small>
-                        </span>
-                      </TargetLink>
-                    </li>
-                  )}
+                  {(item) => {
+                    const Icon = dynamic(() => ICON[item().kind]);
+                    return (
+                      <li>
+                        <TargetLink target={item().target} class="grid grid-cols-[42px_18px_minmax(0,1fr)] gap-2.5 py-2.5 hover:text-accent">
+                          <time class="text-[13px] leading-5 tabular-nums text-muted-foreground" datetime={item().at ?? item().day}>
+                            {item().at ? formatClock(new Date(item().at!)) : ""}
+                          </time>
+                          <span class="pt-px" style={{ color: item().kind === "failed" ? "var(--warn)" : item().color }}>
+                            <Icon class="size-4.25" />
+                          </span>
+                          <span>
+                            <b class="block font-medium leading-snug">{item().title}</b>
+                            <small class="text-[12.5px] text-muted-foreground">{item().detail}</small>
+                          </span>
+                        </TargetLink>
+                      </li>
+                    );
+                  }}
                 </For>
               </ol>
             </>

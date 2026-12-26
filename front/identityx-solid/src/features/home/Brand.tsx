@@ -19,15 +19,21 @@ export function Logo(props: {
   size?: number;
   class?: string;
 }) {
-  const Icon = logoIcons[props.name];
   const size = () => props.size ?? 18;
   return (
-    <Icon
-      aria-hidden="true"
-      class={props.class}
-      width={size()}
-      height={size()}
-    />
+    <>
+      {(() => {
+        const Icon = logoIcons[props.name];
+        return (
+          <Icon
+            aria-hidden="true"
+            class={props.class}
+            width={size()}
+            height={size()}
+          />
+        );
+      })()}
+    </>
   );
 }
 

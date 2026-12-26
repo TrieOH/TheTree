@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { createFileRoute, notFound } from "@tanstack/solid-router";
 import { docComponents } from "@/features/docs/components";
 import { Reading } from "@/features/docs/ui/Page";
@@ -22,6 +22,7 @@ export const Route = createFileRoute("/docs/patch-notes/$product/$slug")({
 
 function PatchNotePage() {
   const data = Route.useLoaderData();
+  const Content = dynamic(() => data().Content);
   const note = () => data().note;
   return (
     <Reading
@@ -45,7 +46,7 @@ function PatchNotePage() {
       }
     >
       <article class="prose-doc">
-        <Dynamic component={data().Content} components={docComponents} />
+        <Content components={docComponents} />
       </article>
     </Reading>
   );

@@ -1,5 +1,20 @@
 # Informd
 
+## Your account, terms and privacy
+
+- **Date:** 2026-12-26
+- **Tag:** informd-ui/v0.7.0
+- **Type:** new
+- **For:** users
+
+- **Account page**: download your data, turn off usage analytics or close your account. After closing it, you have 30 days to change your mind.
+- **Terms and privacy**: both have their own page, and you accept them when you create your account. When they change, a notice shows the deadline to accept the new version.
+- **Email links**: confirming your email and choosing a new password now have their own pages.
+
+People who answer your forms don't need to do anything.
+
+![The new account page in Informd](../../assets/patch-notes/informd/2026-12-25-account.webp)
+
 ## New Informd website
 
 - **Date:** 2026-12-24

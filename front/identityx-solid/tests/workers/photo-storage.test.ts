@@ -10,6 +10,7 @@ test("only approved platform photos reach S3", async () => {
   let verdict = "unsafe";
   let imageType = "image/webp";
   let projectId: string | null = "project";
+  let storageStatus = 200;
   const objects = new Map<string, ArrayBuffer>();
   const defaultPrompt =
     "Does this image contain any explicit, violent, or inappropriate content? Reply with only 'safe' or 'unsafe'.";
@@ -34,7 +35,9 @@ test("only approved platform photos reach S3", async () => {
         assert.equal(content[0].type, "text");
         assert.equal(content[0].text, env.STORAGE_IMAGE_MODERATION_PROMPT || defaultPrompt);
         assert.equal(content[1].type, "image_url");
-        assert.ok(content[1].image_url.url.startsWith(`data:${imageType};base64,`));
+        const expected = imageType === "image/webp" ? webp : png;
+        const bytes = new Uint8Array(await expected.arrayBuffer());
+        assert.equal(content[1].image_url.url, `data:${imageType};base64,${btoa(String.fromCharCode(...bytes))}`);
         if (verdict === "offline") throw new Error("Unavailable");
         if (verdict === "invalid") return {};
         return { response: verdict === "safe" ? "safe" : "unsafe" };
@@ -43,9 +46,16 @@ test("only approved platform photos reach S3", async () => {
   };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input instanceof URL ? input.href : input, init);
-    assert.equal(request.method, "GET");
     assert.match(request.headers.get("authorization") ?? "", /^AWS4-HMAC-SHA256 /);
-    const bytes = objects.get(new URL(request.url).pathname);
+    const path = new URL(request.url).pathname;
+    if (request.method === "PUT") {
+      assert.equal(request.headers.get("content-type"), imageType);
+      assert.equal(request.headers.get("cache-control"), "public, max-age=31536000, immutable");
+      if (storageStatus === 200) objects.set(path, await request.arrayBuffer());
+      return new Response(null, { status: storageStatus });
+    }
+    assert.equal(request.method, "GET");
+    const bytes = objects.get(path);
     return bytes ? new Response(bytes) : new Response(null, { status: 404 });
   });
 
@@ -69,7 +79,9 @@ test("only approved platform photos reach S3", async () => {
 
   const upload = async (includeSession = true, image = webp) => {
     const form = new FormData();
-    form.append("field", "pfpUrl");
+    form.append("path", "other/namespace");
+    form.append("idempotencyKey", "client-key");
+    form.append("moderationFile", new Blob(["untrusted preview"], { type: "text/plain" }));
     form.append("file", image);
     const request = new Request(origin + "/storage/image/preprocess", {
       method: "POST",
@@ -85,60 +97,70 @@ test("only approved platform photos reach S3", async () => {
 
   assert.equal((await upload(false)).status, 401);
   projectId = null;
-  env.STORAGE_IMAGE_MAX_SIZE_BYTES = "64";
-  assert.equal((await upload()).status, 413);
+  env.STORAGE_IMAGE_MAX_SIZE_BYTES = "4";
+  assert.equal((await upload()).status, 400);
   env.STORAGE_IMAGE_MAX_SIZE_BYTES = "";
   projectId = "project";
   assert.equal((await upload()).status, 403);
   projectId = null;
   assert.deepEqual(await (await upload()).json(), { approved: false });
   verdict = "invalid";
-  assert.equal((await upload()).status, 503);
+  assert.deepEqual(await (await upload()).json(), { approved: false });
   verdict = "offline";
-  assert.equal((await upload()).status, 503);
+  assert.equal((await upload()).status, 500);
   assert.equal(objects.size, 0);
 
   verdict = "safe";
   env.STORAGE_IMAGE_MODERATION_PROMPT = "Is the image unsafe?";
-  async function signedUpload(image: Blob, expectedExpiry: string) {
-    const result = await (await upload(true, image)).json<{
-      key: string;
-      approved: boolean;
-      uploadUrl: string;
-      headers: Record<string, string>;
-    }>();
-    assert.equal(result.approved, true);
-    const url = new URL(result.uploadUrl);
-    assert.equal(url.host, "storage.example.org");
-    assert.equal(url.searchParams.get("X-Amz-Expires"), expectedExpiry);
-    assert.ok(url.searchParams.get("X-Amz-Signature"));
-    assert.match(url.searchParams.get("X-Amz-SignedHeaders") ?? "", /x-amz-checksum-sha256/);
-    assert.equal(result.headers["Content-Type"], image.type);
-    const bytes = await image.arrayBuffer();
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    assert.equal(result.headers["x-amz-checksum-sha256"], btoa(String.fromCharCode(...digest)));
+  storageStatus = 403;
+  assert.equal((await upload()).status, 500);
+  assert.equal(objects.size, 0);
+  storageStatus = 200;
 
-    // Issuing the URL must not write to S3. Model the later successful PUT
-    // separately before reading the avatar through the Worker.
-    assert.equal((await worker.fetch(new Request(origin + result.key), env)).status, 404);
-    objects.set(url.pathname, bytes);
-    const response = await worker.fetch(new Request(origin + result.key), env);
+  async function storedUpload(image: Blob) {
+    const uploadResponse = await upload(true, image);
+    assert.equal(uploadResponse.status, 200);
+    const result = await uploadResponse.json<{ key: string }>();
+    assert.deepEqual(result, { approved: true, key: result.key });
+    const bytes = await image.arrayBuffer();
+    const response = await worker.fetch(new Request(origin + "/storage/" + result.key), env);
     assert.equal(response.headers.get("content-type"), image.type);
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array(bytes));
     return result.key;
   }
 
-  const key = await signedUpload(webp, "300");
-  assert.match(key, /^\/storage\/avatars\/[a-f0-9]{64}\.webp$/);
-  assert.equal((await upload(true, png)).status, 415);
+  const key = await storedUpload(webp);
+  assert.match(key, /^avatars\/[a-f0-9]{64}\.webp$/);
+  const requestSignedUpload = (includeSession = true) =>
+    worker.fetch(new Request(origin + "/storage/upload", {
+      method: "POST",
+      body: JSON.stringify({ filename: key, contentType: webp.type, size: webp.size }),
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        ...(includeSession ? { Cookie: cookie } : {}),
+      },
+    }), env);
+
+  assert.equal((await requestSignedUpload(false)).status, 401);
+  env.STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS = "60";
+  const signed = await requestSignedUpload();
+  assert.equal(signed.status, 200);
+  const direct = await signed.json<{ key: string; uploadUrl: string }>();
+  assert.match(direct.key, /^uploads\/[a-f0-9-]{36}$/);
+  const signedUrl = new URL(direct.uploadUrl);
+  assert.equal(signedUrl.pathname, "/photos/" + direct.key);
+  assert.equal(signedUrl.searchParams.get("X-Amz-Expires"), "60");
+  assert.equal(objects.size, 1);
+
+  assert.equal((await upload(true, png)).status, 400);
 
   env.STORAGE_IMAGE_ALLOWED_TYPES = "image/png";
-  env.STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS = "60";
   const wrongType = await upload();
-  assert.equal(wrongType.status, 415);
-  await expect(wrongType.json()).resolves.toEqual({ allowedTypes: ["image/png"] });
+  assert.equal(wrongType.status, 400);
+  await expect(wrongType.json()).resolves.toEqual({ error: "Only image/png are allowed", allowedTypes: ["image/png"] });
   imageType = "image/png";
-  const pngKey = await signedUpload(png, "60");
+  const pngKey = await storedUpload(png);
   assert.match(pngKey, /\.png$/);
-  assert.equal((await worker.fetch(new Request(origin + key), env)).headers.get("content-type"), "image/webp");
+  assert.equal((await worker.fetch(new Request(origin + "/storage/" + key), env)).headers.get("content-type"), "image/webp");
 });

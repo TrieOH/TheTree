@@ -1,5 +1,6 @@
 import type { AuthProviderAdapter } from "@trieoh/identityx-sdk-ts-react";
 import {
+  observeIdentityResult,
   createBffAuthAdapter,
   createBffProxyFetchers,
   type BffClientOptions,
@@ -14,13 +15,15 @@ import type {
   ServerSessionSnapshot,
 } from "./types";
 
+type Consent = {document: string; version:string; language?:string; accepted:boolean};
 type ServerFunction<TInput, TResult> = (options: { data: TInput }) => Promise<TResult>;
 
 export interface IdentityXServerFunctions {
   isSetupDone?: ServerFunction<void, ServerAuthResult>;
   setup?: ServerFunction<{ email: string; password: string }, ServerAuthResult>;
   login: ServerFunction<{ email: string; password: string }, ServerAuthResult>;
-  register?: ServerFunction<{ email: string; password: string }, ServerAuthResult>;
+  register?: ServerFunction<{ email: string; password: string; documents?: Consent[] }, ServerAuthResult>;
+  setPassword?: ServerFunction<{password: string; documents?: Consent[]},ServerAuthResult>;
   loginWithProvider?: ServerFunction<
     { provider: "github" | "google" },
     ServerOperationResult<{ url: string }>
@@ -54,7 +57,7 @@ function serverFnTransport(
     call: <T>(op: string, input?: unknown) => {
       const fn = functions[op];
       if (!fn) throw new Error(`IdentityX server function "${op}" is not configured`);
-      return fn({ data: input }) as Promise<T>;
+      return fn({ data: input }).then(observeIdentityResult) as Promise<T>;
     },
     has: (op) => typeof functions[op] === "function",
   };
@@ -79,7 +82,7 @@ export function createTanStackServerProxyFetchers(
 ) {
   return createBffProxyFetchers(
     {
-      call: <T>(_op: string, input?: unknown) => proxy({ data: input as ServerProxyRequest }) as Promise<T>,
+      call: <T>(_op: string, input?: unknown) => proxy({ data: input as ServerProxyRequest }).then(observeIdentityResult) as Promise<T>,
     },
     options,
     onSessionInvalid,

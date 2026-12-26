@@ -14,9 +14,14 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ConfirmEmailChangeRouteImport } from './routes/confirm-email-change'
+import { Route as ConfirmSupportEmailRouteImport } from './routes/confirm-support-email'
+import { Route as IntrospectRouteImport } from './routes/introspect'
 import { Route as InviteRouteImport } from './routes/invite'
-import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as ReportRouteImport } from './routes/report'
 import { Route as AdminOrganizationIDRouteImport } from './routes/admin.$organizationID'
+import { Route as AdminPersonalRouteImport } from './routes/admin._personal'
+import { Route as AdminIntrospectRouteImport } from './routes/admin.introspect'
 import { Route as AuthIndexRouteImport } from './routes/auth.index'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth.forgot-password'
 import { Route as AuthResendVerificationRouteImport } from './routes/auth.resend-verification'
@@ -25,11 +30,13 @@ import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-passw
 import { Route as AuthSetupRouteImport } from './routes/auth.setup'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as AuthVerifyEmailRouteImport } from './routes/auth.verify-email'
+import { Route as LegalKindRouteImport } from './routes/legal.$kind'
 import { Route as OrgHandleRouteImport } from './routes/org.$handle'
 import { Route as UserHandleRouteImport } from './routes/user.$handle'
-import { Route as AdminProjectsIndexRouteImport } from './routes/admin.projects.index'
+import { Route as AdminPersonalIndexRouteImport } from './routes/admin._personal.index'
 import { Route as AdminProjectsProjectIDRouteImport } from './routes/admin.projects.$projectID'
 import { Route as AuthProviderCallbackRouteImport } from './routes/auth.$provider.callback'
+import { Route as AdminPersonalProjectsIndexRouteImport } from './routes/admin._personal.projects.index'
 import { Route as AdminProjectsProjectIDIndexRouteImport } from './routes/admin.projects.$projectID.index'
 import { Route as AdminProjectsProjectIDActorsRouteImport } from './routes/admin.projects.$projectID.actors'
 import { Route as AdminProjectsProjectIDApiKeysRouteImport } from './routes/admin.projects.$projectID.api-keys'
@@ -66,19 +73,43 @@ const ConfirmEmailChangeRoute = ConfirmEmailChangeRouteImport.update({
   path: '/confirm-email-change',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConfirmSupportEmailRoute = ConfirmSupportEmailRouteImport.update({
+  id: '/confirm-support-email',
+  path: '/confirm-support-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntrospectRoute = IntrospectRouteImport.update({
+  id: '/introspect',
+  path: '/introspect',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InviteRoute = InviteRouteImport.update({
   id: '/invite',
   path: '/invite',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminIndexRoute = AdminIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AdminRoute,
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportRoute = ReportRouteImport.update({
+  id: '/report',
+  path: '/report',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AdminOrganizationIDRoute = AdminOrganizationIDRouteImport.update({
   id: '/$organizationID',
   path: '/$organizationID',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPersonalRoute = AdminPersonalRouteImport.update({
+  id: '/_personal',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminIntrospectRoute = AdminIntrospectRouteImport.update({
+  id: '/introspect',
+  path: '/introspect',
   getParentRoute: () => AdminRoute,
 } as any)
 const AuthIndexRoute = AuthIndexRouteImport.update({
@@ -121,6 +152,11 @@ const AuthVerifyEmailRoute = AuthVerifyEmailRouteImport.update({
   path: '/verify-email',
   getParentRoute: () => AuthRoute,
 } as any)
+const LegalKindRoute = LegalKindRouteImport.update({
+  id: '/legal/$kind',
+  path: '/legal/$kind',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrgHandleRoute = OrgHandleRouteImport.update({
   id: '/org/$handle',
   path: '/org/$handle',
@@ -131,10 +167,10 @@ const UserHandleRoute = UserHandleRouteImport.update({
   path: '/user/$handle',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminProjectsIndexRoute = AdminProjectsIndexRouteImport.update({
-  id: '/projects/',
-  path: '/projects/',
-  getParentRoute: () => AdminRoute,
+const AdminPersonalIndexRoute = AdminPersonalIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminPersonalRoute,
 } as any)
 const AdminProjectsProjectIDRoute = AdminProjectsProjectIDRouteImport.update({
   id: '/projects/$projectID',
@@ -146,6 +182,12 @@ const AuthProviderCallbackRoute = AuthProviderCallbackRouteImport.update({
   path: '/$provider/callback',
   getParentRoute: () => AuthRoute,
 } as any)
+const AdminPersonalProjectsIndexRoute =
+  AdminPersonalProjectsIndexRouteImport.update({
+    id: '/projects/',
+    path: '/projects/',
+    getParentRoute: () => AdminPersonalRoute,
+  } as any)
 const AdminProjectsProjectIDIndexRoute =
   AdminProjectsProjectIDIndexRouteImport.update({
     id: '/',
@@ -213,8 +255,13 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
   '/confirm-email-change': typeof ConfirmEmailChangeRoute
+  '/confirm-support-email': typeof ConfirmSupportEmailRoute
+  '/introspect': typeof IntrospectRoute
   '/invite': typeof InviteRoute
+  '/projects': typeof ProjectsRoute
+  '/report': typeof ReportRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRoute
+  '/admin/introspect': typeof AdminIntrospectRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/resend-verification': typeof AuthResendVerificationRoute
   '/auth/reset': typeof AuthResetRoute
@@ -222,13 +269,13 @@ export interface FileRoutesByFullPath {
   '/auth/setup': typeof AuthSetupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/legal/$kind': typeof LegalKindRoute
   '/org/$handle': typeof OrgHandleRoute
   '/user/$handle': typeof UserHandleRoute
-  '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
   '/admin/projects/$projectID': typeof AdminProjectsProjectIDRouteWithChildren
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
-  '/admin/projects/': typeof AdminProjectsIndexRoute
+  '/admin/': typeof AdminPersonalIndexRoute
   '/admin/projects/$projectID/actors': typeof AdminProjectsProjectIDActorsRoute
   '/admin/projects/$projectID/api-keys': typeof AdminProjectsProjectIDApiKeysRoute
   '/admin/projects/$projectID/domain': typeof AdminProjectsProjectIDDomainRoute
@@ -238,14 +285,21 @@ export interface FileRoutesByFullPath {
   '/admin/projects/$projectID/profiles': typeof AdminProjectsProjectIDProfilesRoute
   '/admin/projects/$projectID/settings': typeof AdminProjectsProjectIDSettingsRoute
   '/admin/projects/$projectID/tos': typeof AdminProjectsProjectIDTosRoute
+  '/admin/projects/': typeof AdminPersonalProjectsIndexRoute
   '/admin/projects/$projectID/': typeof AdminProjectsProjectIDIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminPersonalIndexRoute
   '/confirm-email-change': typeof ConfirmEmailChangeRoute
+  '/confirm-support-email': typeof ConfirmSupportEmailRoute
+  '/introspect': typeof IntrospectRoute
   '/invite': typeof InviteRoute
+  '/projects': typeof ProjectsRoute
+  '/report': typeof ReportRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRoute
+  '/admin/introspect': typeof AdminIntrospectRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/resend-verification': typeof AuthResendVerificationRoute
   '/auth/reset': typeof AuthResetRoute
@@ -253,12 +307,11 @@ export interface FileRoutesByTo {
   '/auth/setup': typeof AuthSetupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/legal/$kind': typeof LegalKindRoute
   '/org/$handle': typeof OrgHandleRoute
   '/user/$handle': typeof UserHandleRoute
-  '/admin': typeof AdminIndexRoute
   '/auth': typeof AuthIndexRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
-  '/admin/projects': typeof AdminProjectsIndexRoute
   '/admin/projects/$projectID/actors': typeof AdminProjectsProjectIDActorsRoute
   '/admin/projects/$projectID/api-keys': typeof AdminProjectsProjectIDApiKeysRoute
   '/admin/projects/$projectID/domain': typeof AdminProjectsProjectIDDomainRoute
@@ -268,6 +321,7 @@ export interface FileRoutesByTo {
   '/admin/projects/$projectID/profiles': typeof AdminProjectsProjectIDProfilesRoute
   '/admin/projects/$projectID/settings': typeof AdminProjectsProjectIDSettingsRoute
   '/admin/projects/$projectID/tos': typeof AdminProjectsProjectIDTosRoute
+  '/admin/projects': typeof AdminPersonalProjectsIndexRoute
   '/admin/projects/$projectID': typeof AdminProjectsProjectIDIndexRoute
 }
 export interface FileRoutesById {
@@ -277,8 +331,14 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
   '/confirm-email-change': typeof ConfirmEmailChangeRoute
+  '/confirm-support-email': typeof ConfirmSupportEmailRoute
+  '/introspect': typeof IntrospectRoute
   '/invite': typeof InviteRoute
+  '/projects': typeof ProjectsRoute
+  '/report': typeof ReportRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRoute
+  '/admin/_personal': typeof AdminPersonalRouteWithChildren
+  '/admin/introspect': typeof AdminIntrospectRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/resend-verification': typeof AuthResendVerificationRoute
   '/auth/reset': typeof AuthResetRoute
@@ -286,13 +346,13 @@ export interface FileRoutesById {
   '/auth/setup': typeof AuthSetupRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/auth/verify-email': typeof AuthVerifyEmailRoute
+  '/legal/$kind': typeof LegalKindRoute
   '/org/$handle': typeof OrgHandleRoute
   '/user/$handle': typeof UserHandleRoute
-  '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
   '/admin/projects/$projectID': typeof AdminProjectsProjectIDRouteWithChildren
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
-  '/admin/projects/': typeof AdminProjectsIndexRoute
+  '/admin/_personal/': typeof AdminPersonalIndexRoute
   '/admin/projects/$projectID/actors': typeof AdminProjectsProjectIDActorsRoute
   '/admin/projects/$projectID/api-keys': typeof AdminProjectsProjectIDApiKeysRoute
   '/admin/projects/$projectID/domain': typeof AdminProjectsProjectIDDomainRoute
@@ -302,6 +362,7 @@ export interface FileRoutesById {
   '/admin/projects/$projectID/profiles': typeof AdminProjectsProjectIDProfilesRoute
   '/admin/projects/$projectID/settings': typeof AdminProjectsProjectIDSettingsRoute
   '/admin/projects/$projectID/tos': typeof AdminProjectsProjectIDTosRoute
+  '/admin/_personal/projects/': typeof AdminPersonalProjectsIndexRoute
   '/admin/projects/$projectID/': typeof AdminProjectsProjectIDIndexRoute
 }
 export interface FileRouteTypes {
@@ -312,8 +373,13 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/confirm-email-change'
+    | '/confirm-support-email'
+    | '/introspect'
     | '/invite'
+    | '/projects'
+    | '/report'
     | '/admin/$organizationID'
+    | '/admin/introspect'
     | '/auth/forgot-password'
     | '/auth/resend-verification'
     | '/auth/reset'
@@ -321,13 +387,13 @@ export interface FileRouteTypes {
     | '/auth/setup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/legal/$kind'
     | '/org/$handle'
     | '/user/$handle'
-    | '/admin/'
     | '/auth/'
     | '/admin/projects/$projectID'
     | '/auth/$provider/callback'
-    | '/admin/projects/'
+    | '/admin/'
     | '/admin/projects/$projectID/actors'
     | '/admin/projects/$projectID/api-keys'
     | '/admin/projects/$projectID/domain'
@@ -337,14 +403,21 @@ export interface FileRouteTypes {
     | '/admin/projects/$projectID/profiles'
     | '/admin/projects/$projectID/settings'
     | '/admin/projects/$projectID/tos'
+    | '/admin/projects/'
     | '/admin/projects/$projectID/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/account'
+    | '/admin'
     | '/confirm-email-change'
+    | '/confirm-support-email'
+    | '/introspect'
     | '/invite'
+    | '/projects'
+    | '/report'
     | '/admin/$organizationID'
+    | '/admin/introspect'
     | '/auth/forgot-password'
     | '/auth/resend-verification'
     | '/auth/reset'
@@ -352,12 +425,11 @@ export interface FileRouteTypes {
     | '/auth/setup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/legal/$kind'
     | '/org/$handle'
     | '/user/$handle'
-    | '/admin'
     | '/auth'
     | '/auth/$provider/callback'
-    | '/admin/projects'
     | '/admin/projects/$projectID/actors'
     | '/admin/projects/$projectID/api-keys'
     | '/admin/projects/$projectID/domain'
@@ -367,6 +439,7 @@ export interface FileRouteTypes {
     | '/admin/projects/$projectID/profiles'
     | '/admin/projects/$projectID/settings'
     | '/admin/projects/$projectID/tos'
+    | '/admin/projects'
     | '/admin/projects/$projectID'
   id:
     | '__root__'
@@ -375,8 +448,14 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/confirm-email-change'
+    | '/confirm-support-email'
+    | '/introspect'
     | '/invite'
+    | '/projects'
+    | '/report'
     | '/admin/$organizationID'
+    | '/admin/_personal'
+    | '/admin/introspect'
     | '/auth/forgot-password'
     | '/auth/resend-verification'
     | '/auth/reset'
@@ -384,13 +463,13 @@ export interface FileRouteTypes {
     | '/auth/setup'
     | '/auth/verify'
     | '/auth/verify-email'
+    | '/legal/$kind'
     | '/org/$handle'
     | '/user/$handle'
-    | '/admin/'
     | '/auth/'
     | '/admin/projects/$projectID'
     | '/auth/$provider/callback'
-    | '/admin/projects/'
+    | '/admin/_personal/'
     | '/admin/projects/$projectID/actors'
     | '/admin/projects/$projectID/api-keys'
     | '/admin/projects/$projectID/domain'
@@ -400,6 +479,7 @@ export interface FileRouteTypes {
     | '/admin/projects/$projectID/profiles'
     | '/admin/projects/$projectID/settings'
     | '/admin/projects/$projectID/tos'
+    | '/admin/_personal/projects/'
     | '/admin/projects/$projectID/'
   fileRoutesById: FileRoutesById
 }
@@ -409,7 +489,12 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
   ConfirmEmailChangeRoute: typeof ConfirmEmailChangeRoute
+  ConfirmSupportEmailRoute: typeof ConfirmSupportEmailRoute
+  IntrospectRoute: typeof IntrospectRoute
   InviteRoute: typeof InviteRoute
+  ProjectsRoute: typeof ProjectsRoute
+  ReportRoute: typeof ReportRoute
+  LegalKindRoute: typeof LegalKindRoute
   OrgHandleRoute: typeof OrgHandleRoute
   UserHandleRoute: typeof UserHandleRoute
 }
@@ -451,6 +536,20 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof ConfirmEmailChangeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/confirm-support-email': {
+      id: '/confirm-support-email'
+      path: '/confirm-support-email'
+      fullPath: '/confirm-support-email'
+      preLoaderRoute: typeof ConfirmSupportEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/introspect': {
+      id: '/introspect'
+      path: '/introspect'
+      fullPath: '/introspect'
+      preLoaderRoute: typeof IntrospectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/invite': {
       id: '/invite'
       path: '/invite'
@@ -458,18 +557,39 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof InviteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin/': {
-      id: '/admin/'
-      path: '/'
-      fullPath: '/admin/'
-      preLoaderRoute: typeof AdminIndexRouteImport
-      parentRoute: typeof AdminRoute
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/report': {
+      id: '/report'
+      path: '/report'
+      fullPath: '/report'
+      preLoaderRoute: typeof ReportRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/admin/$organizationID': {
       id: '/admin/$organizationID'
       path: '/$organizationID'
       fullPath: '/admin/$organizationID'
       preLoaderRoute: typeof AdminOrganizationIDRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/_personal': {
+      id: '/admin/_personal'
+      path: ''
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminPersonalRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/introspect': {
+      id: '/admin/introspect'
+      path: '/introspect'
+      fullPath: '/admin/introspect'
+      preLoaderRoute: typeof AdminIntrospectRouteImport
       parentRoute: typeof AdminRoute
     }
     '/auth/': {
@@ -528,6 +648,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthVerifyEmailRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/legal/$kind': {
+      id: '/legal/$kind'
+      path: '/legal/$kind'
+      fullPath: '/legal/$kind'
+      preLoaderRoute: typeof LegalKindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/org/$handle': {
       id: '/org/$handle'
       path: '/org/$handle'
@@ -542,12 +669,12 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof UserHandleRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin/projects/': {
-      id: '/admin/projects/'
-      path: '/projects'
-      fullPath: '/admin/projects/'
-      preLoaderRoute: typeof AdminProjectsIndexRouteImport
-      parentRoute: typeof AdminRoute
+    '/admin/_personal/': {
+      id: '/admin/_personal/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminPersonalIndexRouteImport
+      parentRoute: typeof AdminPersonalRoute
     }
     '/admin/projects/$projectID': {
       id: '/admin/projects/$projectID'
@@ -562,6 +689,13 @@ declare module '@tanstack/solid-router' {
       fullPath: '/auth/$provider/callback'
       preLoaderRoute: typeof AuthProviderCallbackRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/admin/_personal/projects/': {
+      id: '/admin/_personal/projects/'
+      path: '/projects'
+      fullPath: '/admin/projects/'
+      preLoaderRoute: typeof AdminPersonalProjectsIndexRouteImport
+      parentRoute: typeof AdminPersonalRoute
     }
     '/admin/projects/$projectID/': {
       id: '/admin/projects/$projectID/'
@@ -636,6 +770,20 @@ declare module '@tanstack/solid-router' {
   }
 }
 
+interface AdminPersonalRouteChildren {
+  AdminPersonalIndexRoute: typeof AdminPersonalIndexRoute
+  AdminPersonalProjectsIndexRoute: typeof AdminPersonalProjectsIndexRoute
+}
+
+const AdminPersonalRouteChildren: AdminPersonalRouteChildren = {
+  AdminPersonalIndexRoute: AdminPersonalIndexRoute,
+  AdminPersonalProjectsIndexRoute: AdminPersonalProjectsIndexRoute,
+}
+
+const AdminPersonalRouteWithChildren = AdminPersonalRoute._addFileChildren(
+  AdminPersonalRouteChildren,
+)
+
 interface AdminProjectsProjectIDRouteChildren {
   AdminProjectsProjectIDActorsRoute: typeof AdminProjectsProjectIDActorsRoute
   AdminProjectsProjectIDApiKeysRoute: typeof AdminProjectsProjectIDApiKeysRoute
@@ -670,16 +818,16 @@ const AdminProjectsProjectIDRouteWithChildren =
 
 interface AdminRouteChildren {
   AdminOrganizationIDRoute: typeof AdminOrganizationIDRoute
-  AdminIndexRoute: typeof AdminIndexRoute
+  AdminPersonalRoute: typeof AdminPersonalRouteWithChildren
+  AdminIntrospectRoute: typeof AdminIntrospectRoute
   AdminProjectsProjectIDRoute: typeof AdminProjectsProjectIDRouteWithChildren
-  AdminProjectsIndexRoute: typeof AdminProjectsIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminOrganizationIDRoute: AdminOrganizationIDRoute,
-  AdminIndexRoute: AdminIndexRoute,
+  AdminPersonalRoute: AdminPersonalRouteWithChildren,
+  AdminIntrospectRoute: AdminIntrospectRoute,
   AdminProjectsProjectIDRoute: AdminProjectsProjectIDRouteWithChildren,
-  AdminProjectsIndexRoute: AdminProjectsIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
@@ -716,7 +864,12 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
   ConfirmEmailChangeRoute: ConfirmEmailChangeRoute,
+  ConfirmSupportEmailRoute: ConfirmSupportEmailRoute,
+  IntrospectRoute: IntrospectRoute,
   InviteRoute: InviteRoute,
+  ProjectsRoute: ProjectsRoute,
+  ReportRoute: ReportRoute,
+  LegalKindRoute: LegalKindRoute,
   OrgHandleRoute: OrgHandleRoute,
   UserHandleRoute: UserHandleRoute,
 }

@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import type { ApiTransport } from "@trieoh/api-client";
 import type {
   BffTransport,
@@ -86,8 +87,7 @@ function report(health: ServiceHealth, service: ServiceName, failure: ServiceFai
 
 /** What went wrong in a result envelope, or `null` if it succeeded. */
 function failureOf(result: unknown): ServiceFailure | null {
-  if (typeof result !== "object" || result === null) return null;
-  if ((result as { success?: unknown }).success !== false) return null;
+  if (!Predicate.isObject(result) || result.success !== false) return null;
   return classifyError(result);
 }
 

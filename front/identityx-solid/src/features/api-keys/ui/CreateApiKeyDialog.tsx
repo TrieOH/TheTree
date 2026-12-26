@@ -3,8 +3,10 @@ import { Button, CopyButton, Dialog, InputLabel, toast } from "@trieoh/ui-solid"
 import { createSignal, Show } from "solid-js";
 import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
 import { httpMessage } from "@/features/admin/shell/errors";
+import { LoadError } from "@/features/admin/shell/LoadError";
 import { value } from "@/features/admin/shell/Settings";
 import { projectActorsQueryOptions } from "@/features/projects/api";
+import { actorName, shortId } from "@/features/projects/model/actor";
 import { issueProjectApiKey } from "../api/mutations";
 
 export function CreateApiKeyDialog(props: { projectId: string; close: () => void }) {
@@ -12,12 +14,15 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
   const [subject, setSubject] = createSignal("");
   const [saving, setSaving] = createSignal(false);
   const [secret, setSecret] = createSignal("");
-  const options = () => [
-    { value: "", label: "My account" },
-    ...(actors().data ?? [])
+  const options = () =>
+    (actors().data ?? [])
       .filter((actor) => actor.type === "service" || actor.type === "machine")
-      .map((actor) => ({ value: actor.id, label: actor.email || actor.id })),
-  ];
+      .map((actor) => ({
+        value: actor.id,
+        label: actorName(actor),
+        description: `${actor.type === "service" ? "Service" : "Machine"} · ${shortId(actor.id)}`,
+        keywords: `${actor.email ?? ""} ${actor.id}`,
+      }));
 
   async function submit(form: HTMLFormElement) {
     if (saving() || secret()) return;
@@ -26,6 +31,7 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
     const env = value(data, "env");
     if (!name) return toast.error("Enter a key name.");
     if (!env) return toast.error("Enter an environment.");
+    if (!subject()) return toast.error("Select a service or machine actor.");
 
     const expiration = value(data, "expires_at");
     const expiresAt = expiration ? new Date(expiration) : undefined;
@@ -38,7 +44,7 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
         name,
         env,
         expires_at: expiresAt?.toISOString(),
-        subject_id: subject() || undefined,
+        subject_id: subject(),
       }));
     } catch (error) {
       toast.error(httpMessage(error) ?? "Could not create this API key. Check the details and try again.");
@@ -80,14 +86,21 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
             />
             <AccessSelect
               caption="Key subject"
-              placeholder="My account"
-              aria-label="Key subject"
+              required
               value={subject()}
               onChange={setSubject}
+              searchPlaceholder="Name, email or ID"
+              emptyMessage="No service or machine actor matches."
               options={options()}
             />
             <Show when={actors().isError}>
-              <p role="alert">Could not load service and machine actors.</p>
+              <LoadError
+                variant="row"
+                class="rounded-xl border border-border"
+                what="service and machine actors"
+                error={actors().error}
+                onRetry={() => void actors().refetch()}
+              />
             </Show>
             <InputLabel
               {...accessInput}
@@ -97,7 +110,7 @@ export function CreateApiKeyDialog(props: { projectId: string; close: () => void
             />
             <div class="flex justify-end gap-2">
               <Button type="button" variant="ghost" disabled={saving()} onClick={props.close}>Cancel</Button>
-              <Button type="submit" disabled={saving()}>{saving() ? "Creating…" : "Create API key"}</Button>
+              <Button type="submit" disabled={saving() || !subject()}>{saving() ? "Creating…" : "Create API key"}</Button>
             </div>
           </form>
         }

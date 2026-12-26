@@ -29,10 +29,10 @@ Brand slugs are unique
     When they create another project with the same brand slug
     Then the request is rejected as a conflict
 
-Two projects cannot share a domain
+Two projects can register a hostname before verification
     Given a signed-in user who owns a project
     When they create another project on the same domain
-    Then the request is rejected as a conflict
+    Then both projects have the same unverified hostname
 
 An owner adds and removes a project member
     Given a signed-in user who owns a project

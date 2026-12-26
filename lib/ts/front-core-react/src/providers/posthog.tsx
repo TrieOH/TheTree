@@ -1,7 +1,26 @@
+import {
+  setAnalyticsOptOut as savePreference,
+  analyticsPrivacy,
+  restoreAnalyticsConsent,
+  isAnalyticsOptedOut,
+  sanitizeAnalyticsEvent,
+  subscribePreference,
+} from "@trieoh/front-core/analytics"
+export {
+  ANALYTICS_OPT_OUT_KEY,
+  isAnalyticsOptedOut,
+} from "@trieoh/front-core/analytics"
 import { useAuth } from "@trieoh/identityx-sdk-ts-react"
 import posthog from "posthog-js"
 import { PostHogProvider as BasePostHogProvider } from "posthog-js/react"
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useSyncExternalStore, type ReactNode } from "react"
+
+export function setAnalyticsOptOut(optedOut: boolean) {
+  savePreference(optedOut)
+  if (!posthog.__loaded) return
+  if (optedOut) posthog.opt_out_capturing()
+  else posthog.opt_in_capturing()
+}
 
 export interface PostHogConfig {
   key: string
@@ -13,14 +32,30 @@ export interface PostHogConfig {
   personProfiles?: "identified_only" | "always" | "never"
 }
 
-/**
- * Initialize and provide PostHog analytics.
- *
- * Usage:
- *   <PostHogProvider config={{ key: env.VITE_POSTHOG_KEY, host: env.VITE_POSTHOG_HOST }}>
- *     {children}
- *   </PostHogProvider>
- */
+let signedIn = false
+function initReactPostHog(config: PostHogConfig, authenticatedOnly = false) {
+  if (
+    typeof window === "undefined" ||
+    !config.key ||
+    config.key === "phc_xxx" ||
+    isAnalyticsOptedOut() ||
+    posthog.__loaded
+  )
+    return
+
+  posthog.init(config.key, {
+    api_host: config.host || "https://us.i.posthog.com",
+    person_profiles: config.personProfiles ?? "identified_only",
+    capture_pageview: config.capturePageview ?? "history_change",
+    defaults: "2026-05-30",
+    ...analyticsPrivacy,
+    before_send: (event) =>
+      authenticatedOnly && !signedIn
+        ? null
+        : sanitizeAnalyticsEvent(event, config.key),
+  })
+}
+
 export function PostHogProvider({
   config,
   children,
@@ -29,20 +64,7 @@ export function PostHogProvider({
   children: ReactNode
 }) {
   useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !config.key ||
-      config.key === "phc_xxx" ||
-      posthog.__loaded
-    )
-      return
-
-    posthog.init(config.key, {
-      api_host: config.host || "https://us.i.posthog.com",
-      person_profiles: config.personProfiles ?? "identified_only",
-      capture_pageview: config.capturePageview ?? "history_change",
-      defaults: "2026-05-30",
-    })
+    initReactPostHog(config)
   }, [config.capturePageview, config.host, config.key, config.personProfiles])
 
   return <BasePostHogProvider client={posthog}>{children}</BasePostHogProvider>
@@ -56,20 +78,34 @@ export function AuthenticatedPostHogProvider({
   children: ReactNode
 }) {
   const { auth, isAuthenticated } = useAuth()
-  const subject = isAuthenticated ? auth.profile() : null
+  const optedOut = useSyncExternalStore(
+    subscribePreference,
+    isAnalyticsOptedOut,
+    () => true,
+  )
+  const subject = isAuthenticated && !optedOut ? auth.profile() : null
 
   useEffect(() => {
-    if (!posthog.__loaded) return
-
-    if (subject?.id) {
-      // The IdentityX subject has no display name - that lives in the actor's
-      // profile document, so an app that loads it can follow up with
-      // `posthog.people.set({ name })`.
-      posthog.identify(subject.id, subject.email ? { email: subject.email } : undefined)
-    } else if (posthog.get_property("$user_id")) {
+    signedIn = !!subject?.id
+    if (subject?.id && !isAnalyticsOptedOut()) {
+      initReactPostHog(config, true)
+      if (posthog.__loaded) {
+        restoreAnalyticsConsent(posthog)
+        posthog.identify(subject.id)
+      }
+    } else if (posthog.__loaded && posthog.get_property("$user_id")) {
       posthog.reset()
     }
-  }, [subject?.id, subject?.email])
+    return () => {
+      signedIn = false
+    }
+  }, [
+    config.capturePageview,
+    config.host,
+    config.key,
+    config.personProfiles,
+    subject?.id,
+  ])
 
-  return <PostHogProvider config={config}>{children}</PostHogProvider>
+  return <BasePostHogProvider client={posthog}>{children}</BasePostHogProvider>
 }

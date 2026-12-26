@@ -9,6 +9,7 @@ import ArrowUpDown from "~icons/lucide/arrow-up-down";
 import List from "~icons/lucide/list";
 import LayoutGrid from "~icons/lucide/layout-grid";
 import { cn } from "./lib/cn";
+import { controlSquare } from "./lib/control";
 
 export interface CollectionToolbarProps {
   search?: string;
@@ -43,7 +44,7 @@ export function CollectionToolbar(props: CollectionToolbarProps) {
       >
         <Show when={props.onSearchChange}>
           <SearchInput
-            class="min-w-0 flex-1 basis-40"
+            class="min-w-0 flex-1 basis-48"
             aria-label={props.searchPlaceholder ?? "Buscar"}
             placeholder={props.searchPlaceholder ?? "Buscar…"}
             value={props.search ?? ""}
@@ -84,7 +85,8 @@ export function CollectionToolbar(props: CollectionToolbarProps) {
                   size="sm"
                   variant="ghost"
                   class={cn(
-                    "size-8 px-0 text-muted-foreground",
+                    controlSquare.sm,
+                    "px-0 text-muted-foreground",
                     props.layout === layout && "bg-muted text-foreground",
                   )}
                   shape="soft"

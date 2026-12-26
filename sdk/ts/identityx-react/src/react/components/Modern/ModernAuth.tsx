@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from "motion/react";
 import { ModernSignIn } from './ModernSignIn';
-import { ModernSignUp } from './ModernSignUp';
+import { ModernSignUp, type SignUpLegalDocument } from './ModernSignUp';
 import { ModernForgotPassword } from './ModernForgotPassword';
 import { AuthLayout } from './Shared/AuthLayout';
 import type { OAuthProviderI } from '@trieoh/identityx-sdk-ts';
@@ -10,6 +10,8 @@ export type AuthView = "signin" | "signup" | "forgot-password";
 
 export interface ModernAuthProps {
   initialView?: AuthView;
+  legalDocuments?: SignUpLegalDocument[];
+  onLegalDocumentsChanged?: () => void | Promise<void>;
   onLoginSuccess?: (message?: string) => Promise<void>;
   onSignUpSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
@@ -44,6 +46,7 @@ const viewConfig: Record<AuthView, { title: string; subtitle: string; toggleLabe
 
 export function ModernAuth({
   initialView = "signin",
+  legalDocuments, onLegalDocumentsChanged,
   onLoginSuccess,
   onSignUpSuccess,
   onFailed,
@@ -119,6 +122,8 @@ export function ModernAuth({
                 className="absolute inset-0"
               >
                 <ModernSignUp
+                  legalDocuments={legalDocuments}
+                  onVersionOutdated={onLegalDocumentsChanged}
                   onSuccess={handleSignUpSuccess}
                   onFailed={onFailed}
                   signInRedirect={() => setView("signin")}

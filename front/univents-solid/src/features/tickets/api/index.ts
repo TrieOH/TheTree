@@ -13,8 +13,8 @@ import { ticketKeys } from "./query-keys";
 
 export const ticketsQueryOptions = (editionId: string) => ({
   queryKey: ticketKeys.byEdition(editionId),
-  queryFn: () =>
-    listTicketTypes(editionId, { public: true }).then(orvalItems<TicketType>),
+  queryFn: ({ signal }: { signal?: AbortSignal } = {}) =>
+    listTicketTypes(editionId, { public: true, signal }).then(orvalItems<TicketType>),
 });
 
 export const allTicketsQueryOptions = ticketsQueryOptions;

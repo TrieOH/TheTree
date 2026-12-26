@@ -12,8 +12,7 @@ import type {
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { untrack } from "solid-js";
 import {
-  productsQueryOptions,
-  productVariantsQueryOptions,
+  loadProductsWithVariants,
   storeStockQueryOptions,
 } from "@/features/products/api";
 import { useInventoryStream } from "@/features/products/hooks/use-inventory-stream";
@@ -44,7 +43,7 @@ export function EventCatalog(props: { editionId: string; eventSlug: string }) {
         tickets,
         programs,
         occurrences,
-        products,
+        productsWithVariants,
         stock,
         heldTicket,
         participations,
@@ -52,7 +51,7 @@ export function EventCatalog(props: { editionId: string; eventSlug: string }) {
         queryClient.query(ticketsQueryOptions(props.editionId)),
         queryClient.query(programsQueryOptions(props.editionId)),
         queryClient.query(occurrencesQueryOptions(props.editionId)),
-        queryClient.query(productsQueryOptions(props.editionId)),
+        loadProductsWithVariants(queryClient, props.editionId),
         queryClient.query(storeStockQueryOptions(props.editionId)),
         // Personal data goes through the session: an auth outage must not hide
         // the public catalog.
@@ -63,14 +62,6 @@ export function EventCatalog(props: { editionId: string; eventSlug: string }) {
           ? degradeTo(queryClient.query(myParticipationsQueryOptions(props.editionId)), [])
           : [],
       ]);
-      const productsWithVariants = await Promise.all(
-        products.map(async (product) => ({
-          product,
-          variants: await queryClient.query(
-            productVariantsQueryOptions(product.id),
-          ),
-        })),
-      );
       return {
         tickets,
         programs,

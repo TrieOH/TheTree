@@ -1,6 +1,6 @@
 import { orvalData } from "@trieoh/api-client";
 import { useQueryClient } from "@trieoh/front-core-solid";
-import { withSpan } from "@trieoh/front-core/tracing/browser";
+import { withSpan } from "@trieoh/front-core/tracing";
 import {
   createBadgeTemplate,
   deleteBadgeTemplate,
@@ -67,7 +67,6 @@ export const deleteBadgeTemplateEffect = (templateId: string) =>
 export const useCreateBadgeTemplateMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, data }: CreateBadgeTemplateInput) =>
       createBadgeTemplateEffect(editionId, data).pipe(
         Effect.tap(() =>
@@ -104,7 +103,6 @@ export const useUpdateBadgeTemplateMutation = () => {
 export const useDeleteBadgeTemplateMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ templateId, editionId }: DeleteBadgeTemplateInput) =>
       deleteBadgeTemplateEffect(templateId).pipe(
         Effect.tap(() =>

@@ -1,29 +1,16 @@
-import type { JSX } from "@solidjs/web";
 import { createEffect } from "solid-js";
 import { Link, useRouter, type ErrorComponentProps } from "@tanstack/solid-router";
-import { Button } from "@trieoh/ui-solid";
+import { Button, StatusPage, buttonVariants } from "@trieoh/ui-solid";
+import Compass from "~icons/lucide/compass";
+import TriangleAlert from "~icons/lucide/triangle-alert";
 import { classifyError } from "@/shared/lib/service-error";
 import { serviceHealth } from "@/shared/lib/service-health";
 
-function StatusPage(props: {
-  title: string;
-  description: string;
-  actions: JSX.Element;
-}) {
-  return (
-    <section class="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-4 px-6 py-16 text-center">
-      <h1 class="text-2xl font-semibold tracking-tight">{props.title}</h1>
-      <p class="text-sm text-muted-foreground">{props.description}</p>
-      <div class="flex flex-wrap justify-center gap-2 pt-2">{props.actions}</div>
-    </section>
-  );
-}
-
-function HomeLink() {
+function HomeLink(props: { main?: boolean }) {
   return (
     <Link
       to="/"
-      class="inline-flex h-9 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted"
+      class={buttonVariants({ variant: props.main ? "default" : "outline" })}
     >
       Ir para o início
     </Link>
@@ -54,6 +41,7 @@ export function RouteError(props: ErrorComponentProps) {
 
   return (
     <StatusPage
+      icon={<TriangleAlert />}
       title={fromService() ? "Não foi possível abrir esta página" : "Algo deu errado"}
       description={
         fromService()
@@ -82,9 +70,10 @@ export function RootError(props: ErrorComponentProps) {
 export function NotFoundPage() {
   return (
     <StatusPage
+      icon={<Compass />}
       title="Página não encontrada"
       description="O endereço que você abriu não existe ou foi movido."
-      actions={<HomeLink />}
+      actions={<HomeLink main />}
     />
   );
 }

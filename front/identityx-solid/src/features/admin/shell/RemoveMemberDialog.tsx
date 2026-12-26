@@ -2,19 +2,15 @@ import {
   removeOrganizationMember,
   removeProjectMember,
 } from "@trieoh/identityx-api";
-import type {
-  OrganizationMember,
-  ProjectMember,
-} from "@trieoh/identityx-api/schemas";
-import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
+import type { MemberItem } from "./member-permissions";
+import { Button, Checkbox, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId } from "solid-js";
+import { apiKeyKeys } from "@/features/api-keys/api/query-keys";
 import { organizationKeys } from "@/features/organizations/api/query-keys";
 import { projectKeys } from "@/features/projects/api/query-keys";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { accessInput } from "./AccessFields";
 import { actionError } from "./errors";
-
-export type MemberItem = ProjectMember | OrganizationMember;
 
 export function RemoveMemberDialog(props: {
   member: MemberItem;
@@ -25,6 +21,7 @@ export function RemoveMemberDialog(props: {
 }) {
   const formId = createUniqueId();
   const [email, setEmail] = createSignal("");
+  const [revokeKeys, setRevokeKeys] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const scope = () => (props.projectId ? "project" : "organization");
 
@@ -38,7 +35,10 @@ export function RemoveMemberDialog(props: {
     setRemoving(true);
     const actorId = props.member.actor_id;
     try {
-      const body = { actor_email: targetEmail };
+      const body = {
+        actor_email: targetEmail,
+        ...(revokeKeys() ? { revoke_api_keys: true } : {}),
+      };
       const { projectId, organizationId } = props;
       if (!projectId && !organizationId) throw new Error("Missing workspace.");
       const queryKey = projectId
@@ -54,6 +54,10 @@ export function RemoveMemberDialog(props: {
       }
       if (projectId) await removeProjectMember(projectId, body);
       else await removeOrganizationMember(organizationId!, body);
+      if (revokeKeys())
+        void appQueryClient.invalidateQueries({
+          queryKey: projectId ? apiKeyKeys.project(projectId) : apiKeyKeys.all,
+        });
       await appQueryClient.cancelQueries({ queryKey, exact: true });
       if (memberEmail) {
         appQueryClient.setQueryData<MemberItem[]>(queryKey, (items) =>
@@ -121,6 +125,16 @@ export function RemoveMemberDialog(props: {
           required
           value={email()}
           onInput={(event) => setEmail(event.currentTarget.value)}
+        />
+        <Checkbox
+          class="mt-4"
+          variant="plain"
+          position="left"
+          alignment="start"
+          label={`Also revoke API keys this member created in this ${scope()}.`}
+          checked={revokeKeys()}
+          onChange={setRevokeKeys}
+          disabled={removing()}
         />
       </form>
     </Dialog>

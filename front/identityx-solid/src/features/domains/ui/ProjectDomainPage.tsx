@@ -80,7 +80,7 @@ export function ProjectDomainPage(props: {
   }
 
   return (
-    <Panel query={query}>
+    <Panel query={query} what="the domain">
       {(current) => (
         <div class="flex flex-col gap-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -118,7 +118,7 @@ export function ProjectDomainPage(props: {
             <Show
               when={!current().domain || editing()}
               fallback={
-                <div class="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
+                <div class="flex items-center justify-between gap-3 p-4 sm:px-5">
                   <div class="flex min-w-0 items-center gap-3">
                     <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background/60 text-muted-foreground">
                       <Globe class="size-4" aria-hidden="true" />
@@ -134,15 +134,16 @@ export function ProjectDomainPage(props: {
                       </p>
                     </div>
                   </div>
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex shrink-0 items-center gap-1 sm:gap-1.5">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
+                      class="max-sm:border-transparent max-sm:bg-transparent max-sm:px-2.5"
                       onClick={() => setEditing(true)}
                     >
                       <Pencil class="size-3.5" aria-hidden="true" />
-                      Change
+                      <span class="max-sm:sr-only">Change</span>
                     </Button>
                     <Button
                       type="button"

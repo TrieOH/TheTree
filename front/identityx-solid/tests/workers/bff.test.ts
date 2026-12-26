@@ -74,3 +74,31 @@ it("blocks credential endpoints on the generic proxy and rejects cross-origin re
   expect(crossOrigin.status).toBe(403);
   expect(upstream).not.toHaveBeenCalled();
 });
+
+it.each([
+  "/legal-documents/terms",
+  "/directory/projects?q=acme",
+  "/reports",
+  "/support-email:confirm",
+  "/transfers/0197a0e2-2222-7000-8000-00000000000a:accept",
+  "/.well-known/jwks.json?project_id=0197a0e2-2222-7000-8000-00000000000a",
+])("lets signed-out visitors reach %s through the proxy", async (path) => {
+  upstream.mockResolvedValue(Response.json({ ok: true }));
+  const response = await call("request", { path });
+  await expect(response.json()).resolves.toMatchObject({ success: true });
+  expect(upstream).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["register", "legal-version-outdated", 409],
+  ["login", "legal-acceptance-overdue", 403],
+])("names the problem %s was refused with: %s", async (op, slug, status) => {
+  upstream.mockResolvedValue(
+    Response.json(
+      { type: `https://api.example.org/problems/${slug}`, status, title: "Refused", detail: "" },
+      { status },
+    ),
+  );
+  const response = await call(op, { email: "user@example.org", password: "sample-password" });
+  await expect(response.json()).resolves.toMatchObject({ success: false, code: status, error_id: slug });
+});

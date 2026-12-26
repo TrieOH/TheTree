@@ -1,5 +1,5 @@
-import { Button, cn, InputLabel } from "@trieoh/ui-solid";
-import { Show } from "solid-js";
+import { Button, cn, InputLabel, Label, Switch } from "@trieoh/ui-solid";
+import { createUniqueId, Show } from "solid-js";
 import Trash2 from "~icons/lucide/trash-2";
 import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
 import {
@@ -15,6 +15,7 @@ export function SchemaFieldRow(props: {
   onChange: (patch: Partial<SchemaField>) => void;
   onRemove: () => void;
 }) {
+  const requiredId = createUniqueId();
   return (
     <div class="rounded-xl border border-border bg-background/40 p-3.5 transition-colors hover:border-foreground/15">
       <div class="mb-3 flex items-center justify-between gap-2 border-b border-border/60 pb-2.5">
@@ -22,31 +23,18 @@ export function SchemaFieldRow(props: {
           {props.field.key || "new_field"}
         </span>
         <div class="flex items-center gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={props.field.required ? "true" : "false"}
+          <Switch
+            id={requiredId}
+            checked={props.field.required}
             disabled={props.disabled}
-            onClick={() => props.onChange({ required: !props.field.required })}
-            class="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+            onChange={(required) => props.onChange({ required })}
+          />
+          <Label
+            for={requiredId}
+            class="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
           >
-            <span
-              class={cn(
-                "relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full border transition-colors",
-                props.field.required
-                  ? "border-accent/40 bg-accent"
-                  : "border-border bg-muted",
-              )}
-            >
-              <span
-                class={cn(
-                  "inline-block size-3 rounded-full bg-white shadow-xs transition-transform",
-                  props.field.required ? "translate-x-3.5" : "translate-x-0.5",
-                )}
-              />
-            </span>
-            <span>Required</span>
-          </button>
+            Required
+          </Label>
           <Button
             type="button"
             size="sm"
@@ -91,14 +79,12 @@ export function SchemaFieldRow(props: {
         />
         <AccessSelect
           caption="Type"
-          placeholder="Type"
           aria-label="Field type"
           searchable={false}
           value={props.field.type}
-          options={FIELD_TYPE_OPTIONS.map((item) => ({
-            value: item.value,
-            label: item.label,
-          }))}
+          options={FIELD_TYPE_OPTIONS.filter(
+            (item) => item.value !== "other" || props.field.type === "other",
+          ).map((item) => ({ value: item.value, label: item.label }))}
           onChange={(value) => {
             if (
               value === "string" ||

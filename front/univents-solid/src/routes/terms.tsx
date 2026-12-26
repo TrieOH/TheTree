@@ -1,8 +1,14 @@
 import FileText from "~icons/lucide/file-text";
 import { createFileRoute } from "@tanstack/solid-router";
+import {
+  fetchLegalDocument,
+  LegalDocumentState,
+  useQuery,
+} from "@trieoh/front-core-solid";
+import { Show } from "solid-js";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
-const sections = [
+const fallbackSections = [
   {
     title: "Uso da plataforma",
     content:
@@ -35,15 +41,45 @@ const sections = [
   },
 ] as const;
 
+function TermsRoute() {
+  const projectId = import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID as
+    string | undefined;
+  const docQuery = useQuery(() => ({
+    queryKey: ["univents-legal", "terms", projectId] as const,
+    enabled: Boolean(projectId),
+    queryFn: async ({ signal }) => {
+      if (!projectId) return null;
+      return fetchLegalDocument("terms", projectId, signal);
+    },
+  }));
+
+  return (
+    <Show
+      when={!projectId || (!docQuery().isPending && !docQuery().isError)}
+      fallback={
+        <div class="mx-auto max-w-[76ch] px-4 py-8">
+          <LegalDocumentState
+            locale="pt"
+            loading={docQuery().isPending}
+            failed={docQuery().isError}
+            retry={() => void docQuery().refetch()}
+          />
+        </div>
+      }
+    >
+      <LegalPage
+        icon={<FileText class="size-5" />}
+        title="Termos de uso"
+        description="Conheça as condições de uso da plataforma ao navegar, participar de eventos ou realizar uma compra."
+        sections={fallbackSections}
+        document={docQuery().data}
+      />
+    </Show>
+  );
+}
+
 export const Route = createFileRoute("/terms")({
   staticData: { publicFooter: true },
   head: () => ({ meta: [{ title: "Termos de uso | Univents" }] }),
-  component: () => (
-    <LegalPage
-      icon={<FileText class="size-5" />}
-      title="Termos de uso"
-      description="Conheça as condições de uso da plataforma ao navegar, participar de eventos ou realizar uma compra."
-      sections={sections}
-    />
-  ),
+  component: TermsRoute,
 });

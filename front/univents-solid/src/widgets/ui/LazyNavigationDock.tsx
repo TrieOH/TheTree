@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { createSignal, onSettled, type Component } from "solid-js";
 
 /**
@@ -16,5 +16,6 @@ export function LazyNavigationDock() {
     });
   });
 
-  return <Dynamic component={dock()} />;
+  const Dock = dynamic(dock);
+  return <Dock />;
 }

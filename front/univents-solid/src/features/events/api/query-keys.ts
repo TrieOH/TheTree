@@ -6,8 +6,9 @@ export const eventKeys = {
   ownedLists: () => [...eventKeys.lists(), "owned"] as const,
   joinedLists: () => [...eventKeys.lists(), "joined"] as const,
   members: (eventId: string) => [...eventKeys.all, eventId, "members"] as const,
+  catalogByEdition: (editionId: string) => [...eventKeys.all, "catalog", editionId] as const,
   catalog: (editionId: string, authenticated: boolean) =>
-    [...eventKeys.all, "catalog", editionId, authenticated] as const,
+    [...eventKeys.catalogByEdition(editionId), authenticated] as const,
   store: (slug: string, authenticated: boolean) =>
     [...eventKeys.all, "store", slug, authenticated] as const,
   details: () => [...eventKeys.all, "detail"] as const,

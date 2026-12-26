@@ -1,6 +1,6 @@
 import { orvalData } from "@trieoh/api-client";
 import { useQueryClient } from "@trieoh/front-core-solid";
-import { withSpan } from "@trieoh/front-core/tracing/browser";
+import { withSpan } from "@trieoh/front-core/tracing";
 import {
   cancelSignatureRequest,
   createSignature,
@@ -95,7 +95,6 @@ export const cancelSignatureRequestEffect = (
 export const useCreateSignatureMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, data }: CreateSignatureInput) =>
       createSignatureEffect(editionId, data).pipe(
         Effect.tap(() =>
@@ -112,7 +111,6 @@ export const useCreateSignatureMutation = () => {
 export const useDeleteSignatureMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, signatureId }: DeleteSignatureInput) =>
       deleteSignatureEffect(signatureId).pipe(
         Effect.tap(() =>
@@ -132,7 +130,6 @@ export const useDeleteSignatureMutation = () => {
 export const useCreateSignatureRequestMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, data }: CreateSignatureRequestInput) =>
       createSignatureRequestEffect(editionId, data).pipe(
         Effect.tap(() =>
@@ -149,7 +146,6 @@ export const useCreateSignatureRequestMutation = () => {
 export const useCancelSignatureRequestMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, requestId, reason }: CancelSignatureRequestInput) =>
       cancelSignatureRequestEffect(requestId, reason).pipe(
         Effect.tap(() =>
@@ -222,7 +218,6 @@ export const revokeSignatureEffect = (token: string) =>
 export const useFulfillSignatureRequestMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       token,
       imageUrl,
@@ -255,7 +250,6 @@ export const useFulfillSignatureRequestMutation = () => {
 export const useDenySignatureRequestMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       token,
       reason,
@@ -284,7 +278,6 @@ export const useDenySignatureRequestMutation = () => {
 export const useRevokeSignatureMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       token,
       signatureId,

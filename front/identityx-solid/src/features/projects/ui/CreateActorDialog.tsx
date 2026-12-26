@@ -54,8 +54,6 @@ export function CreateActorDialog(props: { projectId: string; close: () => void 
       }}>
         <AccessSelect
           caption="Actor type"
-          placeholder="Actor type"
-          aria-label="Actor type"
           searchable={false}
           value={type()}
           options={actorTypes}

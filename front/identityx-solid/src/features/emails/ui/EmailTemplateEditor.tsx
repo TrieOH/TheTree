@@ -1,22 +1,21 @@
-import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
-import { putEmailTemplate } from "@trieoh/identityx-api";
-import type {
-  EffectiveEmailTemplate,
-  EmailTemplateKind,
-} from "@trieoh/identityx-api/schemas";
+import type { JSX } from "@solidjs/web";
+import { useQuery } from "@trieoh/front-core-solid";
+import type { EffectiveEmailTemplate } from "@trieoh/identityx-api/schemas";
 import {
-  Badge,
   Button,
   cn,
-  InputLabel,
-  Textarea,
-  toast,
+  DropdownMenu,
+  Input,
+  Label,
+  type DropdownMenuItem,
 } from "@trieoh/ui-solid";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import Bold from "~icons/lucide/bold";
-import Check from "~icons/lucide/check";
-import Columns2 from "~icons/lucide/columns-2";
+import Braces from "~icons/lucide/braces";
+import ChevronDown from "~icons/lucide/chevron-down";
+import Ellipsis from "~icons/lucide/ellipsis";
 import Eye from "~icons/lucide/eye";
+import FileCode from "~icons/lucide/file-code-2";
 import Heading2 from "~icons/lucide/heading-2";
 import Italic from "~icons/lucide/italic";
 import Link2 from "~icons/lucide/link-2";
@@ -27,509 +26,388 @@ import Plus from "~icons/lucide/plus";
 import RotateCcw from "~icons/lucide/rotate-ccw";
 import Save from "~icons/lucide/save";
 import Smartphone from "~icons/lucide/smartphone";
-import Sparkles from "~icons/lucide/sparkles";
-import { accessInput } from "@/features/admin/shell/AccessFields";
-import { actionError } from "@/features/admin/shell/errors";
-import { appQueryClient } from "@/shared/lib/query-client";
-import { emailKeys } from "../api";
+import TriangleAlert from "~icons/lucide/triangle-alert";
+import { SectionTabs } from "@/features/admin/shell/SectionTabs";
+import { projectQueryOptions } from "@/features/projects/api";
+import { CodeEditor, type CodeEditorHandle } from "@/shared/ui/CodeEditor";
 import {
+  ACTION_LINK,
   EMAIL_KIND_META,
-  emailTemplateSchema,
+  fillTemplate,
   renderEmailPreview,
+  starterTemplate,
 } from "../model";
+import { useEmailDraft } from "../hooks/useEmailDraft";
+import { tokenizeHtml } from "../model/tokenize-html";
 
-type EditorMode = "edit" | "split" | "preview";
 
+const PREVIEW_DELAY_MS = 250;
+const endOfBody = (html: string) => {
+  const at = html.lastIndexOf("</body>");
+  return at < 0 ? html.length : at;
+};
+const bar =
+  "flex h-[calc(var(--control-sm)+0.75rem)] items-center gap-2 border-b border-border px-2";
+const paneHeight =
+  "h-[max(20rem,calc(100dvh-26rem))] sm:h-[max(24rem,calc(100dvh-21rem))]";
+
+/** One template: its subject, its HTML and how it will look. */
 export function EmailTemplateEditor(props: {
   projectId: string;
   template: EffectiveEmailTemplate;
   onReset: () => void;
 }) {
-  const [draft, setDraft] = createSignal<{
-    kind: EmailTemplateKind;
-    subject?: string;
-    body?: string;
-  }>();
-  const [mode, setMode] = createSignal<EditorMode>("split");
-  const [previewWidth, setPreviewWidth] = createSignal<"desktop" | "mobile">(
-    "desktop",
+  const subjectId = createUniqueId();
+  const { kind, subject, body, dirty, linkMissing, saving, errors, patch, discard, save } =
+    useEmailDraft(() => props.projectId, () => props.template);
+  // Below xl there is room for one side at a time.
+  const [pane, setPane] = createSignal<"edit" | "preview">("edit");
+  const [width, setWidth] = createSignal<"desktop" | "mobile">("desktop");
+  let editor: CodeEditorHandle | undefined;
+
+  const meta = () => EMAIL_KIND_META[kind()];
+  const custom = () => props.template.source === "override";
+  const project = useQuery(() => projectQueryOptions(props.projectId));
+  const known = () => ({
+    ProjectName: project().data?.name,
+    ProjectDomain: project().data?.domain ?? undefined,
+  });
+  /** The subject as it arrives, when it isn't already what is written above. */
+  const filledSubject = () => {
+    const filled = fillTemplate(subject(), kind(), known());
+    return filled === subject() ? undefined : filled;
+  };
+  const [preview, setPreview] = createSignal("");
+  // Redrawing on every key makes the email blink.
+  createEffect(
+    () => ({ kind: kind(), html: renderEmailPreview(body(), kind(), known()) }),
+    (next, before) => {
+      const delay = before?.kind === next.kind ? PREVIEW_DELAY_MS : 0;
+      const timer = setTimeout(() => setPreview(next.html), delay);
+      return () => clearTimeout(timer);
+    },
   );
-  const [previewLoaded, setPreviewLoaded] = createSignal(false);
-  const [saving, setSaving] = createSignal(false);
-  const [fieldErrors, setFieldErrors] = createSignal<
-    Partial<Record<"subject" | "body", string>>
-  >({});
-  let bodyRef: HTMLTextAreaElement | undefined;
 
-  const subject = () => {
-    const d = draft();
-    return d?.kind === props.template.kind && d.subject !== undefined
-      ? d.subject
-      : props.template.subject;
+  const bold = () => editor?.wrap("<strong>", "</strong>", "bold text");
+  const italic = () => editor?.wrap("<em>", "</em>", "italic text");
+  const link = () => (meta().needsLink ? ACTION_LINK : "https://");
+
+  const insertItems = (): DropdownMenuItem[] => [
+    { id: "variables", separator: true, label: "Variables" },
+    ...meta().variables.map((variable) => ({
+      id: variable.name,
+      label: variable.label,
+      icon: <Braces />,
+      onSelect: () => editor?.wrap(`{{.${variable.name}}}`),
+    })),
+    { id: "html", separator: true, label: "HTML" },
+    {
+      id: "button",
+      label: "Button",
+      icon: <MousePointerClick />,
+      onSelect: () =>
+        editor?.wrap(
+          `<a href="${link()}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#18181b;color:#ffffff;font-weight:600;text-decoration:none;">`,
+          "</a>",
+          "Continue",
+        ),
+    },
+    {
+      id: "link",
+      label: "Link",
+      icon: <Link2 />,
+      onSelect: () =>
+        editor?.wrap(`<a href="${link()}">`, "</a>", "Click here"),
+    },
+    {
+      id: "heading",
+      label: "Heading",
+      icon: <Heading2 />,
+      onSelect: () => editor?.wrap("<h2>", "</h2>", "Heading"),
+    },
+    { id: "bold", label: "Bold", icon: <Bold />, onSelect: bold },
+    { id: "italic", label: "Italic", icon: <Italic />, onSelect: italic },
+  ];
+
+  const moreItems = (): DropdownMenuItem[] => [
+    {
+      id: "starter",
+      label: "Start from a simple layout",
+      icon: <FileCode />,
+      onSelect: () => editor?.replace(starterTemplate(kind())),
+    },
+    ...(custom()
+      ? [
+        {
+          id: "revert",
+          label: "Revert to the built-in email",
+          icon: <RotateCcw />,
+          destructive: true,
+          onSelect: props.onReset,
+        },
+      ]
+      : []),
+  ];
+
+  const status = () => {
+    if (errors().body) return errors().body;
+    if (dirty()) return "Unsaved changes";
+    return custom() ? "Your own version" : "Built-in email";
   };
-  const body = () => {
-    const d = draft();
-    return d?.kind === props.template.kind && d.body !== undefined
-      ? d.body
-      : props.template.body;
-  };
-  const setSubject = (value: string) =>
-    setDraft((prev) => ({
-      ...(prev?.kind === props.template.kind ? prev : {}),
-      kind: props.template.kind,
-      subject: value,
-    }));
-  const setBody = (value: string) =>
-    setDraft((prev) => ({
-      ...(prev?.kind === props.template.kind ? prev : {}),
-      kind: props.template.kind,
-      body: value,
-    }));
-
-  const meta = () => EMAIL_KIND_META[props.template.kind];
-  const isCustom = () => props.template.source === "override";
-  const isDirty = () =>
-    subject() !== props.template.subject || body() !== props.template.body;
-  const missingLink = () =>
-    (props.template.kind === "verify" || props.template.kind === "reset") &&
-    !body().includes("{{.Link}}");
-
-  function insertSnippet(before: string, after = "", placeholder = "") {
-    const el = bodyRef;
-    const current = body();
-    if (!el) {
-      setBody(current + before + placeholder + after);
-      return;
-    }
-    const start = el.selectionStart ?? current.length;
-    const end = el.selectionEnd ?? current.length;
-    const selected = current.slice(start, end) || placeholder;
-    const next =
-      current.slice(0, start) + before + selected + after + current.slice(end);
-    setBody(next);
-    queueMicrotask(() => {
-      el.focus();
-      const cursorStart = start + before.length;
-      el.setSelectionRange(cursorStart, cursorStart + selected.length);
-    });
-  }
-
-  function applyStarterTemplate() {
-    const title = meta().title;
-    const starter = `<!doctype html>
-<html>
-  <body style="font-family:system-ui,-apple-system,sans-serif;background:#f4f4f5;padding:32px 16px;margin:0;color:#18181b;">
-    <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;border:1px solid #e4e4e7;">
-      <h1 style="margin:0 0 12px;font-size:20px;">${title}</h1>
-      <p style="margin:0 0 24px;line-height:1.6;color:#52525b;">
-        Click the button below to continue with {{.ProjectName}}.
-      </p>
-      <a href="{{.Link}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;font-size:14px;">
-        Continue
-      </a>
-      <p style="margin:24px 0 0;font-size:12px;color:#71717a;">
-        If you didn't request this email, you can safely ignore it.
-      </p>
-    </div>
-  </body>
-</html>`;
-    setBody(starter);
-  }
-
-  async function save() {
-    if (saving()) return;
-    const parsed = emailTemplateSchema.safeParse({
-      subject: subject().trim(),
-      body: body(),
-    });
-    if (!parsed.success) {
-      setFieldErrors(getFieldErrors(parsed));
-      return;
-    }
-    setFieldErrors({});
-    setSaving(true);
-    const kind = props.template.kind;
-    try {
-      const result = await putEmailTemplate(props.projectId, kind, parsed.data);
-      const updated: EffectiveEmailTemplate =
-        result.status === 200 && result.data
-          ? result.data
-          : {
-              kind,
-              subject: parsed.data.subject,
-              body: parsed.data.body,
-              source: "override",
-            };
-      appQueryClient.setQueryData<EffectiveEmailTemplate[]>(
-        emailKeys.project(props.projectId),
-        (prev) =>
-          prev?.map((item) => (item.kind === kind ? updated : item)) ?? [
-            updated,
-          ],
-      );
-      setDraft(undefined);
-      toast.success("Email template saved.");
-    } catch (err) {
-      toast.error(
-        actionError(err, "Could not save this template. Please try again.", {
-          404: "Not found, or you no longer have access.",
-          403: "You don’t have permission to edit email templates.",
-        }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const showEditor = () => mode() !== "preview";
-  const showPreview = () => mode() !== "edit";
 
   return (
-    <div class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card">
-      {/* Header bar */}
-      <div class="flex flex-col gap-3 border-b border-border bg-background/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="font-heading text-sm font-semibold tracking-tight">
-            {meta().title}
-          </h2>
-          <Badge
-            variant={isCustom() ? "outline" : "muted"}
-            class={
-              isCustom()
-                ? "border-accent/30 bg-accent/10 text-accent"
-                : undefined
-            }
-          >
-            {isCustom() ? "Custom" : "Default"}
-          </Badge>
-          <Show when={isDirty()}>
-            <Badge variant="warning">Unsaved</Badge>
-          </Show>
+    <form
+      class="overflow-hidden rounded-xl border border-border bg-card"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <div class="border-b border-border px-4 focus-within:bg-foreground/2">
+        <div class="flex items-center gap-3">
+          <Label for={subjectId} class="text-xs font-normal text-muted-foreground">
+            Subject
+          </Label>
+          <Input
+            id={subjectId}
+            name="subject"
+            maxlength={200}
+            autocomplete="off"
+            disabled={saving()}
+            value={subject()}
+            aria-invalid={!!errors().subject}
+            aria-describedby={`${subjectId}-error`}
+            onInput={(event) => patch({ subject: event.currentTarget.value })}
+            class="h-12 min-w-0 flex-1 border-0 bg-transparent px-0 font-medium shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+          />
         </div>
-
-        <div class="w-full sm:w-auto">
-          <div class="grid w-full grid-cols-2 rounded-lg border border-border bg-background/70 p-0.5 sm:inline-flex sm:w-auto">
-            <button
-              type="button"
-              class={cn(
-                "inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:py-1",
-                mode() === "edit" || mode() === "split"
-                  ? "bg-accent/15 text-foreground xl:bg-transparent xl:text-muted-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-                mode() === "edit" && "xl:bg-accent/15 xl:text-foreground",
-              )}
-              onClick={() => setMode("edit")}
-            >
-              <Pencil class="size-3.5" aria-hidden="true" />
-              Edit
-            </button>
-            <button
-              type="button"
-              class={cn(
-                "hidden items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors xl:inline-flex",
-                mode() === "split"
-                  ? "bg-accent/15 text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setMode("split")}
-            >
-              <Columns2 class="size-3.5" aria-hidden="true" />
-              Split
-            </button>
-            <button
-              type="button"
-              class={cn(
-                "inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:py-1",
-                mode() === "preview"
-                  ? "bg-accent/15 text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setMode("preview")}
-            >
-              <Eye class="size-3.5" aria-hidden="true" />
-              Preview
-            </button>
-          </div>
-        </div>
+        <p
+          id={`${subjectId}-error`}
+          role="status"
+          class={errors().subject ? "pb-2.5 text-xs text-destructive" : ""}
+        >
+          {errors().subject}
+        </p>
       </div>
 
-      {/* Main workspace */}
-      <form
-        class="flex flex-1 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <div
-          class={cn(
-            "grid flex-1 divide-y divide-border xl:divide-x xl:divide-y-0",
-            mode() === "split" && "xl:grid-cols-2",
-          )}
-        >
-          {/* Editor pane */}
-          <div class={cn("flex flex-col gap-3 p-4", !showEditor() && "hidden")}>
-            <InputLabel
-              {...accessInput}
-              name="subject"
-              label="Subject"
-              placeholder="Email subject line"
-              required
-              disabled={saving()}
-              value={subject()}
-              error={fieldErrors().subject}
-              onInput={(event) => setSubject(event.currentTarget.value)}
-            />
-
-            <div class="flex flex-1 flex-col gap-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-background/60 p-1">
-                  <button
-                    type="button"
-                    title="Heading"
-                    aria-label="Insert heading"
-                    class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
-                    onClick={() => insertSnippet("<h2>", "</h2>", "Heading")}
-                  >
-                    <Heading2 class="size-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Bold"
-                    aria-label="Bold"
-                    class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
-                    onClick={() =>
-                      insertSnippet("<strong>", "</strong>", "bold text")
-                    }
-                  >
-                    <Bold class="size-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Italic"
-                    aria-label="Italic"
-                    class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
-                    onClick={() =>
-                      insertSnippet("<em>", "</em>", "italic text")
-                    }
-                  >
-                    <Italic class="size-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Link"
-                    aria-label="Insert link"
-                    class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
-                    onClick={() =>
-                      insertSnippet(
-                        '<a href="{{.Link}}">',
-                        "</a>",
-                        "Click here",
-                      )
-                    }
-                  >
-                    <Link2 class="size-3.5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Action button"
-                    aria-label="Insert CTA button"
-                    class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
-                    onClick={() =>
-                      insertSnippet(
-                        '<a href="{{.Link}}" style="display:inline-block;background:#18181b;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;">',
-                        "</a>",
-                        "Continue",
-                      )
-                    }
-                  >
-                    <MousePointerClick class="size-3.5" aria-hidden="true" />
-                  </button>
-                  <span class="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-accent"
-                    onClick={applyStarterTemplate}
-                  >
-                    <Sparkles class="size-3" aria-hidden="true" />
-                    HTML starter
-                  </button>
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <For each={meta().variables} keyed={(v) => v.token}>
-                    {(variable) => {
-                      const used = () => body().includes(variable().token);
-                      return (
-                        <button
-                          type="button"
-                          class={cn(
-                            "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs transition-colors",
-                            used()
-                              ? "border-accent/40 bg-accent/10 text-accent"
-                              : "border-border bg-background/60 text-muted-foreground hover:border-accent/60 hover:bg-accent/10 hover:text-accent",
-                          )}
-                          onClick={() => insertSnippet(variable().token)}
-                        >
-                          <Show
-                            when={used()}
-                            fallback={
-                              <Plus class="size-3" aria-hidden="true" />
-                            }
-                          >
-                            <Check class="size-3" aria-hidden="true" />
-                          </Show>
-                          {variable().token}
-                        </button>
-                      );
-                    }}
-                  </For>
-                </div>
-              </div>
-              <Show when={missingLink()}>
-                <div class="flex items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-1.5 text-xs text-foreground">
-                  <span>
-                    Missing <code class="font-mono">{"{{.Link}}"}</code> — users
-                    need this link to complete the action.
-                  </span>
-                  <button
-                    type="button"
-                    class="shrink-0 font-medium text-accent hover:underline"
-                    onClick={() => insertSnippet("{{.Link}}")}
-                  >
-                    Insert
-                  </button>
-                </div>
-              </Show>
-              <Textarea
-                ref={(el) => {
-                  bodyRef = el;
-                }}
-                name="body"
-                rows={11}
-                disabled={saving()}
-                value={body()}
-                onInput={(event) => setBody(event.currentTarget.value)}
-                class="min-h-60 flex-1 font-mono text-xs leading-relaxed"
-                placeholder="Write your email template…"
+      <div class="xl:grid xl:grid-cols-2 xl:divide-x xl:divide-border">
+        <section aria-label="Email content" class="min-w-0">
+          <div class={bar}>
+            <div class="xl:hidden">
+              <SectionTabs<"edit" | "preview">
+                ariaLabel="Editor mode"
+                value={pane()}
+                onChange={setPane}
+                items={[
+                  { id: "edit", label: "Edit", icon: Pencil },
+                  { id: "preview", label: "Preview", icon: Eye },
+                ]}
               />
-              <Show when={fieldErrors().body}>
-                <p class="text-xs text-destructive">{fieldErrors().body}</p>
-              </Show>
             </div>
-          </div>
-
-          {/* Preview pane */}
-          <div
-            class={cn(
-              "flex flex-col bg-background/40 p-4",
-              !showPreview() && "hidden",
-              mode() === "split" && "hidden xl:flex",
-            )}
-          >
-            <div class="mb-3 flex items-center justify-between gap-2">
-              <span class="text-xs font-medium text-muted-foreground">
-                Live preview
-              </span>
-              <div class="inline-flex rounded-md border border-border bg-card p-0.5">
-                <button
-                  type="button"
-                  aria-label="Desktop preview"
-                  class={cn(
-                    "rounded-sm p-1 transition-colors",
-                    previewWidth() === "desktop"
-                      ? "bg-accent/15 text-accent"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                  onClick={() => setPreviewWidth("desktop")}
-                >
-                  <Monitor class="size-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Mobile preview"
-                  class={cn(
-                    "rounded-sm p-1 transition-colors",
-                    previewWidth() === "mobile"
-                      ? "bg-accent/15 text-accent"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                  onClick={() => setPreviewWidth("mobile")}
-                >
-                  <Smartphone class="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
+            <span class="hidden px-2 text-xs text-muted-foreground xl:inline">
+              HTML
+            </span>
             <div
               class={cn(
-                "mx-auto flex w-full flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xs transition-all",
-                previewWidth() === "mobile" ? "max-w-93.75" : "max-w-full",
+                "ml-auto flex items-center gap-1",
+                pane() === "preview" && "max-xl:hidden",
               )}
             >
-              <div class="space-y-1 border-b border-border bg-background/60 px-3.5 py-2.5 text-xs">
-                <div class="flex items-center gap-2 truncate">
-                  <span class="shrink-0 text-muted-foreground">Subject:</span>
-                  <span class="truncate font-medium text-foreground">
-                    {subject() || "(empty)"}
-                  </span>
-                </div>
-                <div class="flex items-center gap-2 truncate text-xs text-muted-foreground">
-                  <span class="shrink-0">To:</span>
-                  <span class="truncate">user@example.com</span>
-                </div>
-              </div>
-              <iframe
-                title={`${meta().title} email preview`}
-                sandbox=""
-                srcdoc={renderEmailPreview(body(), props.template.kind)}
-                onLoad={() => setPreviewLoaded(true)}
-                class={cn(
-                  "min-h-80 w-full flex-1 bg-transparent transition-opacity duration-150",
-                  previewLoaded() ? "opacity-100" : "opacity-0",
+              <DropdownMenu
+                ariaLabel="Insert"
+                align="end"
+                width={256}
+                shortcutScope="none"
+                class="[&_[role=separator]:first-child]:hidden"
+                disabled={saving()}
+                items={insertItems()}
+                trigger={(trigger) => (
+                  <Button {...trigger} variant="ghost" size="sm" class={barButton}>
+                    <Plus class="size-3.5" aria-hidden="true" />
+                    Insert
+                    <ChevronDown class="size-3" aria-hidden="true" />
+                  </Button>
+                )}
+              />
+              <DropdownMenu
+                ariaLabel="More options"
+                align="end"
+                width={256}
+                disabled={saving()}
+                items={moreItems()}
+                trigger={(trigger) => (
+                  <Button
+                    {...trigger}
+                    variant="ghost"
+                    size="sm"
+                    aria-label="More options"
+                    title="More options"
+                    class={barButton}
+                  >
+                    <Ellipsis class="size-4" aria-hidden="true" />
+                  </Button>
                 )}
               />
             </div>
           </div>
-        </div>
+          {/* Each email has its own caret, scroll and undo history. */}
+          <Show keyed when={kind()}>
+            <CodeEditor
+              ref={(handle) => {
+                editor = handle;
+              }}
+              name="body"
+              label="Email HTML"
+              tokenize={tokenizeHtml}
+              startAt={endOfBody}
+              value={body()}
+              disabled={saving()}
+              invalid={linkMissing() || Boolean(errors().body)}
+              shortcuts={{ b: bold, i: italic, s: () => void save() }}
+              onInput={(value) => patch({ body: value })}
+              class={cn(paneHeight, pane() === "preview" && "max-xl:hidden")}
+            />
+          </Show>
+        </section>
 
-        {/* Footer actions */}
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background/30 px-4 py-2.5">
-          <div>
-            <Show when={isCustom()}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={saving()}
-                onClick={props.onReset}
+        <section
+          aria-label="Preview"
+          class={cn("min-w-0", pane() === "edit" && "max-xl:hidden")}
+        >
+          <div
+            class={cn(
+              bar,
+              "max-xl:h-auto max-xl:px-4 max-xl:py-1.5",
+              !filledSubject() && "max-sm:hidden",
+            )}
+          >
+            <p class="min-w-0 flex-1 truncate py-1 text-xs text-muted-foreground xl:px-2">
+              Preview
+              <Show when={filledSubject()}>
+                {" · "}
+                <span class="font-medium text-foreground">
+                  {filledSubject()}
+                </span>
+              </Show>
+            </p>
+            <div
+              role="group"
+              aria-label="Preview width"
+              class="hidden shrink-0 gap-1 sm:flex"
+            >
+              <WidthButton
+                label="Desktop width"
+                pressed={width() === "desktop"}
+                onClick={() => setWidth("desktop")}
               >
-                <RotateCcw class="size-4" aria-hidden="true" />
-                Revert to default
-              </Button>
-            </Show>
-          </div>
-          <div class="flex items-center gap-2">
-            <Show when={isDirty()}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={saving()}
-                onClick={() => {
-                  setDraft(undefined);
-                  setFieldErrors({});
-                }}
+                <Monitor class="size-3.5" aria-hidden="true" />
+              </WidthButton>
+              <WidthButton
+                label="Phone width"
+                pressed={width() === "mobile"}
+                onClick={() => setWidth("mobile")}
               >
-                Discard
-              </Button>
-            </Show>
-            <Button type="submit" size="sm" disabled={saving() || !isDirty()}>
-              <Save class="size-4" aria-hidden="true" />
-              {saving() ? "Saving…" : "Save template"}
-            </Button>
+                <Smartphone class="size-3.5" aria-hidden="true" />
+              </WidthButton>
+            </div>
           </div>
+          <div class={cn(paneHeight, "bg-background")}>
+            <iframe
+              title={`${meta().title} email preview`}
+              sandbox=""
+              srcdoc={preview()}
+              class={cn(
+                "mx-auto block h-full w-full transition-[max-width]",
+                width() === "mobile"
+                  ? "max-w-93.75 sm:border-x sm:border-border"
+                  : "max-w-full",
+              )}
+            />
+          </div>
+        </section>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-border px-4 py-2.5">
+        <div role="status" class="min-w-0 text-xs text-muted-foreground">
+          <Show
+            when={linkMissing()}
+            fallback={
+              <span class={errors().body ? "text-destructive" : ""}>
+                {status()}
+              </span>
+            }
+          >
+            <span class="flex items-start gap-2 text-foreground">
+              <TriangleAlert
+                class="mt-px size-3.5 shrink-0 text-warning"
+                aria-hidden="true"
+              />
+              <span>
+                The email needs its link,{" "}
+                <code class="font-mono text-accent">{ACTION_LINK}</code>, to be
+                saved.{" "}
+                <Button
+                  variant="link"
+                  size="sm"
+                  class="inline h-auto p-0 text-[length:inherit] text-accent"
+                  onClick={() => {
+                    setPane("edit");
+                    // The editor can't take the text while it is hidden.
+                    setTimeout(() => editor?.wrap(ACTION_LINK));
+                  }}
+                >
+                  Insert it
+                </Button>
+              </span>
+            </span>
+          </Show>
         </div>
-      </form>
-    </div>
+        <div class="ml-auto flex items-center gap-2">
+          <Show when={dirty()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={saving()}
+              onClick={discard}
+            >
+              Discard
+            </Button>
+          </Show>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={saving() || !dirty() || linkMissing()}
+          >
+            <Save class="size-4" aria-hidden="true" />
+            {saving() ? "Saving…" : "Save"}
+          </Button>
+        </div>
+      </div>
+    </form>
   );
 }
+
+function WidthButton(props: {
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+  children: JSX.Element;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={props.label}
+      title={props.label}
+      aria-pressed={props.pressed ? "true" : "false"}
+      class={cn(barButton, "px-2 aria-pressed:bg-accent/15 aria-pressed:text-accent")}
+      onClick={() => props.onClick()}
+    >
+      {props.children}
+    </Button>
+  );
+}
+
+const barButton =
+  "gap-1.5 px-2.5 text-xs text-muted-foreground aria-expanded:bg-muted aria-expanded:text-foreground";

@@ -1,5 +1,6 @@
 // Providers
 export {
+  isAnalyticsOptedOut, setAnalyticsOptOut,
   AuthenticatedPostHogProvider,
   PostHogProvider,
 } from "./providers/posthog"
@@ -18,3 +19,15 @@ export { requireAuth, requireGuest, requireSetup, requireSetupNotDone } from "./
 
 // Hooks
 export { useAuthActions } from "./hooks/use-auth-actions"
+
+// Account and legal documents
+export {
+  legalLabel,
+  legalUrl,
+  useLegalDocument,
+  useSignUpDocuments,
+} from "./account/legal-documents"
+export type { LegalKind, LegalStatus } from "./account/legal-documents"
+export { useAccountActions, useUsageAnalytics } from "./account/use-account-actions"
+export { useAccountGate } from "./account/use-account-gate"
+export type { AccountGateState } from "./account/use-account-gate"

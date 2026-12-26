@@ -1,7 +1,10 @@
 export { AuthContextUpdater } from "./providers/auth-context"
 export {
   AuthenticatedPostHogProvider,
+  isAnalyticsOptedOut,
+  useAnalyticsOptOut,
   PostHogProvider,
+  setAnalyticsOptOut,
 } from "./providers/posthog"
 export type { PostHogConfig } from "./providers/posthog"
 export {
@@ -40,4 +43,13 @@ export type {
   ValidationSuccess,
   Writable,
 } from "./lib/effect-schema"
-export { AccountGate } from "./providers/account-gate"
+export { AccountGate } from "./account/account-gate"
+export {
+  fetchLegalDocument,
+  legalText,
+  useSignUpDocuments,
+} from "./lib/legal-documents"
+export type { LegalUrls } from "./lib/legal-documents"
+
+export { AccountActions } from "./account/account-actions"
+export { LegalDocumentState, LegalPage } from "./account/legal-page"

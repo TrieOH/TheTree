@@ -1,3 +1,4 @@
+import { resolveStock } from "@/features/products/model/cart";
 import { Button } from "@trieoh/ui-solid";
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { Product, ProductVariant } from "@trieoh/univents-api/schemas";
@@ -72,7 +73,8 @@ function VariantCard(props: {
     setImage(
       (current) => (current + direction + images.length) % images.length,
     );
-  const soldOut = () => props.stock === 0;
+  const stock = () => resolveStock(props.stock, props.variant.stock);
+  const soldOut = () => stock() === 0;
   const inCart = () =>
     cart
       .items()
@@ -138,11 +140,11 @@ function VariantCard(props: {
               : "text-muted-foreground"
               }`}
           >
-            {props.stock === null
+            {stock() === null
               ? "Ilimitado"
               : soldOut()
                 ? "Esgotado"
-                : props.stock}
+                : stock()}
           </span>
         </div>
       </div>
@@ -154,10 +156,11 @@ function VariantCard(props: {
           untrack(() =>
             cart.add({
               id: props.variant.id,
+              productId: props.variant.product_id,
               type: "product",
               name: `${props.productCode} - ${props.variant.name}`,
               price_cents: props.variant.price,
-              stock: props.stock ?? props.variant.stock ?? null,
+              stock: stock(),
             })
           )
         }

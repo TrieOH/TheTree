@@ -1,6 +1,7 @@
 export const programKeys = {
+  pages: () => ["programs", "page"] as const,
   page: (slug: string, authenticated: boolean) =>
-    ["programs", "page", slug, authenticated] as const,
+    [...programKeys.pages(), slug, authenticated] as const,
   byEdition: (editionId: string) => ["programs", "edition", editionId] as const,
   occurrences: (editionId: string) =>
     ["programs", "occurrences", editionId] as const,

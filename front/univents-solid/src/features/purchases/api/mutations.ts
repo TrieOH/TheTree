@@ -18,7 +18,6 @@ export const createCheckoutEffect = (
 export const useCreateCheckoutMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       editionId,
       data,
@@ -49,7 +48,6 @@ export const refundPurchaseEffect = (purchaseId: string) =>
 export const useRefundPurchaseMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ purchaseId, editionId }: RefundPurchaseInput) =>
       refundPurchaseEffect(purchaseId).pipe(
         Effect.tap((purchase) =>

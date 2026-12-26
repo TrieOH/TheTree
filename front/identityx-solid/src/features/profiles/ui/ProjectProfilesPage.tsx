@@ -3,7 +3,14 @@ import { OutdatedProfiles } from "./OutdatedProfiles";
 import { upsertProjectProfileSchema } from "@trieoh/identityx-api";
 import type { ProjectProfileSchema } from "@trieoh/identityx-api/schemas";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Badge, Button, cn, EmptyState, toast } from "@trieoh/ui-solid";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Label,
+  Switch,
+  toast,
+} from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
 import Code2 from "~icons/lucide/code-2";
@@ -12,6 +19,7 @@ import Save from "~icons/lucide/save";
 import SlidersHorizontal from "~icons/lucide/sliders-horizontal";
 import { actionError } from "@/features/admin/shell/errors";
 import { Panel } from "@/features/admin/shell/Panel";
+import { SectionTabs } from "@/features/admin/shell/SectionTabs";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { profileKeys } from "../api/query-keys";
 import {
@@ -28,22 +36,23 @@ import {
 import { JsonEditor } from "./JsonEditor";
 import { SchemaFieldRow } from "./SchemaFieldRow";
 
+type Mode = "builder" | "json" | "outdated";
+
 export function ProjectProfilesPage(props: { projectId: string }) {
   const query = useQuery(() =>
     projectProfileSchemaQueryOptions(props.projectId),
   );
-  const [mode, setMode] = createSignal<"builder" | "json" | "outdated">(
-    "builder",
-  );
+  const [mode, setMode] = createSignal<Mode>("builder");
   const outdatedQuery = useQuery(() => ({
     ...outdatedProjectProfilesQueryOptions(props.projectId),
     enabled: Boolean(query().data),
   }));
   const outdatedCount = () => outdatedQuery().data?.length ?? 0;
   const [draftFields, setDraftFields] = createSignal<SchemaField[]>();
+  // The schema the draft fields came from, for what the builder doesn't show.
+  const [draftBase, setDraftBase] = createSignal<Record<string, unknown>>();
   const [draftActive, setDraftActive] = createSignal<boolean>();
   const [rawJson, setRawJson] = createSignal<string>();
-  const [jsonError, setJsonError] = createSignal("");
   const [saving, setSaving] = createSignal(false);
 
   const serverSchema = () => query().data ?? null;
@@ -57,11 +66,27 @@ export function ProjectProfilesPage(props: { projectId: string }) {
     draftActive() !== undefined ||
     rawJson() !== undefined;
 
+  const schema = createMemo(() => {
+    const drafted = draftFields();
+    const base = draftBase() ?? serverSchema()?.schema;
+    return drafted || !base ? jsonSchemaFromFields(drafted ?? [], base) : base;
+  });
+  const json = () => rawJson() ?? JSON.stringify(schema(), null, 2);
+  const jsonBroken = createMemo(() => {
+    const text = rawJson();
+    return text !== undefined && !parseSchemaJson(text).valid;
+  });
+
   function updateFields(updater: (prev: SchemaField[]) => SchemaField[]) {
-    const next = updater(fields());
-    setDraftFields(next);
+    setDraftFields(updater(fields()));
     setRawJson(undefined);
-    setJsonError("");
+  }
+
+  function discard() {
+    setDraftFields(undefined);
+    setDraftBase(undefined);
+    setDraftActive(undefined);
+    setRawJson(undefined);
   }
 
   function addPreset(preset: (typeof FIELD_PRESETS)[number]) {
@@ -87,40 +112,43 @@ export function ProjectProfilesPage(props: { projectId: string }) {
     ]);
   }
 
-  function openBuilder() {
+  function open(next: Mode) {
     const text = rawJson();
-    if (text === undefined) return setMode("builder");
-    const parsed = parseSchemaJson(text);
-    if (!parsed.valid) {
-      setJsonError(parsed.message);
-      setMode("json");
-      return;
+    if (next === "builder" && text !== undefined) {
+      const parsed = parseSchemaJson(text);
+      if (!parsed.valid) {
+        toast.error("Fix the JSON before opening the builder.");
+        return;
+      }
+      setDraftBase(parsed.value);
+      updateFields(() => fieldsFromJsonSchema(parsed.value));
     }
-    updateFields(() => fieldsFromJsonSchema(parsed.value));
-    setMode("builder");
+    setMode(next);
   }
 
   function schemaForSave() {
     const text = rawJson();
     if (text !== undefined) {
       const parsed = parseSchemaJson(text);
-      if (parsed.valid) return parsed.value;
-      setJsonError(parsed.message);
-      return;
+      return parsed.valid ? parsed.value : undefined;
     }
-    const current = fields();
-    if (current.some((item) => !item.key.trim())) {
+    const keys = fields().map((field) => field.key.trim());
+    if (keys.some((key) => !key)) {
       toast.error("Every field needs a key.");
       return;
     }
-    return jsonSchemaFromFields(current);
+    const repeated = keys.find((key, index) => keys.indexOf(key) !== index);
+    if (repeated) {
+      toast.error(`Two fields have the key “${repeated}”.`);
+      return;
+    }
+    return schema();
   }
 
   async function save() {
     if (saving()) return;
     const schemaPayload = schemaForSave();
     if (!schemaPayload) return;
-    setJsonError("");
     setSaving(true);
     try {
       const result = await upsertProjectProfileSchema(props.projectId, {
@@ -140,9 +168,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
       void appQueryClient.invalidateQueries({
         queryKey: profileKeys.projectOutdated(props.projectId),
       });
-      setDraftFields(undefined);
-      setDraftActive(undefined);
-      setRawJson(undefined);
+      discard();
       toast.success("Profile schema saved.");
     } catch (err) {
       toast.error(
@@ -158,7 +184,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
 
   return (
     <section class="space-y-4">
-      <div class="sticky top-14 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/95 px-4 py-2.5 sm:-mx-7 sm:px-7 xl:-mx-10 xl:px-10">
+      <div class="sticky top-15 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/95 px-4 py-2.5 sm:-mx-7 sm:px-7 xl:-mx-10 xl:px-10">
         <div class="space-y-0.5">
           <div class="flex items-center gap-2">
             <h1 class="font-heading text-xl font-semibold tracking-tight">
@@ -180,67 +206,25 @@ export function ProjectProfilesPage(props: { projectId: string }) {
           </p>
         </div>
 
-        <div
-          class={cn(
-            "grid w-full rounded-lg border border-border bg-card p-1 sm:inline-flex sm:w-auto",
-            serverSchema() ? "grid-cols-3" : "grid-cols-2",
-          )}
-        >
-          <button
-            type="button"
-            class={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              mode() === "builder"
-                ? "bg-accent/15 text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => openBuilder()}
-          >
-            <SlidersHorizontal class="size-3.5" aria-hidden="true" />
-            Builder
-          </button>
-          <button
-            type="button"
-            class={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              mode() === "json"
-                ? "bg-accent/15 text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => setMode("json")}
-          >
-            <Code2 class="size-3.5" aria-hidden="true" />
-            JSON
-          </button>
-          <Show when={serverSchema()}>
-            <button
-              type="button"
-              class={cn(
-                "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                mode() === "outdated"
-                  ? "bg-accent/15 text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setMode("outdated")}
-            >
-              <AlertTriangle
-                class={cn(
-                  "size-3.5",
-                  outdatedCount() > 0
-                    ? "text-warning"
-                    : "text-muted-foreground",
-                )}
-                aria-hidden="true"
-              />
-              Outdated
-              <Show when={outdatedCount() > 0}>
-                <span class="rounded bg-warning/15 px-1.5 py-0.5 text-xs font-semibold text-warning">
-                  {outdatedCount()}
-                </span>
-              </Show>
-            </button>
-          </Show>
-        </div>
+        <SectionTabs<Mode>
+          ariaLabel="Profile schema"
+          value={mode()}
+          onChange={open}
+          items={[
+            { id: "builder", label: "Builder", icon: SlidersHorizontal },
+            { id: "json", label: "JSON", icon: Code2 },
+            ...(serverSchema()
+              ? [
+                  {
+                    id: "outdated" as const,
+                    label: "Outdated",
+                    icon: AlertTriangle,
+                    count: outdatedCount() || undefined,
+                  },
+                ]
+              : []),
+          ]}
+        />
       </div>
 
       <Show
@@ -248,7 +232,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
         fallback={
           <Show when={serverSchema()}>
             {(schema) => (
-              <Panel query={outdatedQuery}>
+              <Panel query={outdatedQuery} what="outdated profiles">
                 {(profiles) => (
                   <OutdatedProfiles
                     projectId={props.projectId}
@@ -261,7 +245,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
           </Show>
         }
       >
-        <Panel query={query}>
+        <Panel query={query} what="the profile schema">
           {() => (
             <div class="overflow-hidden rounded-xl border border-border bg-card">
               <Show
@@ -269,15 +253,8 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                 fallback={
                   <JsonEditor
                     disabled={saving()}
-                    value={
-                      rawJson() ??
-                      JSON.stringify(jsonSchemaFromFields(fields()), null, 2)
-                    }
-                    error={jsonError()}
-                    onInput={(value) => {
-                      setRawJson(value);
-                      setJsonError("");
-                    }}
+                    value={json()}
+                    onInput={setRawJson}
                   />
                 }
               >
@@ -307,20 +284,16 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                           const added = () =>
                             fields().some((item) => item.key === preset.key);
                           return (
-                            <button
-                              type="button"
+                            <Button
+                              variant="outline"
+                              size="sm"
                               disabled={saving() || added()}
-                              class={cn(
-                                "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs transition-colors",
-                                added()
-                                  ? "border-border/60 bg-muted/40 text-muted-foreground/50"
-                                  : "border-border bg-card text-muted-foreground hover:border-accent/60 hover:bg-accent/10 hover:text-accent",
-                              )}
+                              class="shrink-0 gap-1 px-2.5 text-xs font-normal"
                               onClick={() => addPreset(preset)}
                             >
                               <Plus class="size-3" aria-hidden="true" />
                               {preset.title}
-                            </button>
+                            </Button>
                           );
                         }}
                       </For>
@@ -370,31 +343,17 @@ export function ProjectProfilesPage(props: { projectId: string }) {
               </Show>
 
               <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/30 px-4 py-3">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={active() ? "true" : "false"}
-                  disabled={saving()}
-                  onClick={() => setDraftActive(!active())}
-                  class="inline-flex items-center gap-2.5 text-xs font-medium text-foreground disabled:opacity-50"
-                >
-                  <span
-                    class={cn(
-                      "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors",
-                      active()
-                        ? "border-accent/40 bg-accent"
-                        : "border-border bg-muted",
-                    )}
-                  >
-                    <span
-                      class={cn(
-                        "inline-block size-3.5 rounded-full bg-white shadow-xs transition-transform",
-                        active() ? "translate-x-4" : "translate-x-0.5",
-                      )}
-                    />
-                  </span>
-                  <span>{active() ? "Schema active" : "Schema inactive"}</span>
-                </button>
+                <div class="flex items-center gap-2.5">
+                  <Switch
+                    id="schema-active"
+                    checked={active()}
+                    disabled={saving()}
+                    onChange={setDraftActive}
+                  />
+                  <Label for="schema-active" class="cursor-pointer text-xs">
+                    {active() ? "Schema active" : "Schema inactive"}
+                  </Label>
+                </div>
                 <div class="flex items-center gap-2">
                   <Show when={isDirty()}>
                     <Button
@@ -402,12 +361,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                       size="sm"
                       variant="ghost"
                       disabled={saving()}
-                      onClick={() => {
-                        setDraftFields(undefined);
-                        setDraftActive(undefined);
-                        setRawJson(undefined);
-                        setJsonError("");
-                      }}
+                      onClick={discard}
                     >
                       Discard
                     </Button>
@@ -415,7 +369,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={saving() || !isDirty()}
+                    disabled={saving() || !isDirty() || jsonBroken()}
                     onClick={() => void save()}
                   >
                     <Save class="size-4" aria-hidden="true" />

@@ -1,5 +1,6 @@
-import { Button } from "@trieoh/ui-solid";
+import { Button, Skeleton } from "@trieoh/ui-solid";
 import { For, Show } from "solid-js";
+import { LoadError } from "@/features/admin/shell/LoadError";
 import { SettingsForm } from "@/features/admin/shell/Settings";
 import { linkProviders, useLinkedLogins } from "../../api/linked-logins";
 import GithubIcon from "~icons/simple-icons/github";
@@ -17,7 +18,20 @@ export function LinkedLogins() {
     >
       <Show
         when={linked().data}
-        fallback={linked().isError ? "Unable to load linked logins." : "Loading…"}
+        fallback={
+          <Show
+            when={linked().isError}
+            fallback={<Skeleton class="h-28 w-full rounded-xl" />}
+          >
+            <LoadError
+              variant="row"
+              class="px-0"
+              what="linked logins"
+              error={linked().error}
+              onRetry={() => void linked().refetch()}
+            />
+          </Show>
+        }
       >
         {(items) => (
           <div class="-my-2 divide-y divide-border">

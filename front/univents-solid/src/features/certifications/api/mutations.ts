@@ -1,6 +1,6 @@
 import { orvalData } from "@trieoh/api-client";
 import { useQueryClient } from "@trieoh/front-core-solid";
-import { withSpan } from "@trieoh/front-core/tracing/browser";
+import { withSpan } from "@trieoh/front-core/tracing";
 import {
   createCertificationTemplate,
   deleteCertificationTemplate,
@@ -105,7 +105,6 @@ export const emitProgramCertificationsEffect = (programId: string) =>
 export const useCreateCertificationTemplateMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({ editionId, data }: CreateCertificationTemplateInput) =>
       createCertificationTemplateEffect(editionId, data).pipe(
         Effect.tap(() =>
@@ -146,7 +145,6 @@ export const useUpdateCertificationTemplateMutation = () => {
 export const useDeleteCertificationTemplateMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       templateId,
       editionId,
@@ -193,7 +191,6 @@ export const useInvalidateCertificationMutation = () => {
 export const useEmitProgramCertificationsMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       editionId,
       programId,
@@ -240,7 +237,6 @@ export const unlinkCertificationTemplateEffect = (
 export const useLinkCertificationTemplateMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
-    retryTransient: true,
     mutationEffect: ({
       templateId,
       programId,

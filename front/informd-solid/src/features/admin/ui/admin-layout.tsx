@@ -4,6 +4,7 @@ import { Button, cn } from "@trieoh/ui-solid";
 import { createSignal, For, Show, type ParentProps } from "solid-js";
 import ChevronLeft from "~icons/lucide/chevron-left";
 import ChevronRight from "~icons/lucide/chevron-right";
+import CircleUserRound from "~icons/lucide/circle-user-round";
 import FileText from "~icons/lucide/file-text";
 import FolderKanban from "~icons/lucide/folder-kanban";
 import LogOut from "~icons/lucide/log-out";
@@ -12,9 +13,10 @@ import { Breadcrumb } from "@/shared/ui/breadcrumb";
 
 type NavIcon = (props: { class?: string }) => JSX.Element;
 
-const navItems: { to: "/admin" | "/admin/form"; icon: NavIcon; label: string }[] = [
+const navItems: { to: "/admin" | "/admin/form" | "/admin/account"; icon: NavIcon; label: string }[] = [
   { to: "/admin", icon: FolderKanban, label: "Namespaces" },
   { to: "/admin/form", icon: FileText, label: "Forms" },
+  { to: "/admin/account", icon: CircleUserRound, label: "Account" },
   // { to: "/admin/keys", icon: KeySquare, label: "API Keys" },
 ];
 

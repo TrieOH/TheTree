@@ -1,3 +1,5 @@
+import { AccountSecurity } from "@/features/profile/ui/config/AccountSecurity";
+import KeyIcon from "~icons/lucide/key-round";
 import { Button } from "@trieoh/ui-solid";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { createSignal, onSettled, untrack } from "solid-js";
@@ -23,6 +25,7 @@ import {
 import { Accordion } from "@/shared/ui/Accordion";
 
 // import { LogoutCard } from "./logout-card";
+import { AccountActions } from "@trieoh/front-core-solid";
 import { AccountSessionContent } from "@/features/profile/ui/config/AccountSessionContent";
 import { AppearancePreferencesContent } from "@/features/profile/ui/config/AppearancePreferencesContent";
 import { LogoutCard } from "@/features/profile/ui/config/LogoutCard";
@@ -102,7 +105,12 @@ function ProfileConfigPage() {
     {
       value: "account",
       title: <AccordionTitle icon={User} title="Conta e dados da sessão" />,
-      content: <AccountSessionContent />,
+      content: <><AccountSessionContent /><AccountActions locale="pt" /></>,
+    },
+    {
+      value: "security",
+      title: <AccordionTitle icon={KeyIcon as unknown as IconComponent} title="Senha e chaves de API" />,
+      content: <AccountSecurity />,
     },
     {
       value: "logout",

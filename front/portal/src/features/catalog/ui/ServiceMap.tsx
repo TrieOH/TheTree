@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { cn } from "@trieoh/ui-solid";
-import { Dynamic, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { For, Show, createSignal } from "solid-js";
 import ClipboardIcon from "~icons/lucide/clipboard-list";
 import CardIcon from "~icons/lucide/credit-card";
@@ -153,13 +153,14 @@ export function ServiceMap(props: { metrics: readonly ServiceMetrics[] }) {
   };
 
   return (
-    <div ref={ref} class="mx-auto w-full max-w-[900px]">
+    <div ref={ref} class="mx-auto w-full max-w-225">
       <div class="relative" onPointerLeave={(event) => event.pointerType === "mouse" && setPointed(null)}>
         <svg viewBox={`0 0 ${layout().width} ${layout().height}`} role="group" aria-label="How the products connect" class="block h-auto w-full">
           {line("secrets")}
           <For each={NEEDS}>{(need) => line(need)}</For>
           <For each={SERVICES}>
             {(service) => {
+              const Icon = SERVICE_ICON[service.id];
               const at = () => layout().at[service.id];
               const name = () => layout().name[service.id];
               const r = () => layout().radius;
@@ -168,43 +169,43 @@ export function ServiceMap(props: { metrics: readonly ServiceMetrics[] }) {
               return (
                 // The <g> makes Solid build the link as SVG; on its own, <a> is an HTML one.
                 <g>
-                <a
-                  href={`/services/${service.id}`}
-                  aria-label={service.name}
-                  class="group cursor-pointer outline-none"
-                  onPointerEnter={point}
-                  onFocus={point}
-                  onClick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-                    event.preventDefault();
-                    if (tall()) point();
-                    else open(service.id);
-                  }}
-                >
-                  <circle cx={at()[0]} cy={at()[1]} r={r() + 7} fill="var(--background)" class="group-focus-visible:stroke-ring group-focus-visible:stroke-2" />
-                  <g class={cn("transition-opacity", !lit(service.id) && "opacity-25")}>
-                    <circle cx={at()[0]} cy={at()[1]} r={r()} fill={service.color} fill-opacity="0.13" stroke={service.color} stroke-opacity="0.55" stroke-width="1.5" />
-                    <g transform={`translate(${at()[0] - 13.5} ${at()[1] - 13.5})`} style={{ color: service.color }}>
-                      <Dynamic component={SERVICE_ICON[service.id]} width={27} height={27} />
+                  <a
+                    href={`/services/${service.id}`}
+                    aria-label={service.name}
+                    class="group cursor-pointer outline-none"
+                    onPointerEnter={point}
+                    onFocus={point}
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                      event.preventDefault();
+                      if (tall()) point();
+                      else open(service.id);
+                    }}
+                  >
+                    <circle cx={at()[0]} cy={at()[1]} r={r() + 7} fill="var(--background)" class="group-focus-visible:stroke-ring group-focus-visible:stroke-2" />
+                    <g class={cn("transition-opacity", !lit(service.id) && "opacity-25")}>
+                      <circle cx={at()[0]} cy={at()[1]} r={r()} fill={service.color} fill-opacity="0.13" stroke={service.color} stroke-opacity="0.55" stroke-width="1.5" />
+                      <g transform={`translate(${at()[0] - 13.5} ${at()[1] - 13.5})`} style={{ color: service.color }}>
+                        <Icon width={27} height={27} />
+                      </g>
+                      <Show when={errors() > 0}>
+                        <circle cx={at()[0] + r() * 0.72} cy={at()[1] - r() * 0.72} r="5.5" fill="var(--warn)" stroke="var(--background)" stroke-width="2.5">
+                          <title>Server errors today</title>
+                        </circle>
+                      </Show>
+                      <text
+                        x={at()[0] + name().x}
+                        y={at()[1] + name().y}
+                        text-anchor={name().anchor}
+                        fill="var(--foreground)"
+                        font-size="18"
+                        font-weight="600"
+                        class="font-heading tracking-[-0.02em]"
+                      >
+                        {service.name}
+                      </text>
                     </g>
-                    <Show when={errors() > 0}>
-                      <circle cx={at()[0] + r() * 0.72} cy={at()[1] - r() * 0.72} r="5.5" fill="var(--warn)" stroke="var(--background)" stroke-width="2.5">
-                        <title>Server errors today</title>
-                      </circle>
-                    </Show>
-                    <text
-                      x={at()[0] + name().x}
-                      y={at()[1] + name().y}
-                      text-anchor={name().anchor}
-                      fill="var(--foreground)"
-                      font-size="18"
-                      font-weight="600"
-                      class="font-heading tracking-[-0.02em]"
-                    >
-                      {service.name}
-                    </text>
-                  </g>
-                </a>
+                  </a>
                 </g>
               );
             }}

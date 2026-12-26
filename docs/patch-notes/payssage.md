@@ -1,5 +1,19 @@
 # Payssage
 
+## Your account, terms and password recovery
+
+- **Date:** 2026-12-26
+- **Tag:** payssage-ui/v0.7.0
+- **Type:** new
+- **For:** users
+
+- **Forgot your password?** You can now ask for a link by email and choose a new one.
+- **Account page**: download your data, turn off usage analytics or close your account.
+- **Terms and privacy**: both have their own page, and you accept them when you create your account. When they change, a notice shows the deadline to accept the new version.
+- **Team roles**: when you add someone to your organization, you now only see the roles you can give, member and admin.
+
+![The new account page in Payssage](../../assets/patch-notes/payssage/2026-12-25-account.webp)
+
 ## More accurate card messages
 
 - **Date:** 2026-12-23

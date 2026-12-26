@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./sources.css": "./sources.css",
+    "./effect-query": "./src/lib/effect-query.ts",
     "./effect-schema": "./src/lib/effect-schema.ts"
   },
   "dependencies": {
@@ -16,6 +17,7 @@
     "@solidjs/web": "catalog:solid",
     "@tanstack/solid-router": "catalog:solid",
     "@trieoh/front-core": "workspace:*",
+    "@trieoh/identityx-api": "workspace:*",
     "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
     "@trieoh/ui-solid": "workspace:*",
@@ -29,6 +31,7 @@
     "@tanstack/query-core": "catalog:",
     "@tanstack/solid-router": "catalog:solid",
     "@trieoh/front-core": "workspace:*",
+    "@trieoh/identityx-api": "workspace:*",
     "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
     "@trieoh/ui-solid": "workspace:*",

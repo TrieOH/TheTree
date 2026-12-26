@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { itemsOf } from "@trieoh/api-client/wire";
 import {
   createDefaultFetchClient,
@@ -16,9 +17,10 @@ import {
   getTraceparent,
   setActiveSpanAttributes,
   withSpan,
-} from "../../tracing/browser";
+} from "../../tracing/spans";
 import { BFF_PATH } from "./constants";
 import type {
+  IdentityProblem,
   BffIntrospectResponse,
   IdentityXTransportLogEvent,
   ProxyHttpMethod,
@@ -58,19 +60,13 @@ export const httpBffTransport: BffTransport = {
       error_id?: string;
       has_password?: boolean;
     };
-    if (
-      typeof window !== "undefined" &&
-      (result.has_password === false ||
-        (result.code === 403 && result.error_id === "password-setup-required"))
-    ) {
-      window.dispatchEvent(new Event("identityx:password-required"));
-    }
-    return result;
+    return observeIdentityResult(result);
   },
 };
 
 export interface BffClientOptions {
   projectId?: string;
+  routeAccountRequests?: boolean;
   log?: (event: IdentityXTransportLogEvent) => void;
   logSuccesses?: boolean;
 }
@@ -91,11 +87,9 @@ export interface BffAuthAdapter {
 }
 
 function isSerializable(value: unknown): value is SerializableValue {
-  if (value === null) return true;
-  if (["string", "number", "boolean"].includes(typeof value)) return true;
+  if (value === null || Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)) return true;
   if (Array.isArray(value)) return value.every(isSerializable);
-  if (typeof value !== "object") return false;
-  return Object.values(value).every(isSerializable);
+  return Predicate.isObject(value) && Object.values(value).every(isSerializable);
 }
 
 const traceOperation = <T>(name: string, call: () => Promise<T>) =>
@@ -116,6 +110,7 @@ function authResponse<T>(result: ServerAuthResult): ApiResponse<T> {
     };
   }
   return {
+    ...result,
     ...base,
     success: false,
     error_id: result.error_id ?? "IDENTITYX_BFF_ERROR",
@@ -133,6 +128,7 @@ export function proxyResultToApiResponse<T>(result: ServerProxyResult): ApiRespo
   return result.success
     ? { ...base, success: true, data: result.data as T }
     : {
+      ...result,
       ...base,
       success: false,
       error_id: result.error_id ?? "IDENTITYX_BFF_ERROR",
@@ -241,15 +237,26 @@ export function createBffAuthAdapter(
           }
           : defaultAuth.setup,
         profile: getProfile,
-        setPassword: async (password:string) => {
-          const result=await transport.call<ServerAuthResult>("setPassword",{password});
-          if(result.success) {
+        setPassword: async (
+          password: string,
+          documents?: Array<{
+            document: string;
+            version: string;
+            accepted: boolean;
+            language?: string;
+          }>,
+        ) => {
+          const result = await transport.call<ServerAuthResult>("setPassword", {
+            password,
+            ...(documents?.length ? { documents } : {}),
+          });
+          if (result.success) {
             setProfile(result.profile ?? null);
             setAuthenticated(true);
           }
           return authResponse<AuthTokens>(result);
         },
-        confirmEmailChange: (token:string) => proxyResponse<void>("confirmEmailChange","/auth/change-email:confirm","POST",{token}),
+        confirmEmailChange: (token: string) => proxyResponse<void>("confirmEmailChange", "/auth/change-email:confirm", "POST", { token }),
         login: async (email, password) => {
           const result = await traceOperation("login", () =>
             transport.call<ServerAuthResult>("login", { email, password }));
@@ -262,9 +269,23 @@ export function createBffAuthAdapter(
           return response;
         },
         register: supports("register")
-          ? async (email, password) => {
+          ? async (
+            email,
+            password,
+            documents?: Array<{
+              document: string;
+              version: string;
+              accepted: boolean;
+              language?: string;
+            }>,
+          ) => {
             const result = await traceOperation("register", () =>
-              transport.call<ServerAuthResult>("register", { email, password }));
+              transport.call<ServerAuthResult>("register", {
+                email,
+                password,
+                ...(documents?.length ? { documents } : {}),
+              }),
+            );
             const response = authResponse<void>(result);
             if (result.success) callbacks.onRegister?.(response);
             return response;
@@ -355,8 +376,10 @@ export function createBffAuthAdapter(
               email,
               ...(options.projectId ? { project_id: options.projectId } : {}),
             }),
-          resetPassword: (token: string, password: string) =>
-            proxyResponse<void>("resetPassword", "/auth/reset-password", "POST", { token, password }),
+          resetPassword: (token: string, password: string, options?: { revokeApiKeys?: boolean }) =>
+            proxyResponse<void>("resetPassword", "/auth/reset-password", "POST", {
+              token, password, ...(options?.revokeApiKeys ? { revoke_api_keys: true } : {}),
+            }),
           verifyEmail: async (token: string) => {
             const response = await proxyResponse<void>(
               "verifyEmail",
@@ -446,6 +469,7 @@ export function createBffProxyFetchers(
     }
 
     const path = url.split("?", 1)[0] ?? url;
+    const accountRequest = options.routeAccountRequests && isAccountPath(path);
     const normalizedPath = path.replace(
       /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
       "{id}",
@@ -454,7 +478,7 @@ export function createBffProxyFetchers(
     const result = await withSpan(`bff: ${method} ${normalizedPath}`, async () => {
       setActiveSpanAttributes({
         "bff.operation": "apiRequest",
-        "bff.target": "api",
+        "bff.target": accountRequest ? "identityx" : "api",
         "bff.path": path,
         "bff.method": method,
       });
@@ -462,6 +486,7 @@ export function createBffProxyFetchers(
       const traceparent = getTraceparent();
       if (traceparent) headers["traceparent"] = traceparent;
       const response = await transport.call<ServerProxyResult>("request", {
+        ...(accountRequest ? { target: "identityx" as const } : {}),
         path: url,
         method: method as ProxyHttpMethod,
         ...(body === undefined ? {} : { body }),
@@ -493,6 +518,7 @@ export function createBffProxyFetchers(
       (options.log ?? defaultTransportLogger)(event);
     }
     const payload = {
+      ...result,
       module: "server-proxy",
       message: result.message ?? (result.success ? "OK" : "Request failed"),
       timestamp: new Date().toISOString(),
@@ -530,3 +556,120 @@ export type {
   ServerProxyResult,
   ServerSessionSnapshot,
 } from "./types";
+
+export type { IdentityProblem } from "./types";
+
+function isAccountPath(path: string) {
+  return /^\/(?:me\/(?:legal-documents|export)|auth\/deactivate|(?:projects\/[^/]+\/)?legal-documents\/[^/]+(?:\/acceptances)?)$/.test(path);
+}
+
+// Restore can finish before the UI mounts. Keep restricted credentials only in memory.
+let blocked: IdentityProblem | undefined;
+const listeners = new Set<() => void>();
+export const currentBlock = () => blocked;
+export function subscribeBlock(fn: () => void) {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+export function clearBlock() {
+  blocked = undefined;
+  listeners.forEach(fn => fn());
+}
+export function observeIdentityResult<T>(result: T): T {
+  if (typeof window === "undefined" || !result) return result;
+  const problem = result as IdentityProblem & { has_password?: boolean };
+  if (problem.has_password === false || problem.error_id === "password-setup-required") {
+    window.dispatchEvent(new Event("identityx:password-required"));
+  }
+  if (problem.error_id === "legal-acceptance-overdue") {
+    window.dispatchEvent(new Event("identityx:legal-overdue"));
+  }
+  if (["account-banned", "project-banned", "project-agreement-overdue", "sign-ups-closed"].includes(problem.error_id ?? "")) {
+    blocked = problem;
+    listeners.forEach(fn => fn());
+  }
+  return result;
+}
+
+const blockTexts = {
+  "account-banned": {
+    pt: { title: "Conta banida", description: "Você não pode mais usar esta conta." },
+    en: { title: "Account banned", description: "You can no longer use this account." },
+  },
+  "project-banned": {
+    pt: { title: "Projeto suspenso", description: "Ninguém consegue entrar enquanto ele estiver suspenso." },
+    en: { title: "Project suspended", description: "Nobody can sign in while it is suspended." },
+  },
+  "project-agreement-overdue": {
+    pt: { title: "Projeto fechado", description: "O acesso volta assim que o proprietário aceitar o acordo do projeto." },
+    en: { title: "Project closed", description: "You can sign in again once the owner accepts the project agreement." },
+  },
+  "sign-ups-closed": {
+    pt: { title: "Cadastros encerrados", description: "Se você já tem uma conta, ainda pode entrar." },
+    en: { title: "Sign-ups closed", description: "If you already have an account, you can still sign in." },
+  },
+};
+/** Why the account or its project can't be used, in words for the person. */
+export const blockText = (problem: IdentityProblem, locale: "pt" | "en") =>
+  (blockTexts[problem.error_id as keyof typeof blockTexts] ?? blockTexts["sign-ups-closed"])[locale];
+
+export type AccountRequest = (input: ServerProxyRequest) => Promise<ServerProxyResult>;
+/** IdentityX needs the exact name of every personal project before it closes the account that owns them. */
+export const needsProjectNames = (error: unknown) =>
+  (error as IdentityProblem | undefined)?.error_id === "project-names-confirmation-mismatch";
+
+export async function accountAction(
+  request: AccountRequest,
+  close: boolean,
+  dataAccessToken?: string,
+  projectNames: string[] = [],
+) {
+  const result = await request({
+    target: "identityx",
+    ...(dataAccessToken ? { dataAccessToken } : {}),
+    ...(close ? { path: "/auth/deactivate", method: "POST", body: projectNames.length ? { confirm_project_names: projectNames } : {} } : { path: "/me/export", method: "GET" }),
+  });
+  if (!result.success)
+    throw Object.assign(new Error(result.message || "Account request failed"), { error_id: result.error_id });
+  if (close) return;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(result.data, null, 2)], { type: "application/json" }));
+  link.download = "my-data-export.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+// IdentityX also issues deadlines when enforcement is off. Only the response
+// from /me/legal-documents decides whether the account is blocked.
+export function watchLegalDeadlines(
+  tokenDue: string | undefined,
+  items: readonly { needs_acceptance: boolean; deadline?: string | null }[],
+  reload: () => void,
+) {
+  const now = Date.now();
+  const deadlines = [
+    tokenDue,
+    ...items.filter((item) => item.needs_acceptance).map((item) => item.deadline),
+  ]
+    .map((value) => Date.parse(value ?? ""))
+    .filter((time) => time > now)
+    .sort((a, b) => a - b);
+
+  // The initial status request covers elapsed deadlines. Recheck future
+  // ones even when an older deadline stays in the token after acceptance.
+  let timer: ReturnType<typeof setTimeout>;
+  function schedule() {
+    const next = deadlines[0];
+    if (next === undefined) return;
+    timer = setTimeout(() => {
+      const current = Date.now();
+      if (current >= next) {
+        while ((deadlines[0] ?? Infinity) <= current) deadlines.shift();
+        reload();
+      }
+      schedule();
+    }, Math.min(2_147_483_647, Math.max(0, next - Date.now())));
+  }
+  schedule();
+  return () => clearTimeout(timer);
+}

@@ -9,6 +9,7 @@ import {
   createBffProxyFetchers,
 } from "@trieoh/front-core/auth/bff/client";
 import {
+  AccountGate,
   AuthenticatedPostHogProvider,
   TanStackQueryProvider,
 } from "@trieoh/front-core-solid";
@@ -33,6 +34,7 @@ const { publicFetcher } = createAppFetchers({
 });
 
 const { authFetcher } = createBffProxyFetchers(bffTransport, {
+  routeAccountRequests: true,
   projectId: authProjectId,
 });
 
@@ -85,11 +87,34 @@ export default function App() {
               host: import.meta.env.VITE_POSTHOG_HOST,
             }}
           >
-            <RouterHost />
+            <AuthenticatedApp />
           </AuthenticatedPostHogProvider>
         </AuthProvider>
       </ThemeProvider>
     </TanStackQueryProvider>
+  );
+}
+
+// Outside the gate, which shows its own screens in place of the router (no
+// password yet, banned account): the boot cover has to go for those too.
+function AuthenticatedApp() {
+  onSettled(() => {
+    document.getElementById("boot")?.remove();
+  });
+
+  return (
+    <AccountGate
+      locale="en"
+      projectId={authProjectId}
+      legalUrls={{ terms: "/terms", privacy_policy: "/privacy" }}
+      subscribePath={(update) => router.subscribe("onResolved", update)}
+      publicPath={(path) =>
+        path.startsWith("/view/") || path.startsWith("/auth/")
+      }
+      onSignOut={() => window.location.replace("/")}
+    >
+      <RouterHost />
+    </AccountGate>
   );
 }
 
@@ -99,10 +124,6 @@ export default function App() {
 // `session: undefined` and bounce signed-in users to the sign-in page.
 function RouterHost() {
   const auth = useAuth();
-
-  onSettled(() => {
-    document.getElementById("boot")?.remove();
-  });
 
   return (
     <RouterProvider

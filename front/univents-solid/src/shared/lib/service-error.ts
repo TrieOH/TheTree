@@ -1,3 +1,5 @@
+import * as Predicate from "effect/Predicate";
+
 /**
  * Turns whatever a failed request threw into something the UI can act on.
  *
@@ -44,14 +46,6 @@ const MESSAGES: Record<FailureKind, string> = {
 /** Raised locally, without touching the network, while a service's circuit is open. */
 export const CIRCUIT_OPEN_ERROR_ID = "CIRCUIT_OPEN";
 
-interface ErrorLike {
-  name?: unknown;
-  message?: unknown;
-  code?: unknown;
-  error_id?: unknown;
-  envelope?: { code?: unknown; error_id?: unknown; message?: unknown };
-}
-
 /** What Chromium, Firefox and Safari put in the TypeError `fetch` rejects with. */
 const NETWORK_FAILURE_MESSAGE =
   /failed to fetch|networkerror|network request failed|load failed|fetch failed/i;
@@ -85,9 +79,10 @@ export function classifyError(error: unknown): ServiceFailure {
     return { kind: "unknown", transient: false, message: MESSAGES.unknown };
   }
 
-  const value = (typeof error === "object" ? error : { message: String(error) }) as ErrorLike;
-  const status = [value.envelope?.code, value.code].find(isNumber);
-  const errorId = [value.envelope?.error_id, value.error_id].find(isString);
+  const value = Predicate.isObject(error) ? error : {};
+  const envelope = Predicate.isObject(value.envelope) ? value.envelope : {};
+  const status = [envelope.code, value.code].find(isNumber);
+  const errorId = [envelope.error_id, value.error_id].find(isString);
 
   // `fetch` rejects with a bare TypeError when the request never completes. A
   // TypeError from our own code ("x is not a function") is a bug, not an outage,

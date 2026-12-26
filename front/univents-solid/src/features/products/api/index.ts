@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import { orvalItems } from "@trieoh/api-client";
 import {
@@ -34,26 +35,44 @@ export type StorePageData = {
   heldTicket?: MyTicket | null;
 };
 
-export const productsQueryOptions = (editionId: string) => ({
+export const productsQueryOptions = (editionId: string, options?: { public: boolean }) => ({
   queryKey: productKeys.byEdition(editionId),
-  queryFn: () =>
-    listEditionProducts(editionId).then(orvalItems<ProductI>),
+  queryFn: ({ signal }: { signal?: AbortSignal } = {}) =>
+    listEditionProducts(editionId, { ...options, signal }).then(orvalItems<ProductI>),
 });
 
 export const productsByEditionQueryOptions = productsQueryOptions;
 
-export const productVariantsQueryOptions = (productId: string) => ({
+export const productVariantsQueryOptions = (productId: string, options?: { public: boolean }) => ({
   queryKey: productKeys.variants(productId),
-  queryFn: () =>
-    listProductVariants(productId).then(
+  queryFn: ({ signal }: { signal?: AbortSignal } = {}) =>
+    listProductVariants(productId, { ...options, signal }).then(
       orvalItems<VariantI>,
     ),
 });
 
+export async function loadProductsWithVariants(client: QueryClient, editionId: string) {
+  const products = await client.query(productsQueryOptions(editionId));
+  return Effect.runPromise(
+    Effect.forEach(
+      products,
+      (product) =>
+        Effect.tryPromise({
+          try: async () => ({
+            product,
+            variants: await client.query(productVariantsQueryOptions(product.id)),
+          }),
+          catch: (error) => error,
+        }),
+      { concurrency: 4 },
+    ),
+  );
+}
+
 export const storeStockQueryOptions = (editionId: string) => ({
   queryKey: productKeys.stock(editionId),
-  queryFn: () =>
-    listEditionStoreStock(editionId, { public: true }).then(
+  queryFn: ({ signal }: { signal?: AbortSignal } = {}) =>
+    listEditionStoreStock(editionId, { public: true, signal }).then(
       orvalItems<StoreStockItem>,
     ),
 });
@@ -71,22 +90,14 @@ export const storePageQueryOptions = (
     const editions = await client.query(allPublicEditionsQueryOptions(event.id));
     const edition = selectPublicEdition(editions, editionId);
     if (!edition) return { event, edition: null };
-    const [tickets, products, stock, heldTicket] = await Promise.all([
+    const [tickets, productItems, stock, heldTicket] = await Promise.all([
       client.query(ticketsQueryOptions(edition.id)),
-      client.query(productsQueryOptions(edition.id)),
+      loadProductsWithVariants(client, edition.id),
       client.query(storeStockQueryOptions(edition.id)),
       authenticated
         ? degradeTo(client.query(myTicketQueryOptions(edition.id)), null)
         : null,
     ]);
-    const productItems = await Promise.all(
-      products.map(async (product) => ({
-        product,
-        variants: await client.query(
-          productVariantsQueryOptions(product.id),
-        ),
-      })),
-    );
     return {
       event,
       edition,

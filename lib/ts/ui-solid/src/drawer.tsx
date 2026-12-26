@@ -110,7 +110,7 @@ export function Drawer(props: DrawerProps): JSX.Element {
             <button
               type="button"
               aria-label="Fechar gaveta"
-              class="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+              class="flex size-[var(--control-sm,2rem)] items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
               onClick={() => props.onClose()}
             >
               <XIcon class="size-4" aria-hidden="true" />
