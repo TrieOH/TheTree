@@ -117,7 +117,7 @@ Open The Tab
     Click    role=tab[name=/^${label}/]
 
 Switch To The Invitations
-    Click    role=button[name="Invitations"]
+    Open The Tab    Invitations
 
 Replace The Template Subject
     [Arguments]    ${subject}

@@ -124,6 +124,9 @@ They create the project "${name}" through the app
     Fill In The Dialog Field    name    ${name}
     Fill In The Dialog Field    slug    ${slug}
     Fill In The Dialog Field    domain    ${domain}
+    Fill In The Dialog Field    support_email    help@e2e.trieoh.test
+    Fill In The Dialog Field    legal_name    E2E Labs
+    Fill In The Dialog Field    tax_id    52998224725
     Submit The Dialog
 
 They open their organization's page while signed out
