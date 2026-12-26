@@ -190,7 +190,12 @@ func (o *Operations) moveProject(ctx context.Context, project *models.Project, t
 		return nil, err
 	}
 	if oldOwnerID != newOwnerID {
-		// They named who answered for the project until now.
+		// Whoever hands it over is out. They also named who answered for it
+		// until now.
+		err = o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: oldOwnerID, ProjectID: project.ID})
+		if err != nil {
+			return nil, err
+		}
 		err = o.DB.DeleteProjectLegalIdentity(ctx, project.ID)
 		if err != nil {
 			return nil, err
@@ -200,7 +205,12 @@ func (o *Operations) moveProject(ctx context.Context, project *models.Project, t
 		// They reach it through the organization from now on.
 		err = o.DB.RemoveProjectMembersInOrganization(ctx, sqlc.RemoveProjectMembersInOrganizationParams{ProjectID: project.ID, OrganizationID: *toOrgID})
 	} else {
-		err = o.makeOwner(ctx, project, newOwnerID)
+		err = o.DB.UpsertProjectMemberRole(ctx, sqlc.UpsertProjectMemberRoleParams{
+			ProjectID: project.ID,
+			ActorID:   newOwnerID,
+			Role:      models.ProjectRoleOwner,
+			Metadata:  json.RawMessage("{}"),
+		})
 	}
 	if err != nil {
 		return nil, err
@@ -218,29 +228,6 @@ func (o *Operations) moveProject(ctx context.Context, project *models.Project, t
 		Before:         audit.Fields{"owner_id": project.OwnerID, "organization_id": project.OrganizationID},
 		After:          after,
 	})
-}
-
-// makeOwner gives the new owner of a personal project their role. The last
-// one stays on as an admin, unless they had it through an organization.
-func (o *Operations) makeOwner(ctx context.Context, project *models.Project, newOwnerID uuid.UUID) error {
-	err := o.DB.UpsertProjectMemberRole(ctx, sqlc.UpsertProjectMemberRoleParams{
-		ProjectID: project.ID,
-		ActorID:   newOwnerID,
-		Role:      models.ProjectRoleOwner,
-		Metadata:  json.RawMessage("{}"),
-	})
-	if err != nil || project.OrganizationID != nil || project.OwnerID == newOwnerID {
-		return err
-	}
-	_, err = o.DB.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{
-		Role:      models.ProjectRoleAdmin,
-		ProjectID: project.ID,
-		ActorID:   project.OwnerID,
-	})
-	if errors.Is(err, database.ErrNotFound) {
-		return nil
-	}
-	return err
 }
 
 func (o *Operations) moveOrganization(ctx context.Context, org *models.Organization, newOwnerID uuid.UUID, accepted *models.ReadLegalDocument) (*models.Organization, error) {
