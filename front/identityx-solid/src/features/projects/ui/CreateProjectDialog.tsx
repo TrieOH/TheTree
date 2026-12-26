@@ -113,8 +113,8 @@ export function CreateProjectDialog(props: {
               Verification details
             </h3>
             <p class="mt-0.5 text-xs text-muted-foreground">
-              Needed to verify the project. You can fill them in later, in the
-              project settings.
+              Enter a support email and the legal name and tax ID of the person
+              or company responsible for the project.
             </p>
           </div>
           <InputLabel

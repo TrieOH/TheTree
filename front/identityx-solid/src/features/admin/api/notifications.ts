@@ -1,3 +1,4 @@
+import type { NotificationList } from "@trieoh/identityx-api/schemas";
 import { assertDataResponse } from "@/shared/lib/api-response";
 import { appQueryClient } from "@/shared/lib/query-client";
 import {
@@ -37,8 +38,25 @@ export async function markAllRead() {
 }
 
 export async function markOneRead(notificationId: string) {
-  await markNotificationRead(notificationId);
-  await invalidateNotifications();
+  const result = await markNotificationRead(notificationId);
+  assertDataResponse(result);
+  const filter = { queryKey: notificationKeys.all };
+  if (appQueryClient.isFetching(filter)) return invalidateNotifications();
+  const pages = appQueryClient.getQueriesData<NotificationList>(filter);
+  const unread = pages.some(([, page]) =>
+    page?.items.some((item) => item.id === notificationId && !item.read_at),
+  );
+  if (!unread || !result.data.read_at) return invalidateNotifications();
+
+  // The count is global, even on pages that do not contain this item.
+  appQueryClient.setQueriesData<NotificationList>(filter, (page) => {
+    if (!page) return;
+    return {
+      ...page,
+      unread_count: Math.max(0, page.unread_count - 1),
+      items: page.items.map((item) => item.id === notificationId ? result.data : item),
+    };
+  });
 }
 
 export async function acceptInboxInvitation(invitationId: string) {

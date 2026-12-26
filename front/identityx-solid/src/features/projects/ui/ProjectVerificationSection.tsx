@@ -4,10 +4,12 @@ import type {
   GraceReason,
   Project,
   ProjectRequirement,
+  ProjectVerification,
 } from "@trieoh/identityx-api/schemas";
 import { Link } from "@tanstack/solid-router";
 import { Badge, Button, Meter, cn, toast } from "@trieoh/ui-solid";
-import { For, Show, createSignal } from "solid-js";
+import type { QueryObserverResult } from "@tanstack/query-core";
+import { For, Show, createSignal, type Accessor } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
 import ArrowRight from "~icons/lucide/arrow-right";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
@@ -19,10 +21,7 @@ import { httpMessage } from "@/features/admin/shell/errors";
 import { LoadError } from "@/features/admin/shell/LoadError";
 import { Field, SettingsForm, value } from "@/features/admin/shell/Settings";
 import { formatTimestamp } from "@/features/domains/model";
-import {
-  projectLegalIdentityQueryOptions,
-  projectVerificationQueryOptions,
-} from "../api";
+import { projectLegalIdentityQueryOptions } from "../api";
 import {
   deleteProjectDataProtectionContact,
   saveProjectDataProtectionContact,
@@ -60,13 +59,10 @@ const GRACE_REASONS: Record<GraceReason, string> = {
 export function ProjectVerificationSection(props: {
   project: Project;
   isOwner: boolean;
+  verification: Accessor<QueryObserverResult<ProjectVerification | null, Error>>;
 }) {
   const [sendingConfirm, setSendingConfirm] = createSignal(false);
   const [removingDpo, setRemovingDpo] = createSignal(false);
-
-  const verificationQuery = useQuery(() =>
-    projectVerificationQueryOptions(props.project.id),
-  );
 
   const legalIdentityQuery = useQuery(() =>
     projectLegalIdentityQueryOptions(props.project.id, props.isOwner),
@@ -113,21 +109,21 @@ export function ProjectVerificationSection(props: {
   }
 
   const nearLimit = () => {
-    const v = verificationQuery().data;
+    const v = props.verification().data;
     if (!v || v.verified) return false;
     return v.users >= Math.max(1, v.user_limit - 10);
   };
 
   return (
     <div class="flex flex-col gap-5">
-      <Show when={verificationQuery().isError && !verificationQuery().data}>
+      <Show when={props.verification().isError && !props.verification().data}>
         <LoadError
           what="the verification checklist"
-          error={verificationQuery().error}
-          onRetry={() => void verificationQuery().refetch()}
+          error={props.verification().error}
+          onRetry={() => void props.verification().refetch()}
         />
       </Show>
-      <Show when={verificationQuery().data}>
+      <Show when={props.verification().data}>
         {(v) => (
           <section class="overflow-hidden rounded-2xl border border-border bg-card text-sm">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">

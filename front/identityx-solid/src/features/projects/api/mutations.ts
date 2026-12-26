@@ -1,5 +1,4 @@
 import { assertDataResponse } from "@/shared/lib/api-response";
-import { profileKeys } from "@/features/profiles/api/query-keys";
 import { organizationKeys } from "@/features/organizations/api/query-keys";
 import {
   banProjectUser,
@@ -14,7 +13,12 @@ import {
 } from "@trieoh/identityx-api";
 import type { Actor, Ban, Project } from "@trieoh/identityx-api/schemas";
 import { appQueryClient } from "@/shared/lib/query-client";
-import { syncProjectCaches } from "./cache";
+import {
+  refreshVerification,
+  syncPendingTransfer,
+  syncProjectCaches,
+  syncTransferredProject,
+} from "./cache";
 import { projectKeys } from "./query-keys";
 
 export async function createDirectoryProject(
@@ -55,55 +59,13 @@ export async function transferProjectOwnership(
   const result = await transferProject(project.id, input);
   assertDataResponse(result);
   const updated = result.data;
-  const transferKey = projectKeys.transfer(project.id);
-  await appQueryClient.cancelQueries({ queryKey: transferKey, exact: true });
-  appQueryClient.setQueryData(transferKey, updated.pending_transfer);
-  if (updated.pending_transfer) return updated;
-
-  const detail = projectKeys.detail(project.id);
-  const affected = [
-    detail,
-    projectKeys.lists(),
-    projectKeys.members(project.id),
-    profileKeys.accessibleProjectIds(),
-  ];
-  await Promise.all(
-    affected.map((queryKey) =>
-      appQueryClient.cancelQueries({ queryKey, exact: true }),
-    ),
-  );
-  appQueryClient.setQueryData(detail, updated);
-  const organizations = new Set([
-    project.organization_id,
-    updated.organization_id,
-  ]);
-  for (const id of organizations) {
-    if (!id) continue;
-    const queryKey = organizationKeys.projects(id);
-    if (!appQueryClient.getQueryData(queryKey)) continue;
-    await appQueryClient.cancelQueries({ queryKey, exact: true });
-    appQueryClient.setQueryData<Project[]>(queryKey, (items) => {
-      const others = items?.filter((item) => item.id !== project.id);
-      return others && id === updated.organization_id
-        ? [...others, updated]
-        : others;
-    });
-  }
-  await Promise.all(
-    affected.map((queryKey) =>
-      appQueryClient.invalidateQueries({
-        queryKey,
-        exact: true,
-        refetchType: "none",
-      }),
-    ),
-  );
+  await syncTransferredProject(appQueryClient, project, updated);
   return updated;
 }
 
 export async function cancelPendingProjectTransfer(projectId: string) {
   await cancelProjectTransfer(projectId);
-  appQueryClient.setQueryData(projectKeys.transfer(projectId), null);
+  await syncPendingTransfer(appQueryClient, projectId, null);
 }
 
 export async function saveProjectLegalIdentity(
@@ -113,9 +75,7 @@ export async function saveProjectLegalIdentity(
   const res = await setProjectLegalIdentity(projectId, input);
   assertDataResponse(res);
   appQueryClient.setQueryData(projectKeys.legalIdentity(projectId), res.data);
-  void appQueryClient.invalidateQueries({
-    queryKey: projectKeys.verification(projectId),
-  });
+  void refreshVerification(appQueryClient, projectId);
   return res.data;
 }
 
@@ -126,22 +86,17 @@ export async function saveProjectDataProtectionContact(
   const res = await setDataProtectionContact(projectId, input);
   assertDataResponse(res);
   syncProjectCaches(appQueryClient, res.data);
-  void appQueryClient.invalidateQueries({
-    queryKey: projectKeys.verification(projectId),
-  });
   return res.data;
 }
 
 export async function deleteProjectDataProtectionContact(projectId: string) {
   await removeDataProtectionContact(projectId);
-  appQueryClient.setQueryData<Project>(
-    projectKeys.detail(projectId),
-    (previous) =>
-      previous ? { ...previous, data_protection_contact: null } : previous,
-  );
-  void appQueryClient.invalidateQueries({
-    queryKey: projectKeys.verification(projectId),
-  });
+  const project = appQueryClient.getQueryData<Project>(projectKeys.detail(projectId));
+  if (project) {
+    syncProjectCaches(appQueryClient, { ...project, data_protection_contact: null });
+  } else {
+    await refreshVerification(appQueryClient, projectId);
+  }
 }
 
 export async function banProjectActor(
@@ -149,15 +104,27 @@ export async function banProjectActor(
   actorId: string,
   reason: string,
 ) {
-  await banProjectUser(projectId, actorId, { reason });
-  await appQueryClient.invalidateQueries({
-    queryKey: projectKeys.bans(projectId),
-  });
+  const result = await banProjectUser(projectId, actorId, { reason });
+  assertDataResponse(result);
+  await syncBan(projectId, actorId, result.data);
 }
 
 export async function unbanProjectActor(projectId: string, actorId: string) {
   await unbanProjectUser(projectId, actorId);
-  appQueryClient.setQueryData<Ban[]>(projectKeys.bans(projectId), (previous) =>
-    previous?.filter((ban) => ban.actor_id !== actorId),
-  );
+  await syncBan(projectId, actorId);
+}
+
+async function syncBan(projectId: string, actorId: string, ban?: Ban) {
+  const queryKey = projectKeys.bans(projectId);
+  if (!appQueryClient.getQueryData(queryKey)) {
+    return appQueryClient.invalidateQueries({ queryKey, exact: true });
+  }
+  await appQueryClient.cancelQueries({ queryKey, exact: true });
+  appQueryClient.setQueryData<Ban[]>(queryKey, (previous) => {
+    const remaining = previous?.filter((item) => item.actor_id !== actorId);
+    if (!remaining || !ban) return remaining;
+    const index = remaining.findIndex((item) => item.id < ban.id);
+    remaining.splice(index < 0 ? remaining.length : index, 0, ban);
+    return remaining;
+  });
 }

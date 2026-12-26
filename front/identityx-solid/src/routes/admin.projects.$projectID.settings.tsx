@@ -1,13 +1,12 @@
+import { Show } from "solid-js";
 import { createFileRoute } from "@tanstack/solid-router";
 import {
   createSchema,
   Schema,
   uuid,
 } from "@trieoh/front-core-solid/effect-schema";
-import {
-  ProjectSettingsPage,
-  settingsTabs,
-} from "@/features/projects/ui/ProjectSettingsPage";
+import { settingsTabs } from "@/features/projects/model/settings";
+import { ProjectSettingsPage } from "@/features/projects/ui/ProjectSettingsPage";
 
 const searchSchema = createSchema(
   Schema.Struct({
@@ -29,10 +28,14 @@ function RouteComponent() {
   const params = Route.useParams();
   const search = Route.useSearch();
   return (
-    <ProjectSettingsPage
-      projectId={params().projectID}
-      initialTab={search().tab}
-      banUser={search().user}
-    />
+    <Show keyed when={params().projectID}>
+      {(id) => (
+        <ProjectSettingsPage
+          projectId={id}
+          initialTab={search().tab}
+          banUser={search().user}
+        />
+      )}
+    </Show>
   );
 }

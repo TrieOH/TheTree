@@ -1,5 +1,4 @@
 import { workspaceLink } from "@/shared/lib/workspace-search";
-import { Match } from "effect";
 import { useNavigate } from "@tanstack/solid-router";
 import type { Project } from "@trieoh/identityx-api/schemas";
 import { createMemo, createSignal, Show } from "solid-js";
@@ -25,7 +24,7 @@ import {
   transferProjectOwnership,
 } from "../api/mutations";
 import { useAccountLookup } from "../api/people";
-import { shortId } from "../model/actor";
+import { planTransfer, transferCandidates, transferDestinations } from "../model/transfer";
 
 export function TransferProject(props: { project: Project }) {
   const { auth } = useAuth();
@@ -40,22 +39,19 @@ export function TransferProject(props: { project: Project }) {
     enabled: target() === "other",
   }));
   const lookup = useAccountLookup();
-  /** Members first, then whoever was found by handle or ID. */
-  const people = createMemo((): Person[] => {
-    const found = new Map<string, Person>();
-    for (const member of members().data ?? [])
-      found.set(member.actor_id, {
-        id: member.actor_id,
-        name: member.handle || member.email || shortId(member.actor_id),
-        email: member.email,
-      });
-    for (const extra of [person(), lookup.query().data])
-      if (extra && !found.has(extra.id)) found.set(extra.id, extra);
-    // Moving it to yourself has its own option above.
-    found.delete(auth.profile()?.id ?? "");
-    found.delete(props.project.owner_id ?? "");
-    return [...found.values()];
-  });
+  const people = createMemo(() => transferCandidates(
+    members().data ?? [],
+    person(),
+    lookup.query().data,
+    auth.profile()?.id,
+    props.project.owner_id,
+  ));
+  const transferOptions = createMemo(() =>
+    transferDestinations(props.project.organization_id, orgs().data ?? []),
+  );
+  const plan = createMemo(() =>
+    planTransfer(target(), transferOptions(), auth.profile()?.id, person()),
+  );
   const pendingTransfer = useQuery(() =>
     projectTransferQueryOptions(props.project.id),
   );
@@ -72,52 +68,15 @@ export function TransferProject(props: { project: Project }) {
       setBusy(false);
     }
   }
-  const transferOptions = () => [
-    ...(props.project.organization_id
-      ? [{ value: "personal", label: "My personal account" }]
-      : []),
-    { value: "other", label: "Another personal account" },
-    ...(orgs()
-      .data?.filter(
-        (org) =>
-          org.role !== "member" && org.id !== props.project.organization_id,
-      )
-      .map((org) => ({
-        value: org.id,
-        label: `${org.name} (@${org.slug})`,
-      })) ?? []),
-  ];
-  const transferDescription = () => {
-    const destination = target();
-    const newOwner = person()?.name ?? "another account";
-    const organization = orgs().data?.find((org) => org.id === destination);
-    return Match.value(destination).pipe(
-      Match.when("personal", () =>
-        "Transfer this project to your personal account? You will own it directly. Organization membership will no longer grant access.",
-      ),
-      Match.when("other", () =>
-        `Transfer this project to ${newOwner}? Once the transfer is complete, you will no longer be a project member and will lose access.`,
-      ),
-      Match.orElse(() => {
-        return `Transfer this project to ${organization?.name ?? "that organization"}? Once the transfer is complete, your access will depend on your role in that organization.`;
-      }),
-    );
-  };
 
   async function runTransfer() {
-    const destination = target();
-    if (!destination || busy()) return;
+    const transfer = plan();
+    if (!transfer || busy()) return;
     setBusy(true);
     try {
-      const actorId =
-        destination === "other" ? person()?.id : auth.profile()?.id;
-      const personal = destination === "personal" || destination === "other";
-      const input = personal
-        ? { target_actor_id: actorId }
-        : { target_organization_id: destination };
-      const updated = await transferProjectOwnership(props.project, input);
+      const updated = await transferProjectOwnership(props.project, transfer.input);
       setConfirmTransfer(false);
-      if ("pending_transfer" in updated && updated.pending_transfer) {
+      if (updated.pending_transfer) {
         toast.success(
           "Transfer request sent. The new owner has 7 days to accept it.",
         );
@@ -198,9 +157,7 @@ export function TransferProject(props: { project: Project }) {
           <Button
             type="button"
             variant="outline"
-            disabled={
-              !target() || (target() === "other" && !person()) || busy()
-            }
+            disabled={!plan() || busy()}
             onClick={() => setConfirmTransfer(true)}
           >
             <ArrowRightLeft class="size-3.5" aria-hidden="true" />
@@ -208,7 +165,7 @@ export function TransferProject(props: { project: Project }) {
           </Button>
         </div>
       </div>
-      <Show when={confirmTransfer()}>
+      <Show when={confirmTransfer() && plan()}>
         <Dialog
           open
           role="alertdialog"
@@ -216,7 +173,7 @@ export function TransferProject(props: { project: Project }) {
             if (!open) setConfirmTransfer(false);
           }}
           title={`Transfer "${props.project.name}"?`}
-          description={transferDescription()}
+          description={plan()?.description}
           footer={
             <>
               <Button
