@@ -2,6 +2,7 @@
   "name": "@trieoh/identityx-access-sdk-ts",
   "version": "0.2.2",
   "type": "module",
+  "license": "MIT",
   "description": "SDK focused on IdentityX API keys and actors",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
