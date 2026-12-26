@@ -204,7 +204,7 @@ func TestOAuthEventsAreAuditedRealDB(t *testing.T) {
 
 	// Somebody else's provider account, claiming the same email unproven.
 	f.provider.asUnverified("sub-2", "ana@example.com")
-	wantProblem(t, f.oauthSignIn(t, &f.project.ID), http.StatusConflict, "email-taken-for-scope")
+	wantProblem(t, f.oauthSignIn(t, &f.project.ID), http.StatusUnauthorized, "oauth-email-unverified")
 	entries, err = f.DB.ExportUserAuditEntries(t.Context(), actor.ID)
 	mustNoErrApp(t, "entries", err)
 	if len(entries) != 3 || entries[0].Outcome != models.AuditFailure || entries[0].ActorID != nil {

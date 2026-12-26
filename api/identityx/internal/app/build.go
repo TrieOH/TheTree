@@ -154,7 +154,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			}),
 			notifications: notifications.New(notifications.Deps{DB: db}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
-				DB: db, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate, Invitations: invitationsOps, Audit: auditLog,
+				DB: db, Authz: authzSvc, Tokens: tokensMgr, Gate: gate, Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Vault: vault,
 				Meta:          oauth.NewRegistry(map[string]string{"google": cfg.GoogleRedirectURI, "github": cfg.GithubRedirectURI}),
 				PlatformCreds: platformCredentials(cfg),

@@ -57,6 +57,19 @@ func Reactivated(ctx context.Context, actor *models.Actor) {
 	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 }
 
+// TakeOver leaves an account without any way in from before, for whoever just
+// proved its email when nobody had. Anyone could have signed up with that
+// address, so the password and the linked providers go, and the legal
+// acceptances stop counting. Run it in a transaction that also ends the
+// account's sessions.
+func TakeOver(ctx context.Context, db *sqlc.DB, actor *models.Actor) error {
+	err := db.TakeOverActor(ctx, actor.ID)
+	if err != nil {
+		return err
+	}
+	return db.DisownLegalAcceptances(ctx, actor.ID)
+}
+
 // InvitationBackfiller notifies an account of the invitations sent to its
 // email before it proved it.
 type InvitationBackfiller interface {

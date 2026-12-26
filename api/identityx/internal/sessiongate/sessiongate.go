@@ -18,6 +18,7 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/accounts"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -135,6 +136,16 @@ func (g *Gate) CheckIdentity(ctx context.Context, projectID *uuid.UUID, provider
 		return err
 	}
 	return g.banned(ban)
+}
+
+// CheckSignIn is CheckSession for somebody signing in, who may come back to an
+// account they closed. Past the days they have for that, it's refused like a
+// wrong password, and before anything else is said about it.
+func (g *Gate) CheckSignIn(ctx context.Context, actor *models.Actor) error {
+	if accounts.Gone(actor) {
+		return errs.ErrInvalidCredentials
+	}
+	return g.CheckSession(ctx, actor)
 }
 
 // CheckSession refuses a session to a banned account, and to any account of

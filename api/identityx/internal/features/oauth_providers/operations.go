@@ -6,7 +6,6 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
-	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -36,7 +35,6 @@ type Deps struct {
 	DB     *sqlc.DB
 	Authz  *authz.Service
 	Tokens *tokens.Manager
-	Legal  *legal_documents.Operations
 	// Gate refuses sign-ins and sign-ups to the banned, and to a closed
 	// project. Nil lets everybody through.
 	Gate          *sessiongate.Gate
@@ -163,13 +161,13 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, nil, err
 	}
+	if !fetched.emailVerified {
+		// The provider doesn't vouch for the address, so it proves nothing. The
+		// answer is the same with an account, whose log shows the attempt.
+		return existing, nil, errs.ErrOAuthEmailUnverified
+	}
 	if existing != nil && existing.Type == models.HumanActorType {
-		if !fetched.emailVerified {
-			// The provider did not vouch for the address, so it proves
-			// nothing about the account that holds it.
-			return existing, nil, errs.ErrEmailTakenForScope
-		}
-		err = o.Gate.CheckSession(ctx, existing)
+		err = o.Gate.CheckSignIn(ctx, existing)
 		if err != nil {
 			return existing, nil, err
 		}
@@ -209,14 +207,7 @@ func (o *Operations) checkNewPerson(ctx context.Context, fetched *providerAccoun
 	if err != nil {
 		return err
 	}
-	if fetched.emailVerified {
-		return o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), &fetched.info.Email)
-	}
-	err = o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), nil)
-	if err != nil {
-		return err
-	}
-	return o.Gate.CheckEmail(ctx, projectID, fetched.info.Email)
+	return o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), &fetched.info.Email)
 }
 
 // providerAccount is what a code exchange learned about the provider
@@ -231,12 +222,19 @@ type providerAccount struct {
 	tokenExpiresAt   *time.Time
 }
 
+// identityOf links the provider account to an actor. An email the provider
+// doesn't vouch for may be anybody's, so it isn't kept: a ban would keep its
+// owner out.
 func (p *providerAccount) identityOf(actorID uuid.UUID) sqlc.CreateExternalIdentityParams {
+	var email *string
+	if p.emailVerified {
+		email = &p.info.Email
+	}
 	return sqlc.CreateExternalIdentityParams{
 		ActorID:               actorID,
 		Provider:              models.OAuthProvider(p.provider),
 		Subject:               p.info.SubString(),
-		Email:                 &p.info.Email,
+		Email:                 email,
 		EncryptedAccessToken:  &p.encryptedAccess,
 		EncryptedRefreshToken: p.encryptedRefresh,
 		TokenExpiresAt:        p.tokenExpiresAt,
@@ -283,20 +281,14 @@ func (o *Operations) fetchProviderAccount(ctx context.Context, provider string, 
 
 // linkToExistingAccount attaches a first-seen provider account to the
 // human account that already holds its email, so the caller signs in to
-// it. It keeps the deactivation rules of a sign-in: past the 30-day grace
-// window it is refused like a wrong password, within it the account and its
-// paused personal projects come back.
+// it. A deactivated account and its paused personal projects come back; the
+// caller checked that it still may (sessiongate.CheckSignIn).
 //
-// An account whose email was never verified was registered with a password
-// nobody proved: anyone could have pre-registered the address. The provider
-// just proved it, so the unproven password is removed, the account marked
-// verified, and every session it had ends (endedSessions true): the owner
-// then sets a fresh password through the password-setup gate. A verified
-// account keeps its password and sessions.
+// An account whose email was never verified is taken over (accounts.TakeOver),
+// and every session it had ends (endedSessions true): the owner then sets a
+// fresh password through the password-setup gate. A verified account keeps
+// its password and sessions.
 func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Actor, account *providerAccount) (endedSessions bool, err error) {
-	if accounts.Gone(actor) {
-		return false, errs.ErrInvalidCredentials
-	}
 	reactivate := actor.DeactivatedAt != nil
 	unverified := actor.VerifiedAt == nil
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
@@ -307,13 +299,7 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 			}
 		}
 		if unverified {
-			err := o.DB.ClearActorPasswordAndVerify(ctx, actor.ID)
-			if err != nil {
-				return err
-			}
-			// Whoever pre-registered the address ticked the boxes, not its
-			// owner, who accepts at set-password.
-			err = o.Legal.Disown(ctx, actor.ID)
+			err := accounts.TakeOver(ctx, o.DB, actor)
 			if err != nil {
 				return err
 			}
@@ -673,11 +659,8 @@ func (o *Operations) signInExisting(ctx context.Context, account *providerAccoun
 	if err != nil {
 		return nil, err
 	}
-	if accounts.Gone(actor) {
-		return nil, errs.ErrInvalidCredentials
-	}
 	// Before the sign-in brings a deactivated account back.
-	err = o.Gate.CheckSession(ctx, actor)
+	err = o.Gate.CheckSignIn(ctx, actor)
 	if err != nil {
 		return nil, err
 	}

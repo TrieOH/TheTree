@@ -352,7 +352,7 @@ func TestBanEvasionRealDB(t *testing.T) {
 		wantBanned(t, f.oauthSignIn(t, project), "contact@idx.test")
 	}
 	f.provider.asUnverified("g-liar", "bad@example.com")
-	wantProblem(t, f.oauthSignIn(t, project), http.StatusConflict, "email-taken-for-scope")
+	wantProblem(t, f.oauthSignIn(t, project), http.StatusUnauthorized, "oauth-email-unverified")
 	// Nor through an account they have under another email.
 	f.register(t, "friend@example.com", legalTestPassword, project)
 	friend := f.actorByEmail(t, "friend@example.com", project)
