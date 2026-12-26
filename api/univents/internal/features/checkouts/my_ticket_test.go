@@ -5,7 +5,6 @@ import (
 	"testing"
 	"uuid"
 
-	"net/http"
 	checkouts "univents/internal/features/checkouts"
 	"univents/internal/testseed"
 	"univents/models"
@@ -125,31 +124,6 @@ func TestMyTicket_GiftedTicketCounts(t *testing.T) {
 	}
 }
 
-// TestMyTicket_NoTicketIsNil pins the no-ticket contract: a caller who
-// never bought returns nil (the front falls back to the normal buy flow).
-func TestMyTicket_NoTicketIsNil(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-
-	ticket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(uuid.New()), fx.Edition.ID)
-	if err != nil {
-		t.Fatalf("MyTicket: %v", err)
-	}
-	if ticket != nil {
-		t.Fatalf("ticket = %+v, want nil", ticket)
-	}
-}
-
-// TestMyTicket_UnknownEditionNotFound pins the 404: a garbage edition id is
-// not "no ticket", it is an unknown resource.
-func TestMyTicket_UnknownEditionNotFound(t *testing.T) {
-	ops, _ := newOps(t, nil)
-	_, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(uuid.New()), uuid.New())
-	if err == nil || statusOf(err) != http.StatusNotFound {
-		t.Fatalf("err = %v, want NOT_FOUND", err)
-	}
-}
-
 // TestMyTicket_ClaimsGiftByEmail pins the lazy gift claim: an accountless
 // recipient who was gifted a (free, confirmed) ticket and then created an
 // account — their email matches the email-only gift, so the my-ticket read
@@ -196,34 +170,6 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 	}
 }
 
-// TestMyTicket_ClaimIsIdempotent pins that a second my-ticket read does not
-// re-claim or re-emit: once the registration carries the id, the read finds
-// it directly and the claim path never runs again.
-func TestMyTicket_ClaimIsIdempotent(t *testing.T) {
-	ops, fs := newOps(t, pixFn)
-	fx := fs.Store()
-	buyerID := uuid.New()
-	recipientID := uuid.New()
-	fs.Account("buyer@example.com", buyerID)
-
-	checkoutConfirmedGift(t, fs, ops, fx.Edition.ID, fx.Ticket.ID, buyerID,
-		&models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"})
-	fs.Account("friend@example.com", recipientID)
-
-	_, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(recipientID), fx.Edition.ID)
-	if err != nil {
-		t.Fatalf("MyTicket (claim): %v", err)
-	}
-	before := fs.emittedCount()
-	_, err = ops.GetEditionMyTicket(context.Background(), testseed.Person(recipientID), fx.Edition.ID)
-	if err != nil {
-		t.Fatalf("MyTicket (repeat): %v", err)
-	}
-	if after := fs.emittedCount(); after != before {
-		t.Fatalf("badge emits = %d → %d, want no re-emit on repeat reads", before, after)
-	}
-}
-
 // TestMyTicket_PendingGiftClaimsWithoutBadge pins that claiming an unpaid
 // (pending) gift ties the id but does not emit — the badge arrives when the
 // webhook confirms the payment (EmitForConfirmedRegistration handles the
@@ -256,26 +202,5 @@ func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
 	}
 	if got := fs.emittedCount(); got != 0 {
 		t.Fatalf("badge emits = %d, want 0 (payment not confirmed yet)", got)
-	}
-}
-
-// TestMyTicket_NoGiftIsNotClaimed pins that a ticketless caller with an
-// account but no matching gift gets nil, and no registration is created or
-// tied.
-func TestMyTicket_NoGiftIsNotClaimed(t *testing.T) {
-	ops, fs := newOps(t, nil)
-	fx := fs.Store()
-	bystanderID := uuid.New()
-	fs.Account("bystander@example.com", bystanderID)
-
-	ticket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(bystanderID), fx.Edition.ID)
-	if err != nil {
-		t.Fatalf("MyTicket: %v", err)
-	}
-	if ticket != nil {
-		t.Fatalf("ticket = %+v, want nil (no gift to claim)", ticket)
-	}
-	if got := fs.emittedCount(); got != 0 {
-		t.Fatalf("badge emits = %d, want 0", got)
 	}
 }

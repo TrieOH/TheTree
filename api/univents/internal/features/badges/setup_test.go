@@ -27,10 +27,6 @@ func template(t *testing.T, w *testseed.World, edition *models.Edition, name str
 
 func forStaff(in *sqlc.CreateBadgeTemplateParams) { in.Origin = new(models.BadgeTemplateOriginStaff) }
 
-func forTicket(ticket *models.TicketType) func(*sqlc.CreateBadgeTemplateParams) {
-	return func(in *sqlc.CreateBadgeTemplateParams) { in.TicketTypeID = &ticket.ID }
-}
-
 // ticketBadge gives a user a confirmed ticket and its badge.
 func ticketBadge(t *testing.T, w *testseed.World, ticket *models.TicketType, userID uuid.UUID) *models.BadgeEmission {
 	t.Helper()

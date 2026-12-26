@@ -5,8 +5,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"univents/models"
 )
 
 // TestHubConcurrentNotifyAndDisconnect hammers the hub with notifications
@@ -52,7 +50,7 @@ func TestHubConcurrentNotifyAndDisconnect(t *testing.T) {
 	// Notifications: each lands in a hub goroutine; between them the
 	// clients above are disconnecting (unregistering) concurrently.
 	for range 60 {
-		fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+		fire(approvedPayload(p.ID))
 		time.Sleep(5 * time.Millisecond)
 	}
 	wg.Wait()
@@ -90,7 +88,7 @@ func TestHubSlowClientDroppedWithoutPanic(t *testing.T) {
 		// 60 rapid notifications: queue fills (buffer 32), drops fire,
 		// clients unregister — must not panic.
 		for range 60 {
-			fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+			fire(approvedPayload(p.ID))
 		}
 	}()
 

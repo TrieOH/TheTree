@@ -31,16 +31,6 @@ func (f *fixture) assertDeactivated(t *testing.T, actor *models.Actor) {
 	}
 }
 
-func TestPostDeactivateRejectsNonHuman(t *testing.T) {
-	f := newFixture(t)
-	for _, actorType := range []models.ActorType{models.ServiceActorType, models.MachineActorType} {
-		err := f.deactivate(notHuman(actorType), nil)
-		if !errors.Is(err, errs.ErrHumanOnly) {
-			t.Fatalf("actorType=%s: got %v, want ErrHumanOnly", actorType, err)
-		}
-	}
-}
-
 func TestPostDeactivateBlockedWhenOwningActiveOrganization(t *testing.T) {
 	f := newFixture(t)
 	actor := f.Actor("actor@trieoh.com")

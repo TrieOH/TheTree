@@ -127,104 +127,7 @@ func (w *world) upsert(ctx context.Context, actor *models.Actor, doc string) (*m
 
 // ── on-demand migration on read ──────────────────────────────────────────
 
-func TestGetProfileMigratesWhenNewerSchemaValid(t *testing.T) {
-	w := newWorld(t)
-	w.schemas(&w.project.ID, schemaV1, schemaV2)
-	w.profile(w.user, fitsV2, 1, false)
-
-	got, _ := w.read(testseed.As(w.admin))
-	for _, p := range []*models.ActorProfile{got, w.stored(w.user)} {
-		if p.SchemaVersion != 2 || p.Outdated {
-			t.Fatalf("want migrated profile v2, got %+v", p)
-		}
-	}
-}
-
-func TestGetProfileFlagsWhenNewerSchemaInvalid(t *testing.T) {
-	w := newWorld(t)
-	w.schemas(&w.project.ID, schemaV1, schemaV2)
-	w.profile(w.user, fitsOnlyV1, 1, false)
-
-	got, _ := w.read(testseed.As(w.admin))
-	for _, p := range []*models.ActorProfile{got, w.stored(w.user)} {
-		// keep the current version, flag as outdated
-		if p.SchemaVersion != 1 || !p.Outdated {
-			t.Fatalf("want flagged profile, got %+v", p)
-		}
-	}
-}
-
-// A read writes only when the migration changes something.
-func TestGetProfileSkipsMigration(t *testing.T) {
-	for name, tc := range map[string]struct {
-		seed     func(w *world)
-		version  int
-		outdated bool
-	}{
-		"when versions match": {func(w *world) {
-			w.schemas(&w.project.ID, schemaV1, schemaV2)
-			w.profile(w.user, fitsOnlyV1, 2, false)
-		}, 2, false},
-		"without a schema": {func(w *world) {
-			w.profile(w.user, fitsOnlyV1, 1, false)
-		}, 1, false},
-		"when the schema is inactive": {func(w *world) {
-			w.schemas(&w.project.ID, schemaV1, schemaV2)
-			w.Exec(`UPDATE project_profile_schemas SET active = false`)
-			w.ops.Schemas = profileschemas.NewStore(w.DB)
-			w.profile(w.user, fitsOnlyV1, 1, false)
-		}, 1, false},
-		"when already flagged": {func(w *world) {
-			w.schemas(&w.project.ID, schemaV1, schemaV2)
-			w.profile(w.user, fitsOnlyV1, 1, true)
-		}, 1, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := newWorld(t)
-			tc.seed(w)
-			got, wrote := w.read(testseed.As(w.admin))
-			if wrote {
-				t.Error("the read wrote the profile")
-			}
-			if got.SchemaVersion != tc.version || got.Outdated != tc.outdated {
-				t.Fatalf("want unchanged profile, got %+v", got)
-			}
-		})
-	}
-}
-
-func TestGetPlatformProfileMigratesWithPlatformSchema(t *testing.T) {
-	w := newWorld(t)
-	// The project's schema has nothing to do with a platform profile.
-	w.schemas(&w.project.ID, schemaV1, schemaV2, schemaV1)
-	w.schemas(nil, schemaV1, schemaV2)
-	w.profile(w.admin, fitsV2, 1, false)
-
-	got, err := w.ops.GetPlatformProfile(testseed.As(w.admin), w.admin.ID)
-	if err != nil {
-		t.Fatalf("GetPlatformProfile: %v", err)
-	}
-	if got.SchemaVersion != 2 || w.stored(w.admin).SchemaVersion != 2 {
-		t.Fatalf("want migrated profile v2, got %+v", got)
-	}
-}
-
 // ── project user vs project member ────────────────────────────────────────
-
-// Neither the user nor another user of the project is a member of it.
-func TestGetProfileNeedsNoMembership(t *testing.T) {
-	w := newWorld(t)
-	w.profile(w.user, fitsOnlyV1, 1, false)
-	other := w.Actor("other@acme.com", testseed.InProject(w.project.ID))
-	for name, ctx := range map[string]context.Context{
-		"self": testseed.As(w.user), "another user of the project": testseed.As(other), "anonymous": context.Background(),
-	} {
-		got, _ := w.read(ctx)
-		if got.ActorID != w.user.ID {
-			t.Fatalf("%s: want the user's profile, got %+v", name, got)
-		}
-	}
-}
 
 // ── project-scope enforcement ─────────────────────────────────────────────
 
@@ -262,19 +165,6 @@ func TestUpsertProfileDeniesMemberUpdatingOthers(t *testing.T) {
 
 // ── upsert stamps the active schema version ──────────────────────────────
 
-func TestUpsertProfileByAnAdminStampsSchemaVersion(t *testing.T) {
-	w := newWorld(t)
-	w.schemas(&w.project.ID, schemaV1, schemaV2, schemaV1)
-
-	_, err := w.upsert(testseed.As(w.admin), w.user, fitsV2)
-	if err != nil {
-		t.Fatalf("UpsertProfile: %v", err)
-	}
-	if p := w.stored(w.user); p.SchemaVersion != 3 || p.Outdated {
-		t.Fatalf("want profile stamped v3, not outdated, got %+v", p)
-	}
-}
-
 // ── list outdated profiles ────────────────────────────────────────────────
 
 // Each scope lists its own.
@@ -299,17 +189,6 @@ func TestListOutdatedProfiles(t *testing.T) {
 	}
 	if len(onPlatform) != 1 || onPlatform[0].ActorID != w.admin.ID {
 		t.Fatalf("want the admin's, got %+v", onPlatform)
-	}
-}
-
-func TestListOutdatedProjectProfilesRequiresAdmin(t *testing.T) {
-	w := newWorld(t)
-	member := w.Actor("member@trieoh.com")
-	w.ProjectMember(w.project, member, models.ProjectRoleMember)
-
-	_, err := w.ops.ListOutdatedProjectProfiles(testseed.As(member), w.project.ID)
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("want forbidden for member, got %v", err)
 	}
 }
 

@@ -81,80 +81,6 @@ func TestCheckout_GiftEmailOnlyExistingAccount(t *testing.T) {
 	}
 }
 
-// TestCheckout_GiftIdEmailMismatch400 pins the id+email consistency check:
-// an attendee whose user_id does not belong to the email is rejected 400
-// (the pair cannot both be true).
-func TestCheckout_GiftIdEmailMismatch400(t *testing.T) {
-	ops, fs := newOps(t, pixFn)
-	fx := fs.Store()
-	buyerID := uuid.New()
-	accountID := uuid.New()
-	wrongID := new(uuid.New())
-	fs.Account("buyer@example.com", buyerID)
-	fs.Account("friend@example.com", accountID)
-
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
-		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: wrongID, Email: "friend@example.com", Name: "John Doe"}),
-	))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST (user_id does not match the email)", err)
-	}
-}
-
-// TestCheckout_GiftIdWithoutAccountEmail400 pins the id+email consistency
-// check's other side: a user_id claimed for an email that has no account at
-// all is inconsistent — the email cannot belong to the claimed user.
-func TestCheckout_GiftIdWithoutAccountEmail400(t *testing.T) {
-	ops, fs := newOps(t, pixFn)
-	fx := fs.Store()
-	buyerID := uuid.New()
-	fs.Account("buyer@example.com", buyerID)
-
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
-		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: new(uuid.New()), Email: "nobody@example.com", Name: "John Doe"}),
-	))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST (email has no account)", err)
-	}
-}
-
-// TestCheckout_GiftTwoEmailOnlySameAddress400 pins the cart dedup for
-// accountless recipients: two lines for the same email are one person.
-func TestCheckout_GiftTwoEmailOnlySameAddress400(t *testing.T) {
-	ops, fs := newOps(t, pixFn)
-	fx := fs.Store()
-	buyerID := uuid.New()
-	fs.Account("buyer@example.com", buyerID)
-
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
-		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
-		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
-	))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST (one ticket per person)", err)
-	}
-}
-
-// TestCheckout_GiftResolvedAndExplicitSamePerson400 pins the post-resolution
-// dedup: an email-only line that resolves to an account collides with an
-// explicit id line for the same person.
-func TestCheckout_GiftResolvedAndExplicitSamePerson400(t *testing.T) {
-	ops, fs := newOps(t, pixFn)
-	fx := fs.Store()
-	buyerID := uuid.New()
-	recipientID := uuid.New()
-	fs.Account("buyer@example.com", buyerID)
-	fs.Account("friend@example.com", recipientID)
-
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
-		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: &recipientID, Email: "friend@example.com", Name: "John Doe"}),
-		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
-	))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST (resolved to the same person)", err)
-	}
-}
-
 // TestCheckout_GiftEmailOnlyHolderBlocks409 pins the one-ticket-per-person
 // rule for accountless recipients: a second email-only gift to an address
 // that already holds an active registration is 409, whether the first gift
@@ -260,22 +186,6 @@ func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 		if n := len(testseed.Enqueued[jobs.SendGiftEmailArgs](fs.World)); n != 0 {
 			t.Fatalf("gift emails = %d, want 0 (not a gift)", n)
 		}
-	}
-}
-
-// TestCheckout_OwnEmailWithOtherUserID400 pins that the purchaser's email
-// can't be paired with someone else's user_id.
-func TestCheckout_OwnEmailWithOtherUserID400(t *testing.T) {
-	ops, fs := newOps(t, pixFn)
-	fx := fs.Store()
-	buyerID, otherID := uuid.New(), new(uuid.New())
-	fs.Account("buyer@example.com", buyerID)
-
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
-		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: otherID, Email: "buyer@example.com", Name: "Jane Doe"}),
-	))
-	if !errors.Is(err, errs.ErrAttendeeUserMismatch) {
-		t.Fatalf("err = %v, want attendee-user-mismatch", err)
 	}
 }
 

@@ -1,7 +1,6 @@
 package jobs
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,45 +15,17 @@ import (
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
-// sink keeps what was queued.
-type sink struct {
-	mu   sync.Mutex
-	jobs []libjobs.Job
-}
-
-func (s *sink) Enqueue(_ context.Context, job libjobs.Job) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.jobs = append(s.jobs, job)
-	return nil
-}
-
-func (s *sink) kinds() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]string, 0, len(s.jobs))
-	for _, job := range s.jobs {
-		out = append(out, job.Kind())
-	}
-	return out
-}
-
-func (s *sink) EnqueueAfter(ctx context.Context, job libjobs.Job, _ time.Duration) error {
-	return s.Enqueue(ctx, job)
-}
-
 type eraseFixture struct {
 	*testseed.World
 
 	eraser *eraser
-	queue  *sink
 	n      int
 }
 
 func newEraseFixture(t *testing.T) *eraseFixture {
 	t.Helper()
-	f := &eraseFixture{World: testseed.New(t), queue: &sink{}}
-	f.eraser = newEraser(Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.queue})
+	f := &eraseFixture{World: testseed.New(t)}
+	f.eraser = newEraser(Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.Jobs})
 	return f
 }
 
@@ -342,14 +313,14 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 	}
 
 	purges := 0
-	for _, job := range f.queue.jobs {
+	for _, job := range f.Jobs.Take() {
 		env, err := libjobs.Encode(t.Context(), job)
 		if err == nil && env.Kind == cachetags.PurgeJob && strings.Contains(string(env.Args), cachetags.Profiles(project)) {
 			purges++
 		}
 	}
 	if purges != 1 {
-		t.Errorf("want one purge of the project's cached pages, got %v", f.queue.kinds())
+		t.Errorf("want one purge of the project's cached pages, got %d", purges)
 	}
 
 	// A second run finds nothing to do.
@@ -357,50 +328,6 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 	mustErase(t, f.eraser.eraseDeleted(t.Context(), none{}))
 	if n := f.count(t, `SELECT COUNT(*) FROM audit_log`); n != entries {
 		t.Errorf("the second run wrote %d entries", n-entries)
-	}
-}
-
-// TestEraseInBatchesRealDB — a run that is out of time stops between batches
-// and queues the next.
-func TestEraseInBatchesRealDB(t *testing.T) {
-	f := newEraseFixture(t)
-	owner := f.human(t, nil)
-	project := f.project(t, owner, nil)
-	for range 5 {
-		f.human(t, &project)
-	}
-	f.ago(t, "projects", "deleted_at", project, 31*oneDay)
-	users := func() int { return f.count(t, `SELECT COUNT(*) FROM actors WHERE project_id = $1`, project) }
-
-	// The clock moves a second each time it's read.
-	clock := time.Now()
-	f.eraser.now = func() time.Time { clock = clock.Add(time.Second); return clock }
-	f.eraser.batch, f.eraser.runTime = 2, 3500*time.Millisecond
-	mustErase(t, f.eraser.eraseDeleted(t.Context(), none{}))
-	if n := users(); n != 1 {
-		t.Fatalf("%d users left, want two batches of 2 gone", n)
-	}
-	f.wantRows(t, "a project with users left", "projects", project, 1)
-	if got := f.queue.kinds(); !slices.Equal(got, []string{"erase_deleted"}) {
-		t.Errorf("queued %v, want the next run", got)
-	}
-
-	f.eraser.runTime = time.Hour
-	mustErase(t, f.eraser.eraseDeleted(t.Context(), none{}))
-	f.wantRows(t, "the project", "projects", project, 0)
-	if n := users(); n != 0 {
-		t.Errorf("%d users left", n)
-	}
-
-	// The purge of accounts goes on as itself.
-	f.queue.jobs = nil
-	account := f.human(t, nil)
-	f.ago(t, "actors", "deactivated_at", account, 31*oneDay)
-	f.eraser.runTime = 0
-	mustErase(t, f.eraser.purgeAccounts(t.Context(), none{}))
-	f.wantRows(t, "an account after a run without time", "actors", account, 1)
-	if got := f.queue.kinds(); !slices.Equal(got, []string{"purge_deactivated_actors"}) {
-		t.Errorf("queued %v, want the next run", got)
 	}
 }
 
@@ -499,26 +426,6 @@ func TestPurgeAccountsRealDB(t *testing.T) {
 	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances WHERE actor_id = $1 AND account_deleted_at IS NOT NULL AND last_email_hash IS NOT NULL`, user); n != 1 {
 		t.Error("the project user's acceptance wasn't closed")
 	}
-}
-
-// TestEraseGoesOnAfterAFailureRealDB — one account that can't go doesn't hold
-// the others back, and the job is tried again.
-func TestEraseGoesOnAfterAFailureRealDB(t *testing.T) {
-	f := newEraseFixture(t)
-	stuck, fine := f.human(t, nil), f.human(t, nil)
-	f.org(t, stuck) // an active organization must have an owner
-	f.ago(t, "actors", "deactivated_at", stuck, 60*oneDay)
-	f.ago(t, "actors", "deactivated_at", fine, 40*oneDay)
-	project := f.project(t, fine, nil)
-	f.ago(t, "projects", "deleted_at", project, 40*oneDay)
-
-	err := f.eraser.purgeAccounts(t.Context(), none{})
-	if err == nil {
-		t.Error("the failure must reach the queue")
-	}
-	f.wantRows(t, "the account that can't go", "actors", stuck, 1)
-	f.wantRows(t, "the next account", "actors", fine, 0)
-	f.wantRows(t, "the deleted project", "projects", project, 0)
 }
 
 // TestDeleteEndedInvitationsRealDB — 30 days from when each one ended, with

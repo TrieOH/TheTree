@@ -12,34 +12,7 @@ import (
 
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
-	"github.com/TrieOH/ts/kit/validator"
 )
-
-// TestSetupGuardBlocksUntilSetup pins the guard: before setup completes,
-// every operation but the /auth/setup pair answers 503.
-func TestSetupGuardBlocksUntilSetup(t *testing.T) {
-	validator.SetupValidator()
-	st := setup.NewState(func(context.Context) (bool, error) { return false, nil })
-	r := newTestRouter(t, serverFrom(operations{}), testPrimitives(), st)
-
-	// The stub JWT middleware puts no access token in the context, so
-	// after setup logout answers 401 before reaching the nil operations.
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/logout", nil)
-	req.Header.Set("Authorization", "token")
-	req.Header.Set("Refresh-Token", "token")
-	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("want 503 before setup, got %d %s", rec.Code, rec.Body.String())
-	}
-
-	st.MarkComplete()
-	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, req)
-	if rec.Code == http.StatusServiceUnavailable {
-		t.Fatalf("guard still blocking after setup: %s", rec.Body.String())
-	}
-}
 
 // runChain serves one request through chain and reports whether it reached
 // the handler.

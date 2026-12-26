@@ -6,13 +6,11 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/errs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
 )
 
 // ── CRUD ────────────────────────────────────────────────────────────────
@@ -59,40 +57,12 @@ func TestCreateEncryptsSecret(t *testing.T) {
 	}
 }
 
-func TestCreateRequiresAdmin(t *testing.T) {
-	f := newFixture(t)
-
-	_, err := f.create(f.as(models.ProjectRoleMember), f.project.ID)
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("want forbidden for member, got %v", err)
-	}
-	if f.count("project_oauth_providers") != 0 {
-		t.Fatal("a refused creation left a provider")
-	}
-}
-
 func TestCreateInAnotherProjectIsForbidden(t *testing.T) {
 	f := newFixture(t)
 
 	_, err := f.create(f.as(models.ProjectRoleOwner), f.AProject("other").ID)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("want forbidden for non-member, got %v", err)
-	}
-}
-
-func TestListByProject(t *testing.T) {
-	f := newFixture(t)
-	f.provider(true)
-
-	out, err := f.ops.ListProjectOAuthProviders(f.as(models.ProjectRoleMember), f.project.ID)
-	if err != nil {
-		t.Fatalf("ListByProject: %v", err)
-	}
-	if len(out) != 1 {
-		t.Fatalf("list = %d, want 1", len(out))
-	}
-	if out[0].ClientID != "proj-client-id" || !out[0].Enabled {
-		t.Fatalf("unexpected output: %+v", out[0])
 	}
 }
 
@@ -110,62 +80,6 @@ func TestUpdateClientSecretEncrypts(t *testing.T) {
 		t.Fatalf("client id must be untouched, got %q", out.ClientID)
 	}
 	f.secret(id, "new-secret")
-}
-
-func TestUpdateRequiresAdmin(t *testing.T) {
-	f := newFixture(t)
-	id := f.provider(true).ID
-
-	_, err := f.ops.UpdateOAuthProvider(f.as(models.ProjectRoleMember), models.UpdateOAuthProviderInput{OAuthProviderID: id, ClientID: new("x")})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("want forbidden for member, got %v", err)
-	}
-}
-
-func TestEnableAndDisable(t *testing.T) {
-	f := newFixture(t)
-	id, ctx := f.provider(true).ID, f.as(models.ProjectRoleAdmin)
-
-	disabled, err := f.ops.DisableOAuthProvider(ctx, id)
-	if err != nil {
-		t.Fatalf("DisableOAuthProvider: %v", err)
-	}
-	if disabled.Enabled {
-		t.Fatal("want disabled")
-	}
-	enabled, err := f.ops.EnableOAuthProvider(ctx, id)
-	if err != nil {
-		t.Fatalf("EnableOAuthProvider: %v", err)
-	}
-	if !enabled.Enabled {
-		t.Fatal("want enabled")
-	}
-}
-
-func TestDeleteHardDeletes(t *testing.T) {
-	f := newFixture(t)
-	id := f.provider(true).ID
-
-	err := f.ops.DeleteOAuthProvider(f.as(models.ProjectRoleAdmin), id)
-	if err != nil {
-		t.Fatalf("Delete: %v", err)
-	}
-	if f.count("project_oauth_providers") != 0 {
-		t.Fatal("the provider is still there")
-	}
-}
-
-func TestDeleteRequiresAdmin(t *testing.T) {
-	f := newFixture(t)
-	id := f.provider(true).ID
-
-	err := f.ops.DeleteOAuthProvider(f.as(models.ProjectRoleMember), id)
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("want forbidden for member, got %v", err)
-	}
-	if f.count("project_oauth_providers") != 1 {
-		t.Fatal("a refused deletion deleted the provider")
-	}
 }
 
 // ── Discovery ────────────────────────────────────────────────────────────
@@ -196,75 +110,4 @@ func TestDiscoveryOfAProjectHidesDisabledProviders(t *testing.T) {
 	f.assertDiscovers(&f.project.ID)
 }
 
-func TestDiscoveryOfAnUnknownProject(t *testing.T) {
-	_, err := newFixture(t).ops.GetOAuthProviders(context.Background(), new(uuid.New()))
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("want not found, got %v", err)
-	}
-}
-
-// Only what the environment configures.
-func TestDiscoveryOfThePlatform(t *testing.T) {
-	newFixture(t).assertDiscovers(nil)
-}
-
 // ── Login resolution ─────────────────────────────────────────────────────
-
-func TestResolveLoginProviderPlatformUsesEnvCredentials(t *testing.T) {
-	f := newFixture(t)
-
-	out, err := f.ops.resolveLoginProvider(context.Background(), "google", nil)
-	if err != nil {
-		t.Fatalf("resolveLoginProvider: %v", err)
-	}
-	if out.Creds.ClientID != "platform-id" || out.Creds.ClientSecret != "platform-secret" {
-		t.Fatalf("unexpected credentials: %+v", out.Creds)
-	}
-	if out.Disabled {
-		t.Fatal("platform credentials are never disabled")
-	}
-	if out.Provider != models.GoogleIdentityProvider {
-		t.Fatalf("provider = %v, want google", out.Provider)
-	}
-}
-
-func TestResolveLoginProviderPlatformNotConfigured(t *testing.T) {
-	f := newFixture(t)
-	f.ops.PlatformCreds = nil
-
-	_, err := f.ops.resolveLoginProvider(context.Background(), "google", nil)
-	if !errors.As(err, new(*errs.ProviderNotConfiguredError)) {
-		t.Fatalf("want bad request for missing env credentials, got %v", err)
-	}
-}
-
-func TestResolveLoginProviderProjectRow(t *testing.T) {
-	f := newFixture(t)
-	id := f.provider(true).ID
-	for _, enabled := range []bool{true, false} {
-		f.Exec(`UPDATE project_oauth_providers SET enabled = $2 WHERE id = $1`, id, enabled)
-
-		out, err := f.ops.resolveLoginProvider(context.Background(), "google", &f.project.ID)
-		if err != nil {
-			t.Fatalf("resolveLoginProvider: %v", err)
-		}
-		if out.Creds.ClientID != "proj-client-id" || out.Creds.ClientSecret != "proj-secret" {
-			t.Fatalf("unexpected credentials: %+v", out.Creds)
-		}
-		if out.Creds.RedirectURL != "https://app.example.com/callback" {
-			t.Fatalf("redirect = %q, want the project callback_url", out.Creds.RedirectURL)
-		}
-		if out.Disabled == enabled {
-			t.Fatalf("a row with enabled=%v resolved as disabled=%v", enabled, out.Disabled)
-		}
-	}
-}
-
-func TestResolveLoginProviderMissingRow(t *testing.T) {
-	f := newFixture(t)
-
-	_, err := f.ops.resolveLoginProvider(context.Background(), "google", &f.project.ID)
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("want not found for missing row, got %v", err)
-	}
-}

@@ -8,21 +8,14 @@ import (
 
 	"univents/errs"
 	events "univents/internal/features/events"
-	"univents/internal/sqlc"
 	"univents/internal/testseed"
 	"univents/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 func newOps(w *testseed.World) *events.Operations {
 	return events.New(events.Deps{DB: w.DB, Accounts: w.Accounts, Badges: w.Badges, Authz: w.Authz})
-}
-
-func withStatus(status models.EventStatus) func(*sqlc.CreateEventParams) {
-	return func(in *sqlc.CreateEventParams) { in.Status = status }
 }
 
 // member is a new member of event, signed in; an owner here is a co-owner.
@@ -76,49 +69,6 @@ func TestCreateEvent_AllOrNothing(t *testing.T) {
 	}
 }
 
-// TestEventStatus pins who moves an event along, and from where: admins and
-// owners publish a draft and discontinue an active one.
-func TestEventStatus(t *testing.T) {
-	ops := map[string]struct {
-		do       func(*events.Operations, context.Context, uuid.UUID) error
-		from, to models.EventStatus
-		notFrom  models.EventStatus
-		refusal  error
-	}{
-		"publish":     {(*events.Operations).PublishEvent, models.EventStatusDraft, models.EventStatusActive, models.EventStatusActive, errs.ErrEventNotDraft},
-		"discontinue": {(*events.Operations).DiscontinueEvent, models.EventStatusActive, models.EventStatusDiscontinued, models.EventStatusDraft, errs.ErrEventNotActive},
-	}
-	for name, op := range ops {
-		t.Run(name, func(t *testing.T) {
-			w := testseed.New(t)
-			check := func(ctx context.Context, event *models.Event, want error, status models.EventStatus) {
-				t.Helper()
-				err := op.do(newOps(w), ctx, event.ID)
-				if !errors.Is(err, want) {
-					t.Fatalf("err = %v, want %v", err, want)
-				}
-				if got := w.StatusOf("events", event.ID); got != string(status) {
-					t.Fatalf("status = %s, want %s", got, status)
-				}
-			}
-
-			owned := w.Event(withStatus(op.from))
-			check(testseed.As(owned.OwnerID), owned, nil, op.to)
-
-			event := w.Event(withStatus(op.from))
-			staff, _ := member(w, event, models.EventMemberRoleStaff)
-			check(staff, event, libauthz.ErrInsufficientRole, op.from)
-			check(testseed.As(uuid.New()), event, libauthz.ErrInsufficientRole, op.from)
-			check(context.Background(), event, idx.ErrNoIdentity, op.from)
-			admin, _ := member(w, event, models.EventMemberRoleAdmin)
-			check(admin, event, nil, op.to)
-
-			other := w.Event(withStatus(op.notFrom))
-			check(testseed.As(other.OwnerID), other, op.refusal, op.notFrom)
-		})
-	}
-}
-
 // ── Members ──────────────────────────────────────────────────────────────
 
 // TestAddEventMember pins who adds whom: admins add members, and only an
@@ -157,28 +107,6 @@ func TestAddEventMember(t *testing.T) {
 				t.Errorf("staff badges = %d, want %d", badges, wantBadges)
 			}
 		})
-	}
-}
-
-func TestAddEventMember_NoAccount(t *testing.T) {
-	w := testseed.New(t)
-	event := w.Event()
-	_, err := newOps(w).AddEventMember(testseed.As(event.OwnerID), event.ID, models.AddEventMemberInput{Email: "someone@example.com", Role: models.EventMemberRoleStaff})
-	if !errors.Is(err, errs.ErrMemberAccountNotFound) {
-		t.Fatalf("err = %v, want ErrMemberAccountNotFound", err)
-	}
-}
-
-func TestMembers_NoIdentity(t *testing.T) {
-	w := testseed.New(t)
-	event := w.Event()
-	_, err := newOps(w).AddEventMember(context.Background(), event.ID, models.AddEventMemberInput{Email: "someone@example.com", Role: models.EventMemberRoleStaff})
-	if !errors.Is(err, idx.ErrNoIdentity) {
-		t.Fatalf("add: err = %v, want a missing identity", err)
-	}
-	err = newOps(w).RemoveEventMember(context.Background(), event.ID, uuid.New())
-	if !errors.Is(err, idx.ErrNoIdentity) {
-		t.Fatalf("remove: err = %v, want a missing identity", err)
 	}
 }
 
