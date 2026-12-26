@@ -183,9 +183,7 @@ Tokens For
     RETURN    ${tokens}
 
 Create A Project In The Organization
-    [Documentation]    A project needs a domain: its users' verify/reset links point
-    ...    there. Domains are unique across projects, so each gets its own
-    ...    *.localhost subdomain, which still resolves to the front.
+    [Documentation]    Give each test a fresh *.localhost hostname for email links.
     [Arguments]    ${name}    ${slug}=${None}
     IF    $slug is None
         ${slug}=    Unique Brand Slug    prj

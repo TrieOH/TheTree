@@ -25,19 +25,34 @@ They create an organization with a two-letter name and a one-letter slug
     Remember The Response    ${response}
 
 They add the other user to the organization as "${role}"
-    ${response}=    IDX Add Organization Member
+    ${response}=    IDX Create Organization Invitation
     ...    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${OTHER_EMAIL}    ${role}
     Remember The Response    ${response}
 
 They add the other user to the organization again
-    ${response}=    IDX Add Organization Member
+    ${response}=    IDX Create Organization Invitation
     ...    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${OTHER_EMAIL}    member
     Remember The Response    ${response}
 
-They add an email nobody registered to the organization
+They invite an unregistered email to the organization
     ${email}=    Unique Email
-    ${response}=    IDX Add Organization Member    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${email}
+    ${response}=    IDX Create Organization Invitation    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${email}
     Remember The Response    ${response}
+
+The invitation is pending without granting membership
+    Response Status Should Be    201    ${RESPONSE}
+    ${invitation}=    Data Of    ${RESPONSE}
+    Should Be Equal    ${invitation}[status]    pending
+    Should Be Equal    ${invitation}[organization_id]    ${ORGANIZATION}[id]
+    ${response}=    IDX List Organization Members    ${TOKENS}[access_token]    ${ORGANIZATION}[id]
+    Response Status Should Be    200    ${response}
+    ${members}=    Items Of    ${response}
+    Length Should Be    ${members}    1
+
+The invitation is rejected for an existing member
+    Response Status Should Be    400    ${RESPONSE}
+    ${problem}=    Data Of    ${RESPONSE}
+    Should End With    ${problem}[type]    /already-org-member
 
 They remove the other user from the organization
     ${response}=    IDX Remove Organization Member
@@ -46,9 +61,8 @@ They remove the other user from the organization
 
 The other user is a "${role}" of the organization
     [Documentation]    Sets up the membership the scenario starts from.
-    ${response}=    IDX Add Organization Member
-    ...    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${OTHER_EMAIL}    ${role}
-    Response Status Should Be    201    ${response}
+    They add the other user to the organization as "${role}"
+    The member is added
 
 They list the organization's members
     ${response}=    IDX List Organization Members    ${TOKENS}[access_token]    ${ORGANIZATION}[id]
@@ -63,11 +77,17 @@ They try to add someone to the organization
     ${email}=    Unique Email
     ${registered}=    IDX Register    ${email}    ${STRONG_PASSWORD}
     Response Status Should Be    201    ${registered}
-    ${response}=    IDX Add Organization Member    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${email}
+    ${response}=    IDX Create Organization Invitation    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${email}
     Remember The Response    ${response}
 
 The member is added
     Response Status Should Be    201    ${RESPONSE}
+    ${invitation}=    Data Of    ${RESPONSE}
+    ${token}=    Action Token From Email    ${OTHER_EMAIL}    ${VERIFY_SUBJECT}
+    ${verified}=    IDX Verify Email    ${token}
+    Response Should Be Successful    ${verified}
+    ${accepted}=    IDX Accept Invitation    ${OTHER_TOKENS}[access_token]    ${invitation}[id]
+    Response Status Should Be    200    ${accepted}
 
 The organization is created
     Response Status Should Be    201    ${RESPONSE}
@@ -107,7 +127,7 @@ The other user is listed as a "${role}"
 
 The other user can no longer see the organization's members
     ${response}=    IDX List Organization Members    ${OTHER_TOKENS}[access_token]    ${ORGANIZATION}[id]
-    Response Status Should Be    403    ${response}
+    Response Status Should Be    404    ${response}
 
 # ── projects ──────────────────────────────────────────────────────────────
 
@@ -131,6 +151,15 @@ They create another project on the same domain
     ${response}=    IDX Create Organization Project
     ...    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    E2E Copycat    ${slug}    domain=${PROJECT}[domain]
     Remember The Response    ${response}
+
+Both projects have the same unverified hostname
+    Response Status Should Be    201    ${RESPONSE}
+    ${second}=    Data Of    ${RESPONSE}
+    Should Not Be Equal    ${second}[id]    ${PROJECT}[id]
+    Should Not Be Empty    ${PROJECT}[domain]
+    Should Be Equal    ${second}[domain]    ${PROJECT}[domain]
+    Should Be Equal    ${PROJECT}[domain_verified_at]    ${None}
+    Should Be Equal    ${second}[domain_verified_at]    ${None}
 
 The project belongs to their organization
     Response Status Should Be    201    ${RESPONSE}
@@ -157,7 +186,7 @@ They are listed as the project's owner
 # ── project members ───────────────────────────────────────────────────────
 
 They add the other user to the project as "${role}"
-    ${response}=    IDX Add Project Member    ${TOKENS}[access_token]    ${PROJECT}[id]    ${OTHER_EMAIL}    ${role}
+    ${response}=    IDX Create Project Invitation    ${TOKENS}[access_token]    ${PROJECT}[id]    ${OTHER_EMAIL}    ${role}
     Remember The Response    ${response}
 
 They remove the other user from the project

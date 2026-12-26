@@ -44,17 +44,17 @@ An owner adds a platform user to the organization
     And the other user is listed as a "admin"
     And the organization shows in the other user's organizations
 
-Adding the same member twice is a conflict
+An existing member cannot be invited again
     Given a signed-in user who owns an organization
     And another platform user
     And the other user is a "member" of the organization
     When they add the other user to the organization again
-    Then the request is rejected as a conflict
+    Then the invitation is rejected for an existing member
 
-Only registered users can be added
+A new email can receive an invitation before registration
     Given a signed-in user who owns an organization
-    When they add an email nobody registered to the organization
-    Then nothing is found
+    When they invite an unregistered email to the organization
+    Then the invitation is pending without granting membership
 
 Removing a member takes their access away
     Given a signed-in user who owns an organization
@@ -69,14 +69,14 @@ Outsiders cannot see an organization's members
     And another platform user
     And the other user takes over
     When they list the organization's members
-    Then the request is forbidden
+    Then nothing is found
 
 Outsiders cannot see an organization's projects
     Given a signed-in user who owns an organization
     And another platform user
     And the other user takes over
     When they list the organization's projects
-    Then the request is forbidden
+    Then nothing is found
 
 Plain members cannot add people
     Given a signed-in user who owns an organization

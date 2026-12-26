@@ -188,7 +188,7 @@ IDX Create Organization
 IDX List Organizations
     [Arguments]    ${access_token}
     ${headers}=    Bearer    ${access_token}
-    ${response}=    GET On Session    idx    /organizations    headers=${headers}    expected_status=any
+    ${response}=    GET On Session    idx    /me/organizations    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 IDX List Organization Members
@@ -198,12 +198,19 @@ IDX List Organization Members
     ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
-IDX Add Organization Member
+IDX Create Organization Invitation
     [Arguments]    ${access_token}    ${organization_id}    ${email}    ${role}=member
     ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    actor_email=${email}    role=${role}
-    ${response}=    POST On Session    idx    /organizations/${organization_id}/members
+    &{body}=    Create Dictionary    email=${email}    role=${role}
+    ${response}=    POST On Session    idx    /organizations/${organization_id}/invitations
     ...    json=${body}    headers=${headers}    expected_status=any
+    RETURN    ${response}
+
+IDX Accept Invitation
+    [Arguments]    ${access_token}    ${invitation_id}
+    ${headers}=    Bearer    ${access_token}
+    ${response}=    POST On Session    idx    /invitations/${invitation_id}:accept
+    ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 IDX Remove Organization Member
@@ -243,11 +250,11 @@ IDX List Project Members
     ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
-IDX Add Project Member
+IDX Create Project Invitation
     [Arguments]    ${access_token}    ${project_id}    ${email}    ${role}=member
     ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    actor_email=${email}    role=${role}
-    ${response}=    POST On Session    idx    /projects/${project_id}/members
+    &{body}=    Create Dictionary    email=${email}    role=${role}
+    ${response}=    POST On Session    idx    /projects/${project_id}/invitations
     ...    json=${body}    headers=${headers}    expected_status=any
     RETURN    ${response}
 
