@@ -2,7 +2,7 @@
 version: "1.0"
 change: major
 summary: Primeira versão dos Termos de Uso do IdentityX.
-draft: true
+draft: false
 ---
 
 # Termos de Uso do IdentityX

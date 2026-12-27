@@ -3,6 +3,9 @@
 # text can't change without a new version, in any language. When you set
 # `draft: false`, run the test: it prints the entry to add. Never edit or
 # remove an entry: people accepted that text.
-terms: []
-privacy_policy: []
-project_agreement: []
+terms:
+  - { version: "1.0", change: major, sha256: 15341330e6042f7b579e283adc734dd4b19a0a8813d6bcb3ecb92be37a3e79eb }
+privacy_policy:
+  - { version: "1.0", change: major, sha256: 66dadedf7464de51aa465639a3f019a9d89881bfdca8e72ef01501980b2c6a91 }
+project_agreement:
+  - { version: "1.0", change: major, sha256: 83d966c277a8b379e1028b0414990abec09794d8c787194e590b0f99365daf9d, translations: { en: 753954404cd0bba3b338e3a3c92c94ac32f9c2c573e192d70c692a39372beb0a } }

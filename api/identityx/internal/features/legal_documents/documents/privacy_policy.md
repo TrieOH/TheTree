@@ -2,7 +2,7 @@
 version: "1.0"
 change: major
 summary: Primeira versão da Política de Privacidade do IdentityX.
-draft: true
+draft: false
 ---
 
 # Política de Privacidade do IdentityX

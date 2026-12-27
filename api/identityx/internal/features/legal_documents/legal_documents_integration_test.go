@@ -497,8 +497,8 @@ func TestPlatformSyncRealDB(t *testing.T) {
 		return doc
 	}
 
-	// What ships today: both are drafts.
-	must(t, "sync the embedded documents", f.ops.SyncPlatformDocuments(ctx))
+	// Drafts publish nothing and queue no jobs.
+	sync("1.0", "major", true, "draft")
 	for _, kind := range models.UserLegalDocuments {
 		_, err := f.ops.GetPlatformLegalDocument(ctx, kind)
 		wantErr(t, "a draft "+string(kind), err, database.ErrNotFound)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"uuid"
 
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 )
@@ -49,12 +50,17 @@ func signUpBody(email, documents string) string {
 	return `{"email":"` + email + `","password":"` + legalTestPassword + `","documents":` + documents + `}`
 }
 
-// Boot publishes nothing while both embedded documents are drafts, so nobody
-// is asked for anything, even with the switch on.
+// Boot publishes nothing while documents are drafts, so nobody is asked for
+// anything, even with the switch on.
 func TestBootWithDraftDocumentsRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	f.requireLegal()
-	mustNoErrApp(t, "startup sync", f.legalOps.SyncPlatformDocuments(context.Background()))
+	drafts, err := legal_documents.EmbeddedDocuments()
+	mustNoErrApp(t, "embedded", err)
+	for i := range drafts {
+		drafts[i].Draft = true
+	}
+	mustNoErrApp(t, "startup sync", f.legalOps.SyncPlatformDocumentsWith(context.Background(), drafts))
 	rec := f.do(t, http.MethodGet, "/legal-documents/terms", "", "")
 	wantProblem(t, rec, http.StatusNotFound, "not-found")
 	f.register(t, "drafts@example.com", legalTestPassword, nil)

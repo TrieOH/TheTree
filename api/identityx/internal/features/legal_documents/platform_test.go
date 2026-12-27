@@ -111,15 +111,15 @@ func TestEmbeddedDocuments(t *testing.T) {
 }
 
 // TestEmbeddedLanguages — only the project agreement has an English text, and
-// everything is still a draft.
+// every embedded document is published.
 func TestEmbeddedLanguages(t *testing.T) {
 	docs, err := EmbeddedDocuments()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, doc := range docs {
-		if !doc.Draft {
-			t.Errorf("%s left draft", doc.Kind)
+		if doc.Draft {
+			t.Errorf("%s is still a draft", doc.Kind)
 		}
 		want := 0
 		if doc.Kind == models.LegalProjectAgreement {
