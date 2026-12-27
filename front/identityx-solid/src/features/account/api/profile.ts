@@ -1,3 +1,4 @@
+import { imageReference } from "@trieoh/front-core/storage/url";
 import { useQuery } from "@trieoh/front-core-solid";
 import { useAuth, type ProfileData } from "@trieoh/identityx-sdk-ts-solid";
 import { appQueryClient } from "@/shared/lib/query-client";
@@ -50,7 +51,7 @@ export function useAccountProfile() {
     const result = await auth.upsertPlatformProfile(actorId, {
       profile: current.profile,
       handle: current.handle,
-      pfp_url: current.pfp_url,
+      pfp_url: imageReference(current.pfp_url),
       visibility: visible ? "public" : "private",
     });
     if (!result.success) throw result;

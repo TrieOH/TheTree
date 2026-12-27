@@ -30,7 +30,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   const pendingRoutes = new Map();
   let uploadedPhoto;
   const photoPath =
-    "/storage/avatars/12345678-1234-1234-1234-123456789abc.webp";
+    "/avatars/12345678-1234-1234-1234-123456789abc.webp";
   const organizations = [];
   const projects = [
     {
@@ -72,7 +72,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       const file = body.get("file");
       assert.equal(file.type, "image/webp");
       uploadedPhoto = Buffer.from(await file.arrayBuffer());
-      return browserRoute.fulfill({ json: { approved: true, key: photoPath.slice("/storage/".length) } });
+      return browserRoute.fulfill({ json: { approved: true, key: photoPath.slice(1) } });
     }
     if (browserPath === photoPath)
       return browserRoute.fulfill({ contentType: "image/webp", body: uploadedPhoto });
@@ -512,7 +512,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await click("Save changes");
   const avatar = page.locator('header [aria-label="Account menu"] img');
   await avatar.waitFor();
-  assert.equal(profile.pfp_url, photoPath);
+  assert.equal(profile.pfp_url, photoPath.slice(1));
   await avatar.evaluate((image) => image.decode());
   assert.equal(profile.handle, "demo");
   assert.deepEqual(profile.profile, {

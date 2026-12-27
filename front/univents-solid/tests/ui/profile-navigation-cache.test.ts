@@ -1,8 +1,28 @@
 import { createQueryClient } from "@trieoh/front-core-solid";
 import { describe, expect, it, vi } from "vitest";
-import { ownProfileQueryOptions, profileKeys } from "@/features/profile/api";
+import { profileUpdate } from "@/features/profile/model/profile-data";
+import { ownProfileQueryOptions, profileKeys, syncActorProfileCache } from "@/features/profile/api";
 
 describe("profile navigation cache", () => {
+  it("uses the same relative image keys for the API and the cached profile", () => {
+    const client = createQueryClient({ maxRetries: 0 });
+    const key = profileKeys.detail("alice");
+    client.setQueryData(key, { actor_id: "alice", handle: "Alice" });
+    const update = profileUpdate({
+      pfpUrl: "/profiles/images/avatar.webp",
+      bannerUrl: "/storage/banners/cover.webp",
+      legalName: "Alice",
+    }, "Alice");
+    expect(update).toEqual({
+      handle: "Alice",
+      pfp_url: "profiles/images/avatar.webp",
+      profile: { bannerUrl: "storage/banners/cover.webp", legalName: "Alice" },
+    });
+    syncActorProfileCache(client, "alice", update);
+    expect(client.getQueryData(key)).toEqual({ actor_id: "alice", ...update });
+    client.clear();
+  });
+
   it("shares in-flight and fresh profile reads, and refetches after invalidation", async () => {
     const client = createQueryClient({ maxRetries: 0 });
     const profile = { actor_id: "alice", handle: "Alice" };

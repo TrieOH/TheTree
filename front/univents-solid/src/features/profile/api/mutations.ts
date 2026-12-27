@@ -3,7 +3,7 @@ import type { ProfileData } from "@trieoh/identityx-sdk-ts-solid";
 import { withSpan } from "@trieoh/front-core/tracing";
 import { Effect } from "effect";
 
-import { preprocessImageUpload } from "@/features/storage/api/index";
+import { uploadProfileImage } from "@/features/storage/api";
 import { apiEffect, useEffectMutation } from "@/shared/lib/effect-query";
 import { invalidateProfileCaches } from "./cache";
 
@@ -33,12 +33,9 @@ export const useProfileSetupMutation = () => {
       apiEffect(async () => {
         const now = new Date().toISOString();
         const pfpUrl = input.photo
-          ? await preprocessImageUpload(
-            input.photo,
-            "profiles/images",
-            crypto.randomUUID(),
-            256,
-          )
+          ? await uploadProfileImage(input.photo, "pfpUrl", {
+            path: "profiles/images",
+          })
           : undefined;
         return { now, pfpUrl };
       }).pipe(

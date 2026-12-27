@@ -81,7 +81,8 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === BFF_PATH) return handleBffRequest(request, env, api);
     if (pathname === TRACES_INGEST_PATH) return handleTracesIngest(request, env);
-    if (!pathname.startsWith("/storage/")) return env.ASSETS.fetch(request);
+    if (!pathname.startsWith("/storage/") && !pathname.startsWith("/avatars/"))
+      return env.ASSETS.fetch(request);
     if (
       !env.S3_ENDPOINT ||
       !env.S3_BUCKET ||
@@ -97,7 +98,7 @@ export default {
         signedKey: () => `uploads/${crypto.randomUUID()}`,
       });
       if (upload) return await upload;
-      const avatar = /^\/storage\/(avatars\/(?:[a-f0-9-]{36}|[a-f0-9]{64})\.(webp|png|jpg))$/.exec(pathname);
+      const avatar = /^\/(avatars\/(?:[a-f0-9-]{36}|[a-f0-9]{64})\.(webp|png|jpg))$/.exec(pathname);
       if (request.method === "GET" && avatar) {
         const image = await storageClient(env).fetch(storageUrl(env, avatar[1]), {
           redirect: "manual",

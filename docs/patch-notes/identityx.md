@@ -1,5 +1,20 @@
 # IdentityX
 
+## Profile photo fixes and organization audit logs
+
+- **Date:** 2026-12-26
+- **Tag:** identityx-ui/v0.17.0-hotfix.1
+- **Type:** fixed
+- **For:** users, developers
+
+We fixed an issue that could prevent you from saving your profile after uploading a photo. When you upload a profile photo, an organization logo or a project logo, IdentityX now preserves the full image. It scales the longest side down to 256 pixels if needed.
+
+Organization owners and admins can now open **Settings → Audit log** to review events across the organization and all its projects. Filter by event to find changes such as a member's role update or the creation of an API key.
+
+If an audit log fails to load, you'll see an error and a button to try again.
+
+![Organization audit log showing membership changes, API key creation and a failed update](../../assets/patch-notes/identityx/2026-12-26-organization-audit-log.png)
+
 ## Legal documents, project safety and a simpler workspace
 
 - **Date:** 2026-12-26

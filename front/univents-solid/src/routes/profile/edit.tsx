@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { useQueryClient } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
+import { profileUpdate } from "@/features/profile/model/profile-data";
 import { untrack } from "solid-js";
 import { requireAuth } from "@/features/auths/lib/route-guard";
 import { ProfileEditor } from "@/features/profile/ui/ProfileEditor";
@@ -29,25 +30,17 @@ function EditProfilePage() {
 
   const handleSave = (profile: Record<string, unknown>, handle?: string) => {
     const id = actorId();
-    const { pfpUrl, ...data } = profile;
     if (!id) {
       return Promise.resolve({
         success: false,
         message: "Usuário não autenticado",
       });
     }
-    return auth
-      .upsertActorProfile(id, {
-        handle,
-        pfp_url: typeof pfpUrl === "string" ? pfpUrl : null,
-        profile: data as never,
-      })
-      .then((response) => {
-        if (response.success) {
-          syncActorProfileCache(queryClient, id, profile, handle);
-        }
-        return response;
-      });
+    const update = profileUpdate(profile, handle);
+    return auth.upsertActorProfile(id, update).then((response) => {
+      if (response.success) syncActorProfileCache(queryClient, id, update);
+      return response;
+    });
   };
 
   return (

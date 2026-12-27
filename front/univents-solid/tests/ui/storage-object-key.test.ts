@@ -1,3 +1,4 @@
+import { uploadProfileImage } from "@/features/storage/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { preprocessImageUpload, uploadFile } from "../../src/features/storage/api/index";
 
@@ -20,6 +21,22 @@ function mockWebPEncoder() {
 }
 
 describe("storage object references", () => {
+  it("keeps the profile setup directory and normalizes the returned key", async () => {
+    mockWebPEncoder();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ approved: true, key: "/profiles/images/avatar.webp" }),
+    );
+    const file = new File(["image"], "photo.png", { type: "image/png" });
+    const key = await uploadProfileImage(file, "pfpUrl", {
+      path: "profiles/images",
+    });
+    expect(key).toBe("profiles/images/avatar.webp");
+    const form = fetchSpy.mock.calls[0][1]?.body as FormData;
+    expect(form.get("path")).toBe("profiles/images");
+    expect(form.get("idempotencyKey")).toBeTruthy();
+    expect((form.get("file") as File).type).toBe("image/webp");
+  });
+
   it("converts PNG before requesting a signed WebP upload and returns the key", async () => {
     mockWebPEncoder();
     const fetchSpy = vi.spyOn(globalThis, "fetch")

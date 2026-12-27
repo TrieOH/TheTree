@@ -8,12 +8,8 @@ import ChevronRight from "~icons/lucide/chevron-right";
 import X from "~icons/lucide/x";
 import { LoadError } from "@/features/admin/shell/LoadError";
 import { formatTimestamp } from "@/features/domains/model";
+import type { AuditLogFetcher } from "../api";
 import { auditActionLabel, auditActionOptions, clientLabel } from "../model";
-
-export interface AuditLogPageResult {
-  items: AuditEntry[];
-  next_cursor?: string | null;
-}
 
 const columns =
   "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_10rem] sm:items-center sm:gap-4";
@@ -22,10 +18,7 @@ export function AuditLogSection(props: {
   title?: string;
   description?: string;
   queryKey: readonly unknown[];
-  fetcher: (params: {
-    action?: AuditAction;
-    cursor?: string;
-  }) => Promise<AuditLogPageResult>;
+  fetcher: AuditLogFetcher;
 }) {
   const [action, setAction] = createSignal("");
   // The cursor of every page opened so far; the last one is on screen.

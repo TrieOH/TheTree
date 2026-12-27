@@ -1,3 +1,7 @@
+import { imageReference } from "@trieoh/front-core/storage/url";
+import type { ProfileData as IdentityXProfile } from "@trieoh/identityx-sdk-ts-solid";
+import { Predicate } from "effect";
+
 export type ProfileData = Record<string, unknown>;
 
 export interface ActorProfile {
@@ -29,6 +33,19 @@ export type UniventsProfile = ProfileData & {
 
 export const asUniventsProfile = (profile: ProfileData) =>
   profile as UniventsProfile;
+
+/** IdentityX stores the avatar separately from the app's profile fields. */
+export function profileUpdate(values: ProfileData, handle?: string) {
+  const { pfpUrl, ...profile } = values;
+  if (Predicate.isString(profile.bannerUrl)) {
+    profile.bannerUrl = imageReference(profile.bannerUrl);
+  }
+  return {
+    handle,
+    pfp_url: Predicate.isString(pfpUrl) ? imageReference(pfpUrl) : null,
+    profile: profile as IdentityXProfile,
+  };
+}
 
 export const profileDisplayName = (profile: UniventsProfile) =>
   profile.preferredName || profile.legalName || "Membro Univents";

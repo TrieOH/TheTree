@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Effect, Exit, Schedule } from "effect";
 import {
   uploadProfileImage,
@@ -8,7 +8,12 @@ import {
   validateImageFileSync,
 } from "../../src/features/storage/api";
 
+beforeEach(() => {
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 120, height: 80, close() {} }));
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 

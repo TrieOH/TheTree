@@ -1,4 +1,4 @@
-import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
+import { imageReference, resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { checkHandle, handleHelp } from "./Settings";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
@@ -23,7 +23,7 @@ import {
   ImageRejected,
   uploadImage,
 } from "@/features/storage/api/upload-image";
-import { avatarInputError, createSquareWebpThumbnail, isAvatarInputFile } from "@/features/storage/lib/thumbnail";
+import { avatarInputError, isAvatarInputFile } from "@/features/storage/lib/thumbnail";
 import type { AccountProfile } from "@/features/account/api/profile";
 
 export function profileDisplayLabel(data?: AccountProfile) {
@@ -50,8 +50,7 @@ export function ProfileEditorDialog(props: {
   );
   const [photo, setPhoto] = createSignal(untrack(() => props.data.pfp_url));
   let preview: string | undefined;
-  let pendingPhoto: Blob | undefined;
-  let disposed = false;
+  let pendingPhoto: File | undefined;
 
   function clearPreview() {
     if (preview) URL.revokeObjectURL(preview);
@@ -59,40 +58,26 @@ export function ProfileEditorDialog(props: {
     pendingPhoto = undefined;
   }
 
-  onCleanup(() => {
-    disposed = true;
-    clearPreview();
-  });
+  onCleanup(clearPreview);
 
-  const [processing, setProcessing] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
-  const busy = () => processing() || saving();
   const [dragging, setDragging] = createSignal(false);
   let input!: HTMLInputElement;
 
-  async function choose(file?: File) {
-    if (!file || busy()) return;
+  function choose(file?: File) {
+    if (!file || saving()) return;
     if (!isAvatarInputFile(file)) {
       toast.error(avatarInputError);
       return;
     }
-    setProcessing(true);
-    try {
-      const image = await createSquareWebpThumbnail(file);
-      if (disposed) return;
-      clearPreview();
-      pendingPhoto = image;
-      preview = URL.createObjectURL(image);
-      setPhoto(preview);
-    } catch {
-      toast.error("Could not read this image. Try another photo.");
-    } finally {
-      setProcessing(false);
-    }
+    clearPreview();
+    pendingPhoto = file;
+    preview = URL.createObjectURL(file);
+    setPhoto(preview);
   }
 
   async function save() {
-    if (busy()) return;
+    if (saving()) return;
     setSaving(true);
     const profile = { ...props.data.profile };
     if (name().trim()) profile.display_name = name().trim();
@@ -105,15 +90,9 @@ export function ProfileEditorDialog(props: {
       )
         return;
       let current = photo();
-      if (pendingPhoto || current?.startsWith("data:")) {
+      if (pendingPhoto) {
         try {
-          let image = pendingPhoto;
-          if (!image && current?.startsWith("data:image/")) {
-            const legacy = await fetch(resolveStorageUrl(current));
-            image = await createSquareWebpThumbnail(await legacy.blob());
-          }
-          if (!image) throw new Error("Invalid profile photo");
-          current = await uploadImage(image);
+          current = await uploadImage(pendingPhoto);
           setPhoto(current);
           clearPreview();
         } catch (error) {
@@ -129,7 +108,7 @@ export function ProfileEditorDialog(props: {
         profile,
         handle: handle() || null,
         visibility: visible() ? "public" : "private",
-        pfp_url: current,
+        pfp_url: imageReference(current),
       });
       if (!result.success) {
         toast.error(
@@ -151,7 +130,6 @@ export function ProfileEditorDialog(props: {
   }
 
   const photoLabel = () => {
-    if (processing()) return "Preparing…";
     if (dragging()) return "Drop photo here";
     return photo() ? "Change photo" : "Add photo";
   };
@@ -170,7 +148,7 @@ export function ProfileEditorDialog(props: {
           <Button variant="ghost" disabled={saving()} onClick={props.close}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} disabled={busy()}>
+          <Button type="submit" form={formId} disabled={saving()}>
             {saving() ? "Saving…" : "Save changes"}
           </Button>
         </>
@@ -192,7 +170,7 @@ export function ProfileEditorDialog(props: {
                 variant="ghost"
                 size="sm"
                 class="gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-destructive"
-                disabled={busy()}
+                disabled={saving()}
                 onClick={() => {
                   clearPreview();
                   setPhoto("");
@@ -212,7 +190,7 @@ export function ProfileEditorDialog(props: {
             accept="image/png,image/jpeg,image/webp"
             aria-label="Profile photo"
             onChange={(e) => {
-              void choose(e.currentTarget.files?.[0]);
+              choose(e.currentTarget.files?.[0]);
               e.currentTarget.value = "";
             }}
           />
@@ -221,7 +199,7 @@ export function ProfileEditorDialog(props: {
             aria-label={photo() ? "Change photo" : "Add photo"}
             class="group flex w-full items-center gap-4 rounded-lg border border-dashed border-input bg-background/50 p-4 text-left transition-colors hover:border-accent/60 hover:bg-accent/5 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 data-[dragging=true]:border-accent data-[dragging=true]:bg-accent/10"
             data-dragging={dragging()}
-            disabled={busy()}
+            disabled={saving()}
             onClick={() => input.click()}
             onDragOver={(event) => {
               event.preventDefault();
@@ -231,7 +209,7 @@ export function ProfileEditorDialog(props: {
             onDrop={(event) => {
               event.preventDefault();
               setDragging(false);
-              void choose(event.dataTransfer?.files[0]);
+              choose(event.dataTransfer?.files[0]);
             }}
           >
             <span class="pointer-events-none relative shrink-0">

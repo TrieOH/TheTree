@@ -1,6 +1,7 @@
 import { IMAGE_INPUT_TYPES, isRasterImageType } from "./browser";
 import { MAX_IMAGE_INPUT_BYTES } from "./limits";
 import { preprocessImageUpload, StorageImageError } from "./preprocess-image";
+import { imageReference } from "./url";
 import { Data, Effect, Schedule } from "effect";
 
 export const ALLOWED_IMAGE_TYPES = IMAGE_INPUT_TYPES;
@@ -83,6 +84,8 @@ export const validateImageFileSync = (
   );
 
 export interface UploadOptions {
+  /** Object directory sent to the Worker. */
+  readonly path?: string;
   readonly retrySchedule?: Schedule.Schedule<unknown, unknown>;
 }
 
@@ -94,8 +97,10 @@ export const uploadProfileImageEffect = (
   Effect.gen(function* () {
     yield* validateImageFile(file);
 
+    const maxEdge = field === "pfpUrl" ? 256 : undefined;
+    const idempotencyKey = options?.path ? crypto.randomUUID() : undefined;
     const uploadAttempt = Effect.tryPromise({
-      try: () => preprocessImageUpload(file, undefined, undefined, undefined, field),
+      try: () => preprocessImageUpload(file, options?.path, idempotencyKey, maxEdge, field),
       catch: (cause) => {
         if (cause instanceof StorageImageError && cause.code === "NETWORK_ERROR") {
           return new StorageUploadNetworkError({
@@ -110,10 +115,11 @@ export const uploadProfileImageEffect = (
 
     const schedule = options?.retrySchedule ?? uploadRetrySchedule;
 
-    return yield* Effect.retry(uploadAttempt, {
+    const key = yield* Effect.retry(uploadAttempt, {
       schedule,
       while: (err) => err._tag === "StorageUploadNetworkError",
     });
+    return imageReference(key);
   });
 
 export interface UploadBatchResult {
