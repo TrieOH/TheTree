@@ -1,3 +1,13 @@
+/** Store a relative key or an external URL. Empty text clears a photo. */
+export function imageReference(value: string): string;
+export function imageReference(value?: string | null): string | null | undefined;
+export function imageReference(value?: string | null) {
+  if (value == null) return value;
+  const path = value.trim();
+  if (path.startsWith("//")) return `https:${path}`;
+  return path.replace(/^\//, "");
+}
+
 /**
  * Resolves a stored image path (or external/legacy absolute URL) to a publicly accessible URL.
  *
@@ -21,7 +31,7 @@ export function resolveStorageUrl(pathOrUrl: string | null | undefined): string 
       : "";
 
   const base = String(rawBase).trim().replace(/\/+$/, "");
-  const cleanPath = trimmed.replace(/^\/+/, "");
+  const cleanPath = imageReference(trimmed);
 
   return base ? `${base}/${cleanPath}` : `/${cleanPath}`;
 }

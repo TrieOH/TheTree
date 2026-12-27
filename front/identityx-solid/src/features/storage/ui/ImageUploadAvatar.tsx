@@ -1,11 +1,11 @@
-import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
+import { imageReference, resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { Avatar, Button, cn, toast } from "@trieoh/ui-solid";
 import { Effect } from "effect";
 import { createSignal, onCleanup, Show } from "solid-js";
 import Camera from "~icons/lucide/camera";
 import Trash2 from "~icons/lucide/trash-2";
 import { ImageRejected, uploadImageEffect } from "../api/upload-image";
-import { avatarInputError, createSquareWebpThumbnail, isAvatarInputFile } from "../lib/thumbnail";
+import { avatarInputError, isAvatarInputFile } from "../lib/thumbnail";
 
 export type PendingImage = File | "" | undefined;
 
@@ -13,16 +13,11 @@ export function resolvePendingImage(
   pending: PendingImage,
   currentUrl?: string | null,
 ): Promise<string | undefined> {
-  if (pending === undefined) return Promise.resolve(currentUrl || undefined);
+  if (pending === undefined) return Promise.resolve(imageReference(currentUrl) || undefined);
   if (pending === "") return Promise.resolve("");
 
   return Effect.runPromise(
-    Effect.gen(function* () {
-      const processed = yield* Effect.tryPromise(() =>
-        createSquareWebpThumbnail(pending),
-      );
-      return yield* uploadImageEffect(processed);
-    }).pipe(
+    uploadImageEffect(pending).pipe(
       Effect.tapError((err) =>
         Effect.sync(() => {
           toast.error(

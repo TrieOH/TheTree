@@ -9,12 +9,9 @@ export function isRasterImageType(value: string): value is RasterImageType {
 
 type WebPOptions = {
   quality?: number;
-} & (
-  | { maxEdge?: number; squareSize?: never }
-  | { squareSize: number; maxEdge?: never }
-);
+  maxEdge?: number;
+};
 
-/** Encode a bounded image or a centered square crop, preserving transparency. */
 export function encodeWebP(image: Blob, options: WebPOptions = {}): Promise<Blob> {
   return encodeImage(image, "image/webp", options);
 }
@@ -24,8 +21,8 @@ export async function encodeImage(
   type: RasterImageType,
   options: WebPOptions = {},
 ): Promise<Blob> {
-  const { maxEdge = Infinity, squareSize, quality = 0.88 } = options;
-  if (image.type === type && squareSize === undefined && maxEdge === Infinity) {
+  const { maxEdge = Infinity, quality = 0.88 } = options;
+  if (image.type === type && maxEdge === Infinity) {
     return image;
   }
 
@@ -33,27 +30,14 @@ export async function encodeImage(
   const bitmap = await createImageBitmap(image);
   try {
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-    const crop = squareSize === undefined ? undefined : Math.min(bitmap.width, bitmap.height);
-    if (crop === undefined && scale === 1 && image.type === type) return image;
+    if (scale === 1 && image.type === type) return image;
 
-    canvas.width = squareSize ?? Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = squareSize ?? Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas 2D context unavailable");
 
-    const width = crop ?? bitmap.width;
-    const height = crop ?? bitmap.height;
-    context.drawImage(
-      bitmap,
-      (bitmap.width - width) / 2,
-      (bitmap.height - height) / 2,
-      width,
-      height,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   } finally {
     bitmap.close();
   }

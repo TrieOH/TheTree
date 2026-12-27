@@ -1,23 +1,20 @@
 import type { QueryClient } from "@trieoh/front-core-solid";
-import type { ActorProfile, ProfileData } from "../model/profile-data";
+import type { ActorProfile } from "../model/profile-data";
 import { profileKeys } from "./query-keys";
 
 export function syncActorProfileCache(
   queryClient: QueryClient,
   actorId: string,
-  profile: ProfileData,
-  handle?: string,
+  changes: Pick<ActorProfile, "profile" | "pfp_url" | "handle">,
 ) {
-  const { pfpUrl, ...profileData } = profile;
   queryClient.setQueriesData<ActorProfile>(
     { queryKey: profileKeys.details() },
     (old: ActorProfile | undefined) =>
       old?.actor_id === actorId
         ? {
           ...old,
-          handle: handle ?? old.handle,
-          pfp_url: typeof pfpUrl === "string" ? pfpUrl : null,
-          profile: profileData,
+          ...changes,
+          handle: changes.handle ?? old.handle,
         }
         : old,
   );

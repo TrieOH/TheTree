@@ -24,11 +24,14 @@ The SDK embeds shared controls from `@trieoh/ui-solid/auth`. Customize them thro
 
 To try a published SDK in this app only, run `bun --cwd front/identityx-solid add @trieoh/identityx-sdk-ts-solid@0.18.0` after that release is available. Keep the workspace dependency for live editing.
 
-The browser accepts source images up to 10 MiB and converts avatars to 256 px squares before upload. The shared upload handler limits each image to 10 MiB by default, configurable via `STORAGE_IMAGE_MAX_SIZE_BYTES`.
+The browser accepts source images up to 10 MiB and resizes avatars and logos proportionally to a maximum of 256 px on the longest side before upload. The shared upload handler limits each image to 10 MiB by default, configurable via `STORAGE_IMAGE_MAX_SIZE_BYTES`.
 
 IdentityX and Univents use the same moderated upload client and Worker handler
-from `@trieoh/front-core`. The response carries the R2 object key. IdentityX
-adds its `/storage/` prefix before saving the avatar URL.
+from `@trieoh/front-core`. The Worker returns the R2 object key. The shared client
+stores that key directly, e.g. `avatars/photo.webp` for IdentityX or
+`profiles/images/photo.webp` for Univents. Only `resolveStorageUrl` adds
+`VITE_STORAGE_URL` for display. Without a media origin, the IdentityX Worker
+serves `/avatars/…` directly.
 Set `STORAGE_IMAGE_ALLOWED_TYPES` to a comma-separated list of
 `image/webp`, `image/png`, or `image/jpeg` (default `image/webp`).
 

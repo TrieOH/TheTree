@@ -17,7 +17,7 @@ import Calendar from "~icons/lucide/calendar-days";
 import FolderLock from "~icons/lucide/folder-lock";
 import Layers from "~icons/lucide/layers";
 import RefreshCw from "~icons/lucide/refresh-cw";
-import { OrganizationSettings } from "./OrganizationSettings";
+import { OrganizationSettingsPage } from "./OrganizationSettingsPage";
 import Settings from "~icons/lucide/settings";
 import Users from "~icons/lucide/users";
 import { Directory } from "@/features/admin/directory/Directory";
@@ -236,7 +236,7 @@ export function OrganizationPage(props: { organizationId: string }) {
                       </Show>
                     </Match>
                     <Match when={tab() === "settings"}>
-                      <OrganizationSettings org={currentOrg()} />
+                      <OrganizationSettingsPage org={currentOrg()} />
                     </Match>
                   </Switch>
                 </div>

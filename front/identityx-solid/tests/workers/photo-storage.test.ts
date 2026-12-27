@@ -123,7 +123,7 @@ test("only approved platform photos reach S3", async () => {
     const result = await uploadResponse.json<{ key: string }>();
     assert.deepEqual(result, { approved: true, key: result.key });
     const bytes = await image.arrayBuffer();
-    const response = await worker.fetch(new Request(origin + "/storage/" + result.key), env);
+    const response = await worker.fetch(new Request(origin + "/" + result.key), env);
     assert.equal(response.headers.get("content-type"), image.type);
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array(bytes));
     return result.key;
@@ -162,5 +162,5 @@ test("only approved platform photos reach S3", async () => {
   imageType = "image/png";
   const pngKey = await storedUpload(png);
   assert.match(pngKey, /\.png$/);
-  assert.equal((await worker.fetch(new Request(origin + "/storage/" + key), env)).headers.get("content-type"), "image/webp");
+  assert.equal((await worker.fetch(new Request(origin + "/" + key), env)).headers.get("content-type"), "image/webp");
 });

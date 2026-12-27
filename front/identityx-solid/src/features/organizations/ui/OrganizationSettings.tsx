@@ -1,3 +1,4 @@
+import { imageReference } from "@trieoh/front-core/storage/url";
 import { assertDataResponse } from "@/shared/lib/api-response";
 import { Link, useNavigate } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
@@ -34,7 +35,7 @@ import {
   resolvePendingImage,
 } from "@/features/storage/ui/ImageUploadAvatar";
 import { appQueryClient } from "@/shared/lib/query-client";
-import { organizationKeys, organizationsQueryOptions } from "../api";
+import { organizationKeys } from "../api";
 import {
   removeOrganizationFromCaches,
   syncOrganizationCaches,
@@ -106,10 +107,6 @@ export function OrganizationSettings(props: { org: Organization }) {
   const activeSocials = (): Record<string, string> =>
     draftSocials() ?? profile().data?.socials ?? {};
 
-  const memberships = useQuery(() => organizationsQueryOptions());
-  const role = () =>
-    memberships().data?.find((item) => item.id === org().id)?.role;
-
   const profile = useQuery(() => ({
     queryKey: organizationKeys.profile(org().slug),
     queryFn: async () => {
@@ -149,7 +146,7 @@ export function OrganizationSettings(props: { org: Organization }) {
     const nextProfile = { ...collect(fields), socials: cleanedSocials };
     await upsertOrganizationProfile(org().id, {
       profile: nextProfile,
-      pfp_url: org().pfp_url,
+      pfp_url: imageReference(org().pfp_url),
     });
     syncOrganizationProfileCache(appQueryClient, org().slug, nextProfile);
     setDraftSocials(undefined);
@@ -178,226 +175,217 @@ export function OrganizationSettings(props: { org: Organization }) {
   }
 
   return (
-    <section class="space-y-5 py-2">
+    <section class="space-y-5">
+      <SettingsForm
+        title="Organization"
+        description="Update the organization logo, name, handle, and visibility."
+        onSave={saveOrganization}
+      >
+        <ImageUploadAvatar
+          name={org().name}
+          src={org().pfp_url}
+          pending={draftPhoto()}
+          label="Organization logo"
+          onChange={setDraftPhoto}
+        />
+        <Field name="name" label="Name" required initial={org().name} />
+        <Field
+          name="slug"
+          label="Username"
+          required
+          initial={org().slug}
+          max={39}
+        />
+
+        <div class="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 px-3.5 py-3">
+          <div class="min-w-0 space-y-0.5">
+            <Label for="organization-public" class="text-xs">
+              Public organization
+            </Label>
+            <p class="text-xs text-muted-foreground">
+              Allow anyone to view this organization&apos;s public page and
+              projects.
+            </p>
+          </div>
+          <Switch
+            id="organization-public"
+            checked={isPublic()}
+            onChange={setDraftPublic}
+          />
+        </div>
+
+        <Show when={org().visibility === "public"}>
+          <Link
+            to="/org/$handle"
+            params={{ handle: org().slug }}
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+          >
+            <ExternalLink class="size-3.5" aria-hidden="true" />
+            View public page (/org/{org().slug})
+          </Link>
+        </Show>
+      </SettingsForm>
+
       <Show
-        when={role() === "admin" || role() === "owner"}
+        when={profile().data}
         fallback={
-          <p class="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-            Only organization administrators and owners can edit settings.
-          </p>
+          <Show
+            when={profile().isError}
+            fallback={<Skeleton class="h-44 w-full rounded-xl" />}
+          >
+            <LoadError
+              what="the public profile"
+              error={profile().error}
+              onRetry={() => void profile().refetch()}
+            />
+          </Show>
         }
       >
-        <SettingsForm
-          title="Organization"
-          description="Update the organization logo, name, handle, and visibility."
-          onSave={saveOrganization}
-        >
-          <ImageUploadAvatar
-            name={org().name}
-            src={org().pfp_url}
-            pending={draftPhoto()}
-            label="Organization logo"
-            onChange={setDraftPhoto}
-          />
-          <Field name="name" label="Name" required initial={org().name} />
-          <Field
-            name="slug"
-            label="Username"
-            required
-            initial={org().slug}
-            max={39}
-          />
-
-          <div class="flex items-center justify-between gap-4 rounded-lg border border-border bg-background/40 px-3.5 py-3">
-            <div class="min-w-0 space-y-0.5">
-              <Label for="organization-public" class="text-xs">
-                Public organization
-              </Label>
-              <p class="text-xs text-muted-foreground">
-                Allow anyone to view this organization&apos;s public page and
-                projects.
-              </p>
-            </div>
-            <Switch
-              id="organization-public"
-              checked={isPublic()}
-              onChange={setDraftPublic}
+        {(record) => (
+          <SettingsForm
+            title="Public profile"
+            description="Details displayed on the organization's public page."
+            onSave={saveProfile}
+          >
+            <Field
+              name="description"
+              label="Description"
+              max={500}
+              initial={record().description}
             />
-          </div>
-
-          <Show when={org().visibility === "public"}>
-            <Link
-              to="/org/$handle"
-              params={{ handle: org().slug }}
-              class="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
-            >
-              <ExternalLink class="size-3.5" aria-hidden="true" />
-              View public page (/org/{org().slug})
-            </Link>
-          </Show>
-        </SettingsForm>
-
-        <Show
-          when={profile().data}
-          fallback={
-            <Show
-              when={profile().isError}
-              fallback={<Skeleton class="h-44 w-full rounded-xl" />}
-            >
-              <LoadError
-                what="the public profile"
-                error={profile().error}
-                onRetry={() => void profile().refetch()}
-              />
-            </Show>
-          }
-        >
-          {(record) => (
-            <SettingsForm
-              title="Public profile"
-              description="Details displayed on the organization's public page."
-              onSave={saveProfile}
-            >
+            <div class="grid gap-3 sm:grid-cols-3">
               <Field
-                name="description"
-                label="Description"
-                max={500}
-                initial={record().description}
+                name="website"
+                label="Website"
+                type="url"
+                placeholder="https://..."
+                initial={record().website}
               />
-              <div class="grid gap-3 sm:grid-cols-3">
-                <Field
-                  name="website"
-                  label="Website"
-                  type="url"
-                  placeholder="https://..."
-                  initial={record().website}
-                />
-                <Field
-                  name="location"
-                  label="Location"
-                  max={100}
-                  initial={record().location}
-                />
-                <Field
-                  name="contact_email"
-                  label="Contact email"
-                  type="email"
-                  initial={record().contact_email}
-                />
-              </div>
+              <Field
+                name="location"
+                label="Location"
+                max={100}
+                initial={record().location}
+              />
+              <Field
+                name="contact_email"
+                label="Contact email"
+                type="email"
+                initial={record().contact_email}
+              />
+            </div>
 
-              <div class="space-y-2.5 pt-1">
-                <span class="text-xs font-medium text-muted-foreground">
-                  Social links
-                </span>
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <For each={SOCIAL_NETWORKS}>
-                    {(network) => {
-                      const Icon = network.icon;
-                      return (
-                        <div class="relative [&_label]:left-10">
-                          <Icon
-                            class="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                          <InputLabel
-                            {...accessInput}
-                            inputClass={`${accessInput.inputClass} pl-10`}
-                            name={`social_${network.key}`}
-                            label={network.label}
-                            placeholder={network.placeholder}
-                            value={activeSocials()[network.key] ?? ""}
-                            onInput={(e) =>
+            <div class="space-y-2.5 pt-1">
+              <span class="text-xs font-medium text-muted-foreground">
+                Social links
+              </span>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <For each={SOCIAL_NETWORKS}>
+                  {(network) => {
+                    const Icon = network.icon;
+                    return (
+                      <div class="relative [&_label]:left-10">
+                        <Icon
+                          class="pointer-events-none absolute left-3.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <InputLabel
+                          {...accessInput}
+                          inputClass={`${accessInput.inputClass} pl-10`}
+                          name={`social_${network.key}`}
+                          label={network.label}
+                          placeholder={network.placeholder}
+                          value={activeSocials()[network.key] ?? ""}
+                          onInput={(e) =>
+                            setDraftSocials({
+                              ...activeSocials(),
+                              [network.key]: e.currentTarget.value,
+                            })
+                          }
+                          onBlur={(e) => {
+                            const formatted = formatSocialUrl(
+                              network.key,
+                              e.currentTarget.value,
+                            );
+                            if (formatted !== e.currentTarget.value) {
                               setDraftSocials({
                                 ...activeSocials(),
-                                [network.key]: e.currentTarget.value,
-                              })
+                                [network.key]: formatted,
+                              });
                             }
-                            onBlur={(e) => {
-                              const formatted = formatSocialUrl(
-                                network.key,
-                                e.currentTarget.value,
-                              );
-                              if (formatted !== e.currentTarget.value) {
-                                setDraftSocials({
-                                  ...activeSocials(),
-                                  [network.key]: formatted,
-                                });
-                              }
-                            }}
-                          />
-                        </div>
-                      );
-                    }}
-                  </For>
-                </div>
+                          }}
+                        />
+                      </div>
+                    );
+                  }}
+                </For>
               </div>
-            </SettingsForm>
-          )}
-        </Show>
-
-        <Show when={org().owner_id === auth.profile()?.id}>
-          <div class="overflow-hidden rounded-xl border border-destructive/30 bg-card text-sm">
-            <div class="border-b border-destructive/20 px-4 py-3 sm:px-5">
-              <h2 class="font-heading text-sm font-semibold tracking-tight text-destructive">
-                Danger zone
-              </h2>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                Permanently delete this organization. All active projects must
-                be deleted or transferred first.
-              </p>
             </div>
-            <div class="flex items-center justify-end bg-background/30 px-4 py-3 sm:px-5">
+          </SettingsForm>
+        )}
+      </Show>
+
+      <Show when={org().owner_id === auth.profile()?.id}>
+        <div class="overflow-hidden rounded-xl border border-destructive/30 bg-card text-sm">
+          <div class="border-b border-destructive/20 px-4 py-3 sm:px-5">
+            <h2 class="font-heading text-sm font-semibold tracking-tight text-destructive">
+              Danger zone
+            </h2>
+            <p class="mt-0.5 text-xs text-muted-foreground">
+              Permanently delete this organization. All active projects must
+              be deleted or transferred first.
+            </p>
+          </div>
+          <div class="flex items-center justify-end bg-background/30 px-4 py-3 sm:px-5">
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={deleting()}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 class="size-3.5" aria-hidden="true" />
+              Delete organization
+            </Button>
+          </div>
+        </div>
+      </Show>
+
+      <Show when={confirmDelete()}>
+        <Dialog
+          open
+          role="alertdialog"
+          onOpenChange={(open) => {
+            if (!open) setConfirmDelete(false);
+          }}
+          title={`Delete "${org().name}"?`}
+          description="This permanently deletes the organization and cannot be undone."
+          footer={
+            <>
               <Button
                 type="button"
-                size="sm"
+                variant="ghost"
+                disabled={deleting()}
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
                 variant="destructive"
                 disabled={deleting()}
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => void runDelete()}
               >
-                <Trash2 class="size-3.5" aria-hidden="true" />
-                Delete organization
+                {deleting() ? "Deleting…" : "Delete organization"}
               </Button>
-            </div>
-          </div>
-        </Show>
-
-        <Show when={confirmDelete()}>
-          <Dialog
-            open
-            role="alertdialog"
-            onOpenChange={(open) => {
-              if (!open) setConfirmDelete(false);
-            }}
-            title={`Delete "${org().name}"?`}
-            description="This permanently deletes the organization and cannot be undone."
-            footer={
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={deleting()}
-                  onClick={() => setConfirmDelete(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={deleting()}
-                  onClick={() => void runDelete()}
-                >
-                  {deleting() ? "Deleting…" : "Delete organization"}
-                </Button>
-              </>
-            }
-          >
-            <p class="text-sm text-muted-foreground">
-              Make sure all active projects have been deleted or transferred
-              first.
-            </p>
-          </Dialog>
-        </Show>
+            </>
+          }
+        >
+          <p class="text-sm text-muted-foreground">
+            Make sure all active projects have been deleted or transferred
+            first.
+          </p>
+        </Dialog>
       </Show>
     </section>
   );
