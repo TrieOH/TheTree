@@ -6,9 +6,19 @@ paths:
       tags: [responses]
       operationId: listResponses
       summary: List a form's responses
-      description: The newest first. For the form's members.
+      description: |
+        The newest first. With several filters, all of them have to match.
+        For the form's members.
       parameters:
         - !path
+        - $ref: '#/components/parameters/ResponseTagID'
+        - $ref: '#/components/parameters/ResponseExternalTagID'
+        - $ref: '#/components/parameters/ResponseSince'
+        - $ref: '#/components/parameters/ResponseUntil'
+        - $ref: '#/components/parameters/RespondentID'
+        - $ref: '#/components/parameters/ResponseEmail'
+        - $ref: '#/components/parameters/AnsweredQuestionID'
+        - $ref: '#/components/parameters/AnswerGiven'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
@@ -87,8 +97,82 @@ paths:
       responses:
         200: !json ReceivedResponse
 
+  /forms/{form_id}/responses/{response_id}:
+    get:
+      tags: [responses]
+      operationId: getResponse
+      summary: Get a response
+      description: With what the version they answered asks. For the form's members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json ResponseInFull
+
 components:
+  parameters:
+    ResponseTagID:
+      name: tag_id
+      in: query
+      required: false
+      description: Only the responses with this tag.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    ResponseExternalTagID:
+      name: external_tag_id
+      in: query
+      required: false
+      description: Only the responses with the tag that has this ID of your app's.
+      schema:
+        type: string
+    ResponseSince:
+      name: since
+      in: query
+      required: false
+      description: Only the responses sent from then on.
+      schema:
+        type: string
+        format: date-time
+    ResponseUntil:
+      name: until
+      in: query
+      required: false
+      description: Only the responses sent before then.
+      schema:
+        type: string
+        format: date-time
+    RespondentID:
+      name: respondent_id
+      in: query
+      required: false
+      description: Only the responses of this person, by the ID in `respondent`.
+      schema:
+        type: string
+    ResponseEmail:
+      name: email
+      in: query
+      required: false
+      description: Only the responses with this address, typed or proven.
+      schema:
+        type: string
+    AnsweredQuestionID:
+      name: question_id
+      in: query
+      required: false
+      description: Only the responses that answered this question.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    AnswerGiven:
+      name: answer
+      in: query
+      required: false
+      description: |
+        Only the responses with this answer to `question_id`: an option's ID,
+        or the whole answer.
+      schema:
+        type: string
+
   schemas:
+    ResponseInFull: { x-go-type: models.ResponseInFull }
     CheckAnswersRequest: { x-go-type: models.CheckAnswersInput }
     AnswerCheck: { x-go-type: models.AnswerCheck }
     AnswerProblem: { x-go-type: models.AnswerProblem }

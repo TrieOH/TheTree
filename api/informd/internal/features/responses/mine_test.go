@@ -29,7 +29,7 @@ func TestChangingAnswers(t *testing.T) {
 	w.Publish(form, api.Object{"title": "Page", "questions": api.Questions(api.Object{"key": "other"})})
 	var mine models.MyResponse
 	w.Send("GET", path, nil, token).Into(http.StatusOK, &mine)
-	if mine.Version != 1 || mine.Pages[0].Questions[0].ID != name {
+	if mine.Version != 1 || mine.Asked.Pages[0].Questions[0].ID != name {
 		t.Errorf("mine = %+v", mine)
 	}
 	w.Send("PUT", path, answers(" "), token).Problem(http.StatusBadRequest, "validation")

@@ -35,8 +35,8 @@ func (o *Operations) GetMyResponse(ctx context.Context, formID uuid.UUID) (*mode
 	if err != nil {
 		return nil, err
 	}
-	mine := &models.MyResponse{SentResponse: *o.sent(response), Definition: version.Definition}
-	return mine, o.Files.Show(ctx, &mine.Definition)
+	mine := &models.MyResponse{SentResponse: *o.sent(response), Asked: version.Definition}
+	return mine, o.Files.Show(ctx, &mine.Asked)
 }
 
 func (o *Operations) EditMyResponse(ctx context.Context, formID uuid.UUID, body models.EditMyResponseInput) (*models.SentResponse, error) {

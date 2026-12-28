@@ -48,8 +48,19 @@ type SentResponse struct {
 // @ Someone's own response, with what is needed to change it.
 type MyResponse struct {
 	SentResponse
+
 	// @ What the version they answered asks.
-	Definition
+	Asked Definition `json:"asked"`
+}
+
+// @ A response with all that is needed to show it.
+type ResponseInFull struct {
+	ReceivedResponse
+
+	// @ What the version they answered asks.
+	Asked Definition `json:"asked"`
+	// @ The files in its answers.
+	Files []File `json:"files"`
 }
 
 // @ The body of editMyResponse.
@@ -79,6 +90,24 @@ type SubmitResponseInput struct {
 type ResponseCopy struct {
 	ResponseID uuid.UUID `json:"response_id"`
 	To         string    `json:"to"`
+}
+
+// ResponseFilter says which of a form's responses to read. All of it has to
+// match.
+type ResponseFilter struct {
+	// TagID is a tag, and ExternalTagID the app's own ID for one.
+	TagID         *uuid.UUID
+	ExternalTagID *string
+	Since         *time.Time
+	Until         *time.Time
+	RespondentID  *string
+	Email         *string
+	// QuestionID on its own is whoever answered it, and with Answer, whoever
+	// answered that.
+	QuestionID *uuid.UUID
+	Answer     *string
+	Cursor     *uuid.UUID
+	Limit      *int
 }
 
 type ResponsePage = Page[ReceivedResponse]

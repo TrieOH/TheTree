@@ -15,10 +15,23 @@ WHERE form_id = @form_id
   AND idempotency_key = @idempotency_key;
 
 -- name: ListResponsesByForm :many
+-- An answer matches an option, also among several, or a whole text, number or
+-- yes and no.
 SELECT * FROM responses
 WHERE form_id = @form_id
   AND finished_at IS NOT NULL
   AND (sqlc.narg(cursor)::uuid IS NULL OR id < sqlc.narg(cursor)::uuid)
+  AND (sqlc.narg(since)::timestamptz IS NULL OR finished_at >= sqlc.narg(since)::timestamptz)
+  AND (sqlc.narg(until)::timestamptz IS NULL OR finished_at < sqlc.narg(until)::timestamptz)
+  AND (sqlc.narg(respondent_id)::text IS NULL OR respondent->>'id' = sqlc.narg(respondent_id)::text)
+  AND (sqlc.narg(email)::text IS NULL OR lower(sqlc.narg(email)::text) IN (lower(email), lower(respondent->>'email')))
+  AND ((sqlc.narg(tag_id)::uuid IS NULL AND sqlc.narg(external_tag_id)::text IS NULL) OR EXISTS (
+    SELECT 1 FROM response_tags rt JOIN tags t ON t.id = rt.tag_id
+    WHERE rt.response_id = responses.id AND (t.id = sqlc.narg(tag_id)::uuid OR t.external_id = sqlc.narg(external_tag_id)::text)))
+  AND (sqlc.narg(question_id)::text IS NULL OR (answers ? sqlc.narg(question_id)::text AND (
+    sqlc.narg(answer)::text IS NULL
+    OR answers->>sqlc.narg(question_id)::text = sqlc.narg(answer)::text
+    OR answers->sqlc.narg(question_id)::text @> to_jsonb(sqlc.narg(answer)::text))))
 ORDER BY id DESC
 LIMIT sqlc.arg(max_rows)::int;
 

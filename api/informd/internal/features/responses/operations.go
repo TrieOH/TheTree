@@ -166,18 +166,3 @@ func (o *Operations) repeated(ctx context.Context, response *db.CreateResponsePa
 	}
 	return saved, nil
 }
-
-func (o *Operations) ListResponses(ctx context.Context, formID uuid.UUID, cursor *uuid.UUID, limit *int) (*models.ResponsePage, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
-	if err != nil {
-		return nil, err
-	}
-	page, err := models.NewPage(limit, func(r *models.Response) uuid.UUID { return r.ID }, func(limit int) ([]models.Response, error) {
-		return o.DB.ListResponsesByForm(ctx, db.ListResponsesByFormParams{FormID: formID, Cursor: cursor, MaxRows: limit})
-	})
-	if err != nil {
-		return nil, err
-	}
-	received, err := o.received(ctx, page.Items...)
-	return &models.ResponsePage{Items: received, NextCursor: page.NextCursor}, err
-}
