@@ -33,6 +33,7 @@
     "@trieoh/front-core": "workspace:*",
     "@trieoh/front-core-solid": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
+    "@trieoh/payssage-api": "workspace:*",
     "@trieoh/ui-solid": "workspace:*",
     "solid-js": "catalog:solid"
   }

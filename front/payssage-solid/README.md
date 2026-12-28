@@ -10,7 +10,7 @@ Copie `.env.example` para `.env`, informe o ID do projeto Payssage no IdentityX 
 
 Acesse `/auth` para entrar, criar conta ou recuperar a senha. O Worker atende `/auth/bff` e mantém a sessão em cookie HttpOnly. O cadastro consulta os documentos publicados para o projeto. As rotas `/auth/verify` e `/auth/reset` recebem os links de e-mail. Para login social, cadastre a URL de retorno `/auth/$provider/callback` do ambiente no provedor correspondente.
 
-A rota protegida `/admin` mostra a conta e permite sair.
+O painel em `/admin` permite alternar entre a conta pessoal e organizações, consultar carteiras em `/admin/wallets` e sair pela página `/admin/account`. Os parâmetros `org` e `wallet` preservam a seleção na URL.
 
 ## Terminal
 
