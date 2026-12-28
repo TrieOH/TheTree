@@ -17,8 +17,7 @@ func TestAudit_WhoDidWhat(t *testing.T) {
 	form := w.Call("POST", "/forms", api.Object{"title": "Feedback", "namespace_id": namespace}).ID()
 	member, stranger := w.Joined("/namespaces/"+namespace, "member"), uuid.NewV7()
 	w.Call("PATCH", "/namespaces/"+namespace+"/members/"+member.String(), api.Object{"role": "member"}).Is(http.StatusOK)
-	w.Call("POST", "/forms/"+form+"/steps", api.Object{"title": "One", "position_hint": 1}).Is(http.StatusCreated)
-	w.Call("POST", "/forms/"+form+"/open", nil).Is(http.StatusOK)
+	w.Publish("/forms/"+form, api.Object{"title": "One", "questions": api.Questions(api.Object{"key": "name"})})
 
 	all := w.AuditLog(w.Owner, "/namespaces/"+namespace+"/audit-log")
 	created := api.Entry(t, all, models.AuditFormCreated)
@@ -48,6 +47,7 @@ func TestAudit_WhoDidWhat(t *testing.T) {
 func TestAudit_OnlyGrows(t *testing.T) {
 	w := api.New(t)
 	form := w.Call("POST", "/forms", api.Object{"title": "Feedback"}).ID()
+	w.Save("/forms/"+form, api.Object{"title": "One", "questions": api.Questions(api.Object{"key": "name"})})
 	for _, change := range []string{`UPDATE audit_log SET failed = true`, `DELETE FROM audit_log`} {
 		_, err := w.Pool.Exec(t.Context(), change)
 		if err == nil {
@@ -76,10 +76,10 @@ func TestAudit_OnlyGrows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.Call("POST", "/forms/"+form+"/open", nil).Is(http.StatusInternalServerError)
+	w.Call("POST", "/forms/"+form+"/publish", nil).Is(http.StatusInternalServerError)
 	_, err = w.Pool.Exec(t.Context(), `ALTER TABLE gone RENAME TO audit_log`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.Call("POST", "/forms/"+form+"/open", nil).Is(http.StatusOK)
+	w.Call("POST", "/forms/"+form+"/publish", nil).Is(http.StatusOK)
 }

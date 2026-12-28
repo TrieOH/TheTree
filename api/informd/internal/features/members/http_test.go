@@ -59,6 +59,7 @@ func TestAccessGoesDown(t *testing.T) {
 	secomp := w.Call("POST", "/namespaces/"+uenf+"/groups", api.Object{"name": "SECOMP"}).ID()
 	seeng := w.Call("POST", "/namespaces/"+uenf+"/groups", api.Object{"name": "SEENG"}).ID()
 	form := "/forms/" + w.Call("POST", "/forms", api.Object{"title": "Feedback", "group_id": secomp}).ID()
+	w.Publish(form, api.Object{"title": "One", "questions": api.Questions(api.Object{"key": "name"})})
 	places := []string{org, "/namespaces/" + uenf, "/groups/" + secomp, form, "/groups/" + seeng}
 
 	for _, who := range []struct {
@@ -83,9 +84,9 @@ func TestAccessGoesDown(t *testing.T) {
 				t.Errorf("the %s of %s gets %d for %s, want %d", who.role, who.at, got, place, want)
 			}
 		}
-		w.CallAs(person, "POST", form+"/open", nil).Is(who.opens)
+		w.CallAs(person, "POST", form+"/close", nil).Is(who.opens)
 		if who.opens == http.StatusOK {
-			w.CallAs(person, "POST", form+"/redraft", nil).Is(http.StatusOK)
+			w.CallAs(person, "POST", form+"/open", nil).Is(http.StatusOK)
 		}
 	}
 }

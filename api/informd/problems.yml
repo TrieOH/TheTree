@@ -17,33 +17,7 @@ components:
         description: "The form isn't open."
         detail: "this form isn't open, so it can't be answered; ask its owner to open it"
 
-    SelectWithoutOptions:
-      x-problem:
-        status: 400
-        description: "A select field needs its options."
-        detail: "a select field needs a select_config with at least one option"
-
     # constraints
-    FieldKeyTaken:
-      x-problem:
-        status: 409
-        description: "A field with this key already exists in this step."
-        constraints: [uniq_key_per_step]
-        detail: "this step already has a field with this key, and keys are unique within a step; choose a different key"
-    FieldAlreadyAnswered:
-      x-problem:
-        status: 409
-        description: "This field already has an answer in this response."
-        constraints: [uniq_answer_per_field_per_response]
-        detail: "this response already has an answer for this field; update that answer instead of adding another"
-
-    ResponderExists:
-      x-problem:
-        status: 409
-        description: "Responder exists."
-        constraints: [uniq_responder_email_on_system]
-        detail: "someone with this email answered at the same moment; send the answers again"
-
     AlreadyAMember:
       x-problem:
         status: 409
@@ -65,11 +39,8 @@ x-shared-errors:
   not-found:
     ErrFormNotFound: "form not found"
     ErrNamespaceNotFound: "namespace not found"
-    ErrStepNotFound: "step not found"
-    ErrFieldNotFound: "field not found"
-    ErrAnswerNotFound: "answer not found"
+    ErrVersionNotFound: "this form has no such version"
     ErrResponseNotFound: "response not found"
-    ErrResponderNotFound: "responder not found"
     ErrOrganizationNotFound: "organization not found"
     ErrGroupNotFound: "group not found"
     ErrNotAMember: "that person isn't a member here"
@@ -93,18 +64,3 @@ x-shared-errors:
     ErrInvalidFormStatusState:
       detail: "opened_at, closed_at or archived_at must be set when status is open, closed or archived"
       constraints: [chk_forms_valid_status_state]
-    ErrInvalidFieldType:
-      detail: "field type must be one of: string, email, int, float, bool, date, time, datetime, select, file, phone, url"
-      constraints: [chk_fields_type]
-    ErrInvalidFieldKeyFormat:
-      detail: "field key must start with a letter or underscore and contain only lowercase letters, digits and underscores"
-      constraints: [chk_fields_key_format]
-    ErrInvalidSelectBehavior:
-      detail: "select fields must have a behaviour of checkbox or radio"
-      constraints: [chk_select_behaviour]
-    ErrEmptySelectOptions:
-      detail: "select fields must have a non-empty options array"
-      constraints: [chk_select_options]
-    ErrInvalidSelectType:
-      detail: "select_type must be one of: email, int, float, date, time, datetime, phone, url"
-      constraints: [chk_select_value_type]

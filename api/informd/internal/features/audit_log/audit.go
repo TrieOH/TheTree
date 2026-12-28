@@ -62,7 +62,7 @@ var routine = []models.AuditAction{models.AuditFormEdited}
 
 // allowed are the only fields whose values are saved. Never list an answer, a
 // secret, an email or a CPF.
-var allowed = []string{"external_id", "group_id", "name", "namespace_id", "role"}
+var allowed = []string{"external_id", "group_id", "name", "namespace_id", "role", "version"}
 
 func entryOf(ctx context.Context, event Event, failed bool) (models.AuditEntry, error) {
 	before, after, err := kitaudit.Stored(event.Before, event.After, allowed)

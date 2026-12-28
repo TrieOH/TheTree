@@ -1,6 +1,6 @@
 ---
 name: informd
-description: Use the Informd API (forms, steps, fields, responses, namespaces). Use when working on or calling api/informd, creating a form, or sending answers to one.
+description: Use the Informd API (forms, drafts, versions, responses, organizations, namespaces, groups). Use when working on or calling api/informd, creating a form, or sending answers to one.
 ---
 
 # Informd
@@ -13,13 +13,14 @@ Sign in as a user of the Informd project in IdentityX, and send the token as `Au
 
 ## From a new form to an answer
 
-1. `POST /forms` creates a draft.
-2. `POST /forms/{form_id}/steps`, then `POST /forms/{form_id}/steps/{step_id}/fields`. A `select` field also needs `select_config`.
-3. `POST /forms/{form_id}/open` lets people answer.
-4. `GET /forms/{form_id}/answerable` shows the form, and `POST /forms/{form_id}/responses` sends the answers. Both are public.
+1. `POST /forms` creates an empty form.
+2. `GET /forms/{form_id}/draft`, then `PUT` it back with the pages, their questions and the same `revision`.
+3. `POST /forms/{form_id}/publish` makes version 1 and opens the form.
+4. `GET /forms/{form_id}/answerable` shows it, and `POST /forms/{form_id}/responses` sends the answers. Both are public.
 
 ## Easy to get wrong
 
-- `PUT` on steps or fields replaces the whole list. Send every item, with the `id` of the ones that already exist.
-- `POST /forms/{form_id}/redraft` takes an open form with no responses back to draft. A closed or archived form can't go back.
+- `PUT /draft` takes the whole form: what you leave out is removed. Keep the `id` of what was there, or its answers are no longer put together.
+- A 409 `draft-changed` means someone saved meanwhile. Get the draft again.
+- An answer is the value itself, by the question's ID: `"Ana"`, `7`, an option's ID or a list of them.
 - A new setting also goes in Informd's list in `compose.yml`, or its container never sees it.

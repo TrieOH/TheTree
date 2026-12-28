@@ -23,48 +23,12 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) ArchiveForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
+func (o *Operations) GetForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
+	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
 	if err != nil {
 		return nil, err
 	}
-	form, err := o.DB.GetFormByID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	if form.Status != models.FormStatusClosed {
-		return nil, errs.ErrArchiveNotClosed
-	}
-
-	return o.changeStatus(ctx, formID, models.AuditFormArchived, o.DB.ArchiveForm)
-}
-
-// changeStatus makes a change of status and records it.
-func (o *Operations) changeStatus(ctx context.Context, formID uuid.UUID, action models.AuditAction, change func(context.Context, uuid.UUID) (*models.Form, error)) (form *models.Form, err error) {
-	event := audit_log.Event{Action: action, FormID: &formID, Target: &formID}
-	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		form, err = change(ctx, formID)
-		return err
-	})
-	return form, err
-}
-
-func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-	form, err := o.DB.GetFormByID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	if form.Status != models.FormStatusOpen {
-		return nil, errs.ErrCloseNotOpen
-	}
-
-	return o.changeStatus(ctx, formID, models.AuditFormClosed, o.DB.CloseForm)
+	return o.DB.GetFormByID(ctx, formID)
 }
 
 func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body models.CreateFormInput) (*models.Form, error) {
@@ -163,139 +127,6 @@ func (o *Operations) MoveForm(ctx context.Context, formID uuid.UUID, body models
 	return moved, err
 }
 
-func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*models.FormAnswerable, error) {
-	form, err := o.DB.GetFormByID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	if form.Status != models.FormStatusOpen {
-		return nil, errs.ErrFormNotOpen
-	}
-
-	steps, err := o.DB.ListStepsByFormID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-	fields, err := o.DB.ListFieldsByFormID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	configs, err := o.DB.ListSelectConfigsByForm(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-	configByField := make(map[uuid.UUID]*models.FieldSelectConfig, len(configs))
-	for i := range configs {
-		configByField[configs[i].FieldID] = &configs[i]
-	}
-
-	fieldsByStep := make(map[uuid.UUID][]models.FieldAnswerable)
-	for _, f := range fields {
-		fieldsByStep[f.StepID] = append(fieldsByStep[f.StepID], models.FieldAnswerable{
-			Field:             f,
-			FieldSelectConfig: configByField[f.ID],
-		})
-	}
-
-	fullSteps := make([]models.StepAnswerable, len(steps))
-	for i, s := range steps {
-		fullSteps[i] = models.StepAnswerable{
-			Step:   s,
-			Fields: fieldsByStep[s.ID],
-		}
-	}
-
-	return &models.FormAnswerable{
-		Form:  *form,
-		Steps: fullSteps,
-	}, nil
-}
-
-func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models.FullForm, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
-	if err != nil {
-		return nil, err
-	}
-	form, err := o.DB.GetFormByID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	steps, err := o.DB.ListStepsByFormID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-	fields, err := o.DB.ListFieldsByFormID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-	answers, err := o.DB.GetAnswersByFormID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-	responses, err := o.DB.ListResponsesByForm(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-	responders, err := o.DB.GetRespondersByFormID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	responderByID := make(map[uuid.UUID]models.Responder, len(responders))
-	for _, r := range responders {
-		responderByID[r.ID] = r
-	}
-
-	responseByID := make(map[uuid.UUID]models.Response, len(responses))
-	for _, r := range responses {
-		responseByID[r.ID] = r
-	}
-
-	answersByField := make(map[uuid.UUID][]models.FullAnswer)
-	for _, a := range answers {
-		email := "anonymous"
-		if response, ok := responseByID[a.ResponseID]; ok {
-			if response.ResponderID != nil {
-				if r, ok := responderByID[*response.ResponderID]; ok {
-					email = r.Email
-				}
-			} else if response.Email != nil {
-				email = *response.Email
-			}
-		}
-		if a.FieldID != nil {
-			answersByField[*a.FieldID] = append(answersByField[*a.FieldID], models.FullAnswer{
-				Answer:    a,
-				Responder: email,
-			})
-		}
-	}
-
-	fieldsByStep := make(map[uuid.UUID][]models.FullField)
-	for _, f := range fields {
-		fieldsByStep[f.StepID] = append(fieldsByStep[f.StepID], models.FullField{
-			Field:   f,
-			Answers: answersByField[f.ID],
-		})
-	}
-
-	fullSteps := make([]models.FullStep, len(steps))
-	for i, s := range steps {
-		fullSteps[i] = models.FullStep{
-			Step:   s,
-			Fields: fieldsByStep[s.ID],
-		}
-	}
-
-	return &models.FullForm{
-		Form:  *form,
-		Steps: fullSteps,
-	}, nil
-}
-
 func (o *Operations) GetFormResponseCount(ctx context.Context, formID uuid.UUID) (int, error) {
 	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
 	if err != nil {
@@ -333,47 +164,4 @@ func (o *Operations) list(ctx context.Context, caller *idx.Identity, f models.Fo
 		forms.OwnerID = &caller.Sub.ID
 	}
 	return o.DB.ListForms(ctx, forms)
-}
-
-func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-	form, err := o.DB.GetFormByID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	if form.Status != models.FormStatusDraft {
-		return nil, errs.ErrOpenNotDraft
-	}
-
-	return o.changeStatus(ctx, formID, models.AuditFormOpened, o.DB.OpenForm)
-}
-
-func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-	form, err := o.DB.GetFormByID(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	if form.Status != models.FormStatusOpen {
-		return nil, errs.ErrRedraftNotOpen
-	}
-
-	count, err := o.DB.CountFormResponses(ctx, formID)
-	if err != nil {
-		return nil, err
-	}
-
-	if count != 0 {
-		return nil, errs.ErrRedraftWithResponses
-	}
-
-	return o.changeStatus(ctx, formID, models.AuditFormRedrafted, o.DB.DraftForm)
 }

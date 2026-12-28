@@ -25,37 +25,25 @@ WHERE form_id = $1;
 -- name: OpenForm :one
 UPDATE forms
 SET status = 'open',
-    opened_at = NOW(),
-    updated_at = NOW()
+    opened_at = now(),
+    updated_at = now()
 WHERE id = @id
-  AND status = 'draft'
 RETURNING *;
 
 -- name: CloseForm :one
 UPDATE forms
 SET status = 'closed',
-    closed_at = NOW(),
-    updated_at = NOW()
+    closed_at = now(),
+    updated_at = now()
 WHERE id = @id
-  AND status = 'open'
 RETURNING *;
 
 -- name: ArchiveForm :one
 UPDATE forms
 SET status = 'archived',
-    archived_at = NOW(),
-    updated_at = NOW()
+    archived_at = now(),
+    updated_at = now()
 WHERE id = @id
-  AND status = 'closed'
-RETURNING *;
-
--- name: DraftForm :one
-UPDATE forms
-SET status = 'draft',
-    opened_at = NULL,
-    updated_at = NOW()
-WHERE id = @id
-  AND status = 'open'
 RETURNING *;
 
 -- name: UpdateFormPlace :one
@@ -64,5 +52,37 @@ SET namespace_id = @namespace_id,
     group_id     = @group_id,
     owner_id     = NULL,
     updated_at   = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: GetDraft :one
+-- @returns row
+SELECT draft, draft_revision FROM forms
+WHERE id = @id;
+
+-- name: SaveDraft :one
+-- @optional
+-- Only on top of the revision it was made from.
+UPDATE forms
+SET draft          = @draft,
+    draft_revision = draft_revision + 1,
+    updated_at     = now()
+WHERE id = @id
+  AND draft_revision = @revision
+RETURNING draft_revision;
+
+-- name: LockForm :one
+-- So two people can't publish at once.
+SELECT * FROM forms
+WHERE id = @id
+FOR UPDATE;
+
+-- name: SetFormVersion :one
+-- The first version opens the form.
+UPDATE forms
+SET version    = @version,
+    status     = CASE WHEN status = 'draft' THEN 'open' ELSE status END,
+    opened_at  = CASE WHEN status = 'draft' THEN now() ELSE opened_at END,
+    updated_at = now()
 WHERE id = @id
 RETURNING *;

@@ -22,15 +22,19 @@ type Form struct {
 	// @ The group it's in, one of the namespace's.
 	GroupID *uuid.UUID `json:"group_id"`
 	// @ The person it belongs to. Null when it's in a namespace.
-	OwnerID    *uuid.UUID `json:"owner_id"`
-	CreatedBy  uuid.UUID  `json:"created_by"`
-	Title      string     `db:"name"          json:"title" validate:"required,max=255"`
-	Status     FormStatus `json:"status"`
-	OpenedAt   *time.Time `json:"opened_at"`
-	ClosedAt   *time.Time `json:"closed_at"`
-	ArchivedAt *time.Time `json:"archived_at"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
+	OwnerID   *uuid.UUID `json:"owner_id"`
+	CreatedBy uuid.UUID  `json:"created_by"`
+	Title     string     `db:"name"         json:"title" validate:"required,max=255"`
+	Status    FormStatus `json:"status"`
+	// @ The version people answer. Null until the first is published.
+	Version *int `json:"version"`
+	// @ Goes up with every save of the draft.
+	DraftRevision int        `json:"draft_revision"`
+	OpenedAt      *time.Time `json:"opened_at"`
+	ClosedAt      *time.Time `json:"closed_at"`
+	ArchivedAt    *time.Time `json:"archived_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 // @ The body of createForm.
@@ -55,53 +59,4 @@ type MoveFormInput struct {
 type FormFilter struct {
 	NamespaceID *uuid.UUID
 	GroupID     *uuid.UUID
-}
-
-// @ A form with its full structure (steps, fields, answers).
-type FullForm struct {
-	Form `json:"form"`
-
-	Steps []FullStep `json:"steps"`
-}
-
-// @ A form with its steps and fields (no answers) — the public answer view.
-type FormAnswerable struct {
-	Form `json:"form"`
-
-	Steps []StepAnswerable `json:"steps"`
-}
-
-// @ A step with its fields and answers.
-type FullStep struct {
-	Step `json:"step"`
-
-	Fields []FullField `json:"fields"`
-}
-
-// @ A step with its fields, without answers.
-type StepAnswerable struct {
-	Step `json:"step"`
-
-	Fields []FieldAnswerable `json:"fields"`
-}
-
-// @ A field with its select configuration, without answers.
-type FieldAnswerable struct {
-	Field              `json:"field"`
-	*FieldSelectConfig `json:"field_select_config,omitempty"`
-}
-
-// @ A field with its answers.
-type FullField struct {
-	Field `json:"field"`
-
-	Answers []FullAnswer `json:"answers"`
-}
-
-// @ An answer with the responder's email.
-type FullAnswer struct {
-	Answer `json:"answer"`
-
-	// @ Responder email.
-	Responder string `json:"responder"`
 }

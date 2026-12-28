@@ -284,16 +284,21 @@ An offer to join an organization, a namespace, a group or a form, for whoever ha
 _Avoid_: adding a member
 
 **Form**:
-A survey made of steps, each with fields.
+Pages of questions that people answer.
 
-**Namespace**:
-Where forms live, with their own members. It belongs to a person or an organization.
+**Draft**:
+A form as its people are editing it, saved as a whole. Nobody else sees it.
 
-**Group**:
-A part of a namespace with its own forms, like one event of a university.
+**Version**:
+What was published from a draft. It never changes, and people answer the newest one.
+_Avoid_: revision, which is the number that goes up with every save of the draft
+
+**Page**, **question**, **option**:
+The parts of a form. Each keeps its ID from one version to the next, and that keeps its answers together.
+_Avoid_: step, field
 
 **Response**:
-One person's answers to a form.
+One person's answers to one version of a form.
 
 ## WSPR
 

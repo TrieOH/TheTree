@@ -48,13 +48,16 @@ info:
     lists the problems it can answer with; a 500 reads `Internal Server
     Error`.
 
-    ## Form model
+    ## Forms
 
-    A form has steps, each step has fields, each field may have a select
-    configuration (when `type` is `select`). The `full` view
-    (`GET /forms/{form_id}/full`) returns the form with steps, fields,
-    and their answers; the `answerable` view returns the same shape
-    without answers, for respondents.
+    A form is edited as one document, its **draft**: pages with their
+    questions, and selects with their options. Publishing makes a
+    **version**, which never changes, and people answer the newest one.
+    Pages, questions and options keep their IDs from one version to the
+    next, so their answers stay together.
+
+    An answer is a JSON value by the question's ID: a string, a number, a
+    boolean, an option's ID, or a list of option IDs.
 
     ## Rate limits
 
@@ -99,12 +102,6 @@ tags:
 
   - name: forms
     description: Form lifecycle, members, and public views
-
-  - name: steps
-    description: Form sections
-
-  - name: fields
-    description: Question definitions, including select configurations
 
   - name: responses
     description: Public form submissions
@@ -207,13 +204,6 @@ components:
     Form: { x-go-type: models.Form }
 
     CreateFormRequest: { x-go-type: models.CreateFormInput }
-
-    Step: { x-go-type: models.Step }
-    FieldType: { x-go-type: models.FieldType }
-    Field: { x-go-type: models.Field }
-    SelectBehaviour: { x-go-type: models.SelectBehaviour }
-    SelectValueType: { x-go-type: models.SelectValueType }
-    FieldSelectConfig: { x-go-type: models.FieldSelectConfig }
 
   parameters:
     Cursor:

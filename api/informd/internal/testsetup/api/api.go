@@ -241,3 +241,47 @@ func (w *API) Joined(place string, role models.Role) uuid.UUID {
 	w.Join(place, who, role)
 	return who
 }
+
+// Form makes and publishes a form with one page of questions, and is its path.
+// Each question needs a key, and gets the rest if it has none.
+func (w *API) Form(questions ...Object) string {
+	w.T.Helper()
+	form := "/forms/" + w.Call("POST", "/forms", Object{"title": "Feedback"}).ID()
+	w.Publish(form, Object{"title": "Page", "questions": Questions(questions...)})
+	return form
+}
+
+// Questions fills in what the questions leave out.
+func Questions(questions ...Object) []Object {
+	for _, q := range questions {
+		for field, value := range (Object{"title": q["key"], "type": "text"}) {
+			if q[field] == nil {
+				q[field] = value
+			}
+		}
+	}
+	return questions
+}
+
+// Publish saves pages as a form's draft, and publishes it.
+func (w *API) Publish(form string, pages ...Object) models.Draft {
+	w.T.Helper()
+	draft := w.Save(form, pages...)
+	w.Call("POST", form+"/publish", nil).Is(http.StatusOK)
+	return draft
+}
+
+// Save saves pages as a form's draft, on top of whatever it has.
+func (w *API) Save(form string, pages ...Object) (draft models.Draft) {
+	w.T.Helper()
+	w.Call("GET", form+"/draft", nil).Into(http.StatusOK, &draft)
+	w.Call("PUT", form+"/draft", Object{"revision": draft.Revision, "pages": pages}).Into(http.StatusOK, &draft)
+	return draft
+}
+
+// Answerable is the form as whoever answers it sees it.
+func (w *API) Answerable(form string) (shown models.AnswerableForm) {
+	w.T.Helper()
+	w.Anyone("GET", form+"/answerable", nil).Into(http.StatusOK, &shown)
+	return shown
+}

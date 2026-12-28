@@ -1,0 +1,154 @@
+package forms
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"uuid"
+
+	"Informd/gen/db"
+	"Informd/gen/errs"
+	"Informd/internal/features/audit_log"
+	"Informd/models"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/fielderr"
+	"github.com/TrieOH/ts/kit/validator"
+)
+
+func (o *Operations) GetDraft(ctx context.Context, formID uuid.UUID) (*models.Draft, error) {
+	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
+	if err != nil {
+		return nil, err
+	}
+	draft, err := o.DB.GetDraft(ctx, formID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.Draft{Revision: draft.DraftRevision, Definition: draft.Draft}, nil
+}
+
+// SaveDraft replaces the whole draft. One made from an older revision is
+// refused, so nobody's work is lost in silence.
+func (o *Operations) SaveDraft(ctx context.Context, formID uuid.UUID, body models.SaveDraftInput) (*models.Draft, error) {
+	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	definition := body.Definition
+	definition.Fill()
+	if problems := definition.Problems(); len(problems) > 0 {
+		return nil, &validator.Error{Fields: problems}
+	}
+	revision, err := o.DB.SaveDraft(ctx, db.SaveDraftParams{ID: formID, Draft: definition, Revision: body.Revision})
+	if err != nil {
+		return nil, err
+	}
+	if revision == nil {
+		return nil, errs.ErrDraftChanged
+	}
+	o.Audit.Observe(ctx, audit_log.Event{Action: models.AuditFormEdited, FormID: &formID, Target: &formID})
+	return &models.Draft{Revision: *revision, Definition: definition}, nil
+}
+
+// PublishForm makes the draft the version people answer. The first one opens
+// the form.
+func (o *Operations) PublishForm(ctx context.Context, caller *idx.Identity, formID uuid.UUID) (*models.Form, error) {
+	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	event := audit_log.Event{Action: models.AuditFormPublished, FormID: &formID, Target: &formID}
+	var form *models.Form
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		form, err = o.DB.LockForm(ctx, formID)
+		if err != nil {
+			return err
+		}
+		if form.Status == models.FormStatusArchived {
+			return &errs.WrongFormStatusError{FormStatus: string(form.Status)}
+		}
+		draft, err := o.DB.GetDraft(ctx, formID)
+		if err != nil {
+			return err
+		}
+		versions, err := o.DB.ListFormVersions(ctx, formID)
+		if err != nil {
+			return err
+		}
+		err = publishable(&draft.Draft, versions)
+		if err != nil {
+			return err
+		}
+		number := len(versions) + 1
+		err = o.DB.CreateFormVersion(ctx, db.CreateFormVersionParams{FormID: formID, Number: number, Definition: draft.Draft, PublishedBy: &caller.Sub.ID})
+		if err != nil {
+			return err
+		}
+		event.After = audit_log.Fields{"version": number}
+		form, err = o.DB.SetFormVersion(ctx, db.SetFormVersionParams{ID: formID, Version: &number})
+		return err
+	})
+	return form, err
+}
+
+// publishable checks a draft against the versions before it, the newest first.
+func publishable(draft *models.Definition, versions []models.FormVersion) error {
+	if len(draft.Questions()) == 0 {
+		return errs.ErrNothingToAsk
+	}
+	if len(versions) > 0 && reflect.DeepEqual(*draft, versions[0].Definition) {
+		return errs.ErrNothingChanged
+	}
+	// A question that kept its ID keeps its answers, so they must still fit.
+	var problems []fielderr.Field
+	for _, version := range versions {
+		before := version.Definition.Questions()
+		for i, page := range draft.Pages {
+			for j := range page.Questions {
+				q := &page.Questions[j]
+				if old := before[q.ID]; old != nil && !old.SameKind(q) {
+					problems = append(problems, fielderr.Field{
+						Field:   fmt.Sprintf("pages[%d].questions[%d].type", i, j),
+						Message: fmt.Sprintf("version %d asked this as another type; make it a new question instead", version.Number),
+					})
+				}
+			}
+		}
+		if len(problems) > 0 {
+			return &validator.Error{Fields: problems}
+		}
+	}
+	return nil
+}
+
+func (o *Operations) ListFormVersions(ctx context.Context, formID uuid.UUID) ([]models.FormVersionSummary, error) {
+	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
+	if err != nil {
+		return nil, err
+	}
+	return o.DB.ListFormVersionSummaries(ctx, formID)
+}
+
+func (o *Operations) GetFormVersion(ctx context.Context, formID uuid.UUID, number int) (*models.FormVersion, error) {
+	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
+	if err != nil {
+		return nil, err
+	}
+	return o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: number})
+}
+
+func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*models.AnswerableForm, error) {
+	form, err := o.DB.GetFormByID(ctx, formID)
+	if err != nil {
+		return nil, err
+	}
+	if form.Status != models.FormStatusOpen || form.Version == nil {
+		return nil, errs.ErrFormNotOpen
+	}
+	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *form.Version})
+	if err != nil {
+		return nil, err
+	}
+	return &models.AnswerableForm{ID: form.ID, Title: form.Title, Version: version.Number, Definition: version.Definition}, nil
+}

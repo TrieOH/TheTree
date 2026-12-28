@@ -1,25 +1,35 @@
 # The responses feature's operations, and the components and problems only
-# they use. api-spec.yml imports the paths; tools/problemgen bundles
-# everything into gen/api-spec.yml.
+# they use.
 paths:
   /forms/{form_id}/responses:
+    get:
+      tags: [responses]
+      operationId: listResponses
+      summary: List a form's responses
+      description: The newest first. For the form's members.
+      parameters:
+        - !path
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json ResponsePage
     post:
       tags: [responses]
       operationId: submitResponse
-      summary: Submit a response
+      summary: Answer a form
       description: |
-        Submits a response to an open form: an optional email plus one
-        answer per field (field answers upsert per response). Public —
-        this is the submission endpoint embedded in the public form
-        flow. Responders are identified by email when provided.
+        Sends the answers to an open form. Send the version you showed, so
+        whoever started before a new one can finish. Public.
       security: []
       parameters: !path
       requestBody: !body SubmitRequest
-      x-problems: [batch-failed, form-not-open, not-found, responder-exists]
+      x-problems: [form-not-open, not-found]
       responses:
-        201: !empty
+        201: !json Response
 
 components:
   schemas:
+    Response: { x-go-type: models.Response }
+    ResponsePage: { x-go-type: models.ResponsePage }
     SubmitRequest: { x-go-type: models.SubmitResponseInput }
-    SubmitAnswer: { x-go-type: models.SubmitAnswer }
