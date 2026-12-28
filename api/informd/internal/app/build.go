@@ -41,7 +41,7 @@ func Build(cfg Config) backend.BuildFunc {
 		srv := server.New(
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
 			fileOps,
-			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people}),
+			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{
 				DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors),

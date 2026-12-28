@@ -25,7 +25,7 @@ func (o *Operations) GetDraft(ctx context.Context, formID uuid.UUID) (*models.Dr
 	if err != nil {
 		return nil, err
 	}
-	return &models.Draft{Revision: draft.DraftRevision, Definition: draft.Draft}, nil
+	return &models.Draft{Revision: draft.DraftRevision, Definition: draft.Draft}, o.Files.Show(ctx, &draft.Draft)
 }
 
 // SaveDraft replaces the whole draft. One made from an older revision is
@@ -37,7 +37,13 @@ func (o *Operations) SaveDraft(ctx context.Context, formID uuid.UUID, body model
 	}
 	definition := body.Definition
 	definition.Fill()
-	if problems := definition.Problems(); len(problems) > 0 {
+	problems := definition.Problems()
+	missing, err := o.Files.Missing(ctx, &definition)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, missing...)
+	if len(problems) > 0 {
 		return nil, &validator.Error{Fields: problems}
 	}
 	revision, err := o.DB.SaveDraft(ctx, db.SaveDraftParams{ID: formID, Draft: definition, Revision: body.Revision})
@@ -48,7 +54,7 @@ func (o *Operations) SaveDraft(ctx context.Context, formID uuid.UUID, body model
 		return nil, errs.ErrDraftChanged
 	}
 	o.edited(ctx, formID, nil)
-	return &models.Draft{Revision: *revision, Definition: definition}, nil
+	return &models.Draft{Revision: *revision, Definition: definition}, o.Files.Show(ctx, &definition)
 }
 
 // PublishForm makes the draft the version people answer. The first one opens
@@ -94,7 +100,7 @@ func (o *Operations) PublishForm(ctx context.Context, caller *idx.Identity, form
 
 // publishable checks a draft against the versions before it, the newest first.
 func publishable(draft *models.Definition, settings models.FormSettings, versions []models.FormVersion) error {
-	if len(draft.Questions()) == 0 {
+	if !draft.Asks() {
 		return errs.ErrNothingToAsk
 	}
 	if len(versions) > 0 && reflect.DeepEqual(*draft, versions[0].Definition) {
@@ -141,7 +147,11 @@ func (o *Operations) GetFormVersion(ctx context.Context, formID uuid.UUID, numbe
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: number})
+	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: number})
+	if err != nil {
+		return nil, err
+	}
+	return version, o.Files.Show(ctx, &version.Definition)
 }
 
 // CheckDraft tries the draft out: nothing is saved.
@@ -166,6 +176,10 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 		return nil, err
 	}
 	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *form.Version})
+	if err != nil {
+		return nil, err
+	}
+	err = o.Files.Show(ctx, &version.Definition)
 	if err != nil {
 		return nil, err
 	}

@@ -49,7 +49,7 @@ func (d *Definition) CheckAnswers(answers Answers) (Way, []fielderr.Field) {
 	clean := make(Answers, len(answers))
 	for id, raw := range answers {
 		q := questions[id]
-		if q == nil {
+		if q == nil || q.Type == QuestionNote {
 			bad(id, "this version of the form has no such question")
 			continue
 		}

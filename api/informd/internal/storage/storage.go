@@ -33,7 +33,10 @@ const Lifetime = 10 * time.Minute
 const (
 	region   = "auto" // R2 has one, and others ignore it
 	unsigned = "UNSIGNED-PAYLOAD"
-	timeout  = 10 * time.Second
+	expires  = "X-Amz-Expires"
+	// imageLifetime is longer: people take their time on a page.
+	imageLifetime = 24 * time.Hour
+	timeout       = 10 * time.Second
 )
 
 type Bucket struct {
@@ -55,7 +58,9 @@ func New(cfg Config) *Bucket {
 }
 
 func (b *Bucket) sign(ctx context.Context, endpoint, method, key string, query url.Values, headers map[string]string) (string, error) {
-	query.Set("X-Amz-Expires", strconv.Itoa(int(Lifetime.Seconds())))
+	if !query.Has(expires) {
+		query.Set(expires, strconv.Itoa(int(Lifetime.Seconds())))
+	}
 	address := strings.TrimRight(endpoint, "/") + "/" + b.Bucket + "/" + key + "?" + query.Encode()
 	req, err := http.NewRequestWithContext(ctx, method, address, http.NoBody)
 	if err != nil {
@@ -93,6 +98,12 @@ func (b *Bucket) DownloadURL(ctx context.Context, key, name string) (string, err
 		"response-content-disposition": {"attachment; filename*=UTF-8''" + url.PathEscape(name)},
 		"response-content-type":        {"application/octet-stream"},
 	}, nil)
+}
+
+// ImageURL is where a browser shows one picture. The type was checked when it
+// was sent, so it's one of a few that can't run anything.
+func (b *Bucket) ImageURL(ctx context.Context, key string) (string, error) {
+	return b.sign(ctx, b.PublicEndpoint, http.MethodGet, key, url.Values{expires: {strconv.Itoa(int(imageLifetime.Seconds()))}}, nil)
 }
 
 // ErrStorage is a storage that didn't do what it was asked.

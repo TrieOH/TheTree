@@ -33,3 +33,27 @@ LIMIT 500;
 -- name: DeleteFile :exec
 DELETE FROM files
 WHERE id = @id AND response_id IS NULL;
+
+-- name: CreateImage :exec
+INSERT INTO images (id, key, content_type, size)
+VALUES (@id, @key, @content_type, @size);
+
+-- name: ListImagesByIDs :many
+-- @returns row
+SELECT id, key FROM images
+WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListUnusedImages :many
+-- @returns row
+SELECT i.id, i.key FROM images i
+WHERE i.created_at < now() - interval '1 day'
+  AND i.id::text NOT IN (
+    SELECT jsonb_path_query(f.draft, '$.pages[*].questions[*].image.id') #>> '{}' FROM forms f
+    UNION
+    SELECT jsonb_path_query(v.definition, '$.pages[*].questions[*].image.id') #>> '{}' FROM form_versions v
+  )
+LIMIT 500;
+
+-- name: DeleteImage :exec
+DELETE FROM images
+WHERE id = @id;

@@ -7,6 +7,7 @@ import (
 	"Informd/gen/db"
 	"Informd/gen/errs"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/files"
 	"Informd/internal/features/tags"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
@@ -20,6 +21,7 @@ type Deps struct {
 	Authz  *authz.Service
 	Audit  *audit_log.Log
 	People *respondents.Service
+	Files  *files.Operations
 }
 
 type Operations struct{ Deps }

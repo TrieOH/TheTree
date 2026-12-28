@@ -131,3 +131,20 @@ type FileDownload struct {
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
+
+// @ A picture next to a question or a note.
+type Image struct {
+	// @ From uploadImage.
+	ID uuid.UUID `json:"id" validate:"required"`
+	// @ What it shows, for who can't see it.
+	Alt string `json:"alt" validate:"max=500" example:"A map of the campus"`
+	// @ Where to load it from, for a day. Leave it out when saving.
+	URL string `json:"url,omitempty"`
+}
+
+// @ The body of uploadImage.
+type UploadImageInput struct {
+	ContentType string `json:"content_type" validate:"required,oneof=image/jpeg image/png image/webp image/gif" example:"image/png"`
+	// @ In bytes, exactly. Up to 10 MB.
+	Size int64 `json:"size" validate:"required,min=1,max=10485760" example:"48213"`
+}

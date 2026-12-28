@@ -30,8 +30,24 @@ paths:
       responses:
         200: !json FileDownload
 
+  /forms/{form_id}/images:
+    post:
+      tags: [files]
+      operationId: uploadImage
+      summary: Send a picture for a form
+      description: |
+        Says where to send one picture. `PUT` it there within 10 minutes, and
+        put its `file_id` as the `id` of a question's or a note's image. For
+        the form's admins.
+      parameters: !path
+      requestBody: !body UploadImageRequest
+      x-problems: [insufficient-role, not-found]
+      responses:
+        201: !json FileUpload
+
 components:
   schemas:
+    UploadImageRequest: { x-go-type: models.UploadImageInput }
     UploadFileRequest: { x-go-type: models.UploadFileInput }
     FileUpload: { x-go-type: models.FileUpload }
     FileDownload: { x-go-type: models.FileDownload }

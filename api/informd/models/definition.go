@@ -52,19 +52,21 @@ const (
 	QuestionRating   QuestionType = "rating"
 	QuestionScale    QuestionType = "scale"
 	QuestionFile     QuestionType = "file"
+	// QuestionNote asks nothing: it's a text or a picture between questions.
+	QuestionNote QuestionType = "note"
 )
 
-// @ A question. Its ID and its options' IDs stay the same between versions,
+// @ A question, or with the type `note` a text or a picture between them. Its ID and its options' IDs stay the same between versions,
 // @ which is what keeps its answers together.
 type Question struct {
 	// @ Leave it out for a new question.
 	ID uuid.UUID `json:"id"`
 	// @ A name for apps to know the question by, unique in the form: small
-	// @ letters, digits and underscores.
-	Key         string       `json:"key"                   validate:"required,max=64"                                                                                                      example:"full_name"`
-	Title       string       `json:"title"                 validate:"required,max=1000"                                                                                                    example:"What is your name?"`
+	// @ letters, digits and underscores. A note needs none.
+	Key         string       `json:"key"                   validate:"max=64"                                                                                                                    example:"full_name"`
+	Title       string       `json:"title"                 validate:"required,max=1000"                                                                                                         example:"What is your name?"`
 	Description *string      `json:"description,omitempty" validate:"omitempty,max=5000"`
-	Type        QuestionType `json:"type"                  validate:"required,oneof=text long_text email cpf phone url integer number boolean date time datetime select rating scale file" example:"text"`
+	Type        QuestionType `json:"type"                  validate:"required,oneof=text long_text email cpf phone url integer number boolean date time datetime select rating scale file note" example:"text"`
 	Required    bool         `json:"required"`
 	Placeholder *string      `json:"placeholder,omitempty" validate:"omitempty,max=255"`
 	Limits      *Limits      `json:"limits,omitempty"`
@@ -76,6 +78,8 @@ type Question struct {
 	Scale *Scale `json:"scale,omitempty" validate:"omitempty,structonly"`
 	// @ What a `file` question takes.
 	Files *FileRules `json:"files,omitempty" validate:"omitempty,structonly"`
+	// @ A picture to show with it.
+	Image *Image `json:"image,omitempty" validate:"omitempty,structonly"`
 	// @ When to ask it. Left out, always.
 	ShowIf *ShowIf `json:"show_if,omitempty" validate:"omitempty,structonly"`
 }
@@ -149,6 +153,9 @@ func (q *Question) fill() {
 		q.ID = uuid.NewV7()
 	}
 	q.Title = strings.TrimSpace(q.Title)
+	if q.Image != nil {
+		q.Image.URL = ""
+	}
 	if q.Select == nil {
 		return
 	}
@@ -210,13 +217,10 @@ func (d *Definition) Problems() []fielderr.Field {
 func (p *problems) question(at string, q *Question) {
 	p.tags(at, q)
 	p.id(at, q.ID)
-	if q.Key != "" && !keyFormat.MatchString(q.Key) {
-		p.bad(at+".key", "use small letters, digits and underscores, and don't start with a digit")
+	p.key(at, q)
+	if q.Image != nil {
+		p.tags(at+".image", q.Image)
 	}
-	if p.keys[q.Key] {
-		p.bad(at+".key", "another question has the key %s", q.Key)
-	}
-	p.keys[q.Key] = true
 	if q.ShowIf != nil {
 		p.tags(at+".show_if", q.ShowIf)
 		for k := range q.ShowIf.Conditions {
@@ -253,6 +257,21 @@ func (p *problems) question(at string, q *Question) {
 	}
 }
 
+func (p *problems) key(at string, q *Question) {
+	switch {
+	case q.Key == "" && q.Type == QuestionNote:
+		return
+	case !keyFormat.MatchString(q.Key):
+		p.bad(at+".key", "use small letters, digits and underscores, and don't start with a digit")
+	case p.keys[q.Key]:
+		p.bad(at+".key", "another question has the key %s", q.Key)
+	}
+	p.keys[q.Key] = true
+	if q.Type == QuestionNote && q.Required {
+		p.bad(at+".required", "a note asks nothing")
+	}
+}
+
 func (p *problems) options(at string, s *Select) {
 	p.tags(at, s)
 	ids := map[string]bool{}
@@ -274,6 +293,24 @@ func (d *Definition) each(do func(at string, q *Question)) {
 			do(fmt.Sprintf("pages[%d].questions[%d]", i, j), &d.Pages[i].Questions[j])
 		}
 	}
+}
+
+// Asks says if there is anything to answer.
+func (d *Definition) Asks() bool {
+	asks := false
+	d.each(func(_ string, q *Question) { asks = asks || q.Type != QuestionNote })
+	return asks
+}
+
+// Images are the pictures it shows, with where each one is.
+func (d *Definition) Images() map[string]*Image {
+	out := map[string]*Image{}
+	d.each(func(at string, q *Question) {
+		if q.Image != nil {
+			out[at+".image"] = q.Image
+		}
+	})
+	return out
 }
 
 // Questions are all of them, by ID.
