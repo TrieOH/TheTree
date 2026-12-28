@@ -103,6 +103,20 @@ paths:
       responses:
         200: !json Form
 
+  /forms/{form_id}/prefill:
+    post:
+      tags: [forms]
+      operationId: prefillForm
+      summary: Make a link with answers in it
+      description: |
+        A link to the form's page that starts with some answers. Whoever
+        opens it can change them. For the form's members.
+      parameters: !path
+      requestBody: !body PrefillRequest
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json PrefilledLink
+
   /forms/{form_id}/duplicate:
     post:
       tags: [forms]
@@ -324,6 +338,8 @@ components:
     SetFormTagsRequest: { x-go-type: models.SetFormTagsInput }
     DuplicateFormRequest: { x-go-type: models.DuplicateFormInput }
     DuplicateFormsRequest: { x-go-type: models.DuplicateFormsInput }
+    PrefillRequest: { x-go-type: models.PrefillInput }
+    PrefilledLink: { x-go-type: models.PrefilledLink }
     Draft: { x-go-type: models.Draft }
     SaveDraftRequest: { x-go-type: models.SaveDraftInput }
     FormVersion: { x-go-type: models.FormVersion }

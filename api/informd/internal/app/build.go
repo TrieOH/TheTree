@@ -46,7 +46,7 @@ func Build(cfg Config) backend.BuildFunc {
 			form_links.New(form_links.Deps{
 				DB: queries, Authz: az, Audit: audit, People: people, Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,
 			}),
-			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps}),
+			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps, AppURL: cfg.AppURL}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{
 				DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors),

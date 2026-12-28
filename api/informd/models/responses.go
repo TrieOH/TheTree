@@ -18,6 +18,8 @@ type Response struct {
 	Email *string `json:"email"`
 	// @ By the question's ID.
 	Answers Answers `json:"answers"`
+	// @ What came with the link, by the hidden field\'s key.
+	Hidden map[string]string `json:"hidden"`
 	// @ Only the day, when the form is anonymous.
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
@@ -60,6 +62,9 @@ type SubmitResponseInput struct {
 	// @ By the question's ID. A select's answer is an option's ID, or a list of
 	// @ them when it takes several.
 	Answers Answers `json:"answers" validate:"required"`
+	// @ What came with the link, by the hidden field\'s key. What the form
+	// @ doesn\'t have is left out.
+	Hidden map[string]string `json:"hidden"`
 }
 
 // ResponseCopy is the job that sends someone what they answered.

@@ -70,5 +70,8 @@ func (d *Definition) Reveals() []fielderr.Field {
 			out = append(out, fielderr.Field{Field: at + ".type", Message: "an anonymous form can't ask for an email, a CPF or a phone number"})
 		}
 	})
+	if len(d.Hidden) > 0 {
+		out = append(out, fielderr.Field{Field: "hidden", Message: "an anonymous form has no hidden fields: a link could say who opened it"})
+	}
 	return out
 }

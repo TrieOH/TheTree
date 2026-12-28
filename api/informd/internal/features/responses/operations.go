@@ -65,7 +65,7 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 	}
 
 	response := db.CreateResponseParams{
-		ID: uuid.NewV7(), At: time.Now(), FormID: formID, Version: version.Number, Answers: way.Answers,
+		ID: uuid.NewV7(), At: time.Now(), FormID: formID, Version: version.Number, Answers: way.Answers, Hidden: version.Definition.HiddenValues(body.Hidden),
 		Email: (*string)(body.Email), Respondent: who, Person: o.People.Person(formID, who), Once: form.Settings.Once,
 	}
 	if form.Settings.Anonymous {

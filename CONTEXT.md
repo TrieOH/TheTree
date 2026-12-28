@@ -303,6 +303,9 @@ _Avoid_: step, field
 **Note**:
 A text or a picture between questions. It asks nothing.
 
+**Hidden field**:
+A value that comes with the link and nobody is asked, like where it was shared. Whoever answers can change it.
+
 **Path**:
 A way out of a page that depends on an answer. It only goes forward.
 

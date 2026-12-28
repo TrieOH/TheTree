@@ -22,6 +22,7 @@ type Deps struct {
 	Audit  *audit_log.Log
 	People *respondents.Service
 	Files  *files.Operations
+	AppURL string
 }
 
 type Operations struct{ Deps }

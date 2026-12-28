@@ -15,7 +15,8 @@ import (
 
 // @ What a form asks: its pages, in order.
 type Definition struct {
-	Pages []FormPage `json:"pages" validate:"max=100"`
+	Pages  []FormPage    `json:"pages"            validate:"max=100"`
+	Hidden []HiddenField `json:"hidden,omitempty" validate:"max=20"`
 }
 
 // @ A page of a form.
@@ -211,6 +212,11 @@ func (d *Definition) Problems() []fielderr.Field {
 			p.question(fmt.Sprintf("%s.questions[%d]", at, j), &page.Questions[j])
 		}
 	}
+	for i, field := range d.Hidden {
+		at := fmt.Sprintf("hidden[%d]", i)
+		p.tags(at, &field)
+		p.key(at, &Question{Key: field.Key})
+	}
 	return p.list
 }
 
@@ -264,7 +270,7 @@ func (p *problems) key(at string, q *Question) {
 	case !keyFormat.MatchString(q.Key):
 		p.bad(at+".key", "use small letters, digits and underscores, and don't start with a digit")
 	case p.keys[q.Key]:
-		p.bad(at+".key", "another question has the key %s", q.Key)
+		p.bad(at+".key", "another question or hidden field has the key %s", q.Key)
 	}
 	p.keys[q.Key] = true
 	if q.Type == QuestionNote && q.Required {

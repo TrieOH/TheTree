@@ -3,8 +3,8 @@
 -- name: CreateResponse :one
 -- @optional
 -- Nothing comes back when the key was used already.
-INSERT INTO responses (id, form_id, version, email, respondent, person, once, answers, idempotency_key, started_at, finished_at)
-VALUES (@id, @form_id, @version, @email, @respondent, @person, @once, @answers, @idempotency_key, @at, @at)
+INSERT INTO responses (id, form_id, version, email, respondent, person, once, answers, hidden, idempotency_key, started_at, finished_at)
+VALUES (@id, @form_id, @version, @email, @respondent, @person, @once, @answers, @hidden, @idempotency_key, @at, @at)
 ON CONFLICT (form_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
 RETURNING *;
 
