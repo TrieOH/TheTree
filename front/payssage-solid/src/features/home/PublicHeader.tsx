@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/solid-router";
-import { Button } from "@trieoh/ui-solid";
+import { Button, buttonVariants } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
-import Sun from "~icons/lucide/sun";
-import Moon from "~icons/lucide/moon";
+import { Brand, ThemeToggle } from "@/shared/ui/Brand";
+import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import Menu from "~icons/lucide/menu";
 
 export function PublicHeader(props: {
@@ -11,6 +11,7 @@ export function PublicHeader(props: {
   examples: () => void;
   webhooks: () => void;
 }) {
+  const { isAuthenticated } = useAuth();
   const [menu, setMenu] = createSignal(false, { name: "menu" });
   return (
     <header
@@ -20,14 +21,7 @@ export function PublicHeader(props: {
       }}
     >
       <div class="container mx-auto flex h-16 items-center justify-between px-5 sm:px-8 md:h-20 xl:max-w-6xl">
-        <Link
-          to="/"
-          onClick={() => setMenu(false)}
-          class="flex items-center gap-2 font-heading text-xl font-semibold tracking-tighter md:text-2xl"
-        >
-          <img alt="" src="/giro.svg" class="size-6 md:size-8" />
-          Payssage
-        </Link>
+        <Brand onClick={() => setMenu(false)} />
         <nav
           onClick={() => setMenu(false)}
           id="navigation"
@@ -56,15 +50,13 @@ export function PublicHeader(props: {
           </Button>
         </nav>
         <div class="flex items-center gap-1 sm:gap-3">
-          <Button
-            size="icon"
-            variant="outline"
-            class="max-sm:size-8 max-sm:border-0"
-            aria-label={props.light ? "Usar tema escuro" : "Usar tema claro"}
-            onClick={props.toggle}
+          <ThemeToggle light={props.light} toggle={props.toggle} />
+          <Link
+            to={isAuthenticated() ? "/admin" : "/auth"}
+            class={buttonVariants({ size: "sm" })}
           >
-            {props.light ? <Moon /> : <Sun />}
-          </Button>
+            {isAuthenticated() ? "Painel" : "Entrar"}
+          </Link>
           <Button
             aria-label="Menu"
             aria-controls="navigation"

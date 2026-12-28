@@ -1,16 +1,10 @@
-import { createSignal, onSettled } from "solid-js";
+import { useCoinMotion } from "@/shared/lib/use-coin-motion";
 import { Button } from "@trieoh/ui-solid";
 import { CoinBackground } from "./CoinBackground";
 import Play from "~icons/lucide/play";
 import Pause from "~icons/lucide/pause";
 export function Hero(props: { light: boolean }) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const [paused, setPaused] = createSignal(reduced.matches, { name: "paused" });
-  onSettled(() => {
-    const sync = () => setPaused(reduced.matches);
-    reduced.addEventListener("change", sync);
-    return () => reduced.removeEventListener("change", sync);
-  });
+  const { paused, toggle } = useCoinMotion();
   return (
     <>
       <CoinBackground light={props.light} paused={paused()} />
@@ -32,7 +26,7 @@ export function Hero(props: { light: boolean }) {
           shape="pill"
           class="absolute right-0 bottom-4 bg-background/95 md:bottom-6"
           aria-label={paused() ? "Retomar animação" : "Pausar animação"}
-          onClick={() => setPaused((v) => !v)}
+          onClick={toggle}
         >
           {paused() ? <Play /> : <Pause />}
         </Button>

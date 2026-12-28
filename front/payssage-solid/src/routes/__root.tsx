@@ -1,6 +1,11 @@
+import type { RouterSession } from "@trieoh/front-core-solid";
 import { OverlayScrollbar } from "@trieoh/ui-solid";
-import { createRootRoute, Link, Outlet } from "@tanstack/solid-router";
-export const Route = createRootRoute({
+import {
+  createRootRouteWithContext,
+  Link,
+  Outlet,
+} from "@tanstack/solid-router";
+export const Route = createRootRouteWithContext<{ session?: RouterSession }>()({
   component: () => (
     <>
       <Outlet />

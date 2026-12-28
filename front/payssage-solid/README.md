@@ -2,7 +2,17 @@
 
 Home em Solid 2 e Tailwind CSS 4 com o tema de `@trieoh/ui-solid`. A aplicação React em `front/payssage` permanece independente.
 
-Na raiz do repositório, execute `bun install` e `bun payssage dev`. Abra http://localhost:3002.
+Na raiz do repositório, execute `bun install` e `bun payssage-solid dev`. Abra http://localhost:3002.
+
+## Autenticação
+
+Copie `.env.example` para `.env`, informe o ID do projeto Payssage no IdentityX e defina `AUTH_SESSION_PASSWORD` com pelo menos 32 caracteres aleatórios. Em produção, configure esse valor como segredo do Worker. Para testar com o IdentityX local, inicie `just run identityx` na raiz do repositório.
+
+Acesse `/auth` para entrar, criar conta ou recuperar a senha. O Worker atende `/auth/bff` e mantém a sessão em cookie HttpOnly. O cadastro consulta os documentos publicados para o projeto. As rotas `/auth/verify` e `/auth/reset` recebem os links de e-mail. Para login social, cadastre a URL de retorno `/auth/$provider/callback` do ambiente no provedor correspondente.
+
+A rota protegida `/admin` mostra a conta e permite sair.
+
+## Terminal
 
 O terminal monta comandos cURL para as rotas do Payssage e mostra exemplos parciais de resposta. Executar o comando copiado pode alterar dados. Para testes, use uma carteira sandbox. A página não solicita credenciais nem envia operações à API. Para testar a navegação, use Ctrl K ou ⌘ K, filtre uma operação e navegue com as setas. Enter leva o foco ao comando e Esc limpa a busca.
 
@@ -15,4 +25,4 @@ O terminal monta comandos cURL para as rotas do Payssage e mostra exemplos parci
 
 Para validar, execute `bun run --filter payssage-solid` com cada um dos scripts `test`, `tsc`, `check` e `build`.
 
-O build gera o site em `dist/client`. Os testes de contrato leem os arquivos `spec.yml` do backend em `api/payssage/internal/features`.
+O build gera o cliente em `dist/client` e o Worker em `dist/payssage_solid`. Os testes de contrato leem os arquivos `spec.yml` do backend em `api/payssage/internal/features`.
