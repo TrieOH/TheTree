@@ -83,7 +83,11 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 	}
 	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
 		created, err := o.DB.CreateResponse(ctx, response)
-		if err != nil || created == nil || len(sent) == 0 {
+		if err != nil || created == nil {
+			return created, err
+		}
+		err = o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: formID, ID: o.People.Unfinished(ctx), Person: response.Person})
+		if err != nil || len(sent) == 0 {
 			return created, err
 		}
 		return created, o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: sent, ResponseID: &created.ID})

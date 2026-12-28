@@ -21,6 +21,7 @@ overrides:
       - { column: "responses.answers", go_type: { import: "Informd/models", type: "Answers" } }
       - { column: "forms.settings", go_type: { import: "Informd/models", type: "FormSettings" } }
       - { column: "responses.respondent", go_type: { import: "Informd/models", type: "Respondent", pointer: true } }
+      - { column: "unfinished.answers", go_type: { import: "Informd/models", type: "Answers" } }
       - { column: "forms.status", go_type: { import: "Informd/models", type: "FormStatus" } }
       - { column: "audit_log.action", go_type: { import: "Informd/models", type: "AuditAction" } }
       - { column: "audit_log.actor_kind", go_type: { import: "Informd/models", type: "AuditActorKind" } }

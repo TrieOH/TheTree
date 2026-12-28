@@ -23,10 +23,11 @@ UPDATE files SET response_id = @response_id
 WHERE id = ANY(@ids::uuid[]) AND response_id IS NULL;
 
 -- name: ListUnusedFiles :many
--- Uploads nobody sent, and files whose response or form is gone.
+-- Uploads nobody sent or saved to send later, and files whose response or form is gone.
 SELECT * FROM files
 WHERE response_id IS NULL
   AND created_at < now() - interval '1 day'
+  AND id::text NOT IN (SELECT jsonb_path_query(u.answers, 'lax $.*[*]') #>> '{}' FROM unfinished u)
 ORDER BY created_at
 LIMIT 500;
 

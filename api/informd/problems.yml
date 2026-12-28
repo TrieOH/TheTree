@@ -62,6 +62,7 @@ components:
 # gen/errs/errs.gen.go, and Mapper answers them.
 x-shared-errors:
   not-found:
+    ErrUnfinishedNotFound: "nothing was saved to go on with"
     ErrFormNotFound: "form not found"
     ErrNamespaceNotFound: "namespace not found"
     ErrVersionNotFound: "this form has no such version"

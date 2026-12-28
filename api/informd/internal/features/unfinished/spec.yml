@@ -1,0 +1,52 @@
+# Saving a form halfway.
+paths:
+  /forms/{form_id}/unfinished:
+    get:
+      tags: [responses]
+      operationId: getUnfinished
+      summary: Go on with a form
+      description: |
+        What was saved, by its `X-Unfinished-Token` or by who is answering.
+        Public.
+      security: []
+      parameters: !path
+      x-problems: [form-not-open, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
+      responses:
+        200: !json UnfinishedForm
+    put:
+      tags: [responses]
+      operationId: saveUnfinished
+      summary: Save a form halfway
+      description: |
+        Keeps the answers so far for 30 days. Nobody who manages the form sees
+        them, and they go when the form is sent. Someone who is signed in or
+        has their own private link finds them on any device. Anyone else
+        needs the token this answers with. Public.
+      security: []
+      parameters: !path
+      requestBody: !body SaveUnfinishedRequest
+      x-problems: [form-not-open, not-found, sign-in-to-answer, link-needed, link-doesnt-work, rate-limited, saved-meanwhile]
+      responses:
+        200: !json UnfinishedForm
+    delete:
+      tags: [responses]
+      operationId: deleteUnfinished
+      summary: Start a form over
+      description: Deletes what was saved. Public.
+      security: []
+      parameters: !path
+      x-problems: [link-doesnt-work]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    UnfinishedForm: { x-go-type: models.UnfinishedForm }
+    SaveUnfinishedRequest: { x-go-type: models.SaveUnfinishedInput }
+
+    SavedMeanwhile:
+      x-problem:
+        status: 409
+        description: "The same person saved on another device at the same moment."
+        constraints: [uniq_unfinished_person]
+        detail: "you saved this form somewhere else at the same moment; try again"

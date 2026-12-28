@@ -22,9 +22,12 @@ import (
 )
 
 // Operations are the public ones that look at who is calling.
-var Operations = []string{"getAnswerableForm", "submitResponse", "checkAnswers", "uploadFile"}
+var Operations = []string{"getAnswerableForm", "submitResponse", "checkAnswers", "uploadFile", "getUnfinished", "saveUnfinished", "deleteUnfinished"}
 
-type linkCtx struct{}
+type (
+	linkCtx       struct{}
+	unfinishedCtx struct{}
+)
 
 // Guard signs in whoever sent a valid token to a public route, and lets
 // everyone else through as nobody. What needs a person says so itself.
@@ -36,6 +39,9 @@ func Guard(signIn func(http.Handler) http.Handler) httpserver.Guard {
 			}
 			if link := r.Header.Get("X-Form-Link"); link != "" {
 				r = r.WithContext(context.WithValue(r.Context(), linkCtx{}, link))
+			}
+			if token := r.Header.Get("X-Unfinished-Token"); token != "" {
+				r = r.WithContext(context.WithValue(r.Context(), unfinishedCtx{}, token))
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -96,10 +102,32 @@ func (s *Service) Of(ctx context.Context, formID uuid.UUID) (who *models.Respond
 	return who, link, nil
 }
 
-// LinkToken is what proves a private link. It's made from its ID, so it isn't
-// kept anywhere.
-func (s *Service) LinkToken(linkID uuid.UUID) string {
-	return linkID.String() + "." + crypto.HashHMACSHA256("form_link|"+linkID.String(), s.Secret)
+// token proves an ID was given by Informd. It's made from the ID, so it isn't
+// kept anywhere. Each kind of thing has its own.
+func (s *Service) token(kind string, id uuid.UUID) string {
+	return id.String() + "." + crypto.HashHMACSHA256(kind+"|"+id.String(), s.Secret)
+}
+
+// proven is the ID in a token, nil when Informd didn't make it.
+func (s *Service) proven(kind, token string) *uuid.UUID {
+	raw, _, _ := strings.Cut(token, ".")
+	id, err := uuid.Parse(raw)
+	if err != nil || !hmac.Equal([]byte(token), []byte(s.token(kind, id))) {
+		return nil
+	}
+	return &id
+}
+
+// LinkToken is what proves a private link.
+func (s *Service) LinkToken(linkID uuid.UUID) string { return s.token("form_link", linkID) }
+
+// UnfinishedToken is what finds saved answers again.
+func (s *Service) UnfinishedToken(id uuid.UUID) string { return s.token("unfinished", id) }
+
+// Unfinished is the ID of the saved answers in the request, nil without them.
+func (s *Service) Unfinished(ctx context.Context) *uuid.UUID {
+	token, _ := ctx.Value(unfinishedCtx{}).(string)
+	return s.proven("unfinished", token)
 }
 
 // link is the private link in the request, nil without one. One that was
@@ -110,12 +138,11 @@ func (s *Service) link(ctx context.Context, formID uuid.UUID) (*models.FormLink,
 	if token == "" {
 		return nil, nil //nolint:nilnil // most people have none
 	}
-	raw, _, _ := strings.Cut(token, ".")
-	id, err := uuid.Parse(raw)
-	if err != nil || !hmac.Equal([]byte(token), []byte(s.LinkToken(id))) {
+	id := s.proven("form_link", token)
+	if id == nil {
 		return nil, errs.ErrLinkDoesntWork
 	}
-	link, err := s.DB.GetFormLink(ctx, id)
+	link, err := s.DB.GetFormLink(ctx, *id)
 	if errors.Is(err, errs.ErrFormLinkNotFound) {
 		return nil, errs.ErrLinkDoesntWork
 	}

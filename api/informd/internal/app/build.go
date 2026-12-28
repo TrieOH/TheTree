@@ -19,6 +19,7 @@ import (
 	"Informd/internal/features/organizations"
 	"Informd/internal/features/responses"
 	"Informd/internal/features/tags"
+	"Informd/internal/features/unfinished"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/internal/storage"
@@ -56,6 +57,7 @@ func Build(cfg Config) backend.BuildFunc {
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
 			responses.New(responses.Deps{DB: queries, Authz: az, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),
+			unfinished.New(unfinished.Deps{DB: queries, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
 		)
 
 		err := d.Jobs.Start(srv, audit)
