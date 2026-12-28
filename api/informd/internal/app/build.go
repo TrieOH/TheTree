@@ -20,6 +20,7 @@ import (
 	"Informd/internal/features/invitations"
 	"Informd/internal/features/members"
 	"Informd/internal/features/namespaces"
+	"Informd/internal/features/notifications"
 	"Informd/internal/features/organizations"
 	"Informd/internal/features/reports"
 	"Informd/internal/features/responses"
@@ -79,9 +80,12 @@ func Build(cfg Config) backend.BuildFunc {
 			}),
 			members.New(members.Deps{DB: queries, Authz: az, Audit: audit}),
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
+			notifications.New(notifications.Deps{
+				DB: queries, Authz: az, Accounts: identityx.NewAccounts(d.IDX.Client.Actors), Email: d.Email, Queue: queued.NewQueue(d.Jobs), AppURL: cfg.AppURL, StaffEmail: cfg.StaffEmail,
+			}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
 			reports.New(reports.Deps{
-				DB: queries, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors), Queue: queued.NewQueue(d.Jobs), Email: d.Email,
+				DB: queries, Audit: audit, Queue: queued.NewQueue(d.Jobs), Email: d.Email,
 				Limit: respondents.NewReportLimit(), AppURL: cfg.AppURL, Staff: cfg.StaffIDs, StaffEmail: cfg.StaffEmail,
 			}),
 			responseOps,

@@ -5,6 +5,7 @@ package reports
 import (
 	"context"
 	"slices"
+	"time"
 	"uuid"
 
 	"Informd/gen/db"
@@ -15,19 +16,17 @@ import (
 	"Informd/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/httpserver"
 )
 
 type Deps struct {
-	DB       *db.DB
-	Audit    *audit_log.Log
-	Accounts identityx.Accounts
-	Queue    *jobs.Queue
-	Email    email.Sender
-	Limit    *respondents.Limit
-	AppURL   string
+	DB     *db.DB
+	Audit  *audit_log.Log
+	Queue  *jobs.Queue
+	Email  email.Sender
+	Limit  *respondents.Limit
+	AppURL string
 	// Staff are the accounts that can block forms, and StaffEmail is who hears
 	// of a report.
 	Staff      []uuid.UUID
@@ -96,10 +95,12 @@ func (o *Operations) setBlock(ctx context.Context, caller *idx.Identity, formID 
 	}
 	event := audit_log.Event{Action: action, FormID: &formID, Target: &formID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		_, err := o.DB.SetFormBlock(ctx, db.SetFormBlockParams{ID: formID, Reason: reason})
+		form, err := o.DB.SetFormBlock(ctx, db.SetFormBlockParams{ID: formID, Reason: reason})
 		if err != nil || reason == nil {
 			return err
 		}
-		return o.Queue.ReportBlocked(ctx, models.FormBlocked{FormID: formID})
+		return o.Queue.NotificationPlace(ctx, models.PlaceNotice{Place: models.AtForm(formID),
+			Kind: models.NotificationFormBlocked, ReferenceID: formID, Occasion: form.BlockedAt.UTC().Format(time.DateTime),
+			Details: models.NotificationDetails{Name: form.Title, Reason: *reason}})
 	})
 }

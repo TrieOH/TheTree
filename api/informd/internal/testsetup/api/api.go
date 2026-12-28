@@ -103,8 +103,10 @@ func AddressOf(who uuid.UUID) string { return who.String() + "@people.test" }
 func (w *API) people() *idx.Client {
 	w.T.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /projects/{project}/actors/{actor}", func(rw http.ResponseWriter, r *http.Request) {
-		who, err := uuid.Parse(r.PathValue("actor"))
+	person := func(rw http.ResponseWriter, r *http.Request) {
+		// By ID, or by the address AddressOf makes.
+		id, _, _ := strings.Cut(r.PathValue("actor"), "@")
+		who, err := uuid.Parse(id)
 		if err != nil {
 			rw.WriteHeader(http.StatusNotFound)
 			return
@@ -115,7 +117,8 @@ func (w *API) people() *idx.Client {
 		}
 		rw.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(rw).Encode(actor)
-	})
+	}
+	mux.HandleFunc("GET /projects/{project}/actors/{actor}", person)
 	srv := httptest.NewServer(mux)
 	w.T.Cleanup(srv.Close)
 	client, err := idx.NewClient(idx.Config{BaseURL: srv.URL, APIKey: "key", ProjectID: uuid.NewV7()})

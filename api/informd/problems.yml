@@ -131,6 +131,7 @@ x-shared-errors:
     ErrFormSessionNotFound: "form session not found"
     ErrWebhookNotFound: "webhook not found"
     ErrDeliveryNotFound: "webhook delivery not found, or it was deleted after 30 days"
+    ErrNotificationNotFound: "notification not found"
   validation:
     ErrSessionNeedsUser: "this form takes one response from each person, so the session has to say who the user is"
     ErrKeyNeedsPlace: "an app key has nothing of its own: say where, with organization_id, namespace_id or group_id"

@@ -43,8 +43,3 @@ type FormReported struct {
 	ReportID uuid.UUID `json:"report_id"`
 	FormID   uuid.UUID `json:"form_id"`
 }
-
-// FormBlocked is the job that tells whoever made a form that it was blocked.
-type FormBlocked struct {
-	FormID uuid.UUID `json:"form_id"`
-}

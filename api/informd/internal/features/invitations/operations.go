@@ -12,6 +12,7 @@ import (
 	"Informd/gen/errs"
 	"Informd/gen/jobs"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/notifications"
 	"Informd/internal/rules/authz"
 	"Informd/models"
 
@@ -146,7 +147,7 @@ func (o *Operations) AcceptInvitation(ctx context.Context, caller *idx.Identity,
 	}
 	at := invitation.Place()
 	event := new(audit_log.At(at, audit_log.Event{Action: models.AuditMemberJoined, Target: &caller.Sub.ID, After: audit_log.Fields{"role": invitation.Role}}))
-	return o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
 		err := o.DB.AnswerInvitation(ctx, db.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
 		if err != nil {
 			return err
@@ -156,6 +157,12 @@ func (o *Operations) AcceptInvitation(ctx context.Context, caller *idx.Identity,
 			UserID: caller.Sub.ID, Role: invitation.Role, AddedBy: &invitation.InvitedBy,
 		})
 	})
+	if err != nil {
+		return err
+	}
+	notifications.Queued(ctx, o.Queue.NotificationPerson(ctx, models.PersonNotice{UserID: invitation.InvitedBy,
+		Kind: models.NotificationInvitationAccepted, ReferenceID: invitation.ID, Details: models.NotificationDetails{Name: invitation.PlaceName}}))
+	return nil
 }
 
 func (o *Operations) DeclineInvitation(ctx context.Context, caller *idx.Identity, invitationID uuid.UUID) error {

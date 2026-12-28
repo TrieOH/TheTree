@@ -16,6 +16,7 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/internal/features/notifications"
 	"Informd/models"
 
 	"github.com/TrieOH/ts/kit/jobs"
@@ -62,9 +63,27 @@ func (o *Operations) unsent(ctx context.Context, webhookID *uuid.UUID, before ti
 	}
 }
 
-// GiveUp is what happens when the tries of a delivery run out.
+// GiveUp is what happens when the tries of a delivery run out: it failed, and
+// the place's admins hear of it.
 func (o *Operations) GiveUp(ctx context.Context, args models.WebhookDeliveryJob) error {
-	return o.DB.FailDelivery(ctx, args.DeliveryID)
+	delivery, err := o.DB.GetDelivery(ctx, args.DeliveryID)
+	if errors.Is(err, errs.ErrDeliveryNotFound) {
+		return nil
+	}
+	if err != nil || delivery.Status != models.DeliveryPending {
+		return err
+	}
+	webhook, err := o.DB.GetWebhook(ctx, delivery.WebhookID)
+	if err != nil {
+		return err
+	}
+	err = o.DB.FailDelivery(ctx, delivery.ID)
+	if err != nil {
+		return err
+	}
+	notifications.Queued(ctx, o.Events.Queue.NotificationPlace(ctx, models.PlaceNotice{Place: webhook.Place(),
+		Kind: models.NotificationWebhookFailing, ReferenceID: webhook.ID, Occasion: notifications.Today(), Details: models.NotificationDetails{Name: webhook.Name}}))
+	return nil
 }
 
 // Deliver sends one. An error has the job try again later.

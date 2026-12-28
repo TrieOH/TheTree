@@ -9,6 +9,7 @@ import (
 	"Informd/gen/errs"
 	"Informd/models"
 
+	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/jobs"
 )
@@ -30,6 +31,10 @@ func (o *Operations) SendInvitation(ctx context.Context, args models.InvitationE
 	if invitation.Status != models.InvitationPending {
 		return nil
 	}
+	err = o.tellAccount(ctx, invitation)
+	if err != nil {
+		return err
+	}
 	place := kind(invitation.Place()) + " " + strings.Join(strings.Fields(invitation.PlaceName), " ") // on one line, for the subject
 	role := "a member"
 	if invitation.Role == models.RoleAdmin {
@@ -42,6 +47,20 @@ func (o *Operations) SendInvitation(ctx context.Context, args models.InvitationE
 		return err
 	}
 	return o.Email.Send(ctx, email.Message{To: []string{invitation.Email}, Subject: "You're invited to " + place, Body: body, HTML: true})
+}
+
+// tellAccount shows an invitation in the app too, to someone who already has
+// an account with that address.
+func (o *Operations) tellAccount(ctx context.Context, invitation *models.Invitation) error {
+	actor, err := o.Accounts.GetByEmail(ctx, invitation.Email)
+	if errors.Is(err, identityx.ErrNoAccount) {
+		return nil
+	}
+	if err != nil || identityx.VerifiedEmail(actor) != invitation.Email {
+		return err
+	}
+	return o.Queue.NotificationPerson(ctx, models.PersonNotice{UserID: actor.ID,
+		Kind: models.NotificationInvitation, ReferenceID: invitation.ID, Details: models.NotificationDetails{Name: invitation.PlaceName}})
 }
 
 func kind(at models.Place) string {

@@ -66,11 +66,24 @@ func (s *Service) At(ctx context.Context, place models.Place, minRole models.Rol
 	if caller.Key != nil {
 		return caller, s.keyAt(ctx, caller.Key, place, minRole)
 	}
-	roles, err := s.db.ListRolesAt(ctx, db.ListRolesAtParams{
-		OrganizationID: place.OrganizationID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, FormID: place.FormID, UserID: caller.ID,
-	})
+	best, err := s.RoleOf(ctx, place, caller.ID)
 	if err != nil {
 		return nil, err
+	}
+	if best == "" {
+		return nil, notFound(place)
+	}
+	return caller, libauthz.AtLeast(best, minRole)
+}
+
+// RoleOf is the highest role someone has in a place, there or in anything
+// around it, and empty when they have none.
+func (s *Service) RoleOf(ctx context.Context, place models.Place, userID uuid.UUID) (models.Role, error) {
+	roles, err := s.db.ListRolesAt(ctx, db.ListRolesAtParams{
+		OrganizationID: place.OrganizationID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, FormID: place.FormID, UserID: userID,
+	})
+	if err != nil {
+		return "", err
 	}
 	var best models.Role
 	for _, role := range roles {
@@ -78,10 +91,7 @@ func (s *Service) At(ctx context.Context, place models.Place, minRole models.Rol
 			best = role
 		}
 	}
-	if best == "" {
-		return nil, notFound(place)
-	}
-	return caller, libauthz.AtLeast(best, minRole)
+	return best, nil
 }
 
 // keyAt lets a key do what an admin does, in its own place and in what is

@@ -161,6 +161,9 @@ tags:
   - name: responses
     description: Public form submissions
 
+  - name: notifications
+    description: What you should know about your forms
+
   - name: audit
     description: Who did what, to what and when
 
