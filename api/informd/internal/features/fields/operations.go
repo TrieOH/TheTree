@@ -1,13 +1,14 @@
 package fields
 
 import (
-	"Informd/gen/db"
-	"Informd/gen/errs"
-	"Informd/internal/authz"
-	"Informd/models"
 	"context"
 	"encoding/json"
 	"uuid"
+
+	"Informd/gen/db"
+	"Informd/gen/errs"
+	"Informd/internal/rules/authz"
+	"Informd/models"
 
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/TrieOH/ts/kit/xslices"
