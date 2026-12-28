@@ -25,7 +25,7 @@ Write commands that stop at the first error and show progress as they run. Run a
 
 ## Testing
 
-Go tests run on a real Postgres, seeded with the backend's `internal/testseed`. Copy the style of `api/identityx/internal/features/authn/register_tos_test.go`. Mock only what's outside the backend, with Mockio; don't hand-write fakes.
+Go tests run on a real Postgres, seeded with the backend's `internal/testsetup`. Copy the style of `api/identityx/internal/features/authn/register_tos_test.go`. Mock only what's outside the backend, with Mockio; don't hand-write fakes.
 
 ## Commits & Hooks
 

@@ -125,7 +125,7 @@ If `ts gen` can't match an operation, it names it and the reason. Then write tha
 
 ### Test it
 
-Tests sit next to the code they test, and run on a real Postgres that starts empty: `testseed.New(t)` gives you one, with helpers to add the rows you need. `internal/features/authn/register_tos_test.go` is a good one to copy from. For something outside the API, like the mail server, use a Mockio mock, never a fake written by hand.
+Tests sit next to the code they test, and run on a real Postgres that starts empty: `testsetup.New(t)` gives you one, with helpers to add the rows you need. `internal/features/authn/register_tos_test.go` is a good one to copy from. For something outside the API, like the mail server, use a Mockio mock, never a fake written by hand.
 
 ```sh
 just test identityx       # only what needs no database
@@ -187,7 +187,7 @@ You can skip this section on your first change. An error that carries data is de
 
 The operation returns `&errs.IntentStatusError{Action: "refunded", IntentStatus: "pending"}`. A member with `format: uuid` becomes a `uuid.UUID` field.
 
-Write an error by hand only when the spec can't express it. Put it in `models/errors.go` and map it in the API's `Problem` switch in `internal/app/errmap`. That covers two cases:
+Write an error by hand only when the spec can't express it. Put it in `models/errors.go` and map it in the API's `Problem` switch in `internal/app/problems.go`. That covers two cases:
 
 - one error that answers several problems
 - a detail that depends on something other than the members

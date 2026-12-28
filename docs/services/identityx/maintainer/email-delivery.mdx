@@ -12,7 +12,7 @@ IdentityX sends three emails:
 | `reset` | Someone asks to reset their password | Yes, to set a new password |
 | `tos` | A project creates or changes its terms of service | No |
 
-The code is in `internal/emails`. The templates a project saves are in the `email_templates` feature.
+The code is in the `emails` feature, with the templates a project saves.
 
 ## From request to inbox
 
@@ -32,7 +32,7 @@ The API responds before the email is sent, so a slow mail server doesn't delay a
 
 ## Templates
 
-Every kind has a built-in subject in `internal/emails/emails.go` and a built-in body in the `assets` package. A project can save its own version of any kind with `PUT /projects/{project_id}/email-templates/{kind}`. When a job sends an email, it uses the project's version if there is one, and the built-in one if not. Platform actors, the people who use IdentityX itself, always get the built-in one.
+Every kind has a built-in subject in `internal/features/emails/emails.go` and a built-in body in the `assets` package. A project can save its own version of any kind with `PUT /projects/{project_id}/email-templates/{kind}`. When a job sends an email, it uses the project's version if there is one, and the built-in one if not. Platform actors, the people who use IdentityX itself, always get the built-in one.
 
 Templates are Go `html/template` text, for the subject and for the body. They can use:
 
@@ -79,8 +79,8 @@ Locally, emails go to Mailpit at `localhost:8025` and are not sent on.
 
 ## When an email doesn't arrive
 
-1. Search the logs for the job's kind, `auth_email.send` or `tos_update_email.send`.
-2. A failed send is logged as `failed to send auth email`, with the kind and the address. Look at SMTP first.
+1. Search the logs for the job's kind, like `auth_email.send` or `legal_notice.send`.
+2. A failed send is logged as `failed to send email`, with the kind and the address. Look at SMTP first.
 3. A template that can't be read or rendered has no line of its own. It shows in the job's `job failed, retrying` line, then `job given up` about 3 hours later. Fix the project's template, or delete it with `DELETE /projects/{project_id}/email-templates/{kind}` so the built-in one is used. Emails for that project and kind fail until then.
 4. A retry sends the same link, which lasts 10 minutes. If the email arrived late, the link may already have expired, and the person needs to ask for a new one.
 5. For `tos`, every failed address is logged and skipped, and the rest are still sent.

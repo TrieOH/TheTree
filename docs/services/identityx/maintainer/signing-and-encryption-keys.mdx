@@ -10,7 +10,7 @@ The `crypto_keys` table can also hold older rows of type `encryption`. IdentityX
 
 Private keys never reach the database in the clear. The vault in `lib/go/crypto` seals each one with the master key, `ENCRYPTION_KEY`, before it is stored.
 
-Only `internal/keys` creates, rotates or retires a key.
+Only `internal/features/keys` creates, rotates or retires a key.
 
 ## The life of a key
 
@@ -31,8 +31,8 @@ Nothing in the code sets `revoked`. It is for a key that must stop working at on
 | --- | --- |
 | Boot | `EnsureAll` runs before the API takes traffic. Then `CheckMasterKey` opens the platform's signing key, so a wrong `ENCRYPTION_KEY` fails the boot. |
 | A project is created | `Ensure` gives the new project its keys, in the same transaction. |
-| On a schedule | The `keys.rotate` job runs `EnsureAll`. On Cloudflare the Worker's cron starts it every day at 03:00 UTC. Locally it runs every `ROTATE_KEYS_JOB_DURATION`. |
-| Signing with an expired key | When a scope's active signing key has expired, `tokens.Manager.Mint` calls `Ensure` on that scope before signing. If rotation fails, `Mint` signs nothing and returns an unmapped error, so the API logs the cause and answers `500`. |
+| On a schedule | The `keys.rotate` job runs `EnsureAll`. On Cloudflare the Worker's cron starts it every day at 03:00 UTC. Locally it runs once at start, and then every 24 hours. |
+| Signing with an expired key | When a scope's active signing key has expired, `sessions.Manager.Mint` calls `Ensure` on that scope before signing. If rotation fails, `Mint` signs nothing and returns an unmapped error, so the API logs the cause and answers `500`. |
 
 `Ensure` checks one scope; `EnsureAll` runs the same three checks across the platform and every project:
 
@@ -58,9 +58,9 @@ The Worker caches the JWKS so the other APIs don't wake the container to check a
 
 Each copy is kept per `project_id`. The Worker drops every other part of the query string, so no other query can wake the container.
 
-Whenever `Ensure` or `EnsureAll` creates, rotates or retires a key (including single-scope `Ensure` runs that only retire keys past their grace period), `internal/keys` sends a `jwks.changed` job (see [Background jobs](/services/identityx/docs/background-jobs)). The Worker catches the job and deletes the KV copies, so once the 5-minute edge cache expires or misses, the next fetch reads the new keys. Creating a project also clears the KV copies.
+Whenever `Ensure` or `EnsureAll` creates, rotates or retires a key (including single-scope `Ensure` runs that only retire keys past their grace period), `internal/features/keys` sends a `jwks.changed` message (see [Background jobs](/services/identityx/docs/background-jobs)). The Worker catches it and deletes the KV copies, so once the 5-minute edge cache expires or misses, the next fetch reads the new keys. Creating a project also clears the KV copies.
 
-The jobs start before the boot runs `EnsureAll`, so a key the boot creates is announced too. A failed announcement is logged as an error (`could not announce a JWKS change; the Worker's cached JWKS is stale`), because the KV copy then stays old for up to 7 days until cleared by hand; see [Edge Worker and cache](/services/identityx/docs/edge-worker-and-cache#the-jwks-cache).
+A key the boot creates is announced too. A failed announcement is logged as an error (`could not announce a JWKS change; the Worker's cached JWKS is stale`), because the KV copy then stays old for up to 7 days until cleared by hand; see [Edge Worker and cache](/services/identityx/docs/edge-worker-and-cache#the-jwks-cache).
 
 <Callout type="warning" title="The first 5 minutes after a rotation">After a rotation, the edge cache can still serve the old list for up to 5 minutes. During that time another API that meets the new key's id fetches again, gets the old list, and refuses the token. This is a known delay, and it ends when the edge copy expires.</Callout>
 
@@ -69,9 +69,9 @@ The jobs start before the boot runs `EnsureAll`, so a key the boot creates is an
 | Variable | Production | What it sets |
 | --- | --- | --- |
 | `IDENTITY_X_KEY_LIFETIME` | `168h` | How long a new key lives |
-| `ROTATE_KEYS_JOB_DURATION` | `24h` | How early rotation starts, and how often the job runs locally |
+| `ROTATE_KEYS_JOB_DURATION` | `24h` | How early rotation starts |
 | `REFRESH_TOKEN_LIFETIME` | `168h` | How long a key stays `retiring` |
 
 Keep `ROTATE_KEYS_JOB_DURATION` positive and shorter than `IDENTITY_X_KEY_LIFETIME`: the boot refuses any value equal to or longer than the key lifetime, because every run would rotate every key.
 
-On Cloudflare the job runs when the cron in `cloudflare/wrangler.jsonc` says (`0 3 * * *`, once a day), whatever `ROTATE_KEYS_JOB_DURATION` is. Keep `ROTATE_KEYS_JOB_DURATION` at `24h` or more there so the daily cron rotates each key ahead of time instead of waiting for `Mint` to rotate it on demand during live traffic (which exposes new tokens to the 5-minute edge cache window).
+The job runs once a day, whatever `ROTATE_KEYS_JOB_DURATION` is. Keep `ROTATE_KEYS_JOB_DURATION` at `24h` or more so the daily run rotates each key ahead of time instead of waiting for `Mint` to rotate it on demand during live traffic (which exposes new tokens to the 5-minute edge cache window).

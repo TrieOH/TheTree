@@ -1,65 +1,79 @@
 # Jobs, caching and telemetry
 
 - **Order:** 7
-- **Summary:** Work that runs after the response, responses the edge may cache, and what every backend records without asking.
+- **Summary:** Work that runs after the response, what is kept in memory and at the edge, and what every backend records without asking.
 
-None of these three need much code in a backend. Each one is a small API in `lib/go`, plus a line or two in the spec or in `Build`.
+None of these three need much code in a backend. Each one is a small API in the kit, plus a line or two in the spec or in `Build`.
 
 ## Background jobs
 
-A job is work that shouldn't hold up the response, like delivering a webhook. `lib/jobs` describes the work, and a **carrier** moves it. The backend's code never knows which carrier is in use (ADR-0011, ADR-0023).
-
-### A job is a value with a kind
+A job is work that shouldn't hold up the response, like delivering a webhook, or work that runs on a schedule. Each feature lists its own, in its `jobs.go` (ADR-0055):
 
 ```go
-// api/payssage/internal/features/webhooks/jobs/deliver.go
-type DeliverWebhookArgs struct {
-	DeliveryID uuid.UUID `json:"delivery_id"`
-}
-
-func (DeliverWebhookArgs) Kind() string { return "webhook.deliver" }
-```
-
-A job's arguments are turned into JSON, so keep them small: IDs, not payloads. The job loads fresh data when it runs.
-
-### Registering and enqueueing
-
-Each backend declares its jobs in one place, `internal/jobs`. A short handler lives there too, as a method of its `Deps`, like Univents' `expirePurchase`. A longer one can live in its feature:
-
-```go
-// api/payssage/internal/jobs/jobs.go
-func Registry(d Deps) *libjobs.Registry {
-	reg := libjobs.NewRegistry()
-	libjobs.Register(reg, d.Webhooks.Deliver, libjobs.GiveUpWith(webhooks.FailDelivery))
-	// ...
-	return reg
+// api/payssage/internal/features/webhook_deliveries/deliver.go
+func (o *Operations) Jobs() jobs.List {
+	return jobs.List{
+		jobs.On("webhook.deliver", o.Deliver, jobs.GiveUp(o.Fail)),
+		jobs.Every(redriveEvery, "webhook.redrive", o.Redrive),
+	}
 }
 ```
 
-`Build` hands the registry to the jobs module, and features get `d.Jobs` in their `Deps` to enqueue with:
+- **`On`** runs when code queues it. `GiveUp` is what happens when its retries run out.
+- **`Every`** and **`Daily`** run by themselves.
+
+The name is written out because it's in the queue. Renaming a function changes nothing, but a job that is waiting under an old name is lost.
+
+`just ts jobs` lists every job of a backend with its schedule, and `just ts add job` writes a new one. A job that involves several features, like erasing what was deleted 30 days ago, goes in `internal/jobs`.
+
+### Queueing one
+
+`just gen` writes a typed call for each job in `gen/jobs`. A feature gets it as `Queue` in its `Deps`:
+
+```go
+// api/payssage/internal/features/webhook_events/events.go
+err := e.Queue.WebhookDeliver(ctx, models.WebhookDeliveryJob{DeliveryID: id})
+```
+
+What a job takes is an ID or a type from `models`. It's turned into JSON, so keep it small: IDs, not payloads. The job loads fresh data when it runs.
+
+Inside a transaction, the job leaves only after the commit. A rollback drops it.
+
+### The job manager
+
+`Build` hands every list over once, and a new job never touches it:
 
 ```go
 // api/payssage/internal/app/build.go
-d.Jobs.Serve(jobs.Registry(jobs.Deps{ /* ... */ Payments: payments }), jobs.Periodic()...)
+err = d.Jobs.Start(srv, jobs.NewEraser(jobs.Deps{ /* ... */ }), auditLog)
 ```
 
-```go
-// api/payssage/internal/events/events.go
-err := e.Jobs.Enqueue(ctx, jobs.DeliverWebhookArgs{DeliveryID: id})
-```
-
-If the jobs module is listed but `Serve` never runs, the boot fails. Otherwise every job would be dropped without anyone noticing.
+`srv` is the server that `just gen` writes. It has the jobs of every feature. If the jobs module is listed but `Start` never runs, the boot fails.
 
 ### Carriers
 
-The jobs module picks a carrier from `JOBS_URL`:
+The manager picks a carrier from `JOBS_URL`:
 
 | `JOBS_URL` | Carrier | Where |
 | --- | --- | --- |
 | empty | `jobs/inprocess`: a worker pool and timers inside the process | Locally |
 | set | `jobs/httpjobs`: the job is POSTed to the API Worker, which puts it on a Cloudflare Queue and later delivers it back to the container's `/_jobs` | Production |
 
-With either carrier, `lib/jobs` decides what happens to a job that fails: retry after a backoff, or give up and run its give-up function. The carrier only applies that decision. Locally, periodic jobs run on timers in-process. On Cloudflare, the Worker's cron triggers fire them. The two schedules have to stay in step.
+With either carrier, `kit/jobs` decides what happens to a job that fails: retry after a backoff, or give up. The carrier only applies that decision.
+
+A feature says how often a job runs, and the deploy says at what time. On Cloudflare, `SCHEDULE` in the Worker says how often each cron is, like `"24h"`, and the container starts the jobs with that interval. The Worker knows no job names. `just ts doctor` fails when a job has an interval that no cron covers.
+
+## Caching in memory
+
+A query whose answer rarely changes can be kept in memory (ADR-0056). One line above it says for how long and under what name, and one line above each write says what it drops:
+
+```sql
+-- api/identityx/db/queries/crypto_keys.sql
+-- @cache 5m SigningKeys
+-- @purge SigningKeys
+```
+
+Calling the query is the same as before. `just ts cache` lists every name, what keeps it and what drops it. The other instances don't hear of a purge, so the time is how long an old answer may live. Don't cache what decides about money or stock.
 
 ## Caching at the edge
 
@@ -70,7 +84,7 @@ Every response is `private, no-store` by default. A public GET can opt in to bei
 x-cache: shared
 ```
 
-The response then has to say what it contains, and any write that changes that data has to say what it made stale. Both are lines in the spec too, with the names in the backend's `internal/cachetags`:
+The response then has to say what it contains, and any write that changes that data has to say what it made stale. Both are lines in the spec too, and `just gen` writes the names in `gen/cachetags`:
 
 ```yaml
 # api/univents/internal/features/editions/spec.yml

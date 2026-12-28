@@ -29,9 +29,11 @@ Every API has the same layout. Using `api/identityx`:
 | `api-spec.yml` | The shared part of the OpenAPI spec. `just gen` adds each feature's `spec.yml` paths to it. |
 | `problems.yml` | The errors only this API returns |
 | `cmd/identityx/` | `main`, the entry point |
-| `internal/app/` | Startup: wiring, auth middleware, and the error mapper |
-| `internal/config/` | The env vars this API reads |
+| `internal/app/` | Startup: the env vars this API reads (`config.go`), wiring, auth middleware, and the error mapper |
 | `internal/features/<name>/` | One folder per feature, such as `projects` or `api_keys` |
+| `internal/rules/<name>/` | Whether something may happen, such as `authz`. A rule never changes anything. |
+| `internal/jobs/` | Jobs that involve several features, such as erasing deleted data |
+| `internal/testsetup/` | For tests only: a database, and people and projects to put in it |
 | `db/migrations/`, `db/queries/` | SQL. sqlc turns the queries into Go. |
 | `models/` | Go types the features share |
 | `gen/` | Everything `just gen` writes: the bundled spec, the server and its handlers, the DB, the problems and the named errors. Never committed, never edited. |
@@ -44,6 +46,7 @@ A feature folder, using `internal/features/projects`:
 | --- | --- |
 | `spec.yml` | The routes this feature serves, and the types and errors only it uses |
 | `operations.go` | The logic: `Deps`, `Operations`, `New` and every operation. It calls the queries on the generated `db.DB`. |
+| `jobs.go` | The work this feature does after a response or on a schedule, when it has any |
 
 To find the code for a route, find the route in a feature's `spec.yml`. The operation is right next to it.
 

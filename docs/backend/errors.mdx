@@ -111,7 +111,7 @@ func (e *UnsupportedProviderError) Error() string {
 return "", &errs.UnsupportedProviderError{Provider: s}
 ```
 
-The mapper answers generated typed errors on its own. Only an error the spec can't express needs code by hand, like one Go error that becomes different problems depending on its fields. That goes in a small switch that `main` passes to the mapper. Payssage's is `internal/app/errmap`. Informd has none, so it passes `nil`.
+The mapper answers generated typed errors on its own. Only an error the spec can't express needs code by hand, like one Go error that becomes different problems depending on its fields. That goes in a small switch that `main` passes to the mapper. Payssage's is in `internal/app/problems.go`. Informd has none, so it passes `nil`.
 
 ## Database errors
 
