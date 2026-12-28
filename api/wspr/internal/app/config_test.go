@@ -7,10 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"wspr/internal/features/secrets"
+
 	"github.com/caarlos0/env/v11"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+const rootKeySize = 32
 
 var validRootKey = strings.Repeat("ab", rootKeySize)
 
@@ -33,7 +37,7 @@ func parse(rootKey string) (Config, error) {
 func TestRootKeyIsRead(t *testing.T) {
 	cfg, err := parse(validRootKey)
 	require.NoError(t, err)
-	assert.Equal(t, RootKey(bytes.Repeat([]byte{0xab}, rootKeySize)), cfg.RootKey)
+	assert.Equal(t, secrets.RootKey(bytes.Repeat([]byte{0xab}, rootKeySize)), cfg.RootKey)
 }
 
 func TestBadRootKeyStopsTheBoot(t *testing.T) {

@@ -1,4 +1,4 @@
-package app
+package secrets_test
 
 import (
 	"bytes"
@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"trieoh.com/wspr/servicekey"
+	"wspr/internal/testsetup/api"
 
 	"github.com/stretchr/testify/require"
+	"trieoh.com/wspr/servicekey"
 )
 
 // shell runs the real wspr command in its own home and folder.
@@ -81,16 +82,16 @@ func (s *shell) fails(want string, args ...string) {
 // command alone.
 func ready(t *testing.T) *shell {
 	t.Helper()
-	a := newAPI(t)
-	_, err := a.admins.Create(t.Context(), "sophia", adminEmail, adminPassword)
+	a := api.New(t)
+	_, err := a.Admins.Create(t.Context(), "sophia", api.AdminEmail, api.AdminPassword)
 	require.NoError(t, err)
-	server := httptest.NewServer(a.handler)
+	server := httptest.NewServer(a.Handler)
 	t.Cleanup(server.Close)
 
 	s := newShell(t)
 	s.fails("not logged in", "list")
 	s.ok("", "profile", "add", "test", server.URL)
-	s.ok(adminEmail+"\n"+adminPassword+"\n", "login")
+	s.ok(api.AdminEmail+"\n"+api.AdminPassword+"\n", "login")
 	s.ok("", "create", "project", "shop")
 	s.ok("", "create", "env", "prod")
 	return s

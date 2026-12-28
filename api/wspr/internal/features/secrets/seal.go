@@ -1,6 +1,7 @@
 package secrets
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
@@ -8,7 +9,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"uuid"
+
+	"wspr/gen/db"
 )
 
 const keySize = 32
@@ -110,4 +114,17 @@ func derive(secret []byte, info string, size int) []byte {
 		panic(err) // only for sizes over 8 KiB
 	}
 	return key
+}
+
+// Check stops the boot when something stored needs another root key.
+// Without it, a wrong key would only show when a service can't start.
+func (v *Vault) Check(ctx context.Context, queries *db.DB) error {
+	others, err := queries.ListOtherRootKeyIDs(ctx, v.RootKeyID())
+	if err != nil {
+		return err
+	}
+	if len(others) > 0 {
+		return fmt.Errorf("WSPR_ROOT_KEY is root key %s, but the database has rows encrypted with %s", v.RootKeyID(), strings.Join(others, ", "))
+	}
+	return nil
 }
