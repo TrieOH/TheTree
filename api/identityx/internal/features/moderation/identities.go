@@ -4,20 +4,20 @@ import (
 	"context"
 	"uuid"
 
-	"IdentityX/internal/keyedhash"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"lib/crypto"
 )
 
 // KeepIdentities gives a ban the keyed hashes of every email and linked
 // sign-in known of the banned account, so that they stay out once it's gone.
 // It runs when the ban is made, and again right before the account is
 // deleted, for whatever changed in between.
-func KeepIdentities(ctx context.Context, db *sqlc.DB, hasher *keyedhash.Hasher, banID, actorID uuid.UUID) error {
-	emails, err := db.ListActorEmails(ctx, actorID)
+func KeepIdentities(ctx context.Context, queries *db.DB, hasher *crypto.Hasher, banID, actorID uuid.UUID) error {
+	emails, err := queries.ListActorEmails(ctx, actorID)
 	if err != nil {
 		return err
 	}
-	linked, err := db.ListExternalIdentitiesByActor(ctx, actorID)
+	linked, err := queries.ListExternalIdentitiesByActor(ctx, actorID)
 	if err != nil {
 		return err
 	}
@@ -28,9 +28,9 @@ func KeepIdentities(ctx context.Context, db *sqlc.DB, hasher *keyedhash.Hasher, 
 	for _, id := range linked {
 		hashes = append(hashes, hasher.Identity(string(id.Provider), id.Subject))
 	}
-	err = db.AddBanIdentities(ctx, sqlc.AddBanIdentitiesParams{BanID: banID, Hashes: hashes})
+	err = queries.AddBanIdentities(ctx, db.AddBanIdentitiesParams{BanID: banID, Hashes: hashes})
 	if err != nil {
 		return err
 	}
-	return db.CopyAcceptanceHashesToBan(ctx, sqlc.CopyAcceptanceHashesToBanParams{BanID: banID, ActorID: actorID})
+	return queries.CopyAcceptanceHashesToBan(ctx, db.CopyAcceptanceHashesToBanParams{BanID: banID, ActorID: actorID})
 }

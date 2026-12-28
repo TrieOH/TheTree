@@ -1,52 +1,35 @@
 package api_keys
 
 import (
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/sqlc"
-	"IdentityX/models"
 	"context"
 	"errors"
 	"fmt"
-	"lib/apikeys"
 	"log/slog"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/cache"
-	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/telemetry"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/models"
+	"lib/apikeys"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {
 	HmacSecret []byte
-	DB         *sqlc.DB
+	DB         *db.DB
 	Authz      *authz.Service
-	Audit      *audit.Log
+	Audit      *audit_log.Log
 }
 
-const (
-	// verifiedTTL bounds how long a key can still work after another instance
-	// revoked it or banned its actor or project, or after either was
-	// deactivated.
-	verifiedTTL  = 30 * time.Second
-	verifiedSize = 1024
-)
+type Operations struct{ Deps }
 
-type Operations struct {
-	Deps
-
-	// verified are the keys looked up lately, by prefix: every request made
-	// with one needs it.
-	verified *cache.Cache[string, sqlc.GetApiKeyWithActorByPrefixRow]
-}
-
-func New(d Deps) *Operations {
-	return &Operations{Deps: d, verified: cache.New[string, sqlc.GetApiKeyWithActorByPrefixRow](verifiedSize, verifiedTTL)}
-}
+func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.Identity, error) {
 	key, err := o.verify(ctx, rawKey)
@@ -88,30 +71,16 @@ func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, boo
 	return key.ActorProjectID.String(), true
 }
 
-// Forget looks every key up again on its next use, after some were stopped.
-// Tests of features that stop them may do without it, with a nil o.
-func (o *Operations) Forget() {
-	if o != nil {
-		o.verified.Clear()
-	}
-}
-
 // verify finds the row and actor of a raw key, and refuses one that is
 // malformed, unknown, revoked or expired.
-func (o *Operations) verify(ctx context.Context, rawKey string) (*sqlc.GetApiKeyWithActorByPrefixRow, error) {
+func (o *Operations) verify(ctx context.Context, rawKey string) (*db.GetApiKeyWithActorByPrefixRow, error) {
 	parsed, err := apikeys.ParseAPIKey(rawKey)
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "api key parse failed", telemetry.Err(err))
 		return nil, errs.ErrInvalidAPIKey
 	}
 
-	key, err := o.verified.Get(ctx, parsed.DisplayPrefix, func(ctx context.Context) (sqlc.GetApiKeyWithActorByPrefixRow, error) {
-		row, err := o.DB.GetApiKeyWithActorByPrefix(ctx, parsed.DisplayPrefix)
-		if err != nil {
-			return sqlc.GetApiKeyWithActorByPrefixRow{}, err
-		}
-		return *row, nil
-	})
+	key, err := o.DB.GetApiKeyWithActorByPrefix(ctx, parsed.DisplayPrefix)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", parsed.DisplayPrefix), telemetry.Err(err))
@@ -130,7 +99,7 @@ func (o *Operations) verify(ctx context.Context, rawKey string) (*sqlc.GetApiKey
 		telemetry.Log().WarnContext(ctx, "api key expired", slog.String("prefix", parsed.DisplayPrefix), slog.Time("expires_at", *key.ExpiresAt))
 		return nil, errs.ErrAPIKeyExpired
 	}
-	return &key, nil
+	return key, nil
 }
 
 // CreateAPIKey makes a key that acts as subjectID. Admins and owners of the
@@ -145,7 +114,7 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 	if err != nil {
 		return nil, err
 	}
-	subject, err := o.DB.GetProjectActor(ctx, sqlc.GetProjectActorParams{ID: subjectID, ProjectID: &projectID})
+	subject, err := o.DB.GetProjectActor(ctx, db.GetProjectActorParams{ID: subjectID, ProjectID: &projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +130,7 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 	if forUser {
 		madeWith = caller.Cred.ID
 	}
-	event := audit.Event{Action: models.AuditAPIKeyCreated, ProjectID: &projectID}
+	event := audit_log.Event{Action: models.AuditAPIKeyCreated, ProjectID: &projectID}
 	var created *models.APIKey
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		if madeWith != nil {
@@ -176,7 +145,7 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 			}
 		}
 		var err error
-		created, err = o.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
+		created, err = o.DB.CreateApiKey(ctx, db.CreateApiKeyParams{
 			SubjectID:     subject.ID,
 			ProjectID:     &projectID,
 			Name:          deref(name),
@@ -190,7 +159,7 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 			return err
 		}
 		event.Target = &created.ID
-		event.After = audit.Fields{"name": created.Name, "subject_id": created.SubjectID, "expires_at": created.ExpiresAt}
+		event.After = audit_log.Fields{"name": created.Name, "subject_id": created.SubjectID, "expires_at": created.ExpiresAt}
 		return nil
 	})
 	if err != nil {
@@ -217,7 +186,7 @@ func (o *Operations) ListAPIKeys(ctx context.Context, projectID uuid.UUID, subje
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListProjectApiKeys(ctx, sqlc.ListProjectApiKeysParams{ProjectID: &projectID, OfUsers: onlyUsers, SubjectID: subjectID})
+	return o.DB.ListProjectApiKeys(ctx, db.ListProjectApiKeysParams{ProjectID: &projectID, OfUsers: onlyUsers, SubjectID: subjectID})
 }
 
 // RevokeAPIKey ends a key that ListAPIKeys shows the caller, for good. With revokeMade,
@@ -231,23 +200,22 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 	if err != nil {
 		return err
 	}
-	event := audit.Event{Action: models.AuditAPIKeyRevoked, Target: &apiKeyID, ProjectID: &projectID}
+	event := audit_log.Event{Action: models.AuditAPIKeyRevoked, Target: &apiKeyID, ProjectID: &projectID}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		revoked, err := o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID, OfUsers: onlyUsers})
+		revoked, err := o.DB.RevokeProjectApiKey(ctx, db.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID, OfUsers: onlyUsers})
 		if err != nil {
 			return err
 		}
-		event.Before = audit.Fields{"name": revoked.Name, "subject_id": revoked.SubjectID}
+		event.Before = audit_log.Fields{"name": revoked.Name, "subject_id": revoked.SubjectID}
 		if revokeMade == nil || !*revokeMade {
 			return nil
 		}
 		also, err := o.DB.RevokeApiKeysMadeWith(ctx, &revoked.ID)
-		event.After = audit.Fields{"revoked_api_keys": also}
+		event.After = audit_log.Fields{"revoked_api_keys": also}
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	o.Forget()
 	return nil
 }

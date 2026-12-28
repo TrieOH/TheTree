@@ -9,9 +9,9 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testseed"
-	"IdentityX/internal/tokens"
+	"IdentityX/gen/db"
+	"IdentityX/internal/features/sessions"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/oauth"
 
@@ -77,7 +77,7 @@ func testProviderMeta(t *testing.T) map[string]oauth.Provider {
 // fixture is the operations as in production, with a provider that is a
 // local server, over a database with a project in it.
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	t       *testing.T
 	ops     *Operations
@@ -86,13 +86,13 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	project := w.AProject("acme")
 	w.SigningKey(nil)
 	w.SigningKey(&project.ID)
 	return &fixture{World: w, t: t, project: project, ops: New(Deps{
-		DB: w.DB, Authz: w.Authz, Vault: testseed.Vault, PlatformCreds: platformGoogle,
-		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}),
+		DB: w.DB, Authz: w.Authz, Vault: testsetup.Vault, PlatformCreds: platformGoogle,
+		Tokens: sessions.NewManager(w.DB, sessions.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testsetup.Vault}),
 		Client: resty.New(), Meta: testProviderMeta(t),
 	})}
 }
@@ -100,17 +100,17 @@ func newFixture(t *testing.T) *fixture {
 // provider configures the project's own google login.
 func (f *fixture) provider(enabled bool) *models.ProjectOAuthProviders {
 	f.t.Helper()
-	secret, err := testseed.Vault.EncryptPrivateKey([]byte("proj-secret"))
+	secret, err := testsetup.Vault.EncryptPrivateKey([]byte("proj-secret"))
 	if err != nil {
 		f.t.Fatalf("encrypt: %v", err)
 	}
 	ctx := context.Background()
-	row, err := f.DB.CreateProjectOAuthProvider(ctx, sqlc.CreateProjectOAuthProviderParams{
+	row, err := f.DB.CreateProjectOAuthProvider(ctx, db.CreateProjectOAuthProviderParams{
 		ProjectID: f.project.ID, Provider: models.GoogleIdentityProvider, ClientID: "proj-client-id",
 		EncryptedClientSecret: secret, CallbackUrl: "https://app.example.com/callback",
 	})
 	if err == nil {
-		row, err = f.DB.SetProjectOAuthProviderEnabled(ctx, sqlc.SetProjectOAuthProviderEnabledParams{ID: row.ID, Enabled: enabled})
+		row, err = f.DB.SetProjectOAuthProviderEnabled(ctx, db.SetProjectOAuthProviderEnabledParams{ID: row.ID, Enabled: enabled})
 	}
 	if err != nil {
 		f.t.Fatalf("seed provider: %v", err)
@@ -121,7 +121,7 @@ func (f *fixture) provider(enabled bool) *models.ProjectOAuthProviders {
 // identity links the provider's account to actor.
 func (f *fixture) identity(actor *models.Actor) *models.ActorExternalIdentities {
 	f.t.Helper()
-	identity, err := f.DB.CreateExternalIdentity(context.Background(), sqlc.CreateExternalIdentityParams{
+	identity, err := f.DB.CreateExternalIdentity(context.Background(), db.CreateExternalIdentityParams{
 		ActorID: actor.ID, Provider: models.GoogleIdentityProvider, Subject: providerSubject,
 		Email: actor.Email, EncryptedAccessToken: new("old-token"),
 	})
@@ -133,9 +133,9 @@ func (f *fixture) identity(actor *models.Actor) *models.ActorExternalIdentities 
 
 // state is the login state of a flow under way. Each edit changes what is
 // stored.
-func (f *fixture) state(projectID *uuid.UUID, edits ...func(*sqlc.CreateOAuthLoginStateParams)) {
+func (f *fixture) state(projectID *uuid.UUID, edits ...func(*db.CreateOAuthLoginStateParams)) {
 	f.t.Helper()
-	in := sqlc.CreateOAuthLoginStateParams{
+	in := db.CreateOAuthLoginStateParams{
 		State: "state-token", Provider: models.GoogleIdentityProvider, ProjectID: projectID, ExpiresAt: time.Now().Add(time.Hour),
 	}
 	for _, edit := range edits {
@@ -162,7 +162,7 @@ func (f *fixture) signsIn(projectID *uuid.UUID) *models.Actor {
 	if out.AccessToken == "" || out.RefreshToken == "" {
 		f.t.Fatal("want a token pair")
 	}
-	identity, err := f.DB.GetExternalIdentityByProviderAndSubject(context.Background(), sqlc.GetExternalIdentityByProviderAndSubjectParams{
+	identity, err := f.DB.GetExternalIdentityByProviderAndSubject(context.Background(), db.GetExternalIdentityByProviderAndSubjectParams{
 		Provider: models.GoogleIdentityProvider, Subject: providerSubject, ProjectID: projectID,
 	})
 	if err != nil {
@@ -174,7 +174,7 @@ func (f *fixture) signsIn(projectID *uuid.UUID) *models.Actor {
 // accounts is how many accounts there are.
 func (f *fixture) accounts() int {
 	f.t.Helper()
-	return testseed.Read[int](f.World, `SELECT count(*) FROM actors`)
+	return testsetup.Read[int](f.World, `SELECT count(*) FROM actors`)
 }
 
 // as signs in as a new member of the project with a role.
@@ -182,5 +182,5 @@ func (f *fixture) as(role models.ProjectRole) context.Context {
 	f.t.Helper()
 	member := f.Actor("member@trieoh.com")
 	f.ProjectMember(f.project, member, role)
-	return testseed.As(member)
+	return testsetup.As(member)
 }

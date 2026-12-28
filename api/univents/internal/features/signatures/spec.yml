@@ -1,6 +1,6 @@
 # The signatures feature's operations, and the components and problems only
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
-# everything into api-spec.gen.yml.
+# everything into gen/api-spec.yml.
 paths:
   /editions/{edition_id}/signatures:
     get:
@@ -230,8 +230,8 @@ components:
           example: "https://cdn.trieoh.com/signatures/jane.png"
           x-oapi-codegen-extra-tags:
             validate: "required"
-          x-go-type: values.Image
-          x-go-type-import: { path: github.com/TrieOH/ts/kit/values }
+          x-go-type: types.Image
+          x-go-type-import: { path: github.com/TrieOH/ts/kit/types }
           type: string
           maxLength: 2048
           description: Storage key or web address of the uploaded signature image.

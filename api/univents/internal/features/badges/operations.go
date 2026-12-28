@@ -8,24 +8,31 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"univents/errs"
-	"univents/internal/accounts"
-	"univents/internal/authz"
-	"univents/internal/cachetags"
-	"univents/internal/jobs"
-	"univents/internal/sqlc"
-	"univents/models"
 	"uuid"
 
+	"univents/gen/cachetags"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/gen/jobs"
+	"univents/internal/rules/authz"
+	"univents/models"
+
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/httpcache"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
+// EmailSender delivers an email with a picture in it: the QR code.
+type EmailSender interface {
+	SendWithInlineImage(ctx context.Context, msg email.Message, images ...email.InlineImage) error
+}
+
 type Deps struct {
-	DB       *sqlc.DB
-	Accounts accounts.Finder
-	Jobs     libjobs.DelayedEnqueuer
+	DB       *db.DB
+	Accounts identityx.Accounts
+	Queue    *jobs.Queue
+	Email    EmailSender
 	Authz    *authz.Service
 	AppURL   string
 }
@@ -49,7 +56,7 @@ func (o *Operations) AwardStaffBadgesForEdition(ctx context.Context, editionID u
 	}
 
 	for _, member := range members {
-		_, err = o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{
+		_, err = o.DB.UpsertBadgeEmission(ctx, db.UpsertBadgeEmissionParams{
 			EditionID: edition.ID,
 			UserID:    member.UserID,
 			Origin:    models.BadgeEmissionOriginStaff,
@@ -76,7 +83,7 @@ func (o *Operations) AwardStaffBadgesForUser(ctx context.Context, eventID, userI
 		if edition.EndsAt.Before(now) {
 			continue
 		}
-		_, err = o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
+		_, err = o.DB.UpsertBadgeEmission(ctx, db.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
 		if err != nil {
 			return err
 		}
@@ -97,7 +104,7 @@ func (o *Operations) CreateBadgeTemplate(ctx context.Context, input models.Creat
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateBadgeTemplate(ctx, sqlc.CreateBadgeTemplateParams{
+	return o.DB.CreateBadgeTemplate(ctx, db.CreateBadgeTemplateParams{
 		EditionID:    input.EditionID,
 		TicketTypeID: input.TicketTypeID,
 		Origin:       input.Origin,
@@ -138,7 +145,7 @@ func (o *Operations) UpdateBadgeTemplate(ctx context.Context, input models.Updat
 		return nil, err
 	}
 
-	params := sqlc.UpdateBadgeTemplateParams{ID: template.ID, Name: template.Name, DesignData: template.DesignData}
+	params := db.UpdateBadgeTemplateParams{ID: template.ID, Name: template.Name, DesignData: template.DesignData}
 	if input.Name != nil {
 		params.Name = *input.Name
 	}
@@ -190,7 +197,7 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 		return nil, nil
 	}
 
-	emission, err := o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{
+	emission, err := o.DB.UpsertBadgeEmission(ctx, db.UpsertBadgeEmissionParams{
 		EditionID:      reg.EditionID,
 		UserID:         *reg.AttendeeUserID,
 		Origin:         models.BadgeEmissionOriginParticipant,
@@ -201,7 +208,7 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 	}
 
 	if emission.EmailSentAt == nil {
-		jobs.EnqueueBadgeEmail(ctx, o.Jobs, emission, reg)
+		o.queueEmail(ctx, emission, reg)
 	}
 	return emission, nil
 }
@@ -300,12 +307,12 @@ func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 			slog.String("user_id", userID.String()), telemetry.Err(err))
 		return
 	}
-	email := accounts.VerifiedEmail(actor)
-	if email == "" {
+	address := identityx.VerifiedEmail(actor)
+	if address == "" {
 		return
 	}
 
-	claimed, err := o.DB.ClaimAllByAttendeeEmail(ctx, sqlc.ClaimAllByAttendeeEmailParams{AttendeeEmail: email, AttendeeUserID: &userID})
+	claimed, err := o.DB.ClaimAllByAttendeeEmail(ctx, db.ClaimAllByAttendeeEmailParams{AttendeeEmail: address, AttendeeUserID: &userID})
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "badge claim: gift claim failed",
 			slog.String("user_id", userID.String()), telemetry.Err(err))
@@ -376,7 +383,7 @@ func (o *Operations) profileURL(userID uuid.UUID) string {
 // RevokeForRegistration revokes a participant badge when its registration is
 // cancelled or expires. Called by the checkout feature.
 func (o *Operations) RevokeForRegistration(ctx context.Context, registrationID uuid.UUID, reason string) error {
-	return o.DB.RevokeBadgeEmissionByRegistration(ctx, sqlc.RevokeBadgeEmissionByRegistrationParams{RegistrationID: new(registrationID), Reason: new(reason)})
+	return o.DB.RevokeBadgeEmissionByRegistration(ctx, db.RevokeBadgeEmissionByRegistrationParams{RegistrationID: new(registrationID), Reason: new(reason)})
 }
 
 // RevokeStaffBadgesForUser revokes the user's staff badges on current and
@@ -392,7 +399,7 @@ func (o *Operations) RevokeStaffBadgesForUser(ctx context.Context, eventID, user
 		if edition.EndsAt.Before(now) {
 			continue
 		}
-		err = o.DB.RevokeBadgeEmission(ctx, sqlc.RevokeBadgeEmissionParams{
+		err = o.DB.RevokeBadgeEmission(ctx, db.RevokeBadgeEmissionParams{
 			EditionID: edition.ID,
 			UserID:    userID,
 			Origin:    models.BadgeEmissionOriginStaff,

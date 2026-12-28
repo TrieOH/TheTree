@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	payssage "sdk/payssage"
-	"univents/errs"
+	"univents/gen/errs"
 	"univents/models"
 	"uuid"
 

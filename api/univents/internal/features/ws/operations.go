@@ -11,16 +11,14 @@ import (
 	"net/http"
 	"sync"
 	"time"
-	"univents/internal/notify"
-	"univents/internal/purchasing"
-	"univents/internal/sqlc"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/telemetry"
+	"univents/gen/db"
+	"univents/internal/features/purchases"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-
+	"github.com/TrieOH/ts/kit/telemetry"
 	"github.com/coder/websocket"
 )
 
@@ -33,8 +31,8 @@ type Notifier interface {
 }
 
 type Deps struct {
-	DB       *sqlc.DB
-	Intents  purchasing.IntentClient
+	DB       *db.DB
+	Intents  purchases.IntentClient
 	Notifier Notifier
 }
 
@@ -46,7 +44,7 @@ type Operations struct {
 
 func New(d Deps) *Operations {
 	o := &Operations{Deps: d, hub: newHub(d.DB, d.Intents)}
-	d.Notifier.Subscribe(notify.Channel, func(payload string) {
+	d.Notifier.Subscribe(models.ChangesChannel, func(payload string) {
 		go o.hub.handleNotification(payload)
 	})
 	return o
@@ -55,7 +53,7 @@ func New(d Deps) *Operations {
 // IssueToken creates a one-time WS handshake token for the purchase owner,
 // storing only its SHA-256 hash.
 func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUID) (string, time.Time, error) {
-	_, err := o.DB.GetPurchaseByIDForOwner(ctx, sqlc.GetPurchaseByIDForOwnerParams{ID: purchaseID, PurchaserID: userID})
+	_, err := o.DB.GetPurchaseByIDForOwner(ctx, db.GetPurchaseByIDForOwnerParams{ID: purchaseID, PurchaserID: userID})
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -65,7 +63,7 @@ func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUI
 		return "", time.Time{}, err
 	}
 	expires := time.Now().UTC().Add(tokenTTL)
-	_, err = o.DB.CreateWsToken(ctx, sqlc.CreateWsTokenParams{
+	_, err = o.DB.CreateWsToken(ctx, db.CreateWsTokenParams{
 		PurchaseID: purchaseID,
 		UserID:     userID,
 		TokenHash:  hashToken(raw),
@@ -162,8 +160,8 @@ const (
 // Hub fans out purchase notifications to connected WebSockets and closes
 // sockets after delivering a terminal event (confirmed, expired, cancelled, failed, or rejected).
 type Hub struct {
-	db      *sqlc.DB
-	intents purchasing.IntentClient
+	db      *db.DB
+	intents purchases.IntentClient
 
 	mu         sync.Mutex
 	clients    map[uuid.UUID]map[*client]struct{}
@@ -171,9 +169,9 @@ type Hub struct {
 	lastStatus map[uuid.UUID]string
 }
 
-func newHub(db *sqlc.DB, intents purchasing.IntentClient) *Hub {
+func newHub(queries *db.DB, intents purchases.IntentClient) *Hub {
 	return &Hub{
-		db:         db,
+		db:         queries,
 		intents:    intents,
 		clients:    make(map[uuid.UUID]map[*client]struct{}),
 		intentIDs:  make(map[uuid.UUID]*uuid.UUID),
@@ -287,8 +285,8 @@ func (h *Hub) keepalive(c *client) {
 }
 
 func (h *Hub) handleNotification(payload string) {
-	kind, _, purchase := notify.Parse(payload)
-	if kind != notify.KindPurchase || purchase == nil {
+	_, purchase := models.ParseChange(payload)
+	if purchase == nil {
 		return
 	}
 
@@ -465,8 +463,8 @@ func (o *Operations) snapshot(ctx context.Context, purchase *models.Purchase) ([
 		Currency:      purchase.Currency,
 		PaymentMethod: purchase.PaymentMethod,
 		IntentID:      purchase.PayssageIntentID,
-		IntentStatus:  purchasing.IntentStatus(ctx, o.Intents, purchase),
-		Items:         purchasing.ItemViews(items),
+		IntentStatus:  purchases.IntentStatus(ctx, o.Intents, purchase),
+		Items:         purchases.ItemViews(items),
 		QRCode:        purchase.QRCode,
 		QRCodeBase64:  purchase.QRCodeBase64,
 		ExpiresAt:     purchase.ExpiresAt,

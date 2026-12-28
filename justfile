@@ -124,7 +124,7 @@ migrate SVC ACTION="up":
 # ── Code generation ───────────────────────────────────────────────────────
 
 # `ts gen` per backend (ADR-0025): sqlc, the bundled spec, the problems
-# package, the oapi-codegen bindings (internal/openapi) and the Worker's
+# package, the oapi-codegen bindings, all in gen/, and the Worker's
 # route list (cloudflare/src/routes.ts, committed: each API's deploy job has
 # no Go); then the orval TS clients (see gen-ts) and the Workers' env types.
 #

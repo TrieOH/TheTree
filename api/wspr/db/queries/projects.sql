@@ -41,7 +41,7 @@ JOIN projects p ON p.id = e.project_id
 JOIN owners o ON o.id = p.owner_id
 WHERE o.handle = @owner AND p.slug = @project AND e.slug = @environment AND p.owner_id = @caller_id;
 
--- Holds the environment until the transaction ends. internal/envwrite is its
+-- Holds the environment until the transaction ends. secrets.Writer is its
 -- only caller.
 -- name: LockEnvironment :one
 -- @not_found ErrEnvironmentNotFound

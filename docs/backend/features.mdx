@@ -1,25 +1,24 @@
 # Features
 
 - **Order:** 5
-- **Summary:** A feature is one folder: its spec, operations and handlers. How it gets its dependencies, shares data and runs transactions.
+- **Summary:** A feature is one folder: its spec and operations. How it gets its dependencies, shares data and runs transactions.
 
-A backend's code is split by feature, not by layer. Everything about Informd's steps is in `internal/features/steps`, in one Go package (ADR-0015, ADR-0051):
+A backend's code is split by feature, not by layer. Everything about Informd's steps is in `internal/features/steps`, in one Go package (ADR-0015, ADR-0054):
 
 ```
 internal/features/steps/
   spec.yml        the routes this feature serves, and its own schemas and problems
-  handlers.gen.go Handlers, NewHandlers: HTTP in and out, written by gluegen
   operations.go   Deps, Operations, New, and every operation
 ```
 
-Its SQL is in `db/queries/steps.sql`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
+Its SQL is in `db/queries/steps.sql`, and its handlers are generated into `gen/server`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
 
 ## Operations take a Deps struct
 
 ```go
 // api/informd/internal/features/steps/operations.go
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -35,15 +34,17 @@ When an operation needs state it works out for itself, like a retry budget or a 
 ## Handlers only translate
 
 ```go
-// api/informd/internal/features/steps/handlers.gen.go
-type Handlers struct {
-	ops *Operations
+// api/informd/gen/server/handlers_steps.gen.go
+func (h *stepsHandlers) ListSteps(ctx context.Context, req openapi.ListStepsRequestObject) (openapi.ListStepsResponseObject, error) {
+	res, err := h.ops.ListSteps(ctx, req.FormId)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ListSteps200JSONResponse{Items: res}, nil
 }
-
-func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 ```
 
-A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `handlers.gen.go`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`. If you find a rule in a handler, it belongs in the operation.
+A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `gen/server`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`, as a method of a `Handlers` type with a `NewHandlers(ops *Operations)`. The generated server picks it up. If you find a rule in a handler, it belongs in the operation.
 
 An operation has the name of its `operationId`, and there's one for each: the handler for `createStep` calls `CreateStep`. An operation that needs to know who is calling takes a `caller`, and the generated handler passes it the identity the auth step stored:
 
@@ -54,7 +55,7 @@ func (o *Operations) ListMyPurchases(ctx context.Context, caller *idx.Identity) 
 
 ## Queries are called directly
 
-There is no layer between an operation and its queries. `just gen` turns `db/queries/steps.sql` into methods of `sqlc.DB`, and the operation calls them:
+There is no layer between an operation and its queries. `just gen` turns `db/queries/steps.sql` into methods of `db.DB`, and the operation calls them:
 
 ```go
 // api/informd/internal/features/steps/operations.go
@@ -70,14 +71,17 @@ When a model and its table don't match by name, say so on the model: `db:"editio
 - **`models/`** holds the domain types, like `models.Step`. Every layer uses them, the API's schemas come from them, and they import nothing from the backend.
 - **Data** isn't owned by one feature: any operation can call any query. Informd's `fields` reads a step with `o.DB.GetStepInForm`.
 - **Operations** are shared by taking the other feature's in `Deps`. Univents' `checkouts` emits a badge through `Badges *badges.Operations`.
-- **Code that isn't a feature itself** goes outside `features/`. Univents' `internal/purchasing` is what checkout, the webhook and the expiry job do alike with a purchase.
+- **What several features do alike** goes in the feature it's about, as a function. Univents' `purchases.Move` is what checkout, the webhook and the expiry job do with a purchase.
+- **Whether something may happen** is a rule, in `internal/rules`. It answers yes or an error. It can read the database, but it never writes, has no routes and never imports a feature. Every backend has `rules/authz`.
+
+Imports go one way: `app`, `jobs`, `features`, `rules`. The linter checks it (ADR-0054).
 
 Declare an interface only for something outside the backend, next to the code that calls it, so a test can stand in for it:
 
 ```go
 // api/univents/internal/features/checkouts/operations.go
 type PayssageClient interface {
-	purchasing.IntentClient
+	purchases.IntentClient
 
 	Checkout(ctx context.Context, walletID uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error)
 	CancelIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
@@ -92,12 +96,12 @@ An operation that has to write several things together runs them in `InTx`, a me
 ```go
 // api/informd/internal/features/namespaces/operations.go
 return o.DB.InTx(ctx, func(ctx context.Context) (*models.Namespace, error) {
-	created, err := o.DB.CreateNamespace(ctx, sqlc.CreateNamespaceParams{ /* ... */ })
+	created, err := o.DB.CreateNamespace(ctx, db.CreateNamespaceParams{ /* ... */ })
 	if err != nil {
 		return nil, err
 	}
 
-	return created, o.DB.AddNamespaceMember(ctx, sqlc.AddNamespaceMemberParams{ /* ... */ })
+	return created, o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{ /* ... */ })
 })
 ```
 
@@ -109,9 +113,9 @@ A change that goes in the audit log uses `Audit.Change` instead. It opens the tr
 
 ```go
 // api/payssage/internal/features/sellers/operations.go
-event := audit.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit.Fields{"paused": paused}}
+event := audit_log.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit_log.Fields{"paused": paused}}
 return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-	return o.DB.PauseSeller(ctx, sqlc.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
+	return o.DB.PauseSeller(ctx, db.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
 })
 ```
 
@@ -119,11 +123,11 @@ The function can still fill the event in, like with the ID of what it created.
 
 ## Testing a feature
 
-Tests run the operations on a real Postgres, so they test the SQL too. `ts/kit/testdb` starts one with the backend's migrations, and empties it after each test. In IdentityX and Univents, `internal/testseed` builds on it. It gives a test a world with the DB, and helpers that add the rows it needs:
+Tests run the operations on a real Postgres, so they test the SQL too. `ts/kit/testdb` starts one with the backend's migrations, and empties it after each test. In IdentityX and Univents, `internal/testsetup` builds on it. It gives a test a world with the DB, and helpers that add the rows it needs:
 
 ```go
 // api/univents/internal/features/webhooks/receive_test.go
-w := testseed.New(t)
+w := testsetup.New(t)
 order := w.Order(w.Store(), models.PurchaseStatusPending)
 
 receive(t, w, order, "payment.succeeded", nil)
@@ -133,6 +137,18 @@ wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 
 - `w.Hook(before)` calls `before` with each query about to run. Return an error to fail that query, or change a row there to test two requests that race.
 - What is outside the backend, like Payssage or the mail server, is a Mockio mock of its interface. Don't write fakes by hand.
-- These tests live in the external test package (`package webhooks_test`), because `testseed` imports some of the features.
+- These tests live in the external test package (`package webhooks_test`), because `testsetup` imports some of the features.
+
+### Over HTTP
+
+Some things only show in a request: who may call a route, what the edge may cache, or how an error reads. In IdentityX, Payssage and WSPR, `testsetup/api` starts the whole API over a test's database, as production does, and the test sends it requests. It lives next to the feature it's about, like the others:
+
+```go
+// api/payssage/internal/features/intents/donations_test.go
+w := api.New(t)
+s := w.NewShop()
+```
+
+A helper goes in `testsetup/api` once the tests of two features need it. Until then it stays with its test. Nothing about a feature is tested in `internal/app`: that folder only has the tests of the startup, and of a type or a rule that every route shares.
 
 `just test` skips the tests that need a database, and `just test-all` runs them all.

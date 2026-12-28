@@ -1,8 +1,8 @@
 package legal_documents
 
 import (
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 	"context"
 	"time"
@@ -69,7 +69,7 @@ func (o *Operations) needsAgreement(ctx context.Context, ownerID uuid.UUID) (*mo
 	if err != nil || current == nil {
 		return nil, err
 	}
-	accepted, err := o.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: ownerID, Kind: string(current.Kind), Major: current.Version.Major})
+	accepted, err := o.DB.HasAcceptedLegalMajor(ctx, db.HasAcceptedLegalMajorParams{ActorID: ownerID, Kind: string(current.Kind), Major: current.Version.Major})
 	if err != nil || accepted {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func (o *Operations) TellNewOwner(ctx context.Context, ownerID uuid.UUID) error 
 	if err != nil {
 		return err
 	}
-	_, err = o.DB.NotifyActiveHumanOnce(ctx, sqlc.NotifyActiveHumanOnceParams{
+	_, err = o.DB.NotifyActiveHumanOnce(ctx, db.NotifyActiveHumanOnceParams{
 		ActorID:     ownerID,
 		Kind:        n.Kind,
 		Category:    string(n.Category),
@@ -210,7 +210,7 @@ func (o *Operations) ownerStanding(ctx context.Context, actor *models.Actor) ([]
 	if err != nil || len(owned) == 0 {
 		return nil, err
 	}
-	list, err := o.DB.ListLegalStatus(ctx, sqlc.ListLegalStatusParams{ActorID: actor.ID, Kinds: kindNames([]models.LegalDocumentKind{models.LegalProjectAgreement})})
+	list, err := o.DB.ListLegalStatus(ctx, db.ListLegalStatusParams{ActorID: actor.ID, Kinds: kindNames([]models.LegalDocumentKind{models.LegalProjectAgreement})})
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}

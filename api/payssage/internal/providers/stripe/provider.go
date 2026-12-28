@@ -11,16 +11,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"payssage/errs"
-	"payssage/internal/apps"
-	"payssage/internal/sqlc"
-	"payssage/models"
 	"strings"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/telemetry"
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/internal/providers"
+	"payssage/models"
 
+	"github.com/TrieOH/ts/kit/telemetry"
 	"resty.dev/v3"
 )
 
@@ -30,7 +30,7 @@ const Name = "stripe"
 // answer in another shape.
 const apiVersion = "2024-06-20"
 
-var _ apps.Provider = (*Provider)(nil)
+var _ providers.Provider = (*Provider)(nil)
 
 // Settings are Stripe's addresses, and ours for a browser to come back to.
 type Settings struct {
@@ -47,12 +47,12 @@ type Provider struct {
 	Settings
 
 	app        models.ProviderApp
-	db         *sqlc.DB
+	db         *db.DB
 	httpClient *resty.Client
 }
 
-func NewProvider(settings Settings, app models.ProviderApp, db *sqlc.DB, httpClient *resty.Client) *Provider {
-	return &Provider{Settings: settings, app: app, db: db, httpClient: httpClient}
+func NewProvider(settings Settings, app models.ProviderApp, queries *db.DB, httpClient *resty.Client) *Provider {
+	return &Provider{Settings: settings, app: app, db: queries, httpClient: httpClient}
 }
 
 const (
@@ -123,7 +123,7 @@ func (p *Provider) read(ctx context.Context, resp *resty.Response, out any) erro
 	// Only the code and the message: the rest has the buyer in it.
 	telemetry.Log().WarnContext(ctx, "stripe call failed",
 		slog.Int("status", resp.StatusCode()), slog.String("code", body.Error.Code), slog.String("message", body.Error.Message))
-	return &errs.ProviderError{
+	return &models.ProviderError{
 		Provider: Name, Status: resp.StatusCode(), Message: body.Error.Message, Code: body.Error.Code, Reason: reasons[body.Error.Code],
 	}
 }
@@ -143,7 +143,7 @@ func (p *Provider) CheckApp(ctx context.Context) error {
 		return errs.ErrCollectorKeyMode
 	}
 	err := p.call(ctx, request{method: http.MethodGet, url: p.APIURL + "/v1/account"}, &struct{}{})
-	var perr *errs.ProviderError
+	var perr *models.ProviderError
 	if errors.As(err, &perr) && perr.Status == http.StatusUnauthorized {
 		return errs.ErrCollectorCredentials
 	}
@@ -160,5 +160,5 @@ func (*Provider) Capabilities() models.ProviderCapabilities {
 
 // seller is the one a payment goes to, as this app sees them.
 func (p *Provider) seller(ctx context.Context, id uuid.UUID) (*models.Seller, error) {
-	return p.db.GetSeller(ctx, sqlc.GetSellerParams{ID: id, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID})
+	return p.db.GetSeller(ctx, db.GetSellerParams{ID: id, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID})
 }

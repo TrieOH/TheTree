@@ -3,7 +3,7 @@ package reports
 import (
 	"context"
 
-	"payssage/internal/openapi"
+	"payssage/gen/openapi"
 	"payssage/models"
 )
 

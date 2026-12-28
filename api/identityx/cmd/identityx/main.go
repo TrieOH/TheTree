@@ -2,10 +2,8 @@ package main
 
 import (
 	spec "IdentityX"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app"
-	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/config"
-	"IdentityX/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/email"
@@ -16,7 +14,7 @@ import (
 )
 
 func main() {
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	errx.Exit(backend.Run(backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,
@@ -29,7 +27,7 @@ func main() {
 			jobs.Module(cfg.Jobs),
 		},
 		Build:    app.Build(cfg),
-		Errors:   problems.Mapper(errmap.Problem),
+		Errors:   problems.Mapper(app.Problem),
 		Problems: problems.Docs,
 		// Generated, so a boot doesn't parse the 500 KB spec.
 		Operations: problems.Operations,

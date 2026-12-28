@@ -1,22 +1,22 @@
 package profile_schemas
 
 import (
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
-	"IdentityX/models"
 	"context"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
-	Schemas *profileschemas.Store
-	Authz   *authz.Service
-	Audit   *audit.Log
+	DB    *db.DB
+	Authz *authz.Service
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
@@ -35,7 +35,7 @@ func (o *Operations) GetProjectProfileSchema(ctx context.Context, projectID uuid
 }
 
 func (o *Operations) get(ctx context.Context, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
-	schema, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeActor, projectID)
+	schema, err := o.DB.GetProfileSchema(ctx, db.GetProfileSchemaParams{Scope: models.ProfileSchemaScopeActor, ProjectID: projectID})
 	if err == nil && schema == nil {
 		return nil, &database.NotFoundError{Named: errs.ErrProfileSchemaNotFound}
 	}
@@ -60,11 +60,11 @@ func (o *Operations) UpsertProjectProfileSchema(ctx context.Context, payload mod
 }
 
 func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
-	old, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeActor, payload.ProjectID)
+	old, err := o.DB.GetProfileSchema(ctx, db.GetProfileSchemaParams{Scope: models.ProfileSchemaScopeActor, ProjectID: payload.ProjectID})
 	if err != nil {
 		return nil, err
 	}
-	schema, err := o.Schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+	schema, err := o.DB.UpsertProfileSchema(ctx, db.UpsertProfileSchemaParams{
 		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: payload.ProjectID,
 		Schema:    payload.Schema,
@@ -73,6 +73,6 @@ func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileSch
 	if err != nil {
 		return nil, err
 	}
-	audit.ProfileSchemaSet(ctx, o.Audit, old, schema)
+	audit_log.ProfileSchemaSet(ctx, o.Audit, old, schema)
 	return schema, nil
 }

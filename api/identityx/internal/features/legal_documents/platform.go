@@ -1,9 +1,6 @@
 package legal_documents
 
 import (
-	"IdentityX/internal/audit"
-	"IdentityX/internal/cachetags"
-	"IdentityX/models"
 	"bytes"
 	"context"
 	"embed"
@@ -15,9 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/TrieOH/ts/kit/jobs"
-	"github.com/TrieOH/ts/kit/telemetry"
+	"IdentityX/gen/cachetags"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 
+	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/telemetry"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -201,7 +201,7 @@ func (o *Operations) SyncPlatformDocumentsWith(ctx context.Context, docs []Platf
 // the old version until its copy expires (a week, httpcache.SharedEdge);
 // that isn't worth failing for.
 func (o *Operations) purgeLater(ctx context.Context, tags ...string) {
-	err := o.Jobs.Enqueue(ctx, jobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: tags}))
+	err := o.Queue.Signal(ctx, httpcache.Purged(tags...))
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "could not purge the edge cache after publishing legal documents",
 			slog.Any("tags", tags), telemetry.Err(err))
@@ -218,7 +218,7 @@ func (o *Operations) syncPlatformDocument(ctx context.Context, doc PlatformDocum
 	if err != nil || !doc.follows(ctx, now) {
 		return false, err
 	}
-	ctx = audit.AsSystem(ctx)
+	ctx = audit_log.AsSystem(ctx)
 	var stored *models.LegalDocument
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		// Another instance may have published it while this one waited.

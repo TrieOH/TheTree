@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -22,10 +22,10 @@ func ctxIn(projectID uuid.UUID, id uuid.UUID, typ models.ActorType, cred models.
 
 // A project's end users can't list each other; its backends can.
 func TestListActorsIsForBackends(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ops := New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	project := w.AProject("acme")
-	w.Actor("user@acme.com", testseed.InProject(project.ID))
+	w.Actor("user@acme.com", testsetup.InProject(project.ID))
 	cases := []struct {
 		name string
 		typ  models.ActorType
@@ -51,18 +51,18 @@ func TestListActorsIsForBackends(t *testing.T) {
 }
 
 func TestEndUserReadsOnlyThemselves(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ops := New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	project := w.AProject("acme")
-	self := w.Actor("self@acme.com", testseed.InProject(project.ID))
-	other := w.Actor("other@acme.com", testseed.InProject(project.ID))
+	self := w.Actor("self@acme.com", testsetup.InProject(project.ID))
+	other := w.Actor("other@acme.com", testsetup.InProject(project.ID))
 	ctx := ctxIn(project.ID, self.ID, models.HumanActorType, models.TokenCredentialType)
 
-	got, err := ops.GetActor(ctx, testseed.Caller(ctx), self.ID, project.ID)
+	got, err := ops.GetActor(ctx, testsetup.Caller(ctx), self.ID, project.ID)
 	if err != nil || got.ID != self.ID {
 		t.Fatalf("self read: got %v, %v", got, err)
 	}
-	_, err = ops.GetActor(ctx, testseed.Caller(ctx), other.ID, project.ID)
+	_, err = ops.GetActor(ctx, testsetup.Caller(ctx), other.ID, project.ID)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("other read: expected insufficient role, got %v", err)
 	}
@@ -70,13 +70,13 @@ func TestEndUserReadsOnlyThemselves(t *testing.T) {
 
 // Platform actors have no project, so no project route reaches them.
 func TestGetByIDRefusesPlatformActors(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ops := New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	project := w.AProject("acme")
 	platform := w.Actor("someone@trieoh.com")
 	ctx := ctxIn(project.ID, uuid.New(), models.ServiceActorType, models.APIKeyCredentialType)
 
-	_, err := ops.GetActor(ctx, testseed.Caller(ctx), platform.ID, project.ID)
+	_, err := ops.GetActor(ctx, testsetup.Caller(ctx), platform.ID, project.ID)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("expected not found, got %v", err)
 	}

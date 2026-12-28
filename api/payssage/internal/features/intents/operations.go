@@ -6,31 +6,32 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"payssage/errs"
-	"payssage/internal/apps"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/events"
-	"payssage/internal/seal"
-	"payssage/internal/sqlc"
-	"payssage/models"
 	"time"
 	"uuid"
 
+	"lib/crypto"
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/gen/jobs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/features/webhook_events"
+	"payssage/internal/providers"
+	"payssage/internal/rules/authz"
+	"payssage/models"
+
 	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Authz    *authz.Service
-	Audit    *audit.Log
-	Apps     *apps.Apps
+	Audit    *audit_log.Log
+	Apps     *providers.Apps
 	TestMode bool
-	Events   *events.Emitter
-	Vault    *seal.Vault
-	Jobs     libjobs.DelayedEnqueuer
+	Events   *webhook_events.Emitter
+	Vault    *crypto.Vault
+	Queue    *jobs.Queue
 }
 
 type Operations struct{ Deps }
@@ -60,7 +61,7 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 		return nil, err
 	}
 
-	event := audit.Event{Action: models.AuditPaymentCancelled, WalletID: &intent.WalletID, Target: &intent.ID}
+	event := audit_log.Event{Action: models.AuditPaymentCancelled, WalletID: &intent.WalletID, Target: &intent.ID}
 	if intent.TransactionID() == "" {
 		// The checkout's answer was lost, so the payment is looked for first.
 		_ = provider.Refresh(ctx, intent)
@@ -88,7 +89,7 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 
 // provider is the app the payment was made through, whatever the wallet uses
 // now.
-func (o *Operations) provider(ctx context.Context, intent *models.Intent) (apps.Provider, error) { //nolint:ireturn // the registry's
+func (o *Operations) provider(ctx context.Context, intent *models.Intent) (providers.Provider, error) { //nolint:ireturn // the registry's
 	app, err := o.Apps.ForPayment(ctx, intent)
 	if err != nil {
 		return nil, err
@@ -193,7 +194,7 @@ func metadataOf(metadata *map[string]any) (*json.RawMessage, error) {
 
 // sellerFor is a wallet's seller, when they can take a new payment.
 func (o *Operations) sellerFor(ctx context.Context, wallet *models.Wallet, app models.ProviderApp, sellerID uuid.UUID, method models.PaymentMethod) (*models.Seller, error) {
-	seller, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
+	seller, err := o.DB.GetSeller(ctx, db.GetSellerParams{ID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 	if err != nil {
 		return nil, err
 	}
@@ -215,9 +216,9 @@ func (o *Operations) sellerFor(ctx context.Context, wallet *models.Wallet, app m
 }
 
 func (o *Operations) auditCharge(ctx context.Context, intent *models.Intent, reused bool, err error) {
-	event := audit.Event{
+	event := audit_log.Event{
 		Action: models.AuditPaymentCreated, WalletID: &intent.WalletID, Target: &intent.ID,
-		After: audit.Fields{"amount_cents": intent.AmountCents, "sandbox": intent.Sandbox},
+		After: audit_log.Fields{"amount_cents": intent.AmountCents, "sandbox": intent.Sandbox},
 	}
 	o.Audit.FailedIf(ctx, err, event)
 	if err == nil && !reused {
@@ -226,7 +227,7 @@ func (o *Operations) auditCharge(ctx context.Context, intent *models.Intent, reu
 }
 
 // charge makes the payment of a saved intent at the provider.
-func (o *Operations) charge(ctx context.Context, provider apps.Provider, intent *models.Intent, charge *models.Charge, reused bool) (*models.Intent, error) {
+func (o *Operations) charge(ctx context.Context, provider providers.Provider, intent *models.Intent, charge *models.Charge, reused bool) (*models.Intent, error) {
 	err := provider.Checkout(ctx, intent, charge)
 	if unknownOutcome(err) {
 		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.TransactionID() != "" })
@@ -278,7 +279,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 			return nil, err
 		}
 		if group != nil {
-			err = o.DB.SaveGroup(ctx, sqlc.SaveGroupParams{WalletID: wallet.ID, ID: group.ID, Label: group.Label})
+			err = o.DB.SaveGroup(ctx, db.SaveGroupParams{WalletID: wallet.ID, ID: group.ID, Label: group.Label})
 			if err != nil {
 				return nil, err
 			}
@@ -297,7 +298,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 		if deleted {
 			return nil, errs.ErrWalletDeleted
 		}
-		err = o.DB.SaveCardAttempt(ctx, sqlc.SaveCardAttemptParams{IntentID: created.ID, Fingerprints: fingerprints})
+		err = o.DB.SaveCardAttempt(ctx, db.SaveCardAttemptParams{IntentID: created.ID, Fingerprints: fingerprints})
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +314,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 		if err != nil {
 			return err
 		}
-		opened, err = o.DB.GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: intent.WalletID, Sandbox: intent.Sandbox, ExternalID: *intent.ExternalID})
+		opened, err = o.DB.GetIntentByExternalID(ctx, db.GetIntentByExternalIDParams{WalletID: intent.WalletID, Sandbox: intent.Sandbox, ExternalID: *intent.ExternalID})
 		switch {
 		case errors.Is(err, database.ErrNotFound):
 		case err != nil:
@@ -335,7 +336,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 
 func (o *Operations) saveItems(ctx context.Context, intentID uuid.UUID, items []models.Item) error {
 	for _, item := range items {
-		err := o.DB.CreateIntentItem(ctx, sqlc.CreateIntentItemParams{
+		err := o.DB.CreateIntentItem(ctx, db.CreateIntentItemParams{
 			IntentID: intentID, ItemID: item.ItemID, Name: item.Name, Quantity: item.Quantity, UnitPriceCents: item.UnitPriceCents,
 		})
 		if err != nil {
@@ -346,7 +347,7 @@ func (o *Operations) saveItems(ctx context.Context, intentID uuid.UUID, items []
 }
 
 func (o *Operations) create(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
-	return o.DB.CreateIntent(ctx, sqlc.CreateIntentParams{
+	return o.DB.CreateIntent(ctx, db.CreateIntentParams{
 		ID: intent.ID, WalletID: intent.WalletID, SellerID: intent.SellerID, CollectorID: intent.CollectorID, AmountCents: intent.AmountCents,
 		Currency: intent.Currency, Sandbox: intent.Sandbox, Provider: intent.Provider, Status: intent.Status, StatusDetail: intent.StatusDetail,
 		ProviderData: intent.ProviderData, Metadata: intent.Metadata, ExternalID: intent.ExternalID, GroupID: intent.GroupID, FeeBps: intent.FeeBps,
@@ -356,7 +357,7 @@ func (o *Operations) create(ctx context.Context, intent *models.Intent) (*models
 
 // save writes what the provider changed on a payment.
 func (o *Operations) save(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
-	return o.DB.UpdateIntent(ctx, sqlc.UpdateIntentParams{
+	return o.DB.UpdateIntent(ctx, db.UpdateIntentParams{
 		ID: intent.ID, Status: intent.Status, StatusDetail: intent.StatusDetail, ProviderData: intent.ProviderData,
 		FeeReceivedCents: intent.FeeReceivedCents, FeeRefundedCents: intent.FeeRefundedCents, PaidAt: intent.PaidAt,
 		Checkout: &models.Checkout{Pix: intent.Pix, NextAction: intent.NextAction},
@@ -436,7 +437,7 @@ func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreate
 		ProviderData: providerData, Metadata: metadata, ExternalID: req.ExternalID,
 	}
 	if req.Group != nil {
-		err = o.DB.SaveGroup(ctx, sqlc.SaveGroupParams{WalletID: req.WalletID, ID: req.Group.ID, Label: req.Group.Label})
+		err = o.DB.SaveGroup(ctx, db.SaveGroupParams{WalletID: req.WalletID, ID: req.Group.ID, Label: req.Group.Label})
 		if err != nil {
 			return nil, err
 		}

@@ -1,12 +1,16 @@
 package legal_documents
 
 import (
-	"IdentityX/internal/openapi"
+	"IdentityX/gen/openapi"
 	"bytes"
 	"context"
 )
 
-// The two exports answer CSV, which the generated handlers can't.
+// Handlers answers the two exports by hand: they are CSV, which the generated
+// handlers can't write.
+type Handlers struct{ ops *Operations }
+
+func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 
 func (h *Handlers) ExportPlatformLegalAcceptances(ctx context.Context, req openapi.ExportPlatformLegalAcceptancesRequestObject) (openapi.ExportPlatformLegalAcceptancesResponseObject, error) {
 	csv, err := h.ops.ExportPlatformLegalAcceptances(ctx, req.Kind)

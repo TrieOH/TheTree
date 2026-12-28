@@ -8,12 +8,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/values"
-
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 const (
@@ -137,7 +136,7 @@ func TestPostLoginIsLimited(t *testing.T) {
 	ops := f.ops
 
 	for _, email := range []string{*actor.Email, "nobody@trieoh.com"} {
-		in := models.IDXLoginInput{Email: values.Email(email), Password: "wrong"}
+		in := models.IDXLoginInput{Email: types.Email(email), Password: "wrong"}
 		for i := range 10 {
 			_, err := ops.PostLogin(t.Context(), in)
 			if !errors.Is(err, errs.ErrInvalidCredentials) {
@@ -186,4 +185,4 @@ func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
 }
 
 // sentEmail is an address as the server hands it over: normalized.
-func sentEmail(s string) values.Email { return values.Email(s).Normalize() }
+func sentEmail(s string) types.Email { return types.Email(s).Normalize() }

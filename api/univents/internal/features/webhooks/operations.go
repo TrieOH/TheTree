@@ -8,24 +8,24 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-	"univents/errs"
-	"univents/internal/features/badges"
-	"univents/internal/jobs"
-	"univents/internal/notify"
-	"univents/internal/purchasing"
-	"univents/internal/sqlc"
-	"univents/models"
 	"uuid"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/gen/jobs"
+	"univents/internal/features/badges"
+	"univents/internal/features/purchases"
+	"univents/models"
+
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {
-	DB      *sqlc.DB
+	DB      *db.DB
 	Badges  *badges.Operations
-	Changes notify.Publisher
-	Jobs    libjobs.DelayedEnqueuer
+	Changes database.Publisher
+	Queue   *jobs.Queue
 	Secret  string
 }
 
@@ -159,10 +159,10 @@ func (o *Operations) change(ctx context.Context, purchase *models.Purchase, appl
 	if err != nil || changed == nil {
 		return err
 	}
-	o.Changes.Stock(ctx, changed.EditionID, purchasing.ItemIDs(items)...)
+	o.Changes.Publish(ctx, models.StockChanged(changed.EditionID, purchases.ItemIDs(items)...))
 	// Nobody holds a socket for a refund: it closed when the purchase resolved.
 	if changed.Status != models.PurchaseStatusRefunded {
-		o.Changes.Purchase(ctx, changed)
+		o.Changes.Publish(ctx, models.PurchaseChanged(changed))
 	}
 	return nil
 }
@@ -172,7 +172,7 @@ func (o *Operations) change(ctx context.Context, purchase *models.Purchase, appl
 // badges and gift emails, and anything else cancels it. A refund also revokes
 // the badges.
 func (o *Operations) settle(ctx context.Context, purchase *models.Purchase, items []models.PurchaseItem, to models.PurchaseStatus, reason *string) (*models.Purchase, error) {
-	updated, err := o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+	updated, err := o.DB.UpdatePurchaseStatusIf(ctx, db.UpdatePurchaseStatusIfParams{
 		ID: purchase.ID, FromStatus: purchase.Status, ToStatus: to, StatusReason: reason,
 	})
 	if err != nil || updated == nil {
@@ -183,7 +183,7 @@ func (o *Operations) settle(ctx context.Context, purchase *models.Purchase, item
 	if to == models.PurchaseStatusApproved {
 		registration, product = models.RegistrationStatusConfirmed, models.ProductPurchaseStatusConfirmed
 	}
-	registrations, err := purchasing.Move(ctx, o.DB, items, registration, product)
+	registrations, err := purchases.Move(ctx, o.DB, items, registration, product)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func (o *Operations) settle(ctx context.Context, purchase *models.Purchase, item
 		reg := &registrations[i]
 		switch to { //nolint:exhaustive // a purchase that was never approved has no badges
 		case models.PurchaseStatusApproved:
-			jobs.EnqueueGiftEmail(ctx, o.Jobs, reg)
+			purchases.QueueGiftEmail(ctx, o.Queue, reg)
 			_, err = o.Badges.EmitForConfirmedRegistration(ctx, reg.ID)
 		case models.PurchaseStatusRefunded:
 			err = o.Badges.RevokeForRegistration(ctx, reg.ID, "refunded")
@@ -212,15 +212,15 @@ const statusReasonRefundedAfterExpiry = "refunded_after_expiry"
 // with statusReasonRefundedAfterExpiry.
 func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase) error {
 	return o.change(ctx, purchase, func(ctx context.Context, items []models.PurchaseItem) (*models.Purchase, error) {
-		lines := make([]purchasing.Line, len(items))
+		lines := make([]purchases.Line, len(items))
 		for i, item := range items {
-			lines[i] = purchasing.Line{ItemType: item.ItemType, ItemID: item.ItemID, Quantity: item.Quantity}
+			lines[i] = purchases.Line{ItemType: item.ItemType, ItemID: item.ItemID, Quantity: item.Quantity}
 		}
-		_, _, err := purchasing.Lock(ctx, o.DB, lines)
+		_, _, err := purchases.Lock(ctx, o.DB, lines)
 		if err != nil {
 			return nil, err
 		}
-		short, err := purchasing.Short(ctx, o.DB, purchase.EditionID, lines)
+		short, err := purchases.Short(ctx, o.DB, purchase.EditionID, lines)
 		if err != nil {
 			return nil, err
 		}
@@ -232,7 +232,7 @@ func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase)
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.Any("intent_id", purchase.PayssageIntentID),
 			slog.String("edition_id", purchase.EditionID.String()))
-		return o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+		return o.DB.UpdatePurchaseStatusIf(ctx, db.UpdatePurchaseStatusIfParams{
 			ID: purchase.ID, FromStatus: models.PurchaseStatusExpired, ToStatus: models.PurchaseStatusExpired,
 			StatusReason: new(statusReasonRefundedAfterExpiry),
 		})

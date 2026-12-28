@@ -5,15 +5,14 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/values"
-
-	"payssage/internal/authz"
+	"payssage/gen/db"
 	"payssage/internal/features/webhook_endpoints"
-	"payssage/internal/sqlc"
+	"payssage/internal/rules/authz"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // Only the wallet's owner and its organization's admins reach its webhook
@@ -38,8 +37,8 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	db := sqlc.NewDB(pool)
-	ops := webhook_endpoints.New(webhook_endpoints.Deps{DB: db, Authz: authz.New(db)})
+	queries := db.NewDB(pool)
+	ops := webhook_endpoints.New(webhook_endpoints.Deps{DB: queries, Authz: authz.New(queries)})
 
 	for name, caller := range map[string]struct {
 		id      uuid.UUID
@@ -51,7 +50,7 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := idx.WithIdentity(ctx, &idx.Identity{Sub: idx.Subject{ID: caller.id}})
-			existing, err := db.CreateWebhookEndpoint(ctx, sqlc.CreateWebhookEndpointParams{
+			existing, err := queries.CreateWebhookEndpoint(ctx, db.CreateWebhookEndpointParams{
 				WalletID: walletID, Name: name, Url: "https://example.com/" + name, Secret: "s", EventTypes: []string{},
 			})
 			if err != nil {
@@ -60,7 +59,7 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 
 			calls := map[string]func() error{
 				"create": func() error {
-					_, err := ops.CreateWebhookEndpoint(ctx, models.CreateWebhookEndpointInput{WalletID: walletID, Name: "new-" + name, URL: values.URL("https://example.com/new-" + name)})
+					_, err := ops.CreateWebhookEndpoint(ctx, models.CreateWebhookEndpointInput{WalletID: walletID, Name: "new-" + name, URL: types.URL("https://example.com/new-" + name)})
 					return err
 				},
 				"list": func() error { _, err := ops.ListWebhookEndpoints(ctx, walletID); return err },

@@ -1,7 +1,7 @@
 # The verification feature's operations, and the components and problems only
 # they use: what a project needs to be verified, the limit on the ones that
 # aren't, and the two contacts it gives (ADR-0034). api-spec.yml imports the
-# paths; tools/problemgen bundles everything into api-spec.gen.yml.
+# paths; tools/problemgen bundles everything into gen/api-spec.yml.
 paths:
   /projects/{project_id}/verification:
     get:
@@ -72,7 +72,7 @@ paths:
     put:
       tags: [projects]
       operationId: setDataProtectionContact
-      x-cache-purge: [PrivacyPolicy(project_id)]
+      x-cache-purge: ['LegalDocument(project_id, "privacy_policy")']
       x-scope: platform-only
       summary: Set a project's data protection contact
       description: |
@@ -93,7 +93,7 @@ paths:
     delete:
       tags: [projects]
       operationId: removeDataProtectionContact
-      x-cache-purge: [PrivacyPolicy(project_id)]
+      x-cache-purge: ['LegalDocument(project_id, "privacy_policy")']
       x-scope: platform-only
       summary: Remove a project's data protection contact
       description: |

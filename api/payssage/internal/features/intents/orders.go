@@ -3,7 +3,7 @@ package intents
 import (
 	"context"
 	"errors"
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
 	"payssage/models"
 	"uuid"
 
@@ -57,9 +57,9 @@ func (o *Operations) order(ctx context.Context, walletID uuid.UUID, orderID stri
 	if err != nil {
 		return nil, err
 	}
-	intent, err := o.DB.GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: wallet.Sandbox, ExternalID: orderID})
+	intent, err := o.DB.GetIntentByExternalID(ctx, db.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: wallet.Sandbox, ExternalID: orderID})
 	if errors.Is(err, database.ErrNotFound) {
-		return o.DB.GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: !wallet.Sandbox, ExternalID: orderID})
+		return o.DB.GetIntentByExternalID(ctx, db.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: !wallet.Sandbox, ExternalID: orderID})
 	}
 	return intent, err
 }

@@ -323,10 +323,18 @@ One of the five Go APIs. Each is its own process.
 _Avoid_: service, microservice
 
 **Feature**:
-One slice of a backend, like `intents`. It's a folder in `internal/features/` with its routes in `spec.yml`, plus its operations and generated handlers, all in one package.
+One slice of a backend, like `intents`. It's a folder in `internal/features/` with its routes in `spec.yml`, plus its operations and generated handlers, all in one package. It does something people ask for.
+
+**Rule**:
+The answer to "may this happen?": yes, or an error. It can read the database but never changes anything, and has no routes.
+_Avoid_: policy
+
+**Job**:
+Work a backend does outside a request, because code queued it or because it's on a schedule. It belongs to one feature, or to none when it involves several.
+_Avoid_: task
 
 **Generated DB**:
-`sqlc.DB`, a backend's queries as Go methods, which `just gen` writes from `db/queries`. It joins the context's transaction and returns models and named errors.
+`db.DB`, a backend's queries as Go methods, which `just gen` writes from `db/queries`. It joins the context's transaction and returns models and named errors.
 _Avoid_: repo, repository
 
 **Named error**:

@@ -55,7 +55,7 @@ parameters:
 
 The answer's description is the route's summary. When a route needs something else, like a CSV or two kinds of body, write the normal OpenAPI block for that part. Both can be in the same route.
 
-`api-spec.gen.yml` has no markers, so the docs and the clients read plain OpenAPI. Your editor may warn about them in our own files.
+`gen/api-spec.yml` has no markers, so the docs and the clients read plain OpenAPI. Your editor may warn about them in our own files.
 
 ## Types come from Go
 
@@ -94,11 +94,11 @@ Some values mean the same wherever they appear: an email is an email in every ro
 
 | Method | What it does |
 | --- | --- |
-| `Normalize() T` | Optional. Puts the value in its one form. `values.Email` drops spaces and capitals. |
+| `Normalize() T` | Optional. Puts the value in its one form. `types.Email` drops spaces and capitals. |
 | `Rules() string` | The rules, in the words of a `validate` tag. `just gen` writes them into the spec, so return a plain text. |
 | `Validate() error` | Optional. Checks what no rule can say, like a reserved name. |
 
-The kit has the ones every backend shares, in `kit/values`: `Email`, `URL`, `Image`, `Password` and `Slug`. A backend's own live in its `models/values.go`:
+The kit has the ones every backend shares, in `kit/types`: `Email`, `URL`, `Image`, `Password` and `Slug`. A backend's own live in its `models/types.go`:
 
 ```go
 // Position is where a step or a field comes, from 1.
@@ -109,7 +109,7 @@ func (Position) Rules() string { return "min=1" }
 
 Keep a one-off limit, like `max=200` on a name, in the field's tag.
 
-Use `values.Image` for a picture, never a `url` rule. Fields like `logo_url` usually hold the file's place in our storage (`events/<id>/logo/<id>-scti.jpeg`), and the front adds the address before it.
+Use `types.Image` for a picture, never a `url` rule. Fields like `logo_url` usually hold the file's place in our storage (`events/<id>/logo/<id>-scti.jpeg`), and the front adds the address before it.
 
 ## The extensions we use
 
@@ -132,10 +132,10 @@ The kit reads a few extensions that plain OpenAPI doesn't have:
 
 ```sh
 sqlc generate -f sqlc.yaml        # when the backend has db/; runs ts for db.gen.go
-problemgen                        # api-spec.gen.yml, internal/problems, errs/errs.gen.go, routes.ts
-oapi-codegen                      # internal/openapi/types.gen.go and server.gen.go
-gluegen                           # features/*/handlers.gen.go
-strictmount                       # internal/openapi/mount.gen.go and internal/app/server.gen.go
+problemgen                        # gen/api-spec.yml, gen/problems, gen/errs/errs.gen.go, routes.ts
+oapi-codegen                      # gen/openapi/types.gen.go and server.gen.go
+gluegen                           # gen/server
+strictmount                       # gen/openapi/mount.gen.go and gen/server/server.gen.go
 problemgen check                  # each operation's x-problems against its handler
 ```
 
@@ -144,29 +144,29 @@ flowchart LR
   spec[api-spec.yml + features/*/spec.yml] --> pg[problemgen]
   models[models/*.go] --> pg
   shared[problems.yml files] --> pg
-  pg --> bundle[api-spec.gen.yml]
-  pg --> probs[internal/problems + errs/errs.gen.go]
+  pg --> bundle[gen/api-spec.yml]
+  pg --> probs[gen/problems + gen/errs/errs.gen.go]
   pg --> routes[cloudflare/src/routes.ts]
   bundle --> oapi[oapi-codegen]
-  oapi --> server[internal/openapi]
+  oapi --> server[gen/openapi]
   server --> gg[gluegen]
-  gg --> handlers[features/*/handlers.gen.go]
+  gg --> handlers[gen/server]
   handlers --> sm[strictmount]
   server --> sm
-  sm --> mount[mount.gen.go + app/server.gen.go]
+  sm --> mount[mount.gen.go + gen/server/server.gen.go]
   bundle --> orval[orval]
   orval --> ts[lib/ts/informd/client]
   sql[db/migrations + db/queries] --> sqlc
-  sqlc --> q[internal/sqlc]
+  sqlc --> q[gen/db]
 ```
 
 Step by step:
 
-1. **sqlc** reads `db/migrations` as the schema and `db/queries/*.sql` as the queries, and writes typed Go into `internal/sqlc`. sqlc then runs `ts` as its plugin, which writes `sqlc.DB` in `db.gen.go`: the same queries, in the context's transaction, returning `models` types and named errors. A query named `-- name: CreateStep :one` becomes `db.CreateStep(ctx, sqlc.CreateStepParams{...})`, which returns a `*models.Step`.
-2. **problemgen** writes the schemas that come from Go types, and merges `api-spec.yml`, every feature's `spec.yml` and both `problems.yml` files into one file, `api-spec.gen.yml`. It writes the problems package (one constructor per problem, `Docs` and the `Mapper`) and the named errors in `errs/errs.gen.go`. It also writes the list of path prefixes the Worker checks before waking the container. That list is committed, and a test fails when it no longer matches the spec.
-3. **oapi-codegen** reads the bundle and writes the request and response types, the chi routes and the strict server interface into `internal/openapi`.
-4. **gluegen** writes the handlers that only translate into each feature's `handlers.gen.go`. For every operation in the feature's `spec.yml` without a hand-written handler, it calls the `Operations` method named after the operation (`createProject` → `CreateProject`), fills its arguments from the request by name and type, passes who is signed in to an argument named `caller`, and wraps the result in the one 2xx response. A read that can find nothing may also declare a 204, which the handler answers when the operation returns a nil pointer. When something doesn't map exactly (an unused input, two success responses, a cookie), it names the operation and why, and the build fails until you write that handler by hand. A hand-written handler always wins.
-5. **strictmount** writes `Mount`, which serves the strict server through the harness, and `internal/app/server.gen.go`, which embeds every feature's `Handlers` into one `server` type.
+1. **sqlc** reads `db/migrations` as the schema and `db/queries/*.sql` as the queries, and writes typed Go into `gen/db`. sqlc then runs `ts` as its plugin, which writes `db.DB` in `db.gen.go`: the same queries, in the context's transaction, returning `models` types and named errors. A query named `-- name: CreateStep :one` becomes `db.CreateStep(ctx, db.CreateStepParams{...})`, which returns a `*models.Step`.
+2. **problemgen** writes the schemas that come from Go types, and merges `api-spec.yml`, every feature's `spec.yml` and both `problems.yml` files into one file, `gen/api-spec.yml`. It writes the problems package (one constructor per problem, `Docs` and the `Mapper`) and the named errors in `gen/errs`. It also writes the list of path prefixes the Worker checks before waking the container. That list is committed, and a test fails when it no longer matches the spec.
+3. **oapi-codegen** reads the bundle and writes the request and response types, the chi routes and the strict server interface into `gen/openapi`.
+4. **gluegen** writes the handlers that only translate into `gen/server`. For every operation in the feature's `spec.yml` without a hand-written handler, it calls the `Operations` method named after the operation (`createProject` → `CreateProject`), fills its arguments from the request by name and type, passes who is signed in to an argument named `caller`, and wraps the result in the one 2xx response. A read that can find nothing may also declare a 204, which the handler answers when the operation returns a nil pointer. When something doesn't map exactly (an unused input, two success responses, a cookie), it names the operation and why, and the build fails until you write that handler by hand. A hand-written handler always wins.
+5. **strictmount** writes `Mount`, which serves the strict server through the harness, and `gen/server/server.gen.go`, which embeds every feature's handlers into one `Server` type.
 6. **orval** (`just gen-ts`) writes the TypeScript client for each API into `lib/ts/<api>/client`, for the apps to use.
 
 Git ignores all of this except the Worker's route list. CI and the Dockerfiles run the same script, so what you generate locally is what gets deployed. If an import is missing after a pull, run `just gen`.
@@ -177,14 +177,14 @@ Git ignores all of this except the Worker's route list. CI and the Dockerfiles r
 | --- | --- |
 | A type in `models/` | Its schema |
 | A feature's `spec.yml` | Routes, request and response types, the strict server interface, the TS client |
-| An `x-problem` in a spec | The Go error in `errs/errs.gen.go`, its problem constructor and its case in the mapper |
+| An `x-problem` in a spec | The Go error in `gen/errs`, its problem constructor and its case in the mapper |
 | A migration in `db/migrations` | sqlc's models |
-| A query in `db/queries` | Its method on `sqlc.DB` |
+| A query in `db/queries` | Its method on `db.DB` |
 | `operations.go`, and `handlers.go` when a handler does more than translate | Nothing. This is the code that's yours. |
 
 ## How the compiler helps
 
-Since the generated server is an interface, adding an operation to a spec breaks the build until some feature's `Handlers` has a method for it. Renaming a column makes `just gen` fail for every model that has it, and breaks every operation that passes it. Removing an `x-problem` removes its Go error, so every place that returns it stops compiling.
+Since the generated server is an interface, adding an operation to a spec breaks the build until some feature has the operation for it. Renaming a column makes `just gen` fail for every model that has it, and breaks every operation that passes it. Removing an `x-problem` removes its Go error, so every place that returns it stops compiling.
 
 The spec, the Go types and the SQL are the contract. The compiler checks the code against them, so you don't have to remember to.
 

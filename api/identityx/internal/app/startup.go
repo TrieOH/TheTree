@@ -8,11 +8,11 @@ import (
 	"slices"
 	"time"
 
-	"IdentityX/internal/audit"
+	"IdentityX/gen/db"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/setup"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -36,16 +36,32 @@ type startup struct {
 
 // setupState starts from what the batch found, so the first request of a
 // platform that is set up doesn't ask again.
-func (s *startup) setupState(probe func(context.Context) (bool, error)) *setup.State {
-	st := setup.NewState(probe)
+func (s *startup) setupState(probe func(context.Context) (bool, error)) *authn.State {
+	st := authn.NewState(probe)
 	if s.setupDone {
 		st.MarkComplete()
 	}
 	return st
 }
 
+// apply does what the batch found to do: it records the embedded schemas this
+// boot changed, moves the profiles behind them, and publishes the platform's
+// legal documents that left draft.
+func (s *startup) apply(ctx context.Context, log *audit_log.Log, f *Features) error {
+	s.recordSchemas(audit_log.AsSystem(ctx), log)
+	err := f.Profiles.MigrateOrgProfiles(ctx, &s.orgSchema, s.orgProfilesBehind)
+	if err != nil {
+		return err
+	}
+	err = f.Profiles.MigratePlatformProfiles(ctx, &s.platformSchema, s.platformProfilesBehind)
+	if err != nil {
+		return err
+	}
+	return f.LegalDocuments.SyncPlatformDocuments(audit_log.AsSystem(ctx))
+}
+
 // recordSchemas records the embedded schemas this boot changed, if any.
-func (s *startup) recordSchemas(ctx context.Context, log *audit.Log) {
+func (s *startup) recordSchemas(ctx context.Context, log *audit_log.Log) {
 	for _, saved := range []*models.ProjectProfileSchema{&s.orgSchema, &s.platformSchema} {
 		var old *models.ProjectProfileSchema
 		for i := range s.schemasBefore {
@@ -53,7 +69,7 @@ func (s *startup) recordSchemas(ctx context.Context, log *audit.Log) {
 				old = &s.schemasBefore[i]
 			}
 		}
-		audit.ProfileSchemaSet(ctx, log, old, saved)
+		audit_log.ProfileSchemaSet(ctx, log, old, saved)
 	}
 }
 
@@ -97,16 +113,16 @@ func loadOnce(ctx context.Context, pool *pgxpool.Pool, sweepBefore time.Time) (*
 	defer cancel()
 
 	var out startup
-	db, b := sqlc.NewDB(pool), &pgx.Batch{}
-	db.QueueListProjects(b, &out.keys.Projects)
-	db.QueueListActiveCryptoKeys(b, &out.keys.Active)
-	db.QueueSweepAllRetiringCryptoKeys(b, &sweepBefore, &out.keys.Swept)
-	db.QueueListPlatformProfileSchemas(b, &out.schemasBefore)
-	db.QueueUpsertProfileSchema(b, profiles.OrganizationSchema(), &out.orgSchema)
-	db.QueueListOrgProfilesBehindActive(b, &out.orgProfilesBehind)
-	db.QueueUpsertProfileSchema(b, profiles.PlatformSchema(), &out.platformSchema)
-	db.QueueListPlatformActorProfilesBehindActive(b, &out.platformProfilesBehind)
-	db.QueueHasAnyActor(b, &out.setupDone)
+	queries, b := db.NewDB(pool), &pgx.Batch{}
+	queries.QueueListProjects(b, &out.keys.Projects)
+	queries.QueueListActiveCryptoKeys(b, &out.keys.Active)
+	queries.QueueSweepAllRetiringCryptoKeys(b, &sweepBefore, &out.keys.Swept)
+	queries.QueueListPlatformProfileSchemas(b, &out.schemasBefore)
+	queries.QueueUpsertProfileSchema(b, profiles.OrganizationSchema(), &out.orgSchema)
+	queries.QueueListOrgProfilesBehindActive(b, &out.orgProfilesBehind)
+	queries.QueueUpsertProfileSchema(b, profiles.PlatformSchema(), &out.platformSchema)
+	queries.QueueListPlatformActorProfilesBehindActive(b, &out.platformProfilesBehind)
+	queries.QueueHasAnyActor(b, &out.setupDone)
 	err := database.BatchOnce(ctx, pool, b)
 	if err != nil {
 		return nil, err

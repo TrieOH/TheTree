@@ -10,9 +10,8 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testseed"
+	"IdentityX/gen/db"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -54,7 +53,7 @@ func fixture(name string) string {
 
 // world is a project with an admin and a user, and the operations.
 type world struct {
-	*testseed.World
+	*testsetup.World
 
 	t       *testing.T
 	ops     *Operations
@@ -65,10 +64,10 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	f := &world{World: w, t: t, project: w.AProject("acme"), admin: w.Actor("admin@trieoh.com")}
-	f.ops = New(Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz})
-	f.user = w.Actor("jane@acme.com", testseed.InProject(f.project.ID))
+	f.ops = New(Deps{DB: w.DB, Authz: w.Authz})
+	f.user = w.Actor("jane@acme.com", testsetup.InProject(f.project.ID))
 	w.ProjectMember(f.project, f.admin, models.ProjectRoleAdmin)
 	return f
 }
@@ -78,7 +77,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) schemas(projectID *uuid.UUID, docs ...string) {
 	w.t.Helper()
 	for _, doc := range docs {
-		_, err := w.ops.Schemas.Upsert(context.Background(), sqlc.UpsertProfileSchemaParams{
+		_, err := w.ops.DB.UpsertProfileSchema(context.Background(), db.UpsertProfileSchemaParams{
 			Scope: models.ProfileSchemaScopeActor, ProjectID: projectID, Schema: json.RawMessage(doc), Active: true,
 		})
 		if err != nil {
@@ -90,7 +89,7 @@ func (w *world) schemas(projectID *uuid.UUID, docs ...string) {
 // profile stores actor's profile at a schema version.
 func (w *world) profile(actor *models.Actor, doc string, version int, outdated bool) {
 	w.t.Helper()
-	_, err := w.DB.UpsertActorProfile(context.Background(), sqlc.UpsertActorProfileParams{
+	_, err := w.DB.UpsertActorProfile(context.Background(), db.UpsertActorProfileParams{
 		ActorID: &actor.ID, Profile: json.RawMessage(doc), SchemaVersion: version, Outdated: outdated,
 		Visibility: new(string(models.ProfileVisibilityPublic)),
 	})
@@ -112,16 +111,16 @@ func (w *world) stored(actor *models.Actor) *models.ActorProfile {
 func (w *world) read(ctx context.Context) (got *models.ActorProfile, wrote bool) {
 	w.t.Helper()
 	const row = `SELECT xmin::text FROM profiles WHERE actor_id = $1`
-	before := testseed.Read[string](w.World, row, w.user.ID)
+	before := testsetup.Read[string](w.World, row, w.user.ID)
 	got, err := w.ops.GetProjectProfile(ctx, w.user.ID, w.project.ID)
 	if err != nil {
 		w.t.Fatalf("GetProfile: %v", err)
 	}
-	return got, testseed.Read[string](w.World, row, w.user.ID) != before
+	return got, testsetup.Read[string](w.World, row, w.user.ID) != before
 }
 
 func (w *world) upsert(ctx context.Context, actor *models.Actor, doc string) (*models.ActorProfile, error) {
-	return w.ops.UpsertProjectProfile(ctx, testseed.Caller(ctx), models.UpsertProfileInput{ActorID: actor.ID, Profile: json.RawMessage(doc)}, w.project.ID)
+	return w.ops.UpsertProjectProfile(ctx, testsetup.Caller(ctx), models.UpsertProfileInput{ActorID: actor.ID, Profile: json.RawMessage(doc)}, w.project.ID)
 }
 
 // ── on-demand migration on read ──────────────────────────────────────────
@@ -132,10 +131,10 @@ func (w *world) upsert(ctx context.Context, actor *models.Actor, doc string) (*m
 
 func TestGetProfileReturnsNotFoundForInaccessibleOrCrossProjectActor(t *testing.T) {
 	w := newWorld(t)
-	stranger := w.Actor("stranger@other.com", testseed.InProject(w.AProject("other").ID))
+	stranger := w.Actor("stranger@other.com", testsetup.InProject(w.AProject("other").ID))
 	w.profile(stranger, fitsOnlyV1, 1, false)
 
-	_, err := w.ops.GetProjectProfile(testseed.As(w.admin), stranger.ID, w.project.ID)
+	_, err := w.ops.GetProjectProfile(testsetup.As(w.admin), stranger.ID, w.project.ID)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("want not-found for cross-project or private actor, got %v", err)
 	}
@@ -143,9 +142,9 @@ func TestGetProfileReturnsNotFoundForInaccessibleOrCrossProjectActor(t *testing.
 
 func TestUpsertProfileDeniesCrossProjectActor(t *testing.T) {
 	w := newWorld(t)
-	stranger := w.Actor("stranger@other.com", testseed.InProject(w.AProject("other").ID))
+	stranger := w.Actor("stranger@other.com", testsetup.InProject(w.AProject("other").ID))
 
-	_, err := w.upsert(testseed.As(w.admin), stranger, fitsOnlyV1)
+	_, err := w.upsert(testsetup.As(w.admin), stranger, fitsOnlyV1)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("want not found for cross-project actor, got %v", err)
 	}
@@ -156,7 +155,7 @@ func TestUpsertProfileDeniesMemberUpdatingOthers(t *testing.T) {
 	member := w.Actor("member@trieoh.com")
 	w.ProjectMember(w.project, member, models.ProjectRoleMember)
 
-	_, err := w.upsert(testseed.As(member), w.user, fitsOnlyV1)
+	_, err := w.upsert(testsetup.As(member), w.user, fitsOnlyV1)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("want forbidden for member updating another member's profile, got %v", err)
 	}
@@ -171,10 +170,10 @@ func TestListOutdatedProfiles(t *testing.T) {
 	w := newWorld(t)
 	w.profile(w.user, fitsOnlyV1, 1, true)
 	w.profile(w.admin, fitsOnlyV1, 1, true)
-	fine := w.Actor("fine@acme.com", testseed.InProject(w.project.ID))
+	fine := w.Actor("fine@acme.com", testsetup.InProject(w.project.ID))
 	w.profile(fine, fitsV2, 2, false)
 
-	inProject, err := w.ops.ListOutdatedProjectProfiles(testseed.As(w.admin), w.project.ID)
+	inProject, err := w.ops.ListOutdatedProjectProfiles(testsetup.As(w.admin), w.project.ID)
 	if err != nil {
 		t.Fatalf("ListOutdatedProjectProfiles: %v", err)
 	}
@@ -182,7 +181,7 @@ func TestListOutdatedProfiles(t *testing.T) {
 		t.Fatalf("want the user's, got %+v", inProject)
 	}
 	w.PlatformRole(w.admin, models.PlatformRoleAdmin)
-	onPlatform, err := w.ops.ListOutdatedPlatformProfiles(testseed.As(w.admin))
+	onPlatform, err := w.ops.ListOutdatedPlatformProfiles(testsetup.As(w.admin))
 	if err != nil {
 		t.Fatalf("ListOutdatedPlatformProfiles: %v", err)
 	}
@@ -198,7 +197,7 @@ func TestListOutdatedPlatformProfilesRequiresAdmin(t *testing.T) {
 	w.PlatformRole(support, models.PlatformRoleSupport)
 
 	for name, caller := range map[string]*models.Actor{"no role": w.Actor("member@trieoh.com"), "support": support} {
-		_, err := w.ops.ListOutdatedPlatformProfiles(testseed.As(caller))
+		_, err := w.ops.ListOutdatedPlatformProfiles(testsetup.As(caller))
 		if !errors.Is(err, libauthz.ErrInsufficientRole) {
 			t.Fatalf("%s: want forbidden, got %v", name, err)
 		}
@@ -222,7 +221,7 @@ func TestListOutdatedPlatformProfilesRequiresAdmin(t *testing.T) {
 // (outdated=true).
 func TestGetProfileAfterSchemaShrinksV1ToV2(t *testing.T) {
 	w := newWorld(t)
-	self := testseed.As(w.user)
+	self := testsetup.As(w.user)
 
 	// step 1 — schema is v1 (old shape, more fields)
 	w.schemas(&w.project.ID, schemaV1Full)
@@ -278,7 +277,7 @@ func TestGetPlatformProfileRejectsProjectActor(t *testing.T) {
 	w.schemas(nil, schemaV1, schemaV2)
 	w.profile(w.user, fitsV2, 1, false)
 
-	_, err := w.ops.GetPlatformProfile(testseed.As(w.admin), w.user.ID)
+	_, err := w.ops.GetPlatformProfile(testsetup.As(w.admin), w.user.ID)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("want not-found for a project actor on the platform route, got %v", err)
 	}

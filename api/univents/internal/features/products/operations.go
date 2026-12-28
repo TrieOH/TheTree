@@ -3,18 +3,19 @@ package products
 import (
 	"context"
 	"encoding/json"
-	"univents/errs"
-	"univents/internal/authz"
-	"univents/internal/cachetags"
-	"univents/internal/sqlc"
-	"univents/models"
 	"uuid"
+
+	"univents/gen/cachetags"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/rules/authz"
+	"univents/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -30,7 +31,7 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, payload models.Cr
 	}
 
 	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Product, error) {
-		product, err := o.DB.CreateProduct(ctx, sqlc.CreateProductParams{
+		product, err := o.DB.CreateProduct(ctx, db.CreateProductParams{
 			EditionID:            payload.EditionID,
 			VendorCode:           string(payload.VendorCode),
 			RequiresRegistration: payload.RequiresRegistration != nil && *payload.RequiresRegistration,
@@ -38,7 +39,7 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, payload models.Cr
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.DB.CreateProductVariant(ctx, sqlc.CreateProductVariantParams{
+		_, err = o.DB.CreateProductVariant(ctx, db.CreateProductVariantParams{
 			EditionID:   payload.EditionID,
 			ProductID:   product.ID,
 			VendorCode:  string(payload.VariantVendorCode),
@@ -60,7 +61,7 @@ func (o *Operations) CreateProductVariant(ctx context.Context, payload models.Cr
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateProductVariant(ctx, sqlc.CreateProductVariantParams{
+	return o.DB.CreateProductVariant(ctx, db.CreateProductVariantParams{
 		EditionID:   product.EditionID,
 		ProductID:   product.ID,
 		VendorCode:  string(payload.VendorCode),
@@ -110,11 +111,11 @@ func (o *Operations) GetProduct(ctx context.Context, productID uuid.UUID) (*mode
 }
 
 func (o *Operations) GetProductByVendorCode(ctx context.Context, editionID uuid.UUID, vendorCode string) (*models.Product, error) {
-	return o.DB.GetProductByVendorCode(ctx, sqlc.GetProductByVendorCodeParams{EditionID: editionID, VendorCode: vendorCode})
+	return o.DB.GetProductByVendorCode(ctx, db.GetProductByVendorCodeParams{EditionID: editionID, VendorCode: vendorCode})
 }
 
 func (o *Operations) GetVariantByVendorCode(ctx context.Context, editionID uuid.UUID, vendorCode string) (*models.ProductVariant, error) {
-	return o.DB.GetProductVariantByVendorCode(ctx, sqlc.GetProductVariantByVendorCodeParams{EditionID: editionID, VendorCode: vendorCode})
+	return o.DB.GetProductVariantByVendorCode(ctx, db.GetProductVariantByVendorCodeParams{EditionID: editionID, VendorCode: vendorCode})
 }
 
 func (o *Operations) ListEditionProducts(ctx context.Context, editionID uuid.UUID) ([]models.Product, error) {
@@ -134,7 +135,7 @@ func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProdu
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.PatchProduct(ctx, sqlc.PatchProductParams{
+	return o.DB.PatchProduct(ctx, db.PatchProductParams{
 		VendorCode:           (*string)(payload.VendorCode),
 		RequiresRegistration: payload.RequiresRegistration,
 		ID:                   payload.ProductID,
@@ -160,7 +161,7 @@ func (o *Operations) PatchProductVariant(ctx context.Context, payload models.Pat
 			return nil, errs.ErrInvalidGalleryURLs
 		}
 	}
-	return o.DB.PatchProductVariant(ctx, sqlc.PatchProductVariantParams{
+	return o.DB.PatchProductVariant(ctx, db.PatchProductVariantParams{
 		ID:         payload.VariantID,
 		VendorCode: (*string)(payload.VendorCode), Name: payload.Name, Price: (*int64)(payload.Price), GalleryUrls: gallery,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,

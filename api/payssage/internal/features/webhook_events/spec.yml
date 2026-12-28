@@ -1,6 +1,6 @@
 # The webhook_events feature's operations, and the components and problems only
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
-# everything into api-spec.gen.yml.
+# everything into gen/api-spec.yml.
 paths:
   /wallets/{wallet_id}/webhooks/events:
     get:

@@ -6,7 +6,7 @@ import (
 	"uuid"
 
 	checkouts "univents/internal/features/checkouts"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
@@ -15,7 +15,7 @@ import (
 func checkoutConfirmedGift(t *testing.T, fs *seams, ops *checkouts.Operations, editionID, ticketID, buyerID uuid.UUID, attendee *models.CheckoutAttendee) {
 	t.Helper()
 	ctx := context.Background()
-	res, err := ops.CreateEditionCheckout(ctx, testseed.Person(buyerID), editionID, pixInput(ticketLine(ticketID, attendee)))
+	res, err := ops.CreateEditionCheckout(ctx, testsetup.Person(buyerID), editionID, pixInput(ticketLine(ticketID, attendee)))
 	if err != nil {
 		t.Fatalf("gift checkout: %v", err)
 	}
@@ -33,13 +33,13 @@ func TestMyTicket_ReturnsHeldTicket(t *testing.T) {
 	fs.Account("buyer@example.com", buyerID)
 
 	freeTicket := fs.Ticket(fx.Edition, 0, new(1))
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID,
 		pixInput(ticketLine(freeTicket.ID, selfAttendee(buyerID))))
 	if err != nil {
 		t.Fatalf("free checkout: %v", err)
 	}
 
-	ticket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(buyerID), fx.Edition.ID)
+	ticket, err := ops.GetEditionMyTicket(context.Background(), testsetup.Person(buyerID), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("MyTicket: %v", err)
 	}
@@ -68,13 +68,13 @@ func TestMyTicket_PendingCountsAsHeld(t *testing.T) {
 	buyerID := uuid.New()
 	fs.Account("buyer@example.com", buyerID)
 
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(buyerID))))
 	if err != nil {
 		t.Fatalf("checkout: %v", err)
 	}
 
-	ticket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(buyerID), fx.Edition.ID)
+	ticket, err := ops.GetEditionMyTicket(context.Background(), testsetup.Person(buyerID), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("MyTicket: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestMyTicket_GiftedTicketCounts(t *testing.T) {
 	recipientID := uuid.New()
 	fs.Account("friend@example.com", recipientID)
 
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: &recipientID, Email: "friend@example.com", Name: "John Doe"}),
 	))
 	if err != nil {
@@ -104,7 +104,7 @@ func TestMyTicket_GiftedTicketCounts(t *testing.T) {
 	}
 
 	// The recipient holds the ticket; the purchaser does not.
-	ticket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(recipientID), fx.Edition.ID)
+	ticket, err := ops.GetEditionMyTicket(context.Background(), testsetup.Person(recipientID), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("MyTicket(recipient): %v", err)
 	}
@@ -115,7 +115,7 @@ func TestMyTicket_GiftedTicketCounts(t *testing.T) {
 		t.Fatalf("ticket_type id = %s, want %s", ticket.TicketType.ID, fx.Ticket.ID)
 	}
 
-	purchaserTicket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(buyerID), fx.Edition.ID)
+	purchaserTicket, err := ops.GetEditionMyTicket(context.Background(), testsetup.Person(buyerID), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("MyTicket(purchaser): %v", err)
 	}
@@ -145,7 +145,7 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 
 	// The recipient created their account and loads the edition: my-ticket
 	// claims the gift, emits the deferred badge, and returns the ticket.
-	ticket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(recipientID), fx.Edition.ID)
+	ticket, err := ops.GetEditionMyTicket(context.Background(), testsetup.Person(recipientID), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("MyTicket(recipient): %v", err)
 	}
@@ -182,7 +182,7 @@ func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
 	fs.Account("buyer@example.com", buyerID)
 
 	// Paid gift: stays pending (only the webhook confirms).
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
 	))
 	if err != nil {
@@ -190,7 +190,7 @@ func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
 	}
 	fs.Account("friend@example.com", recipientID)
 
-	ticket, err := ops.GetEditionMyTicket(context.Background(), testseed.Person(recipientID), fx.Edition.ID)
+	ticket, err := ops.GetEditionMyTicket(context.Background(), testsetup.Person(recipientID), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("MyTicket(recipient): %v", err)
 	}

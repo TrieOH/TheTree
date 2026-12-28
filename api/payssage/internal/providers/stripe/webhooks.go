@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"payssage/errs"
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/models"
 	"strconv"
 	"strings"
@@ -30,7 +30,7 @@ const signatureAge = 5 * time.Minute
 func (p *Provider) VerifySignature(_ context.Context, r *http.Request, rawBody []byte) error {
 	header := r.Header.Get("Stripe-Signature")
 	if header == "" {
-		return &errs.MissingParamError{In: "header", Name: "Stripe-Signature"}
+		return &models.MissingParamError{In: "header", Name: "Stripe-Signature"}
 	}
 	var timestamp string
 	var signatures []string
@@ -114,7 +114,7 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 // hasn't been saved yet. The seller has to be the account it came from.
 func (p *Provider) find(ctx context.Context, accountID, paymentID, intentID string) (*models.Intent, error) {
 	notFound := &errs.WebhookIntentNotFoundError{PaymentID: paymentID}
-	intent, err := p.db.GetIntentByProviderTransactionID(ctx, sqlc.GetIntentByProviderTransactionIDParams{Provider: Name, Sandbox: p.app.Sandbox, TransactionID: paymentID})
+	intent, err := p.db.GetIntentByProviderTransactionID(ctx, db.GetIntentByProviderTransactionIDParams{Provider: Name, Sandbox: p.app.Sandbox, TransactionID: paymentID})
 	if err == nil && intent == nil {
 		id, bad := uuid.Parse(intentID)
 		if bad != nil {

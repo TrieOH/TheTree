@@ -42,7 +42,7 @@ just ts add route projects PATCH /projects/{project_id} --op renameProject \
 
 1. It adds the operation to `internal/features/projects/spec.yml`. `project_id` uses the API's `ProjectID` parameter, and `Project` comes from `api-spec.yml`.
 2. It writes a stub method, `RenameProject`, at the end of `operations.go`. The stub answers 501.
-3. It runs `ts gen`, which generates the Go types and writes the handler in `handlers.gen.go`. Files ending in `.gen.go` are generated: `ts gen` rewrites them, so edit the others.
+3. It runs `ts gen`, which generates the Go types and writes the handler in `gen/server`. Everything in `gen/` is generated: `ts gen` rewrites it, so never edit it.
 4. The API still builds, so you can run it right away.
 
 The stub looks like this:
@@ -87,7 +87,7 @@ WHERE id = @id
 RETURNING *;
 ```
 
-Run `just ts gen`, and `RenameProject` is a method of the DB in `internal/sqlc`. It returns a `models.Project`, because the query returns whole rows of `projects`. When no row matches, it returns `ErrProjectNotFound`, which the file names at its top (`-- @not_found`).
+Run `just ts gen`, and `RenameProject` is a method of the DB in `gen/db`. It returns a `models.Project`, because the query returns whole rows of `projects`. When no row matches, it returns `ErrProjectNotFound`, which the file names at its top (`-- @not_found`).
 
 ### Write the logic
 
@@ -100,7 +100,7 @@ func (o *Operations) RenameProject(ctx context.Context, projectID uuid.UUID, nam
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.RenameProject(ctx, sqlc.RenameProjectParams{ID: projectID, Name: name})
+	return o.DB.RenameProject(ctx, db.RenameProjectParams{ID: projectID, Name: name})
 }
 ```
 
@@ -111,8 +111,8 @@ The stub took the whole body. This version takes only `name string`, and that wo
 Run `just ts gen` again. The handler it writes only translates HTTP to the operation and back:
 
 ```go
-// handlers.gen.go (generated)
-func (h *Handlers) RenameProject(ctx context.Context, req openapi.RenameProjectRequestObject) (openapi.RenameProjectResponseObject, error) {
+// gen/server/handlers_projects.gen.go (generated)
+func (h *projectsHandlers) RenameProject(ctx context.Context, req openapi.RenameProjectRequestObject) (openapi.RenameProjectResponseObject, error) {
 	res, err := h.ops.RenameProject(ctx, req.ProjectId, req.Body.Name)
 	if err != nil {
 		return nil, err
@@ -125,7 +125,7 @@ If `ts gen` can't match an operation, it names it and the reason. Then write tha
 
 ### Test it
 
-Tests sit next to the code they test, and run on a real Postgres that starts empty: `testseed.New(t)` gives you one, with helpers to add the rows you need. `internal/features/authn/register_tos_test.go` is a good one to copy from. For something outside the API, like the mail server, use a Mockio mock, never a fake written by hand.
+Tests sit next to the code they test, and run on a real Postgres that starts empty: `testsetup.New(t)` gives you one, with helpers to add the rows you need. `internal/features/authn/register_tos_test.go` is a good one to copy from. For something outside the API, like the mail server, use a Mockio mock, never a fake written by hand.
 
 ```sh
 just test identityx       # only what needs no database
@@ -187,7 +187,7 @@ You can skip this section on your first change. An error that carries data is de
 
 The operation returns `&errs.IntentStatusError{Action: "refunded", IntentStatus: "pending"}`. A member with `format: uuid` becomes a `uuid.UUID` field.
 
-Write an error by hand only when the spec can't express it. Put it in `errs/` and map it in the API's `Problem` switch in `internal/app/errmap`. That covers two cases:
+Write an error by hand only when the spec can't express it. Put it in `models/errors.go` and map it in the API's `Problem` switch in `internal/app/problems.go`. That covers two cases:
 
 - one error that answers several problems
 - a detail that depends on something other than the members

@@ -2,10 +2,8 @@ package main
 
 import (
 	spec "payssage"
+	"payssage/gen/problems"
 	"payssage/internal/app"
-	"payssage/internal/app/errmap"
-	"payssage/internal/config"
-	"payssage/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/email"
@@ -17,7 +15,7 @@ import (
 )
 
 func main() {
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	errx.Exit(backend.Run(backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,
@@ -31,7 +29,7 @@ func main() {
 			email.Module(cfg.SMTP),
 		},
 		Build:    app.Build(cfg),
-		Errors:   problems.Mapper(errmap.Problem),
+		Errors:   problems.Mapper(app.Problem),
 		Problems: problems.Docs,
 		// Generated, so a boot doesn't parse the spec.
 		Operations: problems.Operations,

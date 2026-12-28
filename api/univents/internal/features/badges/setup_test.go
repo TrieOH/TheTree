@@ -5,16 +5,16 @@ import (
 	"testing"
 	"uuid"
 
-	"univents/internal/sqlc"
-	"univents/internal/testseed"
+	"univents/gen/db"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
 // template creates a badge template of an edition: the default one, unless an
 // edit narrows its scope.
-func template(t *testing.T, w *testseed.World, edition *models.Edition, name string, edits ...func(*sqlc.CreateBadgeTemplateParams)) *models.BadgeTemplate {
+func template(t *testing.T, w *testsetup.World, edition *models.Edition, name string, edits ...func(*db.CreateBadgeTemplateParams)) *models.BadgeTemplate {
 	t.Helper()
-	in := sqlc.CreateBadgeTemplateParams{EditionID: edition.ID, Name: name, DesignData: []byte(`{"bg": "#fff"}`)}
+	in := db.CreateBadgeTemplateParams{EditionID: edition.ID, Name: name, DesignData: []byte(`{"bg": "#fff"}`)}
 	for _, edit := range edits {
 		edit(&in)
 	}
@@ -25,15 +25,15 @@ func template(t *testing.T, w *testseed.World, edition *models.Edition, name str
 	return tpl
 }
 
-func forStaff(in *sqlc.CreateBadgeTemplateParams) { in.Origin = new(models.BadgeTemplateOriginStaff) }
+func forStaff(in *db.CreateBadgeTemplateParams) { in.Origin = new(models.BadgeTemplateOriginStaff) }
 
 // ticketBadge gives a user a confirmed ticket and its badge.
-func ticketBadge(t *testing.T, w *testseed.World, ticket *models.TicketType, userID uuid.UUID) *models.BadgeEmission {
+func ticketBadge(t *testing.T, w *testsetup.World, ticket *models.TicketType, userID uuid.UUID) *models.BadgeEmission {
 	t.Helper()
 	return emit(t, w, w.Registration(ticket, userID, models.RegistrationStatusConfirmed))
 }
 
-func emit(t *testing.T, w *testseed.World, reg *models.Registration) *models.BadgeEmission {
+func emit(t *testing.T, w *testsetup.World, reg *models.Registration) *models.BadgeEmission {
 	t.Helper()
 	emission, err := w.Badges.EmitForConfirmedRegistration(context.Background(), reg.ID)
 	if err != nil {
@@ -43,17 +43,17 @@ func emit(t *testing.T, w *testseed.World, reg *models.Registration) *models.Bad
 }
 
 // staffBadge gives a user the badge of an edition's staff.
-func staffBadge(t *testing.T, w *testseed.World, edition *models.Edition, userID uuid.UUID) *models.BadgeEmission {
+func staffBadge(t *testing.T, w *testsetup.World, edition *models.Edition, userID uuid.UUID) *models.BadgeEmission {
 	t.Helper()
-	emission, err := w.DB.UpsertBadgeEmission(context.Background(), sqlc.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
+	emission, err := w.DB.UpsertBadgeEmission(context.Background(), db.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
 	if err != nil {
 		t.Fatalf("emit staff badge: %v", err)
 	}
 	return emission
 }
 
-func emissions(w *testseed.World) int64 {
-	return testseed.Read[int64](w, "SELECT count(*) FROM badge_emissions")
+func emissions(w *testsetup.World) int64 {
+	return testsetup.Read[int64](w, "SELECT count(*) FROM badge_emissions")
 }
 
 func wantTemplate(t *testing.T, got *uuid.UUID, want *models.BadgeTemplate) {

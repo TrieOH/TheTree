@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
 	"payssage/models"
 	"uuid"
 
@@ -15,7 +15,7 @@ import (
 // still can. What can't be cancelled is marked as unfollowed: without the
 // seller's token nobody will know how it ends.
 func (o *Operations) ReleaseSeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) error {
-	open, err := o.DB.ListOpenIntentsBySeller(ctx, sqlc.ListOpenIntentsBySellerParams{SellerID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
+	open, err := o.DB.ListOpenIntentsBySeller(ctx, db.ListOpenIntentsBySellerParams{SellerID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 	if err != nil {
 		return err
 	}

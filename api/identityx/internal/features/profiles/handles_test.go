@@ -4,18 +4,18 @@ import (
 	"errors"
 	"testing"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testseed"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 )
 
 // People and organizations take their handles from the same names.
 func TestAPersonAndAnOrganizationCantShareAHandle(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	person := w.Actor("person@trieoh.com")
 	take := func(handle string) error {
-		_, err := w.DB.UpsertActorProfile(t.Context(), sqlc.UpsertActorProfileParams{
+		_, err := w.DB.UpsertActorProfile(t.Context(), db.UpsertActorProfileParams{
 			ActorID: &person.ID, Handle: &handle, Visibility: new(string(models.ProfileVisibilityPrivate)), Profile: []byte(`{}`), SchemaVersion: 1,
 		})
 		return err
@@ -29,7 +29,7 @@ func TestAPersonAndAnOrganizationCantShareAHandle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("take a free handle: %v", err)
 	}
-	_, err = w.DB.CreateOrganization(t.Context(), sqlc.CreateOrganizationParams{
+	_, err = w.DB.CreateOrganization(t.Context(), db.CreateOrganizationParams{
 		OwnerID: &person.ID, Name: "Jane", Slug: "jane", Visibility: models.ProfileVisibilityPrivate,
 	})
 	if !errors.Is(err, errs.ErrOrgSlugTaken) {

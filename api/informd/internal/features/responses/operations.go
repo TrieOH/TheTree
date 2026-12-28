@@ -1,8 +1,8 @@
 package responses
 
 import (
-	"Informd/errs"
-	"Informd/internal/sqlc"
+	"Informd/gen/db"
+	"Informd/gen/errs"
 	"Informd/models"
 	"context"
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 )
 
 type Deps struct {
-	DB *sqlc.DB
+	DB *db.DB
 }
 
 type Operations struct{ Deps }
@@ -35,13 +35,13 @@ func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitRespon
 			}
 			responderID = &responder.ID
 		}
-		response, err := o.DB.CreateResponse(ctx, sqlc.CreateResponseParams{FormID: form.ID, ResponderID: responderID, Email: (*string)(req.Email)})
+		response, err := o.DB.CreateResponse(ctx, db.CreateResponseParams{FormID: form.ID, ResponderID: responderID, Email: (*string)(req.Email)})
 		if err != nil {
 			return err
 		}
-		answers := make([]sqlc.BatchUpsertAnswersParams, 0, len(*req.Answers))
+		answers := make([]db.BatchUpsertAnswersParams, 0, len(*req.Answers))
 		for _, a := range *req.Answers {
-			answer := sqlc.BatchUpsertAnswersParams{ResponseID: response.ID, FieldID: &a.FieldID}
+			answer := db.BatchUpsertAnswersParams{ResponseID: response.ID, FieldID: &a.FieldID}
 			if a.Answer != nil {
 				raw, err := json.Marshal(a.Answer)
 				if err != nil {
@@ -63,7 +63,7 @@ func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitRespon
 func (o *Operations) responder(ctx context.Context, email string) (*models.Responder, error) {
 	responder, err := o.DB.GetResponderByEmail(ctx, email)
 	if err == nil && responder == nil {
-		return o.DB.CreateResponder(ctx, sqlc.CreateResponderParams{Email: email})
+		return o.DB.CreateResponder(ctx, db.CreateResponderParams{Email: email})
 	}
 	return responder, err
 }

@@ -1,11 +1,6 @@
 package legal_documents
 
 import (
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/sqlc"
-	"IdentityX/models"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +8,12 @@ import (
 	"maps"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/cachetags"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -30,16 +31,6 @@ func startOfDay(t time.Time) time.Time {
 	y, m, d := t.In(models.Brasilia).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, models.Brasilia)
 }
-
-// SendNoticeArgs is the job that sends a notice's emails. The recipients are
-// rows written with the version, so the job may be lost, late or repeated:
-// it only sends what is still missing.
-type SendNoticeArgs struct {
-	DocumentID uuid.UUID                 `json:"document_id"`
-	Purpose    models.LegalNoticePurpose `json:"purpose"`
-}
-
-func (SendNoticeArgs) Kind() string { return "legal_notice.send" }
 
 // emailed reports whether a major is announced by email too. The platform's
 // first documents aren't: everybody has an account already, and a reminder
@@ -76,7 +67,7 @@ func (o *Operations) announce(ctx context.Context, doc *models.LegalDocument, pr
 // never go out: the job skips a withdrawn major.
 func (o *Operations) announceWithdrawal(ctx context.Context, doc *models.LegalDocument, project *models.Project, withdrawn []uuid.UUID) error {
 	for _, id := range withdrawn {
-		err := o.DB.ResolveNotificationsByReference(ctx, sqlc.ResolveNotificationsByReferenceParams{
+		err := o.DB.ResolveNotificationsByReference(ctx, db.ResolveNotificationsByReferenceParams{
 			Kind:        models.NotificationLegalPublished,
 			ReferenceID: &id,
 			Status:      "withdrawn",
@@ -100,7 +91,7 @@ func (o *Operations) announceWithdrawal(ctx context.Context, doc *models.LegalDo
 // notifyScope puts n in front of every active person of the scope, and
 // returns how many.
 func (o *Operations) notifyScope(ctx context.Context, projectID *uuid.UUID, n models.Notification) (int, error) {
-	reached, err := o.DB.NotifyActiveHumans(ctx, sqlc.NotifyActiveHumansParams{
+	reached, err := o.DB.NotifyActiveHumans(ctx, db.NotifyActiveHumansParams{
 		ProjectID: projectID, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,
 	})
 	return int(reached), err
@@ -109,7 +100,7 @@ func (o *Operations) notifyScope(ctx context.Context, projectID *uuid.UUID, n mo
 // notifyProjectOwners is notifyScope for the owners of active projects. With
 // belowMajor, only those with a project that major isn't accepted for.
 func (o *Operations) notifyProjectOwners(ctx context.Context, belowMajor *int, n models.Notification) (int, error) {
-	reached, err := o.DB.NotifyProjectOwners(ctx, sqlc.NotifyProjectOwnersParams{
+	reached, err := o.DB.NotifyProjectOwners(ctx, db.NotifyProjectOwnersParams{
 		BelowMajor: belowMajor, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,
 	})
 	return int(reached), err
@@ -117,7 +108,7 @@ func (o *Operations) notifyProjectOwners(ctx context.Context, belowMajor *int, n
 
 // notifyActor is notifyScope for one person, if that account is active.
 func (o *Operations) notifyActor(ctx context.Context, actorID uuid.UUID, n models.Notification) error {
-	_, err := o.DB.NotifyActiveHuman(ctx, sqlc.NotifyActiveHumanParams{
+	_, err := o.DB.NotifyActiveHuman(ctx, db.NotifyActiveHumanParams{
 		ActorID: actorID, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,
 	})
 	return err
@@ -126,7 +117,7 @@ func (o *Operations) notifyActor(ctx context.Context, actorID uuid.UUID, n model
 // createNotice stores an email and its recipients, in the caller's
 // transaction. A major that already had that notice keeps it.
 func (o *Operations) createNotice(ctx context.Context, notice models.LegalNotice) error {
-	created, err := o.DB.InsertLegalNotice(ctx, sqlc.InsertLegalNoticeParams{
+	created, err := o.DB.InsertLegalNotice(ctx, db.InsertLegalNoticeParams{
 		DocumentID: notice.DocumentID, Purpose: notice.Purpose, PublisherID: notice.PublisherID,
 	})
 	if err != nil || created == 0 {
@@ -161,7 +152,7 @@ func notification(kind string, category models.NotificationCategory, doc *models
 // sendNotice queues the job of a notice that already committed. If it can't,
 // the daily run picks the notice up.
 func (o *Operations) sendNotice(ctx context.Context, documentID uuid.UUID, purpose models.LegalNoticePurpose) {
-	err := o.Jobs.Enqueue(ctx, SendNoticeArgs{DocumentID: documentID, Purpose: purpose})
+	err := o.Queue.LegalNoticeSend(ctx, models.LegalNoticeJob{DocumentID: documentID, Purpose: purpose})
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "could not queue a legal notice; the daily run will",
 			slog.String("document_id", documentID.String()), slog.String("purpose", string(purpose)), telemetry.Err(err))
@@ -173,7 +164,7 @@ func (o *Operations) sendNotice(ctx context.Context, documentID uuid.UUID, purpo
 func (o *Operations) CloseNotice(ctx context.Context, notice *models.LegalNotice, failed int) error {
 	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		// Only the first to close it finds it open.
-		closed, err := o.DB.FinishLegalNotice(ctx, sqlc.FinishLegalNoticeParams{DocumentID: notice.DocumentID, Purpose: notice.Purpose})
+		closed, err := o.DB.FinishLegalNotice(ctx, db.FinishLegalNoticeParams{DocumentID: notice.DocumentID, Purpose: notice.Purpose})
 		if err != nil || closed == 0 || failed == 0 {
 			return err
 		}
@@ -187,7 +178,7 @@ func (o *Operations) CloseNotice(ctx context.Context, notice *models.LegalNotice
 			return err
 		}
 		if notice.PublisherID == nil {
-			_, err = o.DB.NotifySuperAdmins(ctx, sqlc.NotifySuperAdminsParams{
+			_, err = o.DB.NotifySuperAdmins(ctx, db.NotifySuperAdminsParams{
 				Kind:        n.Kind,
 				Category:    string(n.Category),
 				Payload:     n.Payload,
@@ -203,7 +194,7 @@ func (o *Operations) CloseNotice(ctx context.Context, notice *models.LegalNotice
 // are due, and queues every notice that still has somebody waiting. One
 // failure doesn't stop the rest, and running it again repeats nothing.
 func (o *Operations) RunDaily(ctx context.Context) error {
-	ctx = audit.AsSystem(ctx)
+	ctx = audit_log.AsSystem(ctx)
 	return errors.Join(o.publishDueDrafts(ctx), o.remind(ctx), o.resumeNotices(ctx))
 }
 
@@ -227,12 +218,12 @@ func (o *Operations) publishDraft(ctx context.Context, projectID uuid.UUID, kind
 	}
 	var published *models.LegalDocument
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.LockLegalPublishing(ctx, sqlc.LockLegalPublishingParams{Kind: string(kind), ProjectID: &projectID})
+		err := o.DB.LockLegalPublishing(ctx, db.LockLegalPublishingParams{Kind: string(kind), ProjectID: &projectID})
 		if err != nil {
 			return err
 		}
 		// It may have been published, edited or deleted since it was listed.
-		draft, err := orNone(o.DB.GetLegalDraftForUpdate(ctx, sqlc.GetLegalDraftForUpdateParams{ProjectID: projectID, Kind: kind}))
+		draft, err := orNone(o.DB.GetLegalDraftForUpdate(ctx, db.GetLegalDraftForUpdateParams{ProjectID: projectID, Kind: kind}))
 		if err != nil || draft == nil || draft.PublishAt == nil || draft.PublishAt.After(until) {
 			return err
 		}
@@ -295,7 +286,7 @@ func refusal(err error) string {
 
 // refuseDraft takes the draft off its schedule and tells the project's owner.
 func (o *Operations) refuseDraft(ctx context.Context, project *models.Project, draft *models.LegalDraft, reason string) error {
-	_, err := o.DB.SetLegalDraftSchedule(ctx, sqlc.SetLegalDraftScheduleParams{ProjectID: draft.ProjectID, Kind: draft.Kind})
+	_, err := o.DB.SetLegalDraftSchedule(ctx, db.SetLegalDraftScheduleParams{ProjectID: draft.ProjectID, Kind: draft.Kind})
 	if err != nil {
 		return err
 	}

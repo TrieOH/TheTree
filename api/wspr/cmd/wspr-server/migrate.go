@@ -8,8 +8,8 @@ import (
 	"os"
 
 	"wspr/db"
-	"wspr/internal/config"
-	"wspr/internal/problems"
+	"wspr/gen/problems"
+	"wspr/internal/app"
 
 	libconfig "github.com/TrieOH/ts/kit/config"
 	"github.com/TrieOH/ts/kit/database"
@@ -21,7 +21,7 @@ import (
 // runMigrate is for whoever hosts WSPR with only this program. Our own
 // deploys use `just migrate wspr`, which leaves the database the same.
 func runMigrate(ctx context.Context) error {
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	pool, err := database.Connect(ctx, libconfig.DBConnectionConfig(cfg.Postgres), problems.Constraints())
 	if err != nil {
 		return err

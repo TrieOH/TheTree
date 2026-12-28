@@ -4,22 +4,22 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"univents/errs"
-	"univents/internal/accounts"
-	"univents/internal/authz"
-	"univents/internal/features/badges"
-	"univents/internal/sqlc"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/telemetry"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/features/badges"
+	"univents/internal/rules/authz"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {
-	DB       *sqlc.DB
-	Accounts accounts.Finder
+	DB       *db.DB
+	Accounts identityx.Accounts
 	Badges   *badges.Operations
 	Authz    *authz.Service
 }
@@ -44,14 +44,14 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 	}
 
 	actor, err := o.Accounts.GetByEmail(ctx, string(payload.Email))
-	if errors.Is(err, accounts.ErrNotFound) {
+	if errors.Is(err, identityx.ErrNoAccount) {
 		return nil, errs.ErrMemberAccountNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	member, err := o.DB.AddEventMember(ctx, sqlc.AddEventMemberParams{EventID: eventID, UserID: actor.ID, Role: payload.Role})
+	member, err := o.DB.AddEventMember(ctx, db.AddEventMemberParams{EventID: eventID, UserID: actor.ID, Role: payload.Role})
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 
 func (o *Operations) CreateEvent(ctx context.Context, caller *idx.Identity, payload models.CreateEventInput) (*models.Event, error) {
 	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Event, error) {
-		created, err := o.DB.CreateEvent(ctx, sqlc.CreateEventParams{
+		created, err := o.DB.CreateEvent(ctx, db.CreateEventParams{
 			OwnerID:      caller.Sub.ID,
 			FullName:     payload.FullName,
 			Acronym:      payload.Acronym,
@@ -80,7 +80,7 @@ func (o *Operations) CreateEvent(ctx context.Context, caller *idx.Identity, payl
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.DB.AddEventMember(ctx, sqlc.AddEventMemberParams{EventID: created.ID, UserID: caller.Sub.ID, Role: models.EventMemberRoleOwner})
+		_, err = o.DB.AddEventMember(ctx, db.AddEventMemberParams{EventID: created.ID, UserID: caller.Sub.ID, Role: models.EventMemberRoleOwner})
 		return created, err
 	})
 }
@@ -139,7 +139,7 @@ func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventIn
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.PatchEvent(ctx, sqlc.PatchEventParams{
+	return o.DB.PatchEvent(ctx, db.PatchEventParams{
 		ID:       payload.EventID,
 		FullName: payload.FullName, Slug: (*string)(payload.Slug),
 		SetAcronym: payload.Acronym.Set, Acronym: payload.Acronym.Value,
@@ -180,7 +180,7 @@ func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid
 
 	// only an owner removes another owner; removing someone who isn't a
 	// member stays a no-op
-	member, err := o.DB.GetEventMember(ctx, sqlc.GetEventMemberParams{EventID: eventID, UserID: userID})
+	member, err := o.DB.GetEventMember(ctx, db.GetEventMemberParams{EventID: eventID, UserID: userID})
 	if err != nil {
 		return err
 	}
@@ -191,7 +191,7 @@ func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid
 		}
 	}
 
-	err = o.DB.RemoveEventMember(ctx, sqlc.RemoveEventMemberParams{EventID: eventID, UserID: userID})
+	err = o.DB.RemoveEventMember(ctx, db.RemoveEventMemberParams{EventID: eventID, UserID: userID})
 	if err != nil {
 		return err
 	}

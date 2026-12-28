@@ -2,7 +2,7 @@
 version: "1.0"
 change: major
 summary: Primeira versão do Acordo de Projeto do IdentityX.
-draft: true
+draft: false
 ---
 
 # Acordo de Projeto do IdentityX

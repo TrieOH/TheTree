@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/api_keys"
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/apikeys"
 )
@@ -16,11 +16,11 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 		t.Skip("skipping real DB cache invalidation test in -short mode")
 	}
 
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ctx := context.Background()
 
 	email := new("revoke-cache@acme.test")
-	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+	actor, err := w.DB.RegisterActor(ctx, db.RegisterActorParams{
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: new("hash"),
 		Email:        email,
@@ -29,7 +29,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterActor: %v", err)
 	}
-	proj, err := w.DB.CreateProject(ctx, sqlc.CreateProjectParams{
+	proj, err := w.DB.CreateProject(ctx, db.CreateProjectParams{
 		OwnerID:   new(actor.ID),
 		Name:      "Cache Project",
 		BrandSlug: "cacheproj",
@@ -39,14 +39,14 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
-	service := w.Actor("svc@acme.test", testseed.InProject(proj.ID), testseed.OfType(models.ServiceActorType))
+	service := w.Actor("svc@acme.test", testsetup.InProject(proj.ID), testsetup.OfType(models.ServiceActorType))
 
 	secret := []byte("benchmark-hmac-secret-32-bytes!!")
 	gen, err := apikeys.GenerateAPIKey("cacheproj", "prod", secret)
 	if err != nil {
 		t.Fatalf("GenerateAPIKey: %v", err)
 	}
-	created, err := w.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
+	created, err := w.DB.CreateApiKey(ctx, db.CreateApiKeyParams{
 		SubjectID:     service.ID,
 		ProjectID:     &proj.ID,
 		Name:          "revokable-key",
@@ -70,7 +70,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	}
 
 	w.ProjectMember(proj, actor, models.ProjectRoleOwner)
-	err = ops.RevokeAPIKey(testseed.As(actor), proj.ID, created.ID, nil)
+	err = ops.RevokeAPIKey(testsetup.As(actor), proj.ID, created.ID, nil)
 	if err != nil {
 		t.Fatalf("RevokeAPIKey: %v", err)
 	}

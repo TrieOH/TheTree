@@ -5,8 +5,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/httpserver"
 
-	"univents/errs"
-	"univents/internal/openapi"
+	"univents/gen/errs"
+	"univents/gen/openapi"
 )
 
 type Handlers struct {

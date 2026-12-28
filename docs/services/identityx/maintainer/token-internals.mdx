@@ -8,14 +8,14 @@ IdentityX makes two kinds of tokens. Both are JWTs: signed JSON with a header an
 
 | Kind | Signed with | Lives in production | Code |
 | --- | --- | --- | --- |
-| Session tokens: access and refresh | The project's or platform's Ed25519 signing key | 1 hour and 7 days | `tokens.Manager` in `internal/tokens/manager.go` |
-| Action tokens: the links in verify and reset emails | `HMAC_SECRET` | 10 minutes | `tokens.ActionTokenManager` in `internal/tokens/action_tokens.go` |
+| Session tokens: access and refresh | The project's or platform's Ed25519 signing key | 1 hour and 7 days | `sessions.Manager` in `internal/features/sessions/manager.go` |
+| Action tokens: the links in verify and reset emails | `HMAC_SECRET` | 10 minutes | `sessions.ActionTokenManager` in `internal/features/sessions/action_tokens.go` |
 
 [Sessions and tokens](/services/identityx/docs/sessions-and-tokens) describes session tokens from the caller's side.
 
 ## Session tokens
 
-`tokens.Manager` is the only code that touches session tokens:
+`sessions.Manager` is the only code that touches session tokens:
 
 | Method | Called by | Does |
 | --- | --- | --- |
@@ -96,4 +96,4 @@ Verifying an email twice succeeds when the account is already verified. `Redeem`
 
 ## Tests
 
-`internal/tokens/lifecycle_oracle_test.go` checks these rules against generated call sequences and injected database failures. `manager_test.go` keeps what it doesn't cover: a tampered signature and the signing key cache. Action tokens are tested through what uses them, such as the password reset and the support email.
+`internal/features/sessions/lifecycle_oracle_test.go` checks these rules against generated call sequences and injected database failures. `manager_test.go` keeps what it doesn't cover: a tampered signature and the signing key cache. Action tokens are tested through what uses them, such as the password reset and the support email.

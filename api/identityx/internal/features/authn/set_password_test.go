@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"IdentityX/errs"
-	"IdentityX/internal/testseed"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/crypto"
 )
@@ -22,13 +22,13 @@ func flagged(actor *models.Actor) context.Context {
 }
 
 func (f *fixture) setPassword(ctx context.Context) error {
-	_, err := f.ops.PostSetPassword(ctx, testseed.Caller(ctx), models.SetPasswordInput{Password: testPassword})
+	_, err := f.ops.PostSetPassword(ctx, testsetup.Caller(ctx), models.SetPasswordInput{Password: testPassword})
 	return err
 }
 
 func TestSetPasswordRefusesAnAccountWithAPassword(t *testing.T) {
 	f := newFixture(t)
-	actor := f.Actor("actor@trieoh.com", testseed.WithHash("existing"))
+	actor := f.Actor("actor@trieoh.com", testsetup.WithHash("existing"))
 
 	err := f.setPassword(flagged(actor))
 	if !errors.Is(err, errs.ErrPasswordAlreadySet) {
@@ -64,23 +64,5 @@ func TestSetPasswordLosesTheRaceToAConcurrentSet(t *testing.T) {
 	}
 	if crypto.Verify(testPassword, *f.Reload(actor).PasswordHash) != nil {
 		t.Fatal("the stored hash isn't of the password")
-	}
-}
-
-// Introspect reads has_password from the token, and re-reads the actor
-// only for a token flagged as needing a password.
-func TestIntrospectHasPassword(t *testing.T) {
-	broken := on(t, testseed.Broken(t, errors.New("asked the database")))
-	plain := testseed.As(&models.Actor{Type: models.HumanActorType, PasswordHash: new("any")})
-	got, err := broken.ops.GetIntrospect(plain, testseed.Caller(plain))
-	if err != nil || !got.HasPassword {
-		t.Fatalf("want has_password from the token, got %+v %v", got, err)
-	}
-
-	f := newFixture(t)
-	ctx := flagged(f.Actor("actor@trieoh.com", testseed.WithHash("set-since")))
-	got, err = f.ops.GetIntrospect(ctx, testseed.Caller(ctx))
-	if err != nil || !got.HasPassword {
-		t.Fatalf("a flagged token must reflect a password set since, got %+v %v", got, err)
 	}
 }

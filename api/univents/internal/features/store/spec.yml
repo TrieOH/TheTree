@@ -1,6 +1,6 @@
 # The store feature's operations, and the components and problems only
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
-# everything into api-spec.gen.yml.
+# everything into gen/api-spec.yml.
 paths:
   /editions/{edition_id}/store/stock:
     get:

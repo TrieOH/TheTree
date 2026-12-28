@@ -6,8 +6,8 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testseed"
+	"IdentityX/gen/db"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -32,7 +32,7 @@ func (f *fixture) secret(id uuid.UUID, want string) *models.ProjectOAuthProvider
 	if stored.EncryptedClientSecret == want {
 		f.t.Fatal("secret must not be stored in plaintext")
 	}
-	decrypted, err := testseed.Vault.DecryptPrivateKey(stored.EncryptedClientSecret)
+	decrypted, err := testsetup.Vault.DecryptPrivateKey(stored.EncryptedClientSecret)
 	if err != nil {
 		f.t.Fatalf("decrypt stored secret: %v", err)
 	}
@@ -99,7 +99,7 @@ func (f *fixture) assertDiscovers(projectID *uuid.UUID) {
 func TestDiscoveryOfAProjectHidesDisabledProviders(t *testing.T) {
 	f := newFixture(t)
 	f.provider(true)
-	github, err := f.DB.CreateProjectOAuthProvider(context.Background(), sqlc.CreateProjectOAuthProviderParams{
+	github, err := f.DB.CreateProjectOAuthProvider(context.Background(), db.CreateProjectOAuthProviderParams{
 		ProjectID: f.project.ID, Provider: models.GithubIdentityProvider, ClientID: "id", EncryptedClientSecret: "sealed",
 	})
 	if err != nil {

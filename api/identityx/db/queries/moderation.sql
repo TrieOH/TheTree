@@ -1,6 +1,7 @@
 -- @not_found ErrBanNotFound
 
 -- name: CreateBan :one
+-- @purge ApiKeys
 INSERT INTO bans (kind, project_id, actor_id, reason, banned_by)
 VALUES (@kind, @project_id, @actor_id, @reason, @banned_by)
 RETURNING id;

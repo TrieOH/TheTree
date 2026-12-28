@@ -10,12 +10,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"wspr/errs"
-	"wspr/internal/config"
+	"wspr/gen/db"
+	"wspr/gen/errs"
+	"wspr/gen/problems"
+	"wspr/internal/app"
 	"wspr/internal/features/admin"
-	"wspr/internal/names"
-	"wspr/internal/problems"
-	"wspr/internal/sqlc"
+	"wspr/models"
 
 	libconfig "github.com/TrieOH/ts/kit/config"
 	"github.com/TrieOH/ts/kit/database"
@@ -33,14 +33,14 @@ func runAdmin(ctx context.Context, args []string) error {
 	if len(args) != 1 || (args[0] != "create" && args[0] != "reset-password") {
 		return errors.New(usage)
 	}
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	pool, err := database.SetupDB(ctx, libconfig.DBConnectionConfig(cfg.Postgres), problems.Constraints())
 	if err != nil {
 		return err
 	}
 	defer database.CloseDB(pool)
-	db := sqlc.NewDB(pool)
-	ops := admin.New(admin.Deps{DB: db})
+	queries := db.NewDB(pool)
+	ops := admin.New(admin.Deps{DB: queries})
 
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"
 	in := prompter{
@@ -64,7 +64,7 @@ func runAdmin(ctx context.Context, args []string) error {
 	}
 
 	// Refuse before prompting when an admin already exists.
-	_, err = db.GetAdmin(ctx)
+	_, err = queries.GetAdmin(ctx)
 	if err == nil {
 		return errs.ErrAdminExists
 	}
@@ -76,7 +76,7 @@ func runAdmin(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	handle, err := in.askField(handleField(), names.CheckHandle)
+	handle, err := in.askField(handleField(), models.CheckHandle)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func handleField() fieldSpec {
 		label: "Handle",
 		hint:  "your projects will be <handle>/<project>",
 		validate: func(v string) (bool, string) {
-			err := names.CheckHandle(v)
+			err := models.CheckHandle(v)
 			if err == nil {
 				return true, fmt.Sprintf("projects will be %s/<project>", v)
 			}

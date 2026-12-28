@@ -1,14 +1,15 @@
 package legal_documents
 
 import (
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/sqlc"
-	"IdentityX/models"
 	"context"
 	"strings"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 )
 
 func deref(s *string) string {
@@ -19,11 +20,11 @@ func deref(s *string) string {
 }
 
 // draftEvent has no target: a draft is named by its project and document.
-func draftEvent(action models.AuditAction, draft *models.LegalDraft) audit.Event {
-	return audit.Event{
+func draftEvent(action models.AuditAction, draft *models.LegalDraft) audit_log.Event {
+	return audit_log.Event{
 		Action:    action,
 		ProjectID: &draft.ProjectID,
-		After:     audit.Fields{"kind": draft.Kind, "change": draft.Change, "publish_on": draft.PublishOn},
+		After:     audit_log.Fields{"kind": draft.Kind, "change": draft.Change, "publish_on": draft.PublishOn},
 	}
 }
 
@@ -42,7 +43,7 @@ func (o *Operations) GetProjectLegalDraft(ctx context.Context, projectID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.GetLegalDraft(ctx, sqlc.GetLegalDraftParams{ProjectID: projectID, Kind: kind})
+	return o.DB.GetLegalDraft(ctx, db.GetLegalDraftParams{ProjectID: projectID, Kind: kind})
 }
 
 // SaveProjectLegalDraft creates or replaces the document's draft. An admin
@@ -58,7 +59,7 @@ func (o *Operations) SaveProjectLegalDraft(ctx context.Context, in models.SaveLe
 	if in.Change == models.LegalRevision && in.EffectiveAt != nil {
 		return nil, errs.ErrLegalRevisionEffectiveDate
 	}
-	draft, err := o.DB.SaveLegalDraft(ctx, sqlc.SaveLegalDraftParams{
+	draft, err := o.DB.SaveLegalDraft(ctx, db.SaveLegalDraftParams{
 		ProjectID:   in.ProjectID,
 		Kind:        in.Kind,
 		Change:      in.Change,
@@ -79,11 +80,11 @@ func (o *Operations) DeleteProjectLegalDraft(ctx context.Context, projectID uuid
 	if err != nil {
 		return err
 	}
-	err = o.DB.DeleteLegalDraft(ctx, sqlc.DeleteLegalDraftParams{ProjectID: projectID, Kind: kind})
+	err = o.DB.DeleteLegalDraft(ctx, db.DeleteLegalDraftParams{ProjectID: projectID, Kind: kind})
 	if err != nil {
 		return err
 	}
-	o.Audit.Observe(ctx, audit.Event{Action: models.AuditLegalDraftDeleted, ProjectID: &projectID, After: audit.Fields{"kind": kind}})
+	o.Audit.Observe(ctx, audit_log.Event{Action: models.AuditLegalDraftDeleted, ProjectID: &projectID, After: audit_log.Fields{"kind": kind}})
 	return nil
 }
 
@@ -99,14 +100,14 @@ func (o *Operations) ScheduleProjectLegalDraft(ctx context.Context, caller *mode
 	if err != nil || !day.After(time.Now()) {
 		return nil, errs.ErrInvalidLegalPublishDay
 	}
-	event := audit.Event{Action: models.AuditLegalDraftScheduled, ProjectID: &in.ProjectID, After: audit.Fields{"kind": in.Kind}}
+	event := audit_log.Event{Action: models.AuditLegalDraftScheduled, ProjectID: &in.ProjectID, After: audit_log.Fields{"kind": in.Kind}}
 	var scheduled *models.LegalDraft
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		now, err := o.lockVersions(ctx, in.Kind, &in.ProjectID)
 		if err != nil {
 			return err
 		}
-		draft, err := o.DB.GetLegalDraftForUpdate(ctx, sqlc.GetLegalDraftForUpdateParams{ProjectID: in.ProjectID, Kind: in.Kind})
+		draft, err := o.DB.GetLegalDraftForUpdate(ctx, db.GetLegalDraftForUpdateParams{ProjectID: in.ProjectID, Kind: in.Kind})
 		if err != nil {
 			return err
 		}
@@ -114,7 +115,7 @@ func (o *Operations) ScheduleProjectLegalDraft(ctx context.Context, caller *mode
 		if err != nil {
 			return err
 		}
-		scheduled, err = o.DB.SetLegalDraftSchedule(ctx, sqlc.SetLegalDraftScheduleParams{
+		scheduled, err = o.DB.SetLegalDraftSchedule(ctx, db.SetLegalDraftScheduleParams{
 			ProjectID: in.ProjectID, Kind: in.Kind, PublishAt: &day, ScheduledBy: &caller.Sub.ID,
 		})
 		if err != nil {
@@ -164,7 +165,7 @@ func (o *Operations) UnscheduleProjectLegalDraft(ctx context.Context, projectID 
 	}
 	var draft *models.LegalDraft
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		before, err := o.DB.GetLegalDraftForUpdate(ctx, sqlc.GetLegalDraftForUpdateParams{ProjectID: projectID, Kind: kind})
+		before, err := o.DB.GetLegalDraftForUpdate(ctx, db.GetLegalDraftForUpdateParams{ProjectID: projectID, Kind: kind})
 		if err != nil {
 			return err
 		}
@@ -172,7 +173,7 @@ func (o *Operations) UnscheduleProjectLegalDraft(ctx context.Context, projectID 
 		if before.PublishAt == nil {
 			return nil
 		}
-		draft, err = o.DB.SetLegalDraftSchedule(ctx, sqlc.SetLegalDraftScheduleParams{ProjectID: projectID, Kind: kind})
+		draft, err = o.DB.SetLegalDraftSchedule(ctx, db.SetLegalDraftScheduleParams{ProjectID: projectID, Kind: kind})
 		if err != nil {
 			return err
 		}
@@ -187,23 +188,12 @@ func (o *Operations) UnscheduleProjectLegalDraft(ctx context.Context, projectID 
 // dropPublishedDraft deletes the draft once its text is published, by the
 // daily run or by hand. A draft of something else stays.
 func (o *Operations) dropPublishedDraft(ctx context.Context, doc *models.LegalDocument) error {
-	draft, err := orNone(o.DB.GetLegalDraftForUpdate(ctx, sqlc.GetLegalDraftForUpdateParams{ProjectID: *doc.ProjectID, Kind: doc.Kind}))
+	draft, err := orNone(o.DB.GetLegalDraftForUpdate(ctx, db.GetLegalDraftForUpdateParams{ProjectID: *doc.ProjectID, Kind: doc.Kind}))
 	if err != nil || draft == nil || draft.Content != doc.Content {
 		return err
 	}
-	return o.DB.DeleteLegalDraft(ctx, sqlc.DeleteLegalDraftParams{ProjectID: *doc.ProjectID, Kind: doc.Kind})
+	return o.DB.DeleteLegalDraft(ctx, db.DeleteLegalDraftParams{ProjectID: *doc.ProjectID, Kind: doc.Kind})
 }
-
-// SendTestEmailArgs is the job that sends one person what a document's
-// notice will look like. It names the draft: a queue message is too small
-// for its text. A nil project is the platform's embedded document.
-type SendTestEmailArgs struct {
-	ActorID   uuid.UUID                `json:"actor_id"`
-	ProjectID *uuid.UUID               `json:"project_id,omitempty"`
-	Document  models.LegalDocumentKind `json:"document"`
-}
-
-func (SendTestEmailArgs) Kind() string { return "legal_test_email.send" }
 
 // SendProjectLegalTestEmail sends the notice of the project's draft to the
 // caller, and to nobody else.
@@ -234,7 +224,7 @@ func (o *Operations) sendTestEmail(ctx context.Context, caller *models.Identity,
 	if !caller.InPerson() {
 		return errs.ErrHumanOnly
 	}
-	return o.Jobs.Enqueue(ctx, SendTestEmailArgs{ActorID: caller.Sub.ID, ProjectID: projectID, Document: kind})
+	return o.Queue.LegalTestEmailSend(ctx, models.LegalTestEmail{ActorID: caller.Sub.ID, ProjectID: projectID, Document: kind})
 }
 
 // TestDocument is the version a test email shows: the draft, or the
@@ -257,7 +247,7 @@ func (o *Operations) TestDocument(ctx context.Context, projectID *uuid.UUID, kin
 		}
 		return nil, errs.ErrInvalidLegalDocumentKind
 	}
-	draft, err := o.DB.GetLegalDraft(ctx, sqlc.GetLegalDraftParams{ProjectID: *projectID, Kind: kind})
+	draft, err := o.DB.GetLegalDraft(ctx, db.GetLegalDraftParams{ProjectID: *projectID, Kind: kind})
 	if err != nil {
 		return nil, err
 	}

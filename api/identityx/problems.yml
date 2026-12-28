@@ -1,6 +1,6 @@
 # This Backend's own problems (ADR-0019); the shared ones are in
 # api/problems.yml, which documents the shape. tools/problemgen generates
-# them into internal/problems and bundles them into api-spec.gen.yml.
+# them into gen/problems and bundles them into gen/api-spec.yml.
 components:
   schemas:
     # identity and tokens
@@ -300,7 +300,7 @@ components:
           items: { type: string }
           description: "The documents to accept, like `terms` and `privacy_policy`."
     # A login, a refresh or a sign-up of a project whose owner is late
-    # (internal/sessiongate, ADR-0032).
+    # (rules/signin, ADR-0032).
     ProjectAgreementOverdue:
       x-problem:
         status: 403
@@ -311,7 +311,7 @@ components:
       properties:
         data_access_token: { type: string, description: "A bearer token that only works for the data export and for deactivating the account. Empty on a sign-up, which has no account." }
         data_access_expires_in: { type: integer, description: "How many seconds it works for." }
-    # A ban (internal/sessiongate, ADR-0033). The caller proved the account,
+    # A ban (rules/signin, ADR-0033). The caller proved the account,
     # or the email or provider account the ban names.
     AccountBanned:
       x-problem:
@@ -435,7 +435,7 @@ components:
 
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into
-# errs/errs.gen.go, and Mapper answers them.
+# gen/errs/errs.gen.go, and Mapper answers them.
 x-shared-errors:
   not-found:
     ErrActorNotFound: "actor not found"

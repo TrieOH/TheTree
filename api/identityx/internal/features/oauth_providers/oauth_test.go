@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testseed"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 )
 
@@ -28,7 +28,7 @@ func (f *fixture) assertSignsBackIn(actor *models.Actor) {
 	if n := f.accounts(); n != accounts {
 		f.t.Fatalf("signing back in made %d accounts", n-accounts)
 	}
-	if token := testseed.Read[string](f.World, `SELECT encrypted_access_token FROM actor_external_identities`); token == "old-token" {
+	if token := testsetup.Read[string](f.World, `SELECT encrypted_access_token FROM actor_external_identities`); token == "old-token" {
 		f.t.Fatal("the provider's new token wasn't kept")
 	}
 }
@@ -42,7 +42,7 @@ func TestCallbackInvalidState(t *testing.T) {
 
 func TestCallbackProviderMismatch(t *testing.T) {
 	f := newFixture(t)
-	f.state(nil, func(s *sqlc.CreateOAuthLoginStateParams) { s.Provider = models.GithubIdentityProvider })
+	f.state(nil, func(s *db.CreateOAuthLoginStateParams) { s.Provider = models.GithubIdentityProvider })
 
 	_, err := f.callback()
 	if !errors.Is(err, errs.ErrOAuthStateMismatch) {
@@ -52,7 +52,7 @@ func TestCallbackProviderMismatch(t *testing.T) {
 
 func TestCallbackExpiredState(t *testing.T) {
 	f := newFixture(t)
-	f.state(nil, func(s *sqlc.CreateOAuthLoginStateParams) { s.ExpiresAt = time.Now().Add(-time.Hour) })
+	f.state(nil, func(s *db.CreateOAuthLoginStateParams) { s.ExpiresAt = time.Now().Add(-time.Hour) })
 
 	_, err := f.callback()
 	if !errors.Is(err, errs.ErrOAuthStateExpired) {
@@ -92,7 +92,7 @@ func TestCallbackDisabledAllowsExistingLogin(t *testing.T) {
 	f := newFixture(t)
 	f.provider(false)
 	f.state(&f.project.ID)
-	f.assertSignsBackIn(f.Actor("actor@acme.com", testseed.InProject(f.project.ID)))
+	f.assertSignsBackIn(f.Actor("actor@acme.com", testsetup.InProject(f.project.ID)))
 }
 
 // TestCallbackProjectLoginCreatesProjectActorWhenPlatformIdentityExists
@@ -119,7 +119,7 @@ func TestCallbackProjectLoginCreatesProjectActorWhenPlatformIdentityExists(t *te
 // belongs to a project.
 func TestCallbackPlatformLoginCreatesPlatformActorWhenProjectIdentityExists(t *testing.T) {
 	f := newFixture(t)
-	inProject := f.Actor(providerEmail, testseed.InProject(f.project.ID))
+	inProject := f.Actor(providerEmail, testsetup.InProject(f.project.ID))
 	f.identity(inProject)
 	f.state(nil)
 

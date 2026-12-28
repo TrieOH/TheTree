@@ -1,20 +1,21 @@
 package fields
 
 import (
-	"Informd/errs"
-	"Informd/internal/authz"
-	"Informd/internal/sqlc"
-	"Informd/models"
 	"context"
 	"encoding/json"
 	"uuid"
+
+	"Informd/gen/db"
+	"Informd/gen/errs"
+	"Informd/internal/rules/authz"
+	"Informd/models"
 
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -31,12 +32,12 @@ func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUI
 	if err != nil {
 		return err
 	}
-	_, err = o.DB.GetStepInForm(ctx, sqlc.GetStepInFormParams{ID: stepID, FormID: formID})
+	_, err = o.DB.GetStepInForm(ctx, db.GetStepInFormParams{ID: stepID, FormID: formID})
 	if err != nil {
 		return err
 	}
-	return o.DB.BulkEditFields(ctx, xslices.MapSlice(body, func(f models.UpdateFieldRequest) sqlc.BulkEditFieldsParams {
-		return sqlc.BulkEditFieldsParams{
+	return o.DB.BulkEditFields(ctx, xslices.MapSlice(body, func(f models.UpdateFieldRequest) db.BulkEditFieldsParams {
+		return db.BulkEditFieldsParams{
 			Key:          f.Key,
 			Title:        f.Title,
 			Description:  f.Description,
@@ -84,13 +85,13 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 		return nil, err
 	}
 
-	_, err = o.DB.GetStepInForm(ctx, sqlc.GetStepInFormParams{ID: req.StepID, FormID: req.FormID})
+	_, err = o.DB.GetStepInForm(ctx, db.GetStepInFormParams{ID: req.StepID, FormID: req.FormID})
 	if err != nil {
 		return nil, err
 	}
 
 	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Field, error) {
-		created, err := o.DB.CreateField(ctx, sqlc.CreateFieldParams{
+		created, err := o.DB.CreateField(ctx, db.CreateFieldParams{
 			StepID:       field.StepID,
 			Key:          field.Key,
 			Title:        field.Title,
@@ -106,7 +107,7 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 			return created, err
 		}
 		options, _ := json.Marshal(req.SelectConfig.Options) // it came as JSON, so it can't fail
-		_, err = o.DB.CreateFieldSelectConfig(ctx, sqlc.CreateFieldSelectConfigParams{
+		_, err = o.DB.CreateFieldSelectConfig(ctx, db.CreateFieldSelectConfigParams{
 			FieldID:   created.ID,
 			Behaviour: req.SelectConfig.Behaviour,
 			ValueType: req.SelectConfig.ValueType,
@@ -122,7 +123,7 @@ func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uu
 		return err
 	}
 
-	_, err = o.DB.GetFieldInStep(ctx, sqlc.GetFieldInStepParams{ID: fieldID, StepID: stepID, FormID: formID})
+	_, err = o.DB.GetFieldInStep(ctx, db.GetFieldInStepParams{ID: fieldID, StepID: stepID, FormID: formID})
 	if err != nil {
 		return err
 	}
@@ -139,11 +140,11 @@ func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.U
 	if err != nil {
 		return nil, err
 	}
-	_, err = o.DB.GetFieldInStep(ctx, sqlc.GetFieldInStepParams{ID: req.FieldID, StepID: stepID, FormID: formID})
+	_, err = o.DB.GetFieldInStep(ctx, db.GetFieldInStepParams{ID: req.FieldID, StepID: stepID, FormID: formID})
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.UpdateFieldSelectConfig(ctx, sqlc.UpdateFieldSelectConfigParams{
+	return o.DB.UpdateFieldSelectConfig(ctx, db.UpdateFieldSelectConfigParams{
 		FieldID:   req.FieldID,
 		Behaviour: req.Behaviour,
 		ValueType: req.ValueType,
@@ -157,7 +158,7 @@ func (o *Operations) GetSelectConfig(ctx context.Context, formID, stepID, fieldI
 		return nil, err
 	}
 
-	_, err = o.DB.GetFieldInStep(ctx, sqlc.GetFieldInStepParams{ID: fieldID, StepID: stepID, FormID: formID})
+	_, err = o.DB.GetFieldInStep(ctx, db.GetFieldInStepParams{ID: fieldID, StepID: stepID, FormID: formID})
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +172,7 @@ func (o *Operations) ListFields(ctx context.Context, formID, stepID uuid.UUID) (
 		return nil, err
 	}
 
-	_, err = o.DB.GetStepInForm(ctx, sqlc.GetStepInFormParams{ID: stepID, FormID: formID})
+	_, err = o.DB.GetStepInForm(ctx, db.GetStepInFormParams{ID: stepID, FormID: formID})
 	if err != nil {
 		return nil, err
 	}

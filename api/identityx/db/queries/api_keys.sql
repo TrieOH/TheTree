@@ -24,6 +24,7 @@ WHERE (ak.project_id = @project_id OR a.project_id = @project_id)
 ORDER BY ak.created_at DESC;
 
 -- name: RevokeProjectApiKey :one
+-- @purge ApiKeys
 UPDATE api_keys ak
 SET revoked_at = COALESCE(ak.revoked_at, NOW())
 FROM actors a
@@ -34,6 +35,7 @@ WHERE ak.id = @id
 RETURNING ak.*;
 
 -- name: RevokeApiKeysMadeWith :execrows
+-- @purge ApiKeys
 -- The keys that a service or machine made with another one.
 UPDATE api_keys
 SET revoked_at = NOW()
@@ -41,12 +43,14 @@ WHERE created_with = @created_with
   AND revoked_at IS NULL;
 
 -- name: RevokeApiKeysOf :execrows
+-- @purge ApiKeys
 UPDATE api_keys
 SET revoked_at = NOW()
 WHERE subject_id = @subject_id
   AND revoked_at IS NULL;
 
 -- name: RevokeApiKeysMadeBy :execrows
+-- @purge ApiKeys
 -- The keys of services and machines that a member made, in a project or in an
 -- organization's projects.
 UPDATE api_keys ak
@@ -79,6 +83,7 @@ WHERE ak.created_by = @created_by::uuid
 GROUP BY p.id;
 
 -- name: GetApiKeyWithActorByPrefix :one
+-- @cache 30s ApiKeys
 -- What authenticating with a key takes: the key, and the actor it acts as,
 -- who is always one of the key's own project.
 SELECT

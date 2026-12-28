@@ -1,6 +1,6 @@
 package models
 
-import "github.com/TrieOH/ts/kit/values"
+import "github.com/TrieOH/ts/kit/types"
 
 // ProviderCapabilities are what a provider can do, so an app can ask instead
 // of guessing.
@@ -31,11 +31,11 @@ type ConnectStart struct {
 // @ What you know about the seller, to fill in part of the provider's sign-up.
 // @ MercadoPago needs none.
 type SellerBusiness struct {
-	Type  string       `json:"type"           validate:"omitempty,oneof=person organization"`
-	Name  string       `json:"name,omitempty" validate:"max=200"`
-	Email values.Email `json:"email"          validate:"omitempty"`
+	Type  string      `json:"type"           validate:"omitempty,oneof=person organization"`
+	Name  string      `json:"name,omitempty" validate:"max=200"`
+	Email types.Email `json:"email"          validate:"omitempty"`
 	// @ The seller's website. It has to be a real one.
-	URL values.URL `json:"url" validate:"omitempty"`
+	URL types.URL `json:"url" validate:"omitempty"`
 	// @ Merchant category code, 4 digits.
 	Category string `json:"category" validate:"omitempty,len=4,numeric"` // merchant category code
 }

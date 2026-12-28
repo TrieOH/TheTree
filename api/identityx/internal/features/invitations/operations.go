@@ -14,17 +14,16 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/emails"
-	"IdentityX/internal/members"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/jobs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/rules/members"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -38,10 +37,11 @@ const (
 )
 
 type Deps struct {
-	DB      *sqlc.DB
+	Members *members.Rules
+	DB      *db.DB
 	Authz   *authz.Service
-	Audit   *audit.Log
-	Jobs    libjobs.Enqueuer
+	Audit   *audit_log.Log
+	Queue   *jobs.Queue
 	AppURL  string
 	AppName string
 	// MaxPending overrides MaxPendingInvitations when > 0 (used in tests).
@@ -53,8 +53,6 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
-
-func (o *Operations) members() *members.Service { return members.New(o.DB, o.Authz, o.Audit) }
 
 func (o *Operations) now() time.Time {
 	if o.Now != nil {
@@ -143,7 +141,7 @@ func (o *Operations) CreateOrganizationInvitation(ctx context.Context, caller *m
 		return nil, err
 	}
 	if invitee != nil {
-		err = o.members().Org(org.ID).CheckOutside(ctx, invitee.ID)
+		err = o.Members.Org(org.ID).CheckOutside(ctx, invitee.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -167,7 +165,7 @@ func (o *Operations) CreateProjectInvitation(ctx context.Context, caller *models
 		return nil, err
 	}
 	if invitee != nil {
-		err = o.members().Project(project).CheckOutside(ctx, invitee.ID)
+		err = o.Members.Project(project).CheckOutside(ctx, invitee.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -177,7 +175,7 @@ func (o *Operations) CreateProjectInvitation(ctx context.Context, caller *models
 
 // checkSender is who may invite somebody to t as role.
 func (o *Operations) checkSender(ctx context.Context, senderID uuid.UUID, t target, role models.InvitationRole) error {
-	m := o.members()
+	m := o.Members
 	if t.project != nil {
 		return members.CheckSender(ctx, m, senderID, m.Project(t.project), role)
 	}
@@ -205,7 +203,7 @@ func (o *Operations) checkNew(ctx context.Context, caller *models.Identity, t ta
 
 // invitee is the platform account with this email, nil when there is none yet.
 func (o *Operations) invitee(ctx context.Context, email string) (*models.Actor, error) {
-	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: email})
+	actor, err := o.DB.GetActorByEmail(ctx, db.GetActorByEmailParams{Email: email})
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, nil //nolint:nilnil // whoever has no account signs up from the email
 	}
@@ -215,7 +213,7 @@ func (o *Operations) invitee(ctx context.Context, email string) (*models.Actor, 
 // invite offers email a role in t, by email and, when they have an account
 // already, in the app.
 func (o *Operations) invite(ctx context.Context, caller *models.Identity, t target, email string, role models.InvitationRole, invitee *models.Actor) (*models.Invitation, error) {
-	pending, err := o.DB.CountActivePendingInvitations(ctx, sqlc.CountActivePendingInvitationsParams{OrganizationID: t.organizationID, ProjectID: t.projectID})
+	pending, err := o.DB.CountActivePendingInvitations(ctx, db.CountActivePendingInvitationsParams{OrganizationID: t.organizationID, ProjectID: t.projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +227,7 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 
 	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Invitation, error) {
 		// An expired one nobody swept yet would still count as pending.
-		stale, err := o.DB.ExpireStaleInvitations(ctx, sqlc.ExpireStaleInvitationsParams{OrganizationID: t.organizationID, ProjectID: t.projectID, Email: email})
+		stale, err := o.DB.ExpireStaleInvitations(ctx, db.ExpireStaleInvitationsParams{OrganizationID: t.organizationID, ProjectID: t.projectID, Email: email})
 		if err != nil {
 			return nil, err
 		}
@@ -239,7 +237,7 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 				return nil, err
 			}
 		}
-		created, err := o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
+		created, err := o.DB.CreateInvitation(ctx, db.CreateInvitationParams{
 			TargetKind:     t.kind,
 			OrganizationID: t.organizationID,
 			ProjectID:      t.projectID,
@@ -273,13 +271,13 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 
 // invitationEvent is something done with an invitation. The invited email
 // isn't among the values: the entry names the invitation.
-func invitationEvent(action models.AuditAction, inv *models.Invitation) audit.Event {
-	return audit.Event{
+func invitationEvent(action models.AuditAction, inv *models.Invitation) audit_log.Event {
+	return audit_log.Event{
 		Action:         action,
 		Target:         &inv.ID,
 		ProjectID:      inv.ProjectID,
 		OrganizationID: inv.OrganizationID,
-		After:          audit.Fields{"role": inv.Role},
+		After:          audit_log.Fields{"role": inv.Role},
 	}
 }
 
@@ -290,7 +288,7 @@ func (o *Operations) notifyInvitee(ctx context.Context, inviteeID uuid.UUID, pay
 	if err != nil {
 		return err
 	}
-	_, err = o.DB.CreateNotification(ctx, sqlc.CreateNotificationParams{
+	_, err = o.DB.CreateNotification(ctx, db.CreateNotificationParams{
 		ActorID:     inviteeID,
 		Kind:        payload.TargetKind.NotificationKind(),
 		Category:    models.NotificationCategoryAction,
@@ -303,7 +301,7 @@ func (o *Operations) notifyInvitee(ctx context.Context, inviteeID uuid.UUID, pay
 // resolveNotifications marks an invitation's notifications as over: there is
 // nothing left to answer.
 func (o *Operations) resolveNotifications(ctx context.Context, kind models.InvitationTargetKind, invitationID uuid.UUID, status models.InvitationStatus) error {
-	return o.DB.ResolveNotificationsByReference(ctx, sqlc.ResolveNotificationsByReferenceParams{
+	return o.DB.ResolveNotificationsByReference(ctx, db.ResolveNotificationsByReferenceParams{
 		Status:      string(status),
 		Kind:        kind.NotificationKind(),
 		ReferenceID: &invitationID,
@@ -311,7 +309,7 @@ func (o *Operations) resolveNotifications(ctx context.Context, kind models.Invit
 }
 
 func (o *Operations) enqueueInvitationEmail(ctx context.Context, t target, inv *models.Invitation, rawToken string, inviterID uuid.UUID) {
-	if o.Jobs == nil {
+	if o.Queue == nil {
 		return
 	}
 	var inviterHandle string
@@ -319,7 +317,7 @@ func (o *Operations) enqueueInvitationEmail(ctx context.Context, t target, inv *
 	if err == nil && profile != nil && profile.Handle != nil {
 		inviterHandle = *profile.Handle
 	}
-	err = o.Jobs.Enqueue(ctx, emails.SendInvitationEmailArgs{
+	err = o.Queue.InvitationSend(ctx, models.InvitationEmail{
 		TargetKind:    t.kind,
 		TargetName:    t.name,
 		Role:          inv.Role,
@@ -343,7 +341,7 @@ func (o *Operations) ListOrganizationInvitations(ctx context.Context, organizati
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &organizationID, Status: (*string)(status)})
+	return o.DB.ListInvitations(ctx, db.ListInvitationsParams{OrganizationID: &organizationID, Status: (*string)(status)})
 }
 
 func (o *Operations) ListProjectInvitations(ctx context.Context, projectID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
@@ -351,7 +349,7 @@ func (o *Operations) ListProjectInvitations(ctx context.Context, projectID uuid.
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{ProjectID: &projectID, Status: (*string)(status)})
+	return o.DB.ListInvitations(ctx, db.ListInvitationsParams{ProjectID: &projectID, Status: (*string)(status)})
 }
 
 func (o *Operations) RevokeOrganizationInvitation(ctx context.Context, organizationID, invitationID uuid.UUID) error {
@@ -420,7 +418,7 @@ func (o *Operations) resend(ctx context.Context, caller *models.Identity, invita
 	if err != nil {
 		return nil, err
 	}
-	updated, err := o.DB.ResendInvitation(ctx, sqlc.ResendInvitationParams{ID: inv.ID, TokenHash: tokenHash, ExpiresAt: o.now().Add(InvitationTTL)})
+	updated, err := o.DB.ResendInvitation(ctx, db.ResendInvitationParams{ID: inv.ID, TokenHash: tokenHash, ExpiresAt: o.now().Add(InvitationTTL)})
 	if err != nil {
 		return nil, err
 	}
@@ -495,22 +493,24 @@ func (o *Operations) accept(ctx context.Context, caller *models.Identity, inv *m
 		return nil, err
 	}
 	if t.project != nil {
-		err = o.members().Project(t.project).CheckOutside(ctx, caller.Sub.ID)
+		err = o.Members.Project(t.project).CheckOutside(ctx, caller.Sub.ID)
 	} else {
-		err = o.members().Org(t.id).CheckOutside(ctx, caller.Sub.ID)
+		err = o.Members.Org(t.id).CheckOutside(ctx, caller.Sub.ID)
 	}
 	if err != nil {
 		return nil, err
 	}
 	return o.respond(ctx, caller, inv, t, NotificationKindInvitationAccepted, func(ctx context.Context) (*models.Invitation, error) {
-		accepted, err := o.DB.AcceptInvitation(ctx, sqlc.AcceptInvitationParams{ID: inv.ID, AcceptedBy: &caller.Sub.ID})
+		accepted, err := o.DB.AcceptInvitation(ctx, db.AcceptInvitationParams{ID: inv.ID, AcceptedBy: &caller.Sub.ID})
 		if err != nil {
 			return nil, err
 		}
 		if t.project != nil {
-			err = o.members().Project(t.project).Add(ctx, caller.Sub.ID, inv.Role)
+			err = o.DB.AddProjectMember(ctx, db.AddProjectMemberParams{
+				ProjectID: t.project.ID, ActorID: caller.Sub.ID, Role: models.ProjectRole(inv.Role), Metadata: json.RawMessage("{}"),
+			})
 		} else {
-			err = o.members().Org(t.id).Add(ctx, caller.Sub.ID, inv.Role)
+			err = o.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{OrganizationID: t.id, ActorID: caller.Sub.ID, Role: models.OrganizationRole(inv.Role)})
 		}
 		if err != nil {
 			return nil, err
@@ -563,7 +563,7 @@ func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.DB.CreateNotification(ctx, sqlc.CreateNotificationParams{
+		_, err = o.DB.CreateNotification(ctx, db.CreateNotificationParams{
 			ActorID:     inv.InvitedBy,
 			Kind:        notification,
 			Category:    models.NotificationCategoryInfo,
@@ -627,7 +627,7 @@ func (o *Operations) BackfillNotificationsForActor(ctx context.Context, actorID 
 		return err
 	}
 	for _, inv := range waiting {
-		notified, err := o.DB.NotificationExistsForActorAndReference(ctx, sqlc.NotificationExistsForActorAndReferenceParams{
+		notified, err := o.DB.NotificationExistsForActorAndReference(ctx, db.NotificationExistsForActorAndReferenceParams{
 			ActorID:     actorID,
 			Kind:        inv.TargetKind.NotificationKind(),
 			ReferenceID: &inv.ID,
@@ -668,7 +668,7 @@ func (o *Operations) RevokeSentBy(ctx context.Context, actorID uuid.UUID) error 
 		return err
 	}
 	for _, inv := range revoked {
-		err = o.DB.ResolveNotificationsByReference(ctx, sqlc.ResolveNotificationsByReferenceParams{
+		err = o.DB.ResolveNotificationsByReference(ctx, db.ResolveNotificationsByReferenceParams{
 			Status:      string(models.InvitationStatusRevoked),
 			Kind:        inv.TargetKind.NotificationKind(),
 			ReferenceID: &inv.ID,

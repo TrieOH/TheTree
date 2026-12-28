@@ -5,11 +5,11 @@ import {
 	type Job,
 	containerEnv,
 	deliver,
-	enqueue,
 	jobsOutbound,
 	jobsSecret,
-	periodicJobs,
+	isScheduled,
 	runJobs,
+	tick,
 } from "@trieoh/container-budget/jobs";
 import { ROUTES } from "./routes";
 
@@ -22,22 +22,20 @@ const DO_NAME = "enam-0";
 const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
 // Dead-letter queue name, as in wrangler.jsonc. Retries, backoff and the
-// give-up of a dead webhook.deliver are the container's (internal/jobs); the
+// give-up of a dead webhook.deliver are the container's (features/webhook_deliveries); the
 // dead-letter queue only catches jobs the container never answered for.
 const DEAD_LETTER_QUEUE = "payssage-jobs-dlq";
 
-// Periodic jobs by cron, mirroring jobs.Periodic in internal/jobs/jobs.go.
-// Keep these crons and wrangler.jsonc's triggers in step with it.
-const PERIODIC: Record<string, string[]> = {
-	"0 */6 * * *": ["webhook.redrive", "payment.sweep", "sandbox.cleanup", "sellers.seal", "audit.cleanup", "deletion.erase", "accounts.check", "webhook.forget"],
-};
+// How often each cron of wrangler.jsonc is. The container knows which jobs run
+// then, so a new one changes nothing here.
+const SWEEP_CRON = "0 */6 * * *";
+const SCHEDULE: Record<string, string> = { [SWEEP_CRON]: "6h", "30 3 * * *": "24h" };
 
-const SWEEPS = new Set(Object.values(PERIODIC).flat());
-
-// The sweeps only find work a write request or a job left behind, like a
-// delivery whose enqueue was lost. The Worker records when it last passed one
-// on, and the cron skips the sweeps (and the wake) when nothing happened
-// since the previous one.
+// The jobs of every 6 hours only find work a write request or a job left
+// behind, like a delivery whose enqueue was lost. The Worker records when it
+// last passed one on, and that cron does nothing (and wakes nobody) when
+// nothing happened since the previous one. The daily jobs go by the calendar,
+// so they always run.
 // The margin covers the sweep's own 2-minute redriveAfter and KV lag.
 const LAST_WRITE = "payssage:lastWrite";
 const LAST_REDRIVE = "payssage:lastRedrive";
@@ -119,7 +117,7 @@ export default {
 	fetch: serve,
 
 	async queue(batch, env, ctx) {
-		if (batch.messages.some((m) => !SWEEPS.has(m.body.kind))) markWrite(env, ctx);
+		if (batch.messages.some((m) => !isScheduled(m.body))) markWrite(env, ctx);
 		await runJobs(batch, ctx, {
 			deliver: async (job, delivery) => deliver(await instance(env), job, delivery, jobsSecret(env)),
 			deadLetterQueue: DEAD_LETTER_QUEUE,
@@ -127,8 +125,10 @@ export default {
 	},
 
 	async scheduled(controller, env) {
-		if (!(await redriveNeeded(env))) return;
-		await env.BUDGET.put(LAST_REDRIVE, String(Date.now()));
-		await enqueue(env.JOBS, periodicJobs(PERIODIC, controller.cron));
+		if (controller.cron === SWEEP_CRON) {
+			if (!(await redriveNeeded(env))) return;
+			await env.BUDGET.put(LAST_REDRIVE, String(Date.now()));
+		}
+		await tick(env.JOBS, SCHEDULE, controller.cron);
 	},
 } satisfies ExportedHandler<Env, Job>;

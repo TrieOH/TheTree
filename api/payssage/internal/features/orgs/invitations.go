@@ -2,19 +2,19 @@ package orgs
 
 import (
 	"context"
-	"payssage/errs"
-	"payssage/internal/audit"
-	"payssage/internal/notify"
-	"payssage/internal/sqlc"
-	"payssage/models"
 	"strings"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/values"
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/features/notifications"
+	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 const (
@@ -25,12 +25,12 @@ const (
 
 // CreateInvitation asks someone to join. It answers the same whether the
 // address has an account or not.
-func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.UUID, email values.Email, role models.OrganizationRole) (*models.Invitation, error) {
+func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.UUID, email types.Email, role models.OrganizationRole) (*models.Invitation, error) {
 	ident, err := o.Authz.Org(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditMemberInvited, OrganizationID: &organizationID, After: audit.Fields{"role": role}}
+	event := audit_log.Event{Action: models.AuditMemberInvited, OrganizationID: &organizationID, After: audit_log.Fields{"role": role}}
 	var invitation *models.Invitation
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		recent, err := o.DB.CountRecentInvitations(ctx, organizationID)
@@ -44,7 +44,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 		if err != nil {
 			return err
 		}
-		invitation, err = o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
+		invitation, err = o.DB.CreateInvitation(ctx, db.CreateInvitationParams{
 			OrganizationID: organizationID, Email: string(email), Role: role,
 			InvitedBy: ident.Sub.ID, ExpiresAt: time.Now().Add(invitationTTL),
 		})
@@ -57,7 +57,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 	if err != nil {
 		return nil, err
 	}
-	notify.Enqueue(ctx, o.Jobs, notify.InvitationArgs{InvitationID: invitation.ID})
+	notifications.Queued(ctx, o.Queue.NotificationInvitation(ctx, models.InvitationNotice{InvitationID: invitation.ID}))
 	return o.DB.GetInvitation(ctx, invitation.ID)
 }
 
@@ -72,7 +72,7 @@ func (o *Operations) ListInvitations(ctx context.Context, organizationID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &organizationID, Email: nil})
+	return o.DB.ListInvitations(ctx, db.ListInvitationsParams{OrganizationID: &organizationID, Email: nil})
 }
 
 func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invitationID uuid.UUID) error {
@@ -87,9 +87,9 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 	if invitation.OrganizationID != organizationID {
 		return errs.ErrInvitationNotFound
 	}
-	event := audit.Event{Action: models.AuditMemberUninvited, OrganizationID: &organizationID, Target: &invitationID}
+	event := audit_log.Event{Action: models.AuditMemberUninvited, OrganizationID: &organizationID, Target: &invitationID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		return o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
+		return o.DB.AnswerInvitation(ctx, db.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
 	})
 }
 
@@ -111,7 +111,7 @@ func (o *Operations) ListMyInvitations(ctx context.Context, caller *idx.Identity
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{Email: &email})
+	return o.DB.ListInvitations(ctx, db.ListInvitationsParams{Email: &email})
 }
 
 // mine finds an invitation of the caller's. Anyone else's doesn't exist.
@@ -135,21 +135,21 @@ func (o *Operations) AcceptInvitation(ctx context.Context, caller *idx.Identity,
 	if err != nil {
 		return err
 	}
-	event := audit.Event{Action: models.AuditMemberJoined, OrganizationID: &invitation.OrganizationID, Target: &me, After: audit.Fields{"role": invitation.Role}}
+	event := audit_log.Event{Action: models.AuditMemberJoined, OrganizationID: &invitation.OrganizationID, Target: &me, After: audit_log.Fields{"role": invitation.Role}}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
+		err := o.DB.AnswerInvitation(ctx, db.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
 		if err != nil {
 			return err
 		}
-		return o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
+		return o.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
 	})
 	if err != nil {
 		return err
 	}
-	notify.Enqueue(ctx, o.Jobs, notify.PersonArgs{
+	notifications.Queued(ctx, o.Queue.NotificationPerson(ctx, models.PersonNotice{
 		ActorID: invitation.InvitedBy, About: models.NotificationInvitationAccepted, Reference: invitationID,
 		Details: models.NotificationDetails{OrganizationID: &invitation.OrganizationID, Name: invitation.OrganizationName},
-	})
+	}))
 	return nil
 }
 
@@ -158,5 +158,5 @@ func (o *Operations) DeclineInvitation(ctx context.Context, caller *idx.Identity
 	if err != nil {
 		return err
 	}
-	return o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationDeclined})
+	return o.DB.AnswerInvitation(ctx, db.AnswerInvitationParams{ID: invitationID, Status: models.InvitationDeclined})
 }

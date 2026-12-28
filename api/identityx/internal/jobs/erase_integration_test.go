@@ -9,23 +9,23 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/testseed"
+	"IdentityX/gen/cachetags"
+	"IdentityX/internal/testsetup"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type eraseFixture struct {
-	*testseed.World
+	*testsetup.World
 
-	eraser *eraser
+	eraser *Eraser
 	n      int
 }
 
 func newEraseFixture(t *testing.T) *eraseFixture {
 	t.Helper()
-	f := &eraseFixture{World: testseed.New(t)}
-	f.eraser = newEraser(Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.Jobs})
+	f := &eraseFixture{World: testsetup.New(t)}
+	f.eraser = NewEraser(Deps{DB: f.DB, Audit: f.Audit, Hasher: testsetup.Hasher, Queue: f.Queue})
 	return f
 }
 
@@ -132,7 +132,7 @@ func TestEraseBoundariesRealDB(t *testing.T) {
 	kept := f.project(t, owner, &active)
 	f.ago(t, "projects", "deleted_at", kept, 40*oneDay)
 
-	mustErase(t, f.eraser.eraseDeleted(t.Context(), none{}))
+	mustErase(t, f.eraser.eraseDeleted(t.Context()))
 
 	for name, s := range projects {
 		want := 0
@@ -271,7 +271,7 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 
 	f.ago(t, "projects", "deleted_at", project, 31*oneDay)
 	f.ago(t, "organizations", "deleted_at", org, 31*oneDay)
-	mustErase(t, f.eraser.eraseDeleted(t.Context(), none{}))
+	mustErase(t, f.eraser.eraseDeleted(t.Context()))
 
 	for column, n := range f.mentions(t, project, user, org) {
 		if slices.Contains(outlives, column) {
@@ -308,14 +308,13 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 	// The 10 years of the acceptance start now, with a trace of the email.
 	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances WHERE document_id = $1 AND actor_id = $2 AND ip IS NOT NULL
 		AND account_deleted_at > NOW() - INTERVAL '1 minute' AND last_email_hash = $3`,
-		terms, user, testseed.Hasher.Email("user3@example.com")); n != 1 {
+		terms, user, testsetup.Hasher.Email("user3@example.com")); n != 1 {
 		t.Error("the acceptance wasn't closed as the account purge does it")
 	}
 
 	purges := 0
 	for _, job := range f.Jobs.Take() {
-		env, err := libjobs.Encode(t.Context(), job)
-		if err == nil && env.Kind == cachetags.PurgeJob && strings.Contains(string(env.Args), cachetags.Profiles(project)) {
+		if job.Kind == httpcache.PurgeKind && strings.Contains(string(job.Args), cachetags.Profiles(project)) {
 			purges++
 		}
 	}
@@ -325,7 +324,7 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 
 	// A second run finds nothing to do.
 	entries := f.count(t, `SELECT COUNT(*) FROM audit_log`)
-	mustErase(t, f.eraser.eraseDeleted(t.Context(), none{}))
+	mustErase(t, f.eraser.eraseDeleted(t.Context()))
 	if n := f.count(t, `SELECT COUNT(*) FROM audit_log`); n != entries {
 		t.Errorf("the second run wrote %d entries", n-entries)
 	}
@@ -353,9 +352,9 @@ func TestEraseAtOnceRealDB(t *testing.T) {
 		for i := range failures {
 			wg.Go(func() {
 				if i%2 == 0 {
-					failures[i] = f.eraser.eraseDeleted(t.Context(), none{})
+					failures[i] = f.eraser.eraseDeleted(t.Context())
 				} else {
-					failures[i] = f.eraser.purgeAccounts(t.Context(), none{})
+					failures[i] = f.eraser.purgeAccounts(t.Context())
 				}
 			})
 		}
@@ -368,7 +367,7 @@ func TestEraseAtOnceRealDB(t *testing.T) {
 		}
 	}
 	// A run skips what another holds, so what is left goes in the next one.
-	mustErase(t, f.eraser.purgeAccounts(t.Context(), none{}))
+	mustErase(t, f.eraser.purgeAccounts(t.Context()))
 	for sql, want := range map[string]int{
 		`SELECT COUNT(*) FROM actors`:                                                   0,
 		`SELECT COUNT(*) FROM projects`:                                                 0,
@@ -405,7 +404,7 @@ func TestPurgeAccountsRealDB(t *testing.T) {
 	lost := new(uuid.New())
 	orphan := f.human(t, lost)
 
-	mustErase(t, f.eraser.purgeAccounts(t.Context(), none{}))
+	mustErase(t, f.eraser.purgeAccounts(t.Context()))
 	for what, row := range map[string]struct {
 		table string
 		id    uuid.UUID
@@ -425,50 +424,5 @@ func TestPurgeAccountsRealDB(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances WHERE actor_id = $1 AND account_deleted_at IS NOT NULL AND last_email_hash IS NOT NULL`, user); n != 1 {
 		t.Error("the project user's acceptance wasn't closed")
-	}
-}
-
-// TestDeleteEndedInvitationsRealDB — 30 days from when each one ended, with
-// the notifications that repeat it.
-func TestDeleteEndedInvitationsRealDB(t *testing.T) {
-	f := newEraseFixture(t)
-	owner := f.human(t, nil)
-	org := f.org(t, owner)
-	type invitation struct {
-		id    uuid.UUID
-		stays bool
-	}
-	all := map[string]invitation{}
-	add := func(name, status string, expired time.Duration, responded *time.Duration, stays bool) {
-		var at *time.Time
-		if responded != nil {
-			at = new(time.Now().Add(-*responded))
-		}
-		id := f.id(t, `INSERT INTO invitations (target_kind, organization_id, email, role, invited_by, token_hash, status, expires_at, responded_at)
-			VALUES ('organization', $1, $2, 'member', $3, $2, $4, $5, $6) RETURNING id`, org, name+"@example.com", owner, status, time.Now().Add(-expired), at)
-		f.Exec(`INSERT INTO notifications (actor_id, kind, reference_id) VALUES ($1, 'invitation_accepted', $2), ($1, 'org_invitation', $2)`, owner, id)
-		all[name] = invitation{id, stays}
-	}
-	add("open", "pending", -oneDay, nil, true)
-	for _, status := range []string{"accepted", "declined", "revoked"} {
-		add(status+"-30", status, 23*oneDay, new(30*oneDay), false)
-		add(status+"-29", status, 60*oneDay, new(justUnder), true)
-	}
-	add("expired-30", "expired", 30*oneDay, nil, false)
-	add("expired-29", "expired", justUnder, nil, true)
-	add("unnoticed", "pending", 31*oneDay, nil, false) // the same run expires it first
-	add("just-expired", "pending", time.Minute, nil, true)
-	f.Exec(`INSERT INTO notifications (actor_id, kind, reference_id) SELECT $1, 'something_else', id FROM invitations`, owner)
-
-	mustErase(t, Deps{DB: f.DB}.cleanupInvitations(t.Context(), none{}))
-	for name, inv := range all {
-		rows, notified := 0, 1
-		if inv.stays {
-			rows, notified = 1, 3
-		}
-		f.wantRows(t, name, "invitations", inv.id, rows)
-		if n := f.count(t, `SELECT COUNT(*) FROM notifications WHERE reference_id = $1`, inv.id); n != notified {
-			t.Errorf("%s: %d notifications, want %d", name, n, notified)
-		}
 	}
 }

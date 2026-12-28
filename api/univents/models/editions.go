@@ -1,12 +1,11 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/patch"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ One run of an event.
@@ -50,17 +49,17 @@ type CreateEditionInput struct {
 
 // @ Request body for edition updates.
 type PatchEditionInput struct {
-	EditionID           uuid.UUID                 `json:"-"`
-	Name                *string                   `json:"name,omitempty"        validate:"omitempty,min=2"`
-	Slug                *Slug                     `json:"slug,omitempty"`
-	Tagline             patch.Field[string]       `json:"tagline"`
-	Description         patch.Field[string]       `json:"description"`
-	RegistrationOpensAt patch.Field[time.Time]    `json:"registration_opens_at"`
-	StartsAt            *time.Time                `json:"starts_at,omitempty"`
-	EndsAt              *time.Time                `json:"ends_at,omitempty"`
-	LocationName        patch.Field[string]       `json:"location_name"`
-	LocationDescription patch.Field[string]       `json:"location_description"`
-	LogoURL             patch.Field[values.Image] `json:"logo_url"`
-	BannerURL           patch.Field[values.Image] `json:"banner_url"`
-	ContactEmail        patch.Field[values.Email] `json:"contact_email"`
+	EditionID           uuid.UUID                `json:"-"`
+	Name                *string                  `json:"name,omitempty"        validate:"omitempty,min=2"`
+	Slug                *Slug                    `json:"slug,omitempty"`
+	Tagline             patch.Field[string]      `json:"tagline"`
+	Description         patch.Field[string]      `json:"description"`
+	RegistrationOpensAt patch.Field[time.Time]   `json:"registration_opens_at"`
+	StartsAt            *time.Time               `json:"starts_at,omitempty"`
+	EndsAt              *time.Time               `json:"ends_at,omitempty"`
+	LocationName        patch.Field[string]      `json:"location_name"`
+	LocationDescription patch.Field[string]      `json:"location_description"`
+	LogoURL             patch.Field[types.Image] `json:"logo_url"`
+	BannerURL           patch.Field[types.Image] `json:"banner_url"`
+	ContactEmail        patch.Field[types.Email] `json:"contact_email"`
 }

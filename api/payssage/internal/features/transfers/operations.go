@@ -3,27 +3,28 @@ package transfers
 import (
 	"context"
 	"errors"
-	"payssage/errs"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/notify"
-	"payssage/internal/sqlc"
-	"payssage/models"
 	"time"
 	"uuid"
 
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/gen/jobs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/features/notifications"
+	"payssage/internal/rules/authz"
+	"payssage/models"
+
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 const offerTTL = 7 * 24 * time.Hour
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
-	Jobs  libjobs.Enqueuer
-	Audit *audit.Log
+	Queue *jobs.Queue
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
@@ -47,7 +48,7 @@ func (o *Operations) OfferOrganization(ctx context.Context, organizationID, memb
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditOrganizationOffered, OrganizationID: &organizationID, Target: &organizationID, After: audit.Fields{"to": memberID}}
+	event := audit_log.Event{Action: models.AuditOrganizationOffered, OrganizationID: &organizationID, Target: &organizationID, After: audit_log.Fields{"to": memberID}}
 	return o.offer(ctx, event, models.Transfer{OrganizationID: &organizationID, Name: org.Name, ToActorID: &memberID, OfferedBy: ident.Sub.ID}, []uuid.UUID{memberID})
 }
 
@@ -80,14 +81,14 @@ func (o *Operations) OfferWallet(ctx context.Context, walletID uuid.UUID, organi
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditWalletOffered, WalletID: &walletID, Target: &walletID, After: audit.Fields{"to": to}}
+	event := audit_log.Event{Action: models.AuditWalletOffered, WalletID: &walletID, Target: &walletID, After: audit_log.Fields{"to": to}}
 	return o.offer(ctx, event, models.Transfer{
 		WalletID: &walletID, Name: wallet.Name, ToActorID: memberID, ToOrganizationID: organizationID, OfferedBy: ident.Sub.ID,
 	}, receivers)
 }
 
 func (o *Operations) isMember(ctx context.Context, actorID, organizationID uuid.UUID) error {
-	_, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{MemberID: actorID, OrganizationID: organizationID})
+	_, err := o.DB.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{MemberID: actorID, OrganizationID: organizationID})
 	if errors.Is(err, database.ErrNotFound) {
 		return errs.ErrNotOrgMember
 	}
@@ -109,7 +110,7 @@ func (o *Operations) admins(ctx context.Context, organizationID uuid.UUID) (admi
 	return admins, err
 }
 
-func (o *Operations) offer(ctx context.Context, event audit.Event, offered models.Transfer, receivers []uuid.UUID) (*models.Transfer, error) {
+func (o *Operations) offer(ctx context.Context, event audit_log.Event, offered models.Transfer, receivers []uuid.UUID) (*models.Transfer, error) {
 	offered.ExpiresAt = time.Now().Add(offerTTL)
 	var transfer *models.Transfer
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
@@ -117,7 +118,7 @@ func (o *Operations) offer(ctx context.Context, event audit.Event, offered model
 		if err != nil {
 			return err
 		}
-		created, err := o.DB.CreateTransfer(ctx, sqlc.CreateTransferParams{
+		created, err := o.DB.CreateTransfer(ctx, db.CreateTransferParams{
 			OrganizationID: offered.OrganizationID, WalletID: offered.WalletID, ToActorID: offered.ToActorID, ToOrganizationID: offered.ToOrganizationID,
 			OfferedBy: offered.OfferedBy, ExpiresAt: offered.ExpiresAt,
 		})
@@ -138,10 +139,10 @@ func (o *Operations) offer(ctx context.Context, event audit.Event, offered model
 }
 
 func (o *Operations) tell(ctx context.Context, person uuid.UUID, about models.NotificationKind, transfer *models.Transfer) {
-	notify.Enqueue(ctx, o.Jobs, notify.PersonArgs{
+	notifications.Queued(ctx, o.Queue.NotificationPerson(ctx, models.PersonNotice{
 		ActorID: person, About: about, Reference: transfer.ID,
 		Details: models.NotificationDetails{OrganizationID: transfer.OrganizationID, WalletID: transfer.WalletID, Name: transfer.Name},
-	})
+	}))
 }
 
 func (o *Operations) ListMyTransfers(ctx context.Context, caller *idx.Identity) ([]models.Transfer, error) {
@@ -156,7 +157,7 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, t
 	if !o.receives(ctx, transfer, caller.Sub.ID) {
 		return errs.ErrTransferNotFound
 	}
-	event := audit.Event{After: audit.Fields{"from": transfer.OfferedBy, "to": caller.Sub.ID}}
+	event := audit_log.Event{After: audit_log.Fields{"from": transfer.OfferedBy, "to": caller.Sub.ID}}
 	if transfer.OrganizationID != nil {
 		event.Action, event.OrganizationID, event.Target = models.AuditOrganizationTransferred, transfer.OrganizationID, transfer.OrganizationID
 		// They may have left since.
@@ -171,14 +172,14 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, t
 		return err
 	}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferAccepted})
+		err := o.DB.AnswerTransfer(ctx, db.AnswerTransferParams{ID: transferID, Status: models.TransferAccepted})
 		if err != nil {
 			return err
 		}
 		if transfer.OrganizationID != nil {
-			err = o.DB.HandOverOrganization(ctx, sqlc.HandOverOrganizationParams{ID: *transfer.OrganizationID, OldOwner: transfer.OfferedBy, NewOwner: caller.Sub.ID})
+			err = o.DB.HandOverOrganization(ctx, db.HandOverOrganizationParams{ID: *transfer.OrganizationID, OldOwner: transfer.OfferedBy, NewOwner: caller.Sub.ID})
 		} else {
-			err = o.DB.HandOverWallet(ctx, sqlc.HandOverWalletParams{
+			err = o.DB.HandOverWallet(ctx, db.HandOverWalletParams{
 				ID: *transfer.WalletID, OfferedBy: transfer.OfferedBy, ToActor: transfer.ToActorID, ToOrganization: transfer.ToOrganizationID,
 			})
 		}
@@ -189,7 +190,7 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, t
 	}
 	o.tell(ctx, transfer.OfferedBy, models.NotificationTransferAccepted, transfer)
 	if transfer.WalletID != nil {
-		notify.Enqueue(ctx, o.Jobs, notify.WalletArgs{WalletID: *transfer.WalletID, About: models.NotificationReplaceKeys, Reference: transfer.ID})
+		notifications.Queued(ctx, o.Queue.NotificationWallet(ctx, models.WalletNotice{WalletID: *transfer.WalletID, About: models.NotificationReplaceKeys, Reference: transfer.ID}))
 	}
 	return nil
 }
@@ -219,9 +220,9 @@ func (o *Operations) EndTransfer(ctx context.Context, caller *idx.Identity, tran
 	}
 	switch {
 	case caller.Sub.ID == transfer.OfferedBy:
-		return o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferCancelled})
+		return o.DB.AnswerTransfer(ctx, db.AnswerTransferParams{ID: transferID, Status: models.TransferCancelled})
 	case o.receives(ctx, transfer, caller.Sub.ID):
-		return o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferDeclined})
+		return o.DB.AnswerTransfer(ctx, db.AnswerTransferParams{ID: transferID, Status: models.TransferDeclined})
 	}
 	return errs.ErrTransferNotFound
 }

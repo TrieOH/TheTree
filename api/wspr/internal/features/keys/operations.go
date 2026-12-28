@@ -4,21 +4,20 @@ import (
 	"context"
 	"uuid"
 
-	"wspr/errs"
-	"wspr/internal/authz"
-	"wspr/internal/envwrite"
-	"wspr/internal/seal"
-	"wspr/internal/sqlc"
+	"wspr/gen/db"
+	"wspr/gen/errs"
+	"wspr/internal/features/secrets"
+	"wspr/internal/rules/authz"
 	"wspr/models"
 
 	"trieoh.com/wspr/servicekey"
 )
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	Authz  *authz.Authz
-	Writer envwrite.Writer
-	Vault  *seal.Vault
+	Writer secrets.Writer
+	Vault  *secrets.Vault
 }
 
 type Operations struct{ Deps }
@@ -46,11 +45,11 @@ func (o *Operations) CreateServiceKey(ctx context.Context, caller authz.Caller, 
 	created := &models.CreatedServiceKey{Key: raw}
 	err = o.Writer.Locked(ctx, env.ID, func(ctx context.Context, _ int64) error {
 		bundleKey := o.Vault.SealBundleKey(id, derived.BundleKey)
-		key, err := o.DB.CreateServiceKey(ctx, sqlc.CreateServiceKeyParams{
+		key, err := o.DB.CreateServiceKey(ctx, db.CreateServiceKeyParams{
 			ID:            id,
 			EnvironmentID: env.ID,
 			Name:          body.Name,
-			LookupHash:    seal.HashLookup(derived.Lookup),
+			LookupHash:    secrets.HashLookup(derived.Lookup),
 			RootKeyID:     bundleKey.RootKeyID,
 			BundleKey:     bundleKey.Ciphertext,
 		})
@@ -72,7 +71,7 @@ func (o *Operations) RevokeServiceKey(ctx context.Context, caller authz.Caller, 
 		return err
 	}
 	return o.Writer.Locked(ctx, env.ID, func(ctx context.Context, _ int64) error {
-		return o.DB.RevokeServiceKey(ctx, sqlc.RevokeServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
+		return o.DB.RevokeServiceKey(ctx, db.RevokeServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
 	})
 }
 
@@ -83,7 +82,7 @@ func (o *Operations) DeleteRevokedKey(ctx context.Context, caller authz.Caller, 
 	if err != nil {
 		return err
 	}
-	return o.DB.DeleteRevokedServiceKey(ctx, sqlc.DeleteRevokedServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
+	return o.DB.DeleteRevokedServiceKey(ctx, db.DeleteRevokedServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
 }
 
 func (o *Operations) managed(ctx context.Context, caller authz.Caller, owner, project, environment string) (*models.Environment, error) {
@@ -105,21 +104,21 @@ func (o *Operations) GetBundle(ctx context.Context) (*models.Bundle, error) {
 		return nil, errs.ErrInvalidServiceKey // revoked since the request was let in
 	}
 	key, version := rows[0].ServiceKey, rows[0].Version
-	bundleKey, err := o.Vault.OpenBundleKey(key.ID, seal.Sealed{RootKeyID: key.RootKeyID, Ciphertext: key.BundleKey})
+	bundleKey, err := o.Vault.OpenBundleKey(key.ID, secrets.Sealed{RootKeyID: key.RootKeyID, Ciphertext: key.BundleKey})
 	if err != nil {
 		return nil, err
 	}
-	secrets := make(map[string]string, len(rows))
+	values := make(map[string]string, len(rows))
 	for _, r := range rows {
 		if r.SecretName == nil {
 			continue
 		}
-		secrets[*r.SecretName], err = o.Vault.OpenSecret(key.EnvironmentID, *r.SecretName, seal.Sealed{RootKeyID: *r.SecretRootKeyID, Ciphertext: r.SecretCiphertext})
+		values[*r.SecretName], err = o.Vault.OpenSecret(key.EnvironmentID, *r.SecretName, secrets.Sealed{RootKeyID: *r.SecretRootKeyID, Ciphertext: r.SecretCiphertext})
 		if err != nil {
 			return nil, err
 		}
 	}
-	ciphertext, err := servicekey.Seal(bundleKey, key.ID, version, secrets)
+	ciphertext, err := servicekey.Seal(bundleKey, key.ID, version, values)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +129,7 @@ type keyIDKey struct{}
 
 // Authenticate sets only the key ID, never an owner: a service key opens its bundle and nothing else.
 func (o *Operations) Authenticate(ctx context.Context, lookup string) (context.Context, error) {
-	id, err := o.DB.GetActiveKeyID(ctx, seal.HashLookup(lookup))
+	id, err := o.DB.GetActiveKeyID(ctx, secrets.HashLookup(lookup))
 	if err != nil {
 		return nil, err
 	}

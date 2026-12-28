@@ -1,0 +1,205 @@
+// Package emails owns IdentityX's email templates, rendering and validation,
+// and async send job payloads/dispatchers (verify, password reset, email
+// change, invitations, and ToS updates).
+package emails
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"html/template"
+	"strings"
+	"uuid"
+
+	"IdentityX/assets"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/models"
+)
+
+// Data are the variables available to every email template.
+type Data struct {
+	ActionURL     string
+	ProjectName   string
+	Expiry        int
+	ProjectDomain string
+	Email         string
+	// The variables of a legal document's notice (the tos kind, whichever
+	// the document), empty on verify and reset emails. TosContent is
+	// sanitized HTML, from RenderMarkdown only.
+	DocumentName  string
+	TosVersion    string
+	ChangeSummary string
+	EffectiveDate string
+	TosContent    template.HTML
+	// Reminder is set on the second notice, for who hasn't accepted yet.
+	Reminder bool
+	// ProjectAgreement is set when the document is the project agreement,
+	// which asks something else of who reads it. Only the default template
+	// sees it: projects don't have that document.
+	ProjectAgreement bool
+}
+
+// Template is a resolved email template: the project override when one
+// exists, otherwise the built-in default. Source reports which.
+type Template struct {
+	Kind    models.EmailTemplateKind
+	Subject string
+	Body    string
+	Source  string
+}
+
+const (
+	SourceDefault  = "default"
+	SourceOverride = "override"
+)
+
+// DefaultSubject returns the built-in subject for a template kind.
+func DefaultSubject(kind models.EmailTemplateKind) string {
+	switch kind {
+	case models.VerifyEmailTemplateKind:
+		return "Verify your email address"
+	case models.ResetEmailTemplateKind:
+		return "Reset your password"
+	case models.TosEmailTemplateKind:
+		return "{{if .Reminder}}Please accept our {{.DocumentName}}{{else}}Changes to our {{.DocumentName}}{{end}}"
+	default:
+		return ""
+	}
+}
+
+// Default returns the baked-in template for a kind. The caller validates
+// the kind; an unknown kind yields an empty template.
+func Default(kind models.EmailTemplateKind) Template {
+	return Template{
+		Kind:    kind,
+		Subject: DefaultSubject(kind),
+		Body:    defaultBody(kind),
+		Source:  SourceDefault,
+	}
+}
+
+func defaultBody(kind models.EmailTemplateKind) string {
+	switch kind {
+	case models.VerifyEmailTemplateKind:
+		return assets.EmailSource("verify.html")
+	case models.ResetEmailTemplateKind:
+		return assets.EmailSource("reset.html")
+	case models.TosEmailTemplateKind:
+		return assets.EmailSource("tos.html")
+	default:
+		return ""
+	}
+}
+
+// ResolveTemplate returns the effective template for a project+kind:
+// the project's override when present, otherwise the built-in default.
+// projectID nil resolves to the default (platform-level emails).
+func ResolveTemplate(ctx context.Context, queries *db.DB, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
+	if projectID != nil {
+		override, err := queries.GetEmailTemplateByProjectAndKind(ctx, db.GetEmailTemplateByProjectAndKindParams{ProjectID: *projectID, Kind: kind})
+		if err != nil {
+			return Template{}, err
+		}
+		if override != nil {
+			return Template{
+				Kind:    kind,
+				Subject: override.Subject,
+				Body:    override.Body,
+				Source:  SourceOverride,
+			}, nil
+		}
+	}
+	return Default(kind), nil
+}
+
+// Render executes the template's subject and body with the data. Both
+// subject and body are Go templates sharing the same variables.
+func Render(t Template, d Data) (subject, body string, err error) {
+	subject, err = renderString("subject", t.Subject, d)
+	if err != nil {
+		return "", "", fmt.Errorf("email template %s subject: %w", t.Kind, err)
+	}
+	body, err = renderString("body", t.Body, d)
+	if err != nil {
+		return "", "", fmt.Errorf("email template %s body: %w", t.Kind, err)
+	}
+	return subject, body, nil
+}
+
+func renderString(name, src string, d Data) (string, error) {
+	tpl, err := template.New(name).Parse(src)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	err = tpl.Execute(&buf, d)
+	if err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
+// actionURLVariable is the mandated variable every verify/reset template
+// body must include at least once. It is rendered by IdentityX with the
+// real link at send time; the project can never supply its own.
+const actionURLVariable = "{{.ActionURL}}"
+
+// Validate enforces the template contract before an override is saved:
+//   - verify/reset bodies must reference {{.ActionURL}} at least once,
+//   - every template must parse and render with sample data.
+//
+// The ActionURL mandate is the security-critical piece for action-token
+// emails: the actionable link always comes from IdentityX, never from the
+// project. Legal notices carry no action token, so they are exempt.
+func Validate(t Template) error {
+	if t.Kind != models.TosEmailTemplateKind && !strings.Contains(t.Body, actionURLVariable) {
+		return errs.ErrTemplateMissingActionURL
+	}
+	_, _, err := Render(t, sentinelData())
+	if err != nil {
+		return &models.TemplateRenderError{Err: err}
+	}
+	return nil
+}
+
+// sentinelData provides non-empty sample values so Validate exercises
+// conditional branches when rendering.
+func sentinelData() Data {
+	return Data{
+		ActionURL:     "https://example.com/auth/verify?token=__SENTINEL__",
+		ProjectName:   "Example Project",
+		Expiry:        10,
+		ProjectDomain: "example.com",
+		Email:         "user@example.com",
+		DocumentName:  "Terms of Service",
+		TosVersion:    "2.0",
+		ChangeSummary: "What changed, in a sentence.",
+		EffectiveDate: "2026-02-01",
+		TosContent:    "The updated terms, in full.",
+	}
+}
+
+// ActionURL builds the forced link for a verify/reset email:
+//
+//	{base}/auth/{kind}?project_id={id}&token={token}   (project actor)
+//	{base}/auth/{kind}?token={token}                   (platform actor)
+//
+// The path and query shape are fixed; only the template body around the
+// link is project-customizable.
+func ActionURL(baseDomain string, kind models.EmailTemplateKind, projectID *uuid.UUID, token string) string {
+	var b strings.Builder
+	b.WriteString(strings.TrimRight(baseDomain, "/"))
+	fmt.Fprintf(&b, "/auth/%s?", kind)
+	if projectID != nil {
+		fmt.Fprintf(&b, "project_id=%s&", projectID)
+	}
+	fmt.Fprintf(&b, "token=%s", token)
+	return b.String()
+}
+
+// DomainHost strips the scheme from a base domain for the ProjectDomain
+// template variable.
+func DomainHost(baseDomain string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(baseDomain, "https://"), "http://")
+}

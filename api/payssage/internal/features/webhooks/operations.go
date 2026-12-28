@@ -5,8 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"payssage/errs"
-	"payssage/internal/apps"
+
+	"payssage/gen/errs"
+	"payssage/internal/providers"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -16,7 +17,7 @@ import (
 type Deps struct {
 	Payments Settler
 	Sellers  SellerKeeper
-	Apps     *apps.Apps
+	Apps     *providers.Apps
 }
 
 // Settler saves what a provider said about a payment (intents.Operations).
@@ -85,7 +86,7 @@ func ignorable(err error) bool {
 	var unhandled *errs.UnhandledWebhookEventError
 	var noIntent *errs.WebhookIntentNotFoundError
 	var gone *errs.WebhookSellerTokenMissingError // the seller left: nobody can read it
-	var perr *errs.ProviderError
+	var perr *models.ProviderError
 	return errors.As(err, &unhandled) ||
 		errors.As(err, &noIntent) ||
 		errors.As(err, &gone) ||

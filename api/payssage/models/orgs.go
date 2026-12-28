@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ A Payssage organization.
@@ -57,21 +57,21 @@ type OrganizationMember struct {
 
 // @ Request body for organization creation.
 type CreateOrganizationInput struct {
-	Name string      `json:"name" validate:"required" example:"TrieOH Labs"`
-	Slug values.Slug `json:"slug" validate:"required" example:"trieoh-labs"`
+	Name string     `json:"name" validate:"required" example:"TrieOH Labs"`
+	Slug types.Slug `json:"slug" validate:"required" example:"trieoh-labs"`
 }
 
 // @ Request body for adding an organization member.
 type AddOrganizationMemberInput struct {
-	ActorEmail     values.Email     `json:"actor_email" validate:"required"                            example:"user@example.com"`
+	ActorEmail     types.Email      `json:"actor_email" validate:"required"                            example:"user@example.com"`
 	Role           OrganizationRole `json:"role"        validate:"required,oneof=member finance admin" example:"member"`
 	OrganizationID uuid.UUID        `json:"-"`
 }
 
 // @ Request body for removing an organization member.
 type RemoveOrganizationMemberInput struct {
-	ActorEmail     values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
-	OrganizationID uuid.UUID    `json:"-"`
+	ActorEmail     types.Email `json:"actor_email" validate:"required" example:"user@example.com"`
+	OrganizationID uuid.UUID   `json:"-"`
 }
 
 // Invitation asks whoever has the email address to join an organization.

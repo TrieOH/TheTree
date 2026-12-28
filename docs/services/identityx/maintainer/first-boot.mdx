@@ -47,7 +47,7 @@ The database decides because several containers can serve the same database. Whe
 
 Once a container sees that setup is done, it keeps that answer in memory. Setup never goes back to open, so the answer stays true and the container stops asking the database.
 
-The code is in `internal/setup` (the state) and `internal/app/auth_guard.go` (the guard).
+The code is in `internal/features/authn/setup.go`: the state, and the guard that asks it.
 
 ## Locally
 

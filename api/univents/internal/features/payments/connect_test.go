@@ -5,37 +5,36 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/v2/mock"
-
 	payssage "sdk/payssage"
-
 	payments "univents/internal/features/payments"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
+
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // walletID is the shared platform wallet every test OAuths onto (D6).
 var walletID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 
-func newOps(t *testing.T, w *testseed.World) (*payments.Operations, payments.PayssageClient) {
+func newOps(t *testing.T, w *testsetup.World) (*payments.Operations, payments.PayssageClient) {
 	t.Helper()
 	pc := mock.Mock[payments.PayssageClient](mock.NewMockController(t))
-	return payments.New(payments.Deps{DB: w.DB, Payssage: pc, Authz: w.Authz, WalletID: walletID, AppURL: testseed.AppURL}), pc
+	return payments.New(payments.Deps{DB: w.DB, Payssage: pc, Authz: w.Authz, WalletID: walletID, AppURL: testsetup.AppURL}), pc
 }
 
 // config is what an event stores about its seller, "" for each when unset.
-func config(w *testseed.World, event *models.Event) string {
-	return testseed.Read[string](w, "SELECT coalesce(payssage_seller_id::text, '') || ' ' || coalesce(payssage_public_key, '') FROM events WHERE id = $1", event.ID)
+func config(w *testsetup.World, event *models.Event) string {
+	return testsetup.Read[string](w, "SELECT coalesce(payssage_seller_id::text, '') || ' ' || coalesce(payssage_public_key, '') FROM events WHERE id = $1", event.ID)
 }
 
 func TestConnect_OAuthsOntoPlatformWallet(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	ops, pc := newOps(t, w)
 	mock.When(pc.ConnectProvider(mock.AnyContext(), mock.Any[string](), mock.Any[payssage.ConnectProviderRequest]())).
 		ThenReturn("https://auth.mercadopago.com/consent", nil)
 
-	res, err := ops.ConnectEventPayments(testseed.As(event.OwnerID), event.ID, "mercado_pago")
+	res, err := ops.ConnectEventPayments(testsetup.As(event.OwnerID), event.ID, "mercado_pago")
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
@@ -57,18 +56,18 @@ func TestConnect_OAuthsOntoPlatformWallet(t *testing.T) {
 		mock.Equal(payssage.ConnectProviderRequest{
 			Flow:             payssage.OAuthFlowSeller,
 			WalletID:         &walletID,
-			FinalRedirectURL: testseed.AppURL + "/events/" + event.ID.String() + "/payssage/oauth/callback",
+			FinalRedirectURL: testsetup.AppURL + "/events/" + event.ID.String() + "/payssage/oauth/callback",
 		}))
 }
 
 func TestConnect_ForbiddenForNonAdmin(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	staff := uuid.New()
 	w.Member(event, staff, models.EventMemberRoleStaff)
 	ops, pc := newOps(t, w)
 
-	_, err := ops.ConnectEventPayments(testseed.As(staff), event.ID, "mercado_pago")
+	_, err := ops.ConnectEventPayments(testsetup.As(staff), event.ID, "mercado_pago")
 	if err == nil || statusOf(err) != http.StatusForbidden {
 		t.Fatalf("want forbidden, got %v", err)
 	}
@@ -79,14 +78,14 @@ func TestConnect_ForbiddenForNonAdmin(t *testing.T) {
 // Payssage says it is on the platform wallet (D6), and its public key.
 // Disconnecting clears both.
 func TestCompleteThenDisconnect(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	ops, pc := newOps(t, w)
 	sellerID := uuid.New()
 	mock.When(pc.ListWalletSellers(mock.AnyContext(), mock.Equal(walletID))).
 		ThenReturn([]payssage.Seller{{ID: uuid.New()}, {ID: sellerID, Provider: "mercado_pago"}}, nil)
 
-	got, err := ops.CompleteEventPayments(testseed.As(event.OwnerID), event.ID, sellerID, "TEST-PUBLIC-KEY")
+	got, err := ops.CompleteEventPayments(testsetup.As(event.OwnerID), event.ID, sellerID, "TEST-PUBLIC-KEY")
 	if err != nil {
 		t.Fatalf("Complete: %v", err)
 	}
@@ -97,7 +96,7 @@ func TestCompleteThenDisconnect(t *testing.T) {
 		t.Fatalf("payments config = %q, want %q", got, want)
 	}
 
-	err = ops.DisconnectEventPayments(testseed.As(event.OwnerID), event.ID)
+	err = ops.DisconnectEventPayments(testsetup.As(event.OwnerID), event.ID)
 	if err != nil {
 		t.Fatalf("Disconnect: %v", err)
 	}
@@ -107,13 +106,13 @@ func TestCompleteThenDisconnect(t *testing.T) {
 }
 
 func TestComplete_RejectsSellerNotInWallet(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	ops, pc := newOps(t, w)
 	mock.When(pc.ListWalletSellers(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]payssage.Seller{{ID: uuid.New(), Provider: "mercado_pago"}}, nil)
 
-	_, err := ops.CompleteEventPayments(testseed.As(event.OwnerID), event.ID, uuid.New(), "k")
+	_, err := ops.CompleteEventPayments(testsetup.As(event.OwnerID), event.ID, uuid.New(), "k")
 	if err == nil || statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("want bad request, got %v", err)
 	}

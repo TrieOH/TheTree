@@ -7,7 +7,7 @@ This page follows one process from start to finish. We use Informd because it's 
 
 Every snippet is the real code, from the file named at its top. Some lines are cut for length. Cuts are marked with `// ...`. Open the files next to this page and follow along.
 
-<Callout type="tip" title="See it for yourself">Run `just gen` once, so the generated files this page quotes (`internal/openapi`, `internal/problems`) exist on your machine. Then `just run informd` and watch the boot in the logs.</Callout>
+<Callout type="tip" title="See it for yourself">Run `just gen` once, so the generated files this page quotes (`gen/openapi`, `gen/problems`) exist on your machine. Then `just run informd` and watch the boot in the logs.</Callout>
 
 ## 0. Before main
 
@@ -25,7 +25,7 @@ Keep that in mind. It comes back in step 4.
 ```go
 // api/informd/cmd/informd/main.go
 func main() {
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	errx.Exit(backend.Run(backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,
@@ -47,7 +47,7 @@ That's the whole file. Everything Informd is made of shows up here: its config, 
 The first line reads the environment into a struct. `Config` is built from the shared blocks in `lib/config`, the IdentityX block from its module, plus anything only Informd needs:
 
 ```go
-// api/informd/internal/config/config.go
+// api/informd/internal/app/config.go
 type Config struct {
 	libconfig.Server
 	libconfig.CORS
@@ -99,11 +99,11 @@ Before `Run` is called, Go evaluates the fields of `backend.App`. A few of them 
 
 ```go
 // api/informd/openapi.go
-//go:embed api-spec.gen.yml
+//go:embed gen/api-spec.yml
 var OpenAPISpec []byte
 ```
 
-`api-spec.gen.yml` is `api-spec.yml` with every feature's `spec.yml` and every problem merged into one file, made by `just gen`. The binary carries its own contract with it. The kit reads it at boot, and it's served at `/docs/openapi.yml`.
+`gen/api-spec.yml` is `api-spec.yml` with every feature's `spec.yml` and every problem merged into one file, made by `just gen`. The binary carries its own contract with it. The kit reads it at boot, and it's served at `/docs/openapi.yml`.
 
 **`postgres.Module(...)` and `identityx.Module(...)`** don't connect to anything yet. Each one returns a `backend.Module`: a name and an `Open` function to call later.
 
@@ -117,7 +117,7 @@ type Module struct {
 
 **`problems.Constraints()`** maps each named constraint in Informd's schema to the error it should become. `just gen` writes it from the constraints the spec lists next to each error. It's covered in [Errors](/docs/backend/errors).
 
-**`problems.Mapper(nil)`** and **`problems.Docs`** come from `internal/problems/problems.gen.go`, generated from the spec. The mapper turns any error into its problem. `nil` means Informd has no hand-written cases to add. Payssage passes `errmap.Problem` here instead.
+**`problems.Mapper(nil)`** and **`problems.Docs`** come from `gen/problems/problems.gen.go`, generated from the spec. The mapper turns any error into its problem. `nil` means Informd has no hand-written cases to add. Payssage passes `errmap.Problem` here instead.
 
 ## 3. backend.Run reads the spec
 
@@ -198,7 +198,7 @@ func start(ctx context.Context, app App, ops []openapispec.Operation) (http.Hand
 ```go
 // ts/kit/backend/backend.go
 type Deps struct {
-	// postgres: the pool. The Backend makes its sqlc.DB of it.
+	// postgres: the pool. The Backend makes its db.DB of it.
 	DB *pgxpool.Pool
 	// identityx: the SDK client and the auth primitives built on it.
 	IDX *IdentityX
@@ -261,7 +261,7 @@ If they've drifted apart, it logs a warning and the boot carries on. The tests a
 
 The module never runs migrations. The schema changes only through `just migrate informd`, so a schema change is always a deliberate step.
 
-After this, `d.DB` is the connection pool. `Build` makes the backend's `sqlc.DB` of it, which runs the queries and opens transactions (`WithTx`).
+After this, `d.DB` is the connection pool. `Build` makes the backend's `db.DB` of it, which runs the queries and opens transactions (`WithTx`).
 
 ### The identityx module
 
@@ -359,12 +359,12 @@ func build(ctx context.Context, app App, d *Deps, r chi.Router) error {
 ```go
 // api/informd/internal/app/build.go
 func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
-	db := sqlc.NewDB(d.DB)
-	az := authz.New(db)
+	queries := db.NewDB(d.DB)
+	az := authz.New(queries)
 
-	srv := newServer(
+	srv := server.New(
 		// ... one argument per feature, in folder order
-		steps.NewHandlers(steps.New(steps.Deps{DB: db, Authz: az})),
+		steps.New(steps.Deps{DB: queries, Authz: az}),
 	)
 
 	chains, err := d.Chains(d.IDX.Auth)
@@ -378,23 +378,15 @@ func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
 
 Read it in three parts.
 
-**The DB.** `sqlc.NewDB(d.DB)` is the generated query set over the pool from step 5. Every feature uses the same one.
+**The DB.** `db.NewDB(d.DB)` is the generated query set over the pool from step 5. Every feature uses the same one.
 
-**Features.** Each feature gets a `Deps` literal with exactly what it uses. `New` builds its operations, and `NewHandlers` puts HTTP on top of them. The whole dependency graph is here, in order, in plain Go. If you want to know what a feature can touch, look at its `Deps`.
+**Features.** Each feature gets a `Deps` literal with exactly what it uses. `New` builds its operations. The whole dependency graph is here, in order, in plain Go. If you want to know what a feature can touch, look at its `Deps`.
 
-**The server.** `server` is generated (`internal/app/server.gen.go`). It embeds every feature's `Handlers`, so together they satisfy the generated `StrictServerInterface` without any glue code:
+**The server.** `server.New` is generated (`gen/server/server.gen.go`), and takes every feature as its own parameter, so forgetting one doesn't compile. The `Server` it returns embeds the generated handlers of each feature, so together they satisfy the generated `StrictServerInterface` without any glue code:
 
 ```go
-// api/informd/internal/app/server.gen.go
-type (
-	fieldsHandlers     = fields.Handlers
-	formsHandlers      = forms.Handlers
-	namespacesHandlers = namespaces.Handlers
-	responsesHandlers  = responses.Handlers
-	stepsHandlers      = steps.Handlers
-)
-
-type server struct {
+// api/informd/gen/server/server.gen.go
+type Server struct {
 	*fieldsHandlers
 	*formsHandlers
 	*namespacesHandlers
@@ -409,7 +401,7 @@ type server struct {
 ### openapi.Mount puts the routes on the router
 
 ```go
-// api/informd/internal/openapi/mount.gen.go (generated by tools/strictmount)
+// api/informd/gen/openapi/mount.gen.go (generated by tools/strictmount)
 func Mount(r chi.Router, s StrictServerInterface, chains map[string][]func(http.Handler) http.Handler, mws ...MiddlewareFunc) {
 	harness := httpserver.StrictStack(chains)
 	// ... adapts each harness middleware to the generated types
@@ -496,14 +488,14 @@ Here is the path it takes, outermost layer first.
 chi finds the route that `Mount` registered:
 
 ```go
-// api/informd/internal/openapi/server.gen.go
+// api/informd/gen/openapi/server.gen.go
 r.Post(options.BaseURL+"/forms/{form_id}/steps", wrapper.CreateStep)
 ```
 
 The wrapper parses the path parameter. A bad UUID is answered here, through `httpserver.WriteParamError`, before any of Informd's code runs:
 
 ```go
-// api/informd/internal/openapi/server.gen.go
+// api/informd/gen/openapi/server.gen.go
 err = runtime.BindStyledParameterWithOptions("simple", "form_id", chi.URLParam(r, "form_id"), &formId, /* ... */)
 if err != nil {
 	siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "form_id", Err: err})
@@ -514,7 +506,7 @@ if err != nil {
 Then `OperationSlot` puts an empty slot on the request context, which the strict middleware fills with the operation's ID. After that, the strict handler decodes the body into a typed request object:
 
 ```go
-// api/informd/internal/openapi/server.gen.go
+// api/informd/gen/openapi/server.gen.go
 func (sh *strictHandler) CreateStep(w http.ResponseWriter, r *http.Request, formId FormID) {
 	var request CreateStepRequestObject
 	request.FormId = formId
@@ -553,14 +545,10 @@ If any of these rejects the request, the error goes to `WriteError`, and Informd
 Now the request reaches the feature. The handler turns the generated request into the operation's input:
 
 ```go
-// api/informd/internal/features/steps/handlers.gen.go
-func (h *Handlers) CreateStep(ctx context.Context, req openapi.CreateStepRequestObject) (openapi.CreateStepResponseObject, error) {
-	res, err := h.ops.CreateStep(ctx, models.CreateFormStepInput{
-		FormID:       req.FormId,
-		Title:        req.Body.Title,
-		Description:  req.Body.Description,
-		PositionHint: req.Body.PositionHint,
-	})
+// api/informd/gen/server/handlers_steps.gen.go
+func (h *stepsHandlers) CreateStep(ctx context.Context, req openapi.CreateStepRequestObject) (openapi.CreateStepResponseObject, error) {
+	req.Body.FormID = req.FormId
+	res, err := h.ops.CreateStep(ctx, *req.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -589,7 +577,7 @@ func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormSt
 		return nil, err
 	}
 
-	return o.DB.CreateStep(ctx, sqlc.CreateStepParams{
+	return o.DB.CreateStep(ctx, db.CreateStepParams{
 		FormID:       step.FormID,
 		Title:        step.Title,
 		Description:  step.Description,
@@ -611,7 +599,7 @@ VALUES (@form_id, @title, @description, @position_hint)
 ```
 
 ```go
-// api/informd/internal/sqlc/db.gen.go
+// api/informd/gen/db/db.gen.go
 func (d *DB) CreateStep(ctx context.Context, arg CreateStepParams) (*models.Step, error) {
 	row, err := d.q.CreateStep(ctx, arg)
 	if err != nil {
@@ -644,11 +632,11 @@ The next request starts again from step 0.
 
 | Step | File |
 | --- | --- |
-| Config | `ts/kit/config/config.go`, `api/<api>/internal/config/config.go` |
+| Config | `ts/kit/config/config.go`, `api/<api>/internal/app/config.go` |
 | `main` | `api/<api>/cmd/<api>/main.go` |
 | Spec parsing, `Run`, modules, `Deps` | `ts/kit/backend/backend.go` |
 | Telemetry, boot span, serving, shutdown | `ts/kit/backend/lifecycle.go`, `ts/kit/backend/bootspan.go` |
 | Modules | `ts/kit/backend/postgres`, `identityx`, `email`, `jobs` |
 | Router frame | `ts/kit/httpserver/httpserver.go` |
 | Wiring | `api/<api>/internal/app/build.go` |
-| Routes and strict server | `api/<api>/internal/openapi/*.gen.go`, `ts/kit/httpserver/strict.go` |
+| Routes and strict server | `api/<api>/gen/openapi/*.gen.go`, `ts/kit/httpserver/strict.go` |

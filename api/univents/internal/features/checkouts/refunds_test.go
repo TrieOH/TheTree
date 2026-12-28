@@ -2,13 +2,12 @@ package checkouts_test
 
 import (
 	"context"
-	payssage "sdk/payssage"
+	"net/http"
 	"testing"
 	"uuid"
 
-	"net/http"
-
-	"univents/internal/testseed"
+	payssage "sdk/payssage"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
@@ -20,7 +19,7 @@ func TestRefundPurchase_OwnerInitiatesRefund(t *testing.T) {
 	fx := fs.Store()
 	purchase := fs.Order(fx, models.PurchaseStatusApproved).Purchase
 
-	got, err := ops.RefundPurchase(testseed.As(fx.Event.OwnerID), purchase.ID)
+	got, err := ops.RefundPurchase(testsetup.As(fx.Event.OwnerID), purchase.ID)
 	if err != nil {
 		t.Fatalf("RefundPurchase: %v", err)
 	}
@@ -47,7 +46,7 @@ func TestRefundPurchase_KeyPerAttempt(t *testing.T) {
 	purchase := fs.Order(fx, models.PurchaseStatusApproved).Purchase
 	ask := func() string {
 		t.Helper()
-		_, err := ops.RefundPurchase(testseed.As(fx.Event.OwnerID), purchase.ID)
+		_, err := ops.RefundPurchase(testsetup.As(fx.Event.OwnerID), purchase.ID)
 		if err != nil {
 			t.Fatalf("RefundPurchase: %v", err)
 		}
@@ -72,7 +71,7 @@ func TestRefundPurchase_Guards(t *testing.T) {
 		ops, fs := newOps(t, nil)
 		fx := fs.Store()
 		purchase := fs.Order(fx, models.PurchaseStatusRefunded).Purchase
-		_, err := ops.RefundPurchase(testseed.As(fx.Event.OwnerID), purchase.ID)
+		_, err := ops.RefundPurchase(testsetup.As(fx.Event.OwnerID), purchase.ID)
 		if statusOf(err) != http.StatusConflict {
 			t.Fatalf("expected conflict for refunded purchase, got %v", err)
 		}
@@ -81,7 +80,7 @@ func TestRefundPurchase_Guards(t *testing.T) {
 		ops, fs := newOps(t, nil)
 		fx := fs.Store()
 		purchase := fs.Order(fx, models.PurchaseStatusPending).Purchase
-		_, err := ops.RefundPurchase(testseed.As(fx.Event.OwnerID), purchase.ID)
+		_, err := ops.RefundPurchase(testsetup.As(fx.Event.OwnerID), purchase.ID)
 		if statusOf(err) != http.StatusConflict {
 			t.Fatalf("expected conflict for pending purchase, got %v", err)
 		}
@@ -90,7 +89,7 @@ func TestRefundPurchase_Guards(t *testing.T) {
 		ops, fs := newOps(t, nil)
 		fx := fs.Store()
 		purchase := fs.Order(fx, models.PurchaseStatusApproved).Purchase
-		_, err := ops.RefundPurchase(testseed.As(uuid.New()), purchase.ID)
+		_, err := ops.RefundPurchase(testsetup.As(uuid.New()), purchase.ID)
 		if err == nil {
 			t.Fatal("expected error for non-member")
 		}
@@ -108,7 +107,7 @@ func TestListEditionPurchases_OwnerSeesPurchases(t *testing.T) {
 	fx := fs.Store()
 	order := fs.Order(fx, models.PurchaseStatusApproved)
 
-	rows, err := ops.ListEditionPurchases(testseed.As(fx.Event.OwnerID), fx.Edition.ID)
+	rows, err := ops.ListEditionPurchases(testsetup.As(fx.Event.OwnerID), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("ListEditionPurchases: %v", err)
 	}
@@ -128,7 +127,7 @@ func TestListEditionPurchases_StrangerForbidden(t *testing.T) {
 	fx := fs.Store()
 	fs.Order(fx, models.PurchaseStatusApproved)
 
-	_, err := ops.ListEditionPurchases(testseed.As(uuid.New()), fx.Edition.ID)
+	_, err := ops.ListEditionPurchases(testsetup.As(uuid.New()), fx.Edition.ID)
 	if err == nil {
 		t.Fatal("expected error for non-member")
 	}

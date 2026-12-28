@@ -5,8 +5,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/httpserver"
 
-	"payssage/errs"
-	"payssage/internal/openapi"
+	"payssage/gen/errs"
+	"payssage/gen/openapi"
 	"payssage/models"
 )
 

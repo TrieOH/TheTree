@@ -4,7 +4,7 @@ Pushing a tag deploys to production. Create or push tags only when the user asks
 
 ## Backends
 
-Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal/problems`, orval TS clients, `worker-configuration.d.ts`) are gitignored. Run `just gen` after changing a spec, `problems.yml`, SQL queries, or a type in `models/`.
+Generated files (`gen/` in each API, orval TS clients, `worker-configuration.d.ts`) are gitignored. Run `just gen` after changing a spec, `problems.yml`, SQL queries, or a type in `models/`.
 
 API types are Go structs in `models/`; the spec only names them (`x-go-type: models.X`). Rules go in `validate` tags, `// @ text` is what clients read. Changing a struct changes the API: check with `just ts contract`. See `docs/backend/spec-and-codegen.mdx`.
 
@@ -25,7 +25,7 @@ Write commands that stop at the first error and show progress as they run. Run a
 
 ## Testing
 
-Go tests run on a real Postgres, seeded with the backend's `internal/testseed`. Copy the style of `api/identityx/internal/features/authn/register_tos_test.go`. Mock only what's outside the backend, with Mockio; don't hand-write fakes.
+Go tests run on a real Postgres, seeded with the backend's `internal/testsetup`. Copy the style of `api/identityx/internal/features/authn/register_tos_test.go`. Mock only what's outside the backend, with Mockio; don't hand-write fakes.
 
 ## Commits & Hooks
 

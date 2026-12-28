@@ -1,18 +1,19 @@
 package steps
 
 import (
-	"Informd/internal/authz"
-	"Informd/internal/sqlc"
-	"Informd/models"
 	"context"
 	"uuid"
+
+	"Informd/gen/db"
+	"Informd/internal/rules/authz"
+	"Informd/models"
 
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -25,8 +26,8 @@ func (o *Operations) BulkEditSteps(ctx context.Context, formID uuid.UUID, body [
 	if err != nil {
 		return err
 	}
-	return o.DB.BulkEditSteps(ctx, xslices.MapSlice(body, func(s models.UpdateStepRequest) sqlc.BulkEditStepsParams {
-		return sqlc.BulkEditStepsParams{
+	return o.DB.BulkEditSteps(ctx, xslices.MapSlice(body, func(s models.UpdateStepRequest) db.BulkEditStepsParams {
+		return db.BulkEditStepsParams{
 			Title:        s.Title,
 			Description:  s.Description,
 			PositionHint: int(s.PositionHint),
@@ -53,7 +54,7 @@ func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormSt
 		return nil, err
 	}
 
-	return o.DB.CreateStep(ctx, sqlc.CreateStepParams{
+	return o.DB.CreateStep(ctx, db.CreateStepParams{
 		FormID:       step.FormID,
 		Title:        step.Title,
 		Description:  step.Description,

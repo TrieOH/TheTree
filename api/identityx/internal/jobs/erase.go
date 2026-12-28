@@ -1,3 +1,5 @@
+// Package jobs has the jobs that involve several features. A job of one feature
+// is in that feature.
 package jobs
 
 import (
@@ -7,13 +9,16 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/audit"
-	"IdentityX/internal/cachetags"
+	"IdentityX/gen/cachetags"
+	"IdentityX/gen/db"
+	"IdentityX/gen/jobs"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/moderation"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
+	"lib/crypto"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/httpcache"
+	kitjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -29,14 +34,21 @@ const (
 	eraseRunTime = 2 * time.Minute
 )
 
-// eraser deletes data for good (ADR-0035). Every transaction checks again that
+type Deps struct {
+	DB     *db.DB
+	Audit  *audit_log.Log
+	Hasher *crypto.Hasher
+	Queue  *jobs.Queue
+}
+
+// Eraser deletes data for good (ADR-0035). Every transaction checks again that
 // what it deletes is past its day, and holds it locked, so running it twice,
 // at once, or after a crash halfway changes nothing.
 //
 // What has a period of its own has no foreign key to what is erased, and
 // stays: audit entries, legal acceptances, published legal documents,
 // reports, and the bans of accounts of IdentityX.
-type eraser struct {
+type Eraser struct {
 	Deps
 
 	now     func() time.Time
@@ -44,29 +56,36 @@ type eraser struct {
 	runTime time.Duration
 }
 
-func newEraser(d Deps) *eraser {
-	return &eraser{Deps: d, now: time.Now, batch: eraseBatch, runTime: eraseRunTime}
+func NewEraser(d Deps) *Eraser {
+	return &Eraser{Deps: d, now: time.Now, batch: eraseBatch, runTime: eraseRunTime}
+}
+
+func (e *Eraser) Jobs() kitjobs.List {
+	return kitjobs.List{
+		kitjobs.Daily("purge_deactivated_actors", e.purgeAccounts),
+		kitjobs.Daily("erase_deleted", e.eraseDeleted),
+	}
 }
 
 // purgeAccounts erases the accounts deactivated ErasureDelay ago, and what
 // they leave behind.
-func (e *eraser) purgeAccounts(ctx context.Context, _ none) error {
+func (e *Eraser) purgeAccounts(ctx context.Context) error {
 	r := e.start(ctx)
 	r.accounts()
 	r.deleted()
-	return r.finish(PurgeDeactivatedActors)
+	return r.finish(e.Queue.PurgeDeactivatedActors)
 }
 
 // eraseDeleted erases the projects and organizations deleted ErasureDelay ago.
-func (e *eraser) eraseDeleted(ctx context.Context, _ none) error {
+func (e *Eraser) eraseDeleted(ctx context.Context) error {
 	r := e.start(ctx)
 	r.deleted()
-	return r.finish(EraseDeleted)
+	return r.finish(e.Queue.EraseDeleted)
 }
 
 // erasure is one run. What fails doesn't stop the rest.
 type erasure struct {
-	*eraser
+	*Eraser
 
 	ctx    context.Context //nolint:containedctx // it lives as long as the run
 	before time.Time
@@ -77,14 +96,14 @@ type erasure struct {
 	users, projects, organizations int
 }
 
-func (e *eraser) start(ctx context.Context) *erasure {
+func (e *Eraser) start(ctx context.Context) *erasure {
 	now := e.now()
-	return &erasure{eraser: e, ctx: audit.AsSystem(ctx), before: now.Add(-ErasureDelay), until: now.Add(e.runTime)}
+	return &erasure{Eraser: e, ctx: audit_log.AsSystem(ctx), before: now.Add(-ErasureDelay), until: now.Add(e.runTime)}
 }
 
 // finish reports the run. A run that failed is tried again by the queue, and
 // one that ran out of time queues the next.
-func (r *erasure) finish(next string) error {
+func (r *erasure) finish(next func(context.Context, ...kitjobs.SendOption) error) error {
 	if r.users+r.projects+r.organizations > 0 {
 		telemetry.Log().InfoContext(r.ctx, "erased data past its 30 days",
 			slog.Int("users", r.users), slog.Int("projects", r.projects), slog.Int("organizations", r.organizations))
@@ -93,7 +112,7 @@ func (r *erasure) finish(next string) error {
 	if err != nil || !r.left {
 		return err
 	}
-	return r.Jobs.Enqueue(r.ctx, libjobs.New(next, nil))
+	return next(r.ctx)
 }
 
 // stop reports whether the run has to end here.
@@ -143,7 +162,7 @@ func (r *erasure) deleted() {
 func (r *erasure) account(id uuid.UUID) error {
 	var erased int
 	err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
-		account, err := r.DB.LockAccountToErase(ctx, sqlc.LockAccountToEraseParams{ID: id, Before: r.before})
+		account, err := r.DB.LockAccountToErase(ctx, db.LockAccountToEraseParams{ID: id, Before: r.before})
 		if err != nil {
 			return err
 		}
@@ -154,7 +173,7 @@ func (r *erasure) account(id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		projects, err := r.DB.DeletePausedProjectsOf(ctx, sqlc.DeletePausedProjectsOfParams{OwnerID: &id, DeletedAt: *account.DeactivatedAt})
+		projects, err := r.DB.DeletePausedProjectsOf(ctx, db.DeletePausedProjectsOfParams{OwnerID: &id, DeletedAt: *account.DeactivatedAt})
 		if err != nil {
 			return err
 		}
@@ -163,16 +182,16 @@ func (r *erasure) account(id uuid.UUID) error {
 			if err != nil {
 				return err
 			}
-			err = r.Audit.Record(ctx, audit.Event{
+			err = r.Audit.Record(ctx, audit_log.Event{
 				Action: models.AuditProjectDeleted,
 				Target: &projects[i].ID,
-				Before: audit.Fields{"name": projects[i].Name, "brand_slug": projects[i].BrandSlug, "owner_id": projects[i].OwnerID},
+				Before: audit_log.Fields{"name": projects[i].Name, "brand_slug": projects[i].BrandSlug, "owner_id": projects[i].OwnerID},
 			})
 			if err != nil {
 				return err
 			}
 		}
-		err = r.DB.DeleteNotificationsOfInvitations(ctx, sqlc.DeleteNotificationsOfInvitationsParams{InvitedBy: &id})
+		err = r.DB.DeleteNotificationsOfInvitations(ctx, db.DeleteNotificationsOfInvitationsParams{InvitedBy: &id})
 		if err != nil {
 			return err
 		}
@@ -219,7 +238,7 @@ func (r *erasure) deleteUsers(ctx context.Context, users []user) error {
 		if u.email != nil {
 			hash = new(r.Hasher.Email(*u.email))
 		}
-		err := r.DB.CloseLegalAcceptances(ctx, sqlc.CloseLegalAcceptancesParams{ActorID: u.id, LastEmailHash: hash})
+		err := r.DB.CloseLegalAcceptances(ctx, db.CloseLegalAcceptancesParams{ActorID: u.id, LastEmailHash: hash})
 		if err != nil {
 			return err
 		}
@@ -229,7 +248,7 @@ func (r *erasure) deleteUsers(ctx context.Context, users []user) error {
 		return err
 	}
 	for i := range gone {
-		err = r.Audit.Record(ctx, audit.Event{Action: models.AuditUserDeleted, Target: &gone[i].ID, ProjectID: gone[i].ProjectID})
+		err = r.Audit.Record(ctx, audit_log.Event{Action: models.AuditUserDeleted, Target: &gone[i].ID, ProjectID: gone[i].ProjectID})
 		if err != nil {
 			return err
 		}
@@ -246,14 +265,14 @@ func (r *erasure) project(id uuid.UUID) error {
 		var batch int
 		var erased bool
 		err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
-			project, err := r.DB.LockProjectToErase(ctx, sqlc.LockProjectToEraseParams{ID: id, Before: r.before})
+			project, err := r.DB.LockProjectToErase(ctx, db.LockProjectToEraseParams{ID: id, Before: r.before})
 			if err != nil {
 				return err
 			}
 			if project == nil {
 				return nil // it was restored, or another run has it
 			}
-			rows, err := r.DB.ListProjectActorsToErase(ctx, sqlc.ListProjectActorsToEraseParams{ProjectID: &id, Lim: r.batch})
+			rows, err := r.DB.ListProjectActorsToErase(ctx, db.ListProjectActorsToEraseParams{ProjectID: &id, Lim: r.batch})
 			if err != nil {
 				return err
 			}
@@ -274,7 +293,7 @@ func (r *erasure) project(id uuid.UUID) error {
 		r.users += batch
 		if erased {
 			r.projects++
-			r.forgetPublic(cachetags.Profiles(id), cachetags.ProfileSchema(id), cachetags.OAuthProviders(&id), cachetags.ProfilesByHandle)
+			r.forgetPublic(cachetags.Profiles(id), cachetags.ProfileSchema(id), cachetags.OAuthProviders(id), cachetags.ProfilesByHandle)
 		}
 		if batch == 0 {
 			return nil
@@ -283,20 +302,20 @@ func (r *erasure) project(id uuid.UUID) error {
 	return nil
 }
 
-func (r *erasure) deleteProject(ctx context.Context, project *sqlc.LockProjectToEraseRow) error {
+func (r *erasure) deleteProject(ctx context.Context, project *db.LockProjectToEraseRow) error {
 	err := r.DB.DeleteProjectLegalNotices(ctx, project.ID)
 	if err != nil {
 		return err
 	}
-	err = r.DB.DeleteNotificationsOfInvitations(ctx, sqlc.DeleteNotificationsOfInvitationsParams{ProjectID: &project.ID})
+	err = r.DB.DeleteNotificationsOfInvitations(ctx, db.DeleteNotificationsOfInvitationsParams{ProjectID: &project.ID})
 	if err != nil {
 		return err
 	}
 	// Before the row goes: the entry takes the organization from it.
-	err = r.Audit.Record(ctx, audit.Event{
+	err = r.Audit.Record(ctx, audit_log.Event{
 		Action: models.AuditProjectErased,
 		Target: &project.ID,
-		Before: audit.Fields{"name": project.Name, "brand_slug": project.BrandSlug},
+		Before: audit_log.Fields{"name": project.Name, "brand_slug": project.BrandSlug},
 	})
 	if err != nil {
 		return err
@@ -331,21 +350,21 @@ func (r *erasure) orphans() error {
 func (r *erasure) organization(id uuid.UUID) error {
 	var erased bool
 	err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
-		org, err := r.DB.LockOrganizationToErase(ctx, sqlc.LockOrganizationToEraseParams{ID: id, Before: r.before})
+		org, err := r.DB.LockOrganizationToErase(ctx, db.LockOrganizationToEraseParams{ID: id, Before: r.before})
 		if err != nil {
 			return err
 		}
 		if org == nil {
 			return nil
 		}
-		err = r.DB.DeleteNotificationsOfInvitations(ctx, sqlc.DeleteNotificationsOfInvitationsParams{OrganizationID: &id})
+		err = r.DB.DeleteNotificationsOfInvitations(ctx, db.DeleteNotificationsOfInvitationsParams{OrganizationID: &id})
 		if err != nil {
 			return err
 		}
-		err = r.Audit.Record(ctx, audit.Event{
+		err = r.Audit.Record(ctx, audit_log.Event{
 			Action: models.AuditOrganizationErased,
 			Target: &id,
-			Before: audit.Fields{"name": org.Name},
+			Before: audit_log.Fields{"name": org.Name},
 		})
 		if err != nil {
 			return err
@@ -365,7 +384,7 @@ func (r *erasure) organization(id uuid.UUID) error {
 // forgetPublic purges the edge cache. If it can't be queued the copies
 // expire by themselves, which isn't worth failing for.
 func (r *erasure) forgetPublic(tags ...string) {
-	err := r.Jobs.Enqueue(r.ctx, libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: tags}))
+	err := r.Queue.Signal(r.ctx, httpcache.Purged(tags...))
 	if err != nil {
 		telemetry.Log().ErrorContext(r.ctx, "could not purge the edge cache after an erasure", telemetry.Err(err))
 	}

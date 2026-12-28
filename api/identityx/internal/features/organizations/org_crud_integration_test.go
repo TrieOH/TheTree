@@ -6,19 +6,16 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/TrieOH/ts/kit/values"
-
-	"IdentityX/errs"
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 type orgCRUDFixture struct {
@@ -32,7 +29,7 @@ type orgCRUDFixture struct {
 
 func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ctx := context.Background()
 
 	_, err := w.DB.UpsertProfileSchema(ctx, profiles.OrganizationSchema())
@@ -41,7 +38,7 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	}
 
 	orgOps := organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, testops.Legal(w)),
+		Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: ops.Transfers(w, ops.Legal(w)),
 	})
 
 	owner := seedActor(t, w.DB, "org-owner@trieoh.com")
@@ -51,13 +48,13 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 
 	pfp := "https://cdn.example.com/org.png"
 	visPub := new(models.ProfileVisibilityPublic)
-	created, err := orgOps.CreateOrganization(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInput{
-		Name: "TrieOH Labs", Slug: "trieoh-labs", PfpURL: (*values.Image)(&pfp), Visibility: visPub,
+	created, err := orgOps.CreateOrganization(ownerCtx, testsetup.Caller(ownerCtx), models.CreateOrganizationInput{
+		Name: "TrieOH Labs", Slug: "trieoh-labs", PfpURL: (*types.Image)(&pfp), Visibility: visPub,
 	})
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
-	err = w.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+	err = w.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 		ActorID:        member.ID,
 		OrganizationID: created.ID,
 		Role:           models.OrganizationRoleMember,
@@ -71,9 +68,9 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	}
 }
 
-func seedActor(t *testing.T, db *sqlc.DB, email string) *models.Actor {
+func seedActor(t *testing.T, queries *db.DB, email string) *models.Actor {
 	t.Helper()
-	a, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
+	a, err := queries.RegisterActor(context.Background(), db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register %s: %v", email, err)
 	}
@@ -125,7 +122,7 @@ func (f *orgCRUDFixture) testUpdateOrganization(t *testing.T) {
 		t.Fatalf("member want ErrInsufficientRole, got %v", err)
 	}
 	updated, err := f.ops.UpdateOrganization(f.ownerCtx, models.UpdateOrganizationInput{
-		OrganizationID: f.org.ID, Name: &newName, Slug: (*models.Handle)(&newSlug), Visibility: &visPriv, PfpURL: (*values.Image)(&newPfp),
+		OrganizationID: f.org.ID, Name: &newName, Slug: (*models.Handle)(&newSlug), Visibility: &visPriv, PfpURL: (*types.Image)(&newPfp),
 	})
 	if err != nil {
 		t.Fatalf("UpdateOrganization as owner: %v", err)
@@ -139,7 +136,7 @@ func (f *orgCRUDFixture) testUpsertProfile(t *testing.T) {
 	_, err := f.ops.UpsertOrganizationProfile(f.ownerCtx, models.UpsertOrganizationProfileInput{
 		OrganizationID: f.org.ID, Profile: json.RawMessage(`{"unknown_field": true}`),
 	})
-	if _, ok := errors.AsType[*errs.ProfileSchemaViolationError](err); !ok {
+	if _, ok := errors.AsType[*models.ProfileSchemaViolationError](err); !ok {
 		t.Fatalf("expected ProfileSchemaViolationError, got %v", err)
 	}
 
@@ -162,14 +159,14 @@ func (f *orgCRUDFixture) testUpsertProfile(t *testing.T) {
 }
 
 func (f *orgCRUDFixture) testListMine(t *testing.T) {
-	mine, err := f.ops.ListMyOrganizations(f.memberCtx, testseed.Caller(f.memberCtx))
+	mine, err := f.ops.ListMyOrganizations(f.memberCtx, testsetup.Caller(f.memberCtx))
 	if err != nil {
 		t.Fatalf("ListMyOrganizations as member: %v", err)
 	}
 	if len(mine) != 1 || mine[0].ID != f.org.ID || mine[0].Role != models.OrganizationRoleMember || mine[0].Slug != "trieoh-core" {
 		t.Fatalf("unexpected member ListMyOrganizations: %+v", mine)
 	}
-	outsiderMine, err := f.ops.ListMyOrganizations(f.outsiderCtx, testseed.Caller(f.outsiderCtx))
+	outsiderMine, err := f.ops.ListMyOrganizations(f.outsiderCtx, testsetup.Caller(f.outsiderCtx))
 	if err != nil {
 		t.Fatalf("ListMyOrganizations as outsider: %v", err)
 	}

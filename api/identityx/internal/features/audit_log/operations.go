@@ -1,15 +1,12 @@
-// Package audit_log is the audit log feature: the four views over the log.
-// Entries are written through internal/audit, never from here.
 package audit_log
 
 import (
 	"context"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/rules/authz"
 	"IdentityX/models"
 )
 
@@ -19,7 +16,7 @@ const (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -30,7 +27,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // page reads one page through list: it asks for one entry more than the page
 // holds, which is how it knows there is a next one.
 func page(f models.AuditFilter, list func(limit int) ([]models.AuditEntry, error)) (*models.AuditEntryList, error) {
-	if f.Action != nil && !audit.Known(*f.Action) {
+	if f.Action != nil && !Known(*f.Action) {
 		return nil, errs.ErrInvalidAuditAction
 	}
 	size := defaultPageSize
@@ -56,7 +53,7 @@ func withoutAdmins(f models.AuditFilter) func(*models.AuditEntryList, error) (*m
 		if err != nil {
 			return nil, err
 		}
-		list.Items = audit.HideAdmins(list.Items, f.ActorID != nil)
+		list.Items = HideAdmins(list.Items, f.ActorID != nil)
 		return list, nil
 	}
 }
@@ -70,7 +67,7 @@ func (o *Operations) ListPlatformAuditLog(ctx context.Context, in models.ListPla
 		return nil, err
 	}
 	return page(models.AuditFilter{Action: in.Action, Limit: in.Limit}, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListPlatformAuditEntries(ctx, sqlc.ListPlatformAuditEntriesParams{
+		return o.DB.ListPlatformAuditEntries(ctx, db.ListPlatformAuditEntriesParams{
 			IncludeRoutine: in.Action != nil || in.IncludeRoutine != nil && *in.IncludeRoutine,
 			ProjectID:      in.ProjectID,
 			OrganizationID: in.OrganizationID,
@@ -94,7 +91,7 @@ func (o *Operations) ListOrganizationAuditLog(ctx context.Context, organizationI
 		return nil, err
 	}
 	return withoutAdmins(f)(page(f, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListOrganizationAuditEntries(ctx, sqlc.ListOrganizationAuditEntriesParams{
+		return o.DB.ListOrganizationAuditEntries(ctx, db.ListOrganizationAuditEntriesParams{
 			OrganizationID: organizationID,
 			Cursor:         f.Cursor,
 			Action:         (*string)(f.Action),
@@ -117,7 +114,7 @@ func (o *Operations) ListProjectAuditLog(ctx context.Context, projectID uuid.UUI
 		return nil, err
 	}
 	return withoutAdmins(f)(page(f, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListProjectAuditEntries(ctx, sqlc.ListProjectAuditEntriesParams{
+		return o.DB.ListProjectAuditEntries(ctx, db.ListProjectAuditEntriesParams{
 			ProjectID: projectID,
 			Cursor:    f.Cursor,
 			Action:    (*string)(f.Action),
@@ -133,7 +130,7 @@ func (o *Operations) ListProjectAuditLog(ctx context.Context, projectID uuid.UUI
 // ListMyAuditLog is the caller's own view.
 func (o *Operations) ListMyAuditLog(ctx context.Context, caller *models.Identity, f models.AuditFilter) (*models.AuditEntryList, error) {
 	return page(f, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListUserAuditEntries(ctx, sqlc.ListUserAuditEntriesParams{
+		return o.DB.ListUserAuditEntries(ctx, db.ListUserAuditEntriesParams{
 			UserID:   caller.Sub.ID,
 			Cursor:   f.Cursor,
 			Action:   (*string)(f.Action),

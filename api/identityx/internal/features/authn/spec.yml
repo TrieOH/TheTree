@@ -1,6 +1,6 @@
 # The authn feature's operations, and the components and problems only
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
-# everything into api-spec.gen.yml.
+# everything into gen/api-spec.yml.
 paths:
   /auth/setup:
     get:
@@ -190,37 +190,6 @@ paths:
                 refresh_expires_at: '2026-01-08T12:00:00Z'
                 domain: example.com
 
-  /auth/logout:
-    post:
-      tags: [authn]
-      operationId: postLogout
-      summary: Log out a user
-      description: |
-        Logs out the session the bearer token belongs to: that access
-        token and the refresh token issued with it stop working. Requires
-        a valid bearer token.
-      security:
-        - bearerAuth: []
-      x-problems: [invalid-access-token, already-blacklisted, validation]
-      responses:
-        204: !empty
-
-  /auth/logout-all:
-    post:
-      tags: [authn]
-      operationId: postLogoutAll
-      summary: Log out of all devices
-      description: |
-        Revokes every active session (access and refresh tokens) belonging to
-        the authenticated human actor across all devices. Works for both
-        platform and project-scoped accounts; service and machine actors are
-        refused.
-      security:
-        - bearerAuth: []
-      x-problems: [human-only, not-found, already-blacklisted, validation]
-      responses:
-        204: !empty
-
   /auth/change-password:
     post:
       tags: [authn]
@@ -323,74 +292,6 @@ paths:
       responses:
         204: !empty
 
-  /auth/refresh:
-    post:
-      tags: [authn]
-      operationId: postRefresh
-      summary: Refresh a user session
-      description: |
-        Exchanges a refresh token (sent in the `Refresh-Token` header) for
-        a fresh access/refresh token pair. Use when the access token is
-        about to expire or has expired.
-
-        While the project's owner is late in accepting the project agreement,
-        this answers 403 project-agreement-overdue, as a login does. The
-        refresh token stays good for when they accept.
-
-        A ban of the account or of its project ends the session: its refresh
-        token answers 401 token-revoked, also after the ban is lifted.
-      security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/RefreshToken'
-      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted, project-agreement-overdue, project-banned, account-banned]
-      responses:
-        200: !json UserTokensOutput
-
-  /auth/introspect:
-    get:
-      tags: [authn]
-      operationId: getIntrospect
-      summary: Introspect the current identity
-      description: |
-        Returns the identity resolved from the current credential — the
-        actor (subject) plus the credential type used (JWT token or API
-        key). API keys authenticate with their full raw key. `has_password`
-        says whether the account still has to set a password, and
-        `legal_acceptance_required` whether it's blocked until it accepts the
-        scope's legal documents; this route stays open meanwhile.
-      x-problems: [not-found]
-      responses:
-        200: !json Identity
-
-  /.well-known/jwks.json:
-    get:
-      tags: [authn]
-      operationId: getJWKS
-      summary: Get a JWKS
-      description: |
-        Provides the JSON Web Key Set (JWKS) for verifying JWTs issued by
-        the authentication service. Omit `project_id` for the platform
-        keyset, or pass a project id for that project's keyset. Response
-        is a raw JWKS document (RFC 7517), and is
-        cached for 2 hours by the server.
-      security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
-      x-problems: [not-found]
-      responses:
-        '200':
-          description: JWKS document
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JWKS'
-              example:
-                keys:
-                  - kty: OKP
-                    crv: Ed25519
-                    kid: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-                    x: 11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo
-
 components:
   schemas:
     CredentialRequest: { x-go-type: models.IDXLoginInput }
@@ -426,7 +327,6 @@ components:
     ChangeEmailRequest: { x-go-type: models.ChangeEmailInput }
     ConfirmEmailChangeRequest: { x-go-type: models.ConfirmEmailChangeInput }
     ConfirmEmailChangeResponse: { x-go-type: models.ConfirmEmailChangeOutput }
-    Identity: { x-go-type: models.Identity }
     Subject: { x-go-type: models.Subject }
     Credential: { x-go-type: models.Credential }
     CredentialType: { x-go-type: models.CredentialType }
@@ -443,12 +343,3 @@ components:
         status: 409
         description: "Setup already complete."
         detail: "IdentityX is already set up, so setup can't run again; sign in with an existing platform admin instead"
-    JWKS:
-      type: object
-      properties:
-        keys:
-          type: array
-          description: Public keys used to verify tokens.
-          items:
-            type: object
-            additionalProperties: true

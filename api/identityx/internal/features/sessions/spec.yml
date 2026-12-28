@@ -1,0 +1,76 @@
+# The routes of sessions, with the schemas and problems only they use. ts gen
+# bundles everything into gen/api-spec.yml.
+paths:
+  /auth/logout:
+    post:
+      tags: [authn]
+      operationId: postLogout
+      summary: Log out a user
+      description: |
+        Logs out the session the bearer token belongs to: that access
+        token and the refresh token issued with it stop working. Requires
+        a valid bearer token.
+      security:
+        - bearerAuth: []
+      x-problems: [invalid-access-token, already-blacklisted, validation]
+      responses:
+        204: !empty
+
+  /auth/logout-all:
+    post:
+      tags: [authn]
+      operationId: postLogoutAll
+      summary: Log out of all devices
+      description: |
+        Revokes every active session (access and refresh tokens) belonging to
+        the authenticated human actor across all devices. Works for both
+        platform and project-scoped accounts; service and machine actors are
+        refused.
+      security:
+        - bearerAuth: []
+      x-problems: [human-only, not-found, already-blacklisted, validation]
+      responses:
+        204: !empty
+
+  /auth/refresh:
+    post:
+      tags: [authn]
+      operationId: postRefresh
+      summary: Refresh a user session
+      description: |
+        Exchanges a refresh token (sent in the `Refresh-Token` header) for
+        a fresh access/refresh token pair. Use when the access token is
+        about to expire or has expired.
+
+        While the project's owner is late in accepting the project agreement,
+        this answers 403 project-agreement-overdue, as a login does. The
+        refresh token stays good for when they accept.
+
+        A ban of the account or of its project ends the session: its refresh
+        token answers 401 token-revoked, also after the ban is lifted.
+      security: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/RefreshToken'
+      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted, project-agreement-overdue, project-banned, account-banned]
+      responses:
+        200: !json UserTokensOutput
+
+  /auth/introspect:
+    get:
+      tags: [authn]
+      operationId: getIntrospect
+      summary: Introspect the current identity
+      description: |
+        Returns the identity resolved from the current credential — the
+        actor (subject) plus the credential type used (JWT token or API
+        key). API keys authenticate with their full raw key. `has_password`
+        says whether the account still has to set a password, and
+        `legal_acceptance_required` whether it's blocked until it accepts the
+        scope's legal documents; this route stays open meanwhile.
+      x-problems: [not-found]
+      responses:
+        200: !json Identity
+
+components:
+  schemas:
+    Identity: { x-go-type: models.Identity }

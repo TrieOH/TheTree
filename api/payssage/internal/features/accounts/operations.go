@@ -8,25 +8,34 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"payssage/errs"
-	"payssage/internal/alerts"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/sqlc"
-	"payssage/models"
 	"strings"
 	"time"
 	"uuid"
 
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/rules/authz"
+	"payssage/models"
+
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/jobs"
 )
 
 const keepFor = 30 * 24 * time.Hour // IdentityX's, and that of deleted wallets
 
+// OpenPastDeadline is what people who missed a legal deadline may still use.
+// They can take their data and leave, and nobody leaves while they own an
+// organization, so handing it over or deleting it stays open too.
+var OpenPastDeadline = []string{
+	"previewClosing", "closeAccount", "exportPayments", "exportSellers",
+	"listOrganizations", "offerOrganization", "previewOrganizationDeletion", "deleteOrganization",
+}
+
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	IDX   *idx.Client
-	Audit *audit.Log
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
@@ -39,7 +48,7 @@ func (o *Operations) PreviewClosing(ctx context.Context, caller *idx.Identity) (
 
 func (o *Operations) preview(ctx context.Context, actorID uuid.UUID) (*models.Closing, error) {
 	closing := &models.Closing{Organizations: []string{}, WalletsInProgress: []string{}, Wallets: []string{}, ErasedAt: time.Now().Add(keepFor)}
-	orgs, err := o.DB.ListOwnedOrganizations(ctx, sqlc.ListOwnedOrganizationsParams{OwnerID: actorID})
+	orgs, err := o.DB.ListOwnedOrganizations(ctx, db.ListOwnedOrganizationsParams{OwnerID: actorID})
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +69,7 @@ func (o *Operations) preview(ctx context.Context, actorID uuid.UUID) (*models.Cl
 // close the account. If IdentityX doesn't, they are turned on again.
 func (o *Operations) CloseAccount(ctx context.Context, caller *idx.Identity) error {
 	me := caller.Sub.ID
-	event := audit.Event{Action: models.AuditAccountClosed, Target: &me}
+	event := audit_log.Event{Action: models.AuditAccountClosed, Target: &me}
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.LockOwnWallets(ctx, me)
 		if err != nil {
@@ -80,7 +89,7 @@ func (o *Operations) CloseAccount(ctx context.Context, caller *idx.Identity) err
 		if len(reasons) > 0 {
 			return &errs.AccountInUseError{Reasons: strings.Join(reasons, "; ")}
 		}
-		return o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: me, ClosedAt: time.Now()})
+		return o.DB.CloseAccount(ctx, db.CloseAccountParams{ActorID: me, ClosedAt: time.Now()})
 	})
 	if err != nil {
 		return err
@@ -117,7 +126,7 @@ func (o *Operations) deactivate(ctx context.Context, session string) error {
 }
 
 func (o *Operations) reopen(ctx context.Context, actorID uuid.UUID) error {
-	event := audit.Event{Action: models.AuditAccountReopened, Target: &actorID}
+	event := audit_log.Event{Action: models.AuditAccountReopened, Target: &actorID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		return o.DB.ReopenAccount(ctx, actorID)
 	})
@@ -137,10 +146,16 @@ func (o *Operations) Returned(ctx context.Context, actorID uuid.UUID) error {
 	return o.check(ctx, actorID, actor.DeactivatedAt)
 }
 
-// CheckJob asks IdentityX about closed accounts, and about owners, who can
-// close theirs there without Payssage knowing.
-const CheckJob = "accounts.check"
+func (o *Operations) Jobs() jobs.List {
+	return jobs.List{jobs.Every(checkEvery, "accounts.check", o.Check)}
+}
 
+// checkEvery bounds how long the wallets of somebody who closed their account
+// in IdentityX keep going.
+const checkEvery = 6 * time.Hour
+
+// Check asks IdentityX about closed accounts, and about owners, who can close
+// theirs there without Payssage knowing.
 func (o *Operations) Check(ctx context.Context) error {
 	return errors.Join(o.checkAll(ctx), o.DB.ForgetClosedAccounts(ctx))
 }
@@ -182,16 +197,16 @@ func (o *Operations) check(ctx context.Context, actorID uuid.UUID, at *time.Time
 
 // gone stops the wallets of someone who closed their account in IdentityX.
 func (o *Operations) gone(ctx context.Context, actorID uuid.UUID, at time.Time) error {
-	orgs, err := o.DB.ListOwnedOrganizations(ctx, sqlc.ListOwnedOrganizationsParams{OwnerID: actorID})
+	orgs, err := o.DB.ListOwnedOrganizations(ctx, db.ListOwnedOrganizationsParams{OwnerID: actorID})
 	if err != nil {
 		return err
 	}
 	for _, org := range orgs {
 		// Its other members still use it, so a person has to look at it.
-		alerts.Raise(ctx, alerts.OwnerGone, slog.String("organization_id", org.ID.String()))
+		models.AlertOwnerGone.Raise(ctx, slog.String("organization_id", org.ID.String()))
 	}
-	event := audit.Event{Action: models.AuditAccountClosed, Target: &actorID}
+	event := audit_log.Event{Action: models.AuditAccountClosed, Target: &actorID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		return o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: actorID, ClosedAt: at})
+		return o.DB.CloseAccount(ctx, db.CloseAccountParams{ActorID: actorID, ClosedAt: at})
 	})
 }

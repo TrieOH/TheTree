@@ -2,7 +2,7 @@ package intents
 
 import (
 	"context"
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
 	"payssage/models"
 	"slices"
 	"uuid"
@@ -19,13 +19,13 @@ func (o *Operations) ListIntentsByProfile(ctx context.Context, caller *idx.Ident
 		if err != nil {
 			return nil, err
 		}
-		wallets, err = o.DB.ListOrgWallets(ctx, sqlc.ListOrgWalletsParams{OrganizationID: organizationID})
+		wallets, err = o.DB.ListOrgWallets(ctx, db.ListOrgWalletsParams{OrganizationID: organizationID})
 		if err != nil {
 			return nil, err
 		}
 	} else {
 		var err error
-		wallets, err = o.DB.ListWallets(ctx, sqlc.ListWalletsParams{OwnerID: caller.Sub.ID})
+		wallets, err = o.DB.ListWallets(ctx, db.ListWalletsParams{OwnerID: caller.Sub.ID})
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +47,7 @@ func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID, 
 
 func (o *Operations) page(ctx context.Context, wallets []uuid.UUID, filter models.IntentFilter) (*models.IntentPage, error) {
 	return models.NewPage(filter.Limit, func(i *models.Intent) uuid.UUID { return i.ID }, func(limit int) ([]models.Intent, error) {
-		return o.DB.ListIntents(ctx, sqlc.ListIntentsParams{
+		return o.DB.ListIntents(ctx, db.ListIntentsParams{
 			WalletIds: wallets, Status: (*string)(filter.Status), GroupID: filter.GroupID, SellerID: filter.SellerID, Method: (*string)(filter.Method),
 			Sandbox: filter.Sandbox, Donation: filter.Donation, Since: filter.Since, Until: filter.Until, Cursor: filter.Cursor, MaxRows: limit,
 		})
@@ -60,7 +60,7 @@ func (o *Operations) ListWalletRefunds(ctx context.Context, walletID uuid.UUID, 
 		return nil, err
 	}
 	return models.NewPage(filter.Limit, func(r *models.Refund) uuid.UUID { return r.ID }, func(limit int) ([]models.Refund, error) {
-		return o.DB.ListWalletRefunds(ctx, sqlc.ListWalletRefundsParams{
+		return o.DB.ListWalletRefunds(ctx, db.ListWalletRefundsParams{
 			WalletID: walletID, Status: filter.Status, GroupID: filter.GroupID, SellerID: filter.SellerID, Sandbox: filter.Sandbox, Cursor: filter.Cursor, MaxRows: limit,
 		})
 	})
@@ -72,7 +72,7 @@ func (o *Operations) ListWalletDisputes(ctx context.Context, walletID uuid.UUID,
 		return nil, err
 	}
 	return models.NewPage(filter.Limit, func(d *models.Dispute) uuid.UUID { return d.ID }, func(limit int) ([]models.Dispute, error) {
-		return o.DB.ListWalletDisputes(ctx, sqlc.ListWalletDisputesParams{
+		return o.DB.ListWalletDisputes(ctx, db.ListWalletDisputesParams{
 			WalletID: walletID, Status: filter.Status, GroupID: filter.GroupID, SellerID: filter.SellerID, Sandbox: filter.Sandbox, Cursor: filter.Cursor, MaxRows: limit,
 		})
 	})

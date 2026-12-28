@@ -26,9 +26,9 @@ These packages boot and serve every backend. [From main to the first request](/d
 | --- | --- |
 | `kit/backend` | `backend.App`, `backend.Run`, `Module` and `Deps`. The whole process lifecycle. |
 | `kit/backend/postgres` | Module: the pool and the transaction runner, plus the constraint registry |
-| `kit/backend/identityx` | Module: the IdentityX SDK client, its env block, and the request authenticators built on it |
+| `kit/backend/identityx` | Module: the IdentityX SDK client, its env block, the request authenticators built on it, and `Accounts`, for finding somebody by email or ID |
 | `kit/backend/email` | Module: the SMTP client |
-| `kit/backend/jobs` | Module: the jobs carrier, picked from `JOBS_URL` |
+| `kit/backend/jobs` | Module: the job manager. It runs every job, and picks a carrier from `JOBS_URL` |
 | `kit/httpserver` | The router frame, the middleware stack, the strict middleware, the auth chains from the spec, and `WriteError` |
 | `kit/config` | The env blocks backends share (`Server`, `Postgres`, `CORS`, `Jobs`, `SMTP`) and `Load` |
 | `kit/openapispec` | Reads operations, security and extensions from a bundled spec |
@@ -38,18 +38,20 @@ These packages boot and serve every backend. [From main to the first request](/d
 
 | Package | Reach for it when |
 | --- | --- |
-| `kit/database` | Checking for a missing row (`ErrNotFound`). The generated DB is built on it, `WithTx` and `InTx` included. Also `Notifier`, for Postgres LISTEN/NOTIFY. |
+| `kit/database` | Checking for a missing row (`ErrNotFound`). The generated DB is built on it, `WithTx` and `InTx` included. Also `Notifier` and `Publisher`, for Postgres LISTEN/NOTIFY. |
 | `kit/patch` | A PATCH body: `patch.Field[T]` tells a field left out from one sent as `null` |
 | `kit/cache` | Keeping something in memory for a while (`cache.New`), with one load at a time for each key. It wraps [Otter](https://github.com/maypok86/otter). |
 | `kit/validator` | Validating a domain value in an operation (`validator.Validate`). Its errors are answered as the shared `validation` problem. |
-| `kit/values` | A request field that means the same everywhere: `Email`, `URL`, `Image`, `Password`, `Slug`. Each brings its own rules. |
+| `kit/types` | A request field that means the same everywhere: `Email`, `URL`, `Image`, `Password`, `Slug`, `PlainText`, `TaxID`. Each brings its own rules. |
 | `kit/fielderr` | Pointing an error at the request fields that caused it |
-| `kit/jobs` | Declaring, registering and enqueueing background jobs. `jobs/inprocess` and `jobs/httpjobs` are the carriers. |
+| `kit/jobs` | Declaring background jobs in lists. `jobs/inprocess` and `jobs/httpjobs` are the carriers. |
 | `kit/httpcache` | `Tag` and `Purge` for responses cached at the edge (`x-cache: shared`) |
-| `kit/telemetry` | `Log()` and `StartSpan`, for the rare span worth adding by hand |
+| `kit/telemetry` | `Log()`, `StartSpan` for the rare span worth adding by hand, and `Alert` for what needs a look from us |
+| `kit/netguard` | An HTTP client for addresses that customers typed: it refuses to reach anything internal |
+| `kit/ratelimit` | Counting tries per key in memory (`Buckets`) |
 | `kit/xslices` | `MapSlice`, for mapping rows to models and inputs to rows |
 | `kit/authz` | The role checks backends share. Each backend's access checks are built on it. |
-| `kit/audit` | Writing an audit log: `Change` makes a change and records it, or the failed try. `Record` is for a transaction that is already open, and `Observe` for after the fact. It keeps only the values an action allows. IdentityX and Payssage say what an entry holds in their `internal/audit`. |
+| `kit/audit` | Writing an audit log: `Change` makes a change and records it, or the failed try. `Record` is for a transaction that is already open, and `Observe` for after the fact. It keeps only the values an action allows. IdentityX and Payssage say what an entry holds in their `audit_log` feature. |
 | `kit/email` | Building and sending messages, with header injection checks, and rendering their templates (`Renderer`) |
 
 ## Kit packages for builds and tests
@@ -74,12 +76,12 @@ The generators are part of the `ts` CLI and run as one command, `ts gen`, throug
 
 | Generator | What it writes |
 | --- | --- |
-| sqlc | The query code in `internal/sqlc`, from the backend's `sqlc.yaml` (when it has `db/`) |
-| `ts sqlc-plugin` | `internal/sqlc/db.gen.go`, the DB that operations call. sqlc runs it. |
+| sqlc | The query code in `gen/db`, from the backend's `sqlc.yaml` (when it has `db/`) |
+| `ts sqlc-plugin` | `gen/db/db.gen.go`, the DB that operations call. sqlc runs it. |
 | `problemgen` | The bundled spec, the problems package, the named errors and the Worker's route list |
-| oapi-codegen | The types and the strict server in `internal/openapi` |
+| oapi-codegen | The types and the strict server in `gen/openapi` |
 | `gluegen` | The handlers that only translate a request into an `Operations` call |
-| `strictmount` | `Mount` and the `server` type that embeds every feature's handlers |
+| `strictmount` | `Mount` and the `Server` type that embeds every feature's handlers |
 
 `ts doctor` writes nothing. It checks the generated backends for what nothing uses and for a Worker route list that is out of date. It runs with `just lint` and before each commit.
 

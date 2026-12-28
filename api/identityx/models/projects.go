@@ -1,13 +1,11 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"encoding/json"
 	"time"
 	"uuid"
 
-	"IdentityX/internal/taxid"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ An IdentityX workspace under an organization.
@@ -168,7 +166,7 @@ type CreateProjectInput struct {
 	// @ Unique slug used in branding and URLs.
 	BrandSlug BrandSlug `json:"brand_slug" validate:"required" example:"myproject"`
 	// @ Optional project logo URL.
-	LogoURL *values.Image `json:"logo_url"`
+	LogoURL *types.Image `json:"logo_url"`
 	// @ What the project is. It's public.
 	Description *string `json:"description" validate:"omitempty,max=500" example:"What it does, in a sentence."`
 	// @ Where the project's users can write to.
@@ -192,9 +190,9 @@ type CreateProjectInput struct {
 
 // @ Request body for updating a project.
 type UpdateProjectInput struct {
-	ProjectID uuid.UUID     `json:"-"`
-	Name      *string       `json:"name"     validate:"omitempty,min=3"`
-	LogoURL   *values.Image `json:"logo_url"`
+	ProjectID uuid.UUID    `json:"-"`
+	Name      *string      `json:"name"     validate:"omitempty,min=3"`
+	LogoURL   *types.Image `json:"logo_url"`
 	// @ What the project is, in public. An empty text clears it.
 	Description *string `json:"description" validate:"omitempty,max=500"`
 	// @ Where the project's users can write to.
@@ -208,19 +206,19 @@ type UpdateProjectInput struct {
 type ProjectLegalIdentity struct {
 	LegalName string `json:"legal_name"`
 	// @type string
-	TaxIDType taxid.Type `json:"tax_id_type" validate:"oneof=cpf cnpj"`
+	TaxIDType types.TaxIDType `json:"tax_id_type" validate:"oneof=cpf cnpj"`
 	// TaxID prints masked, in JSON too.
 	// @ Always masked, like `**.***.***/0001-81`.
 	// @type string
-	TaxID     taxid.ID  `json:"tax_id"`
-	UpdatedAt time.Time `json:"updated_at"`
+	TaxID     types.TaxID `json:"tax_id"`
+	UpdatedAt time.Time   `json:"updated_at"`
 }
 
 // StoredLegalIdentity is a ProjectLegalIdentity at rest.
 type StoredLegalIdentity struct {
 	ProjectID      uuid.UUID
 	LegalName      string
-	TaxIDType      taxid.Type
+	TaxIDType      types.TaxIDType
 	EncryptedTaxID string
 	UpdatedAt      time.Time
 }
@@ -303,8 +301,8 @@ type PublicOrgProjects struct {
 
 // @ Request body for removing a project member.
 type RemoveProjectMemberInput struct {
-	ActorEmail values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
-	ProjectID  uuid.UUID    `json:"-"`
+	ActorEmail types.Email `json:"actor_email" validate:"required" example:"user@example.com"`
+	ProjectID  uuid.UUID   `json:"-"`
 	// @ Also revokes the API keys they made for the services and machines of
 	// @ the project. Default false.
 	RevokeAPIKeys *bool `json:"revoke_api_keys"`

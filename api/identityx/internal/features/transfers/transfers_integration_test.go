@@ -7,24 +7,22 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/transfers"
-	"IdentityX/internal/jobs"
-	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	legal     *legal_documents.Operations
 	transfers *transfers.Operations
@@ -52,11 +50,11 @@ func wantErr(t *testing.T, what string, got, want error) {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	w := testseed.New(t)
-	f := &fixture{World: w, legal: testops.Legal(w)}
-	f.transfers = testops.Transfers(w, f.legal)
-	f.projects = projects.New(projects.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: f.legal, Transfers: f.transfers})
-	f.orgs = organizations.New(organizations.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: f.transfers})
+	w := testsetup.New(t)
+	f := &fixture{World: w, legal: ops.Legal(w)}
+	f.transfers = ops.Transfers(w, f.legal)
+	f.projects = projects.New(projects.Deps{Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: f.legal, Transfers: f.transfers})
+	f.orgs = organizations.New(organizations.Deps{Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: f.transfers})
 	f.ana, f.bia, f.caio = w.Actor("ana@example.com"), w.Actor("bia@example.com"), w.Actor("caio@example.com")
 	f.project = f.newProject(f.ana, nil, "anaproject")
 	f.org = w.Org(f.ana, "anaorg")
@@ -76,7 +74,7 @@ func (f *fixture) newProject(owner *models.Actor, org *models.Organization, slug
 func (f *fixture) require(t *testing.T) {
 	t.Helper()
 	f.legal.Required = true
-	_, err := f.DB.InsertLegalDocument(t.Context(), sqlc.InsertLegalDocumentParams{
+	_, err := f.DB.InsertLegalDocument(t.Context(), db.InsertLegalDocumentParams{
 		Kind:        models.LegalProjectAgreement,
 		Major:       1,
 		Change:      models.LegalMajor,
@@ -100,7 +98,7 @@ func credential(actor *models.Actor, kind models.CredentialType) context.Context
 
 func (f *fixture) give(t *testing.T, project *models.Project, to *models.Actor) (*models.TransferredProject, error) {
 	t.Helper()
-	return f.projects.TransferProject(as(f.ana), testseed.Caller(as(f.ana)), models.TransferProjectInput{ProjectID: project.ID, TargetActorID: &to.ID})
+	return f.projects.TransferProject(as(f.ana), testsetup.Caller(as(f.ana)), models.TransferProjectInput{ProjectID: project.ID, TargetActorID: &to.ID})
 }
 
 func (f *fixture) offer(t *testing.T, project *models.Project, to *models.Actor) *models.OwnershipTransfer {
@@ -134,7 +132,7 @@ func (f *fixture) identify(t *testing.T, project *models.Project, kind string) {
 
 func (f *fixture) notified(t *testing.T, actor *models.Actor, kind string) []models.Notification {
 	t.Helper()
-	list, err := f.DB.ListNotificationsForActor(t.Context(), sqlc.ListNotificationsForActorParams{ActorID: actor.ID, UnreadOnly: false, Kind: &kind, Lim: 10, Off: 0})
+	list, err := f.DB.ListNotificationsForActor(t.Context(), db.ListNotificationsForActorParams{ActorID: actor.ID, UnreadOnly: false, Kind: &kind, Lim: 10, Off: 0})
 	must(t, "notifications", err)
 	return list
 }
@@ -155,7 +153,7 @@ func (f *fixture) wantFreshStart(t *testing.T, project *models.Project) {
 // wantOnlyFor checks that only the new owner sees the offer and can answer.
 func (f *fixture) wantOnlyFor(t *testing.T, offered *models.OwnershipTransfer, to *models.Actor) {
 	t.Helper()
-	mine, err := f.transfers.ListMyTransfers(as(to), testseed.Caller(as(to)))
+	mine, err := f.transfers.ListMyTransfers(as(to), testsetup.Caller(as(to)))
 	must(t, "list", err)
 	if len(mine) != 1 || mine[0].ID != offered.ID || mine[0].Name != f.project.Name || time.Until(mine[0].ExpiresAt) < 6*24*time.Hour {
 		t.Fatalf("theirs: %+v", mine)
@@ -164,13 +162,13 @@ func (f *fixture) wantOnlyFor(t *testing.T, offered *models.OwnershipTransfer, t
 		t.Error("they weren't told")
 	}
 	for _, other := range []*models.Actor{f.ana, f.caio} {
-		list, err := f.transfers.ListMyTransfers(as(other), testseed.Caller(as(other)))
+		list, err := f.transfers.ListMyTransfers(as(other), testsetup.Caller(as(other)))
 		if err != nil || len(list) != 0 {
 			t.Errorf("somebody else's: %v %v", list, err)
 		}
-		_, err = f.transfers.AcceptTransfer(as(other), testseed.Caller(as(other)), offered.ID, new(version), nil)
+		_, err = f.transfers.AcceptTransfer(as(other), testsetup.Caller(as(other)), offered.ID, new(version), nil)
 		wantErr(t, "accept somebody else's", err, database.ErrNotFound)
-		_, err = f.transfers.DeclineTransfer(as(other), testseed.Caller(as(other)), offered.ID)
+		_, err = f.transfers.DeclineTransfer(as(other), testsetup.Caller(as(other)), offered.ID)
 		wantErr(t, "decline somebody else's", err, database.ErrNotFound)
 	}
 }
@@ -193,16 +191,16 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 	wantErr(t, "a second one", err, errs.ErrTransferAlreadyPending)
 
 	// Accepting takes the person, and a tick for this project.
-	_, err = f.transfers.AcceptTransfer(credential(f.bia, models.APIKeyCredentialType), testseed.Caller(credential(f.bia, models.APIKeyCredentialType)), offered.ID, new(version), nil)
+	_, err = f.transfers.AcceptTransfer(credential(f.bia, models.APIKeyCredentialType), testsetup.Caller(credential(f.bia, models.APIKeyCredentialType)), offered.ID, new(version), nil)
 	wantErr(t, "by API key", err, errs.ErrHumanOnly)
-	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), offered.ID, nil, nil)
+	_, err = f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), offered.ID, nil, nil)
 	if _, ok := errors.AsType[*errs.LegalAcceptanceRequiredError](err); !ok {
 		t.Fatalf("without a tick: %v", err)
 	}
 	if f.owner(t, f.project) != f.ana.ID {
 		t.Fatal("the old owner stays until then")
 	}
-	accepted, err := f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), offered.ID, new(version), nil)
+	accepted, err := f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), offered.ID, new(version), nil)
 	must(t, "accept", err)
 	if accepted.Status != models.TransferAccepted || accepted.RespondedAt == nil || f.owner(t, f.project) != f.bia.ID {
 		t.Fatalf("accepted: %+v", accepted)
@@ -210,7 +208,7 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances WHERE actor_id = $1 AND source = 'ownership_transfer'`, f.bia.ID); n != 1 {
 		t.Errorf("%d acceptances", n)
 	}
-	ana, err := f.DB.GetProjectMemberByID(t.Context(), sqlc.GetProjectMemberByIDParams{ActorID: f.ana.ID, ProjectID: f.project.ID})
+	ana, err := f.DB.GetProjectMemberByID(t.Context(), db.GetProjectMemberByIDParams{ActorID: f.ana.ID, ProjectID: f.project.ID})
 	if err != nil || ana != nil {
 		t.Errorf("the old owner is still %+v, %v", ana, err)
 	}
@@ -224,7 +222,7 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 	if n := f.count(t, `SELECT COUNT(*) FROM audit_log WHERE action = 'project.transfer_offered' AND outcome = 'failure' AND target_id = $1`, f.project.ID); n != 1 {
 		t.Errorf("%d entries of the refused second offer", n)
 	}
-	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), offered.ID, new(version), nil)
+	_, err = f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), offered.ID, new(version), nil)
 	wantErr(t, "again", err, errs.ErrTransferNotPending)
 }
 
@@ -232,7 +230,7 @@ func TestTransferDeclinedCancelledExpiredRealDB(t *testing.T) {
 	f := newFixture(t)
 	f.require(t)
 	offered := f.offer(t, f.project, f.bia)
-	declined, err := f.transfers.DeclineTransfer(as(f.bia), testseed.Caller(as(f.bia)), offered.ID)
+	declined, err := f.transfers.DeclineTransfer(as(f.bia), testsetup.Caller(as(f.bia)), offered.ID)
 	must(t, "decline", err)
 	if declined.Status != models.TransferDeclined || len(f.notified(t, f.ana, models.NotificationTransferDeclined)) != 1 {
 		t.Errorf("declined: %+v", declined)
@@ -241,18 +239,18 @@ func TestTransferDeclinedCancelledExpiredRealDB(t *testing.T) {
 	offered = f.offer(t, f.project, f.bia)
 	wantErr(t, "cancel by a stranger", f.transfers.CancelProjectTransfer(as(f.bia), f.project.ID), libauthz.ErrInsufficientRole)
 	must(t, "cancel", f.transfers.CancelProjectTransfer(as(f.ana), f.project.ID))
-	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), offered.ID, new(version), nil)
+	_, err = f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), offered.ID, new(version), nil)
 	wantErr(t, "accept a cancelled one", err, errs.ErrTransferNotPending)
 	wantErr(t, "cancel nothing", f.transfers.CancelProjectTransfer(as(f.ana), f.project.ID), database.ErrNotFound)
 
 	// An expired one can't be accepted, and stands in nobody's way.
 	offered = f.offer(t, f.project, f.bia)
 	f.Exec(`UPDATE ownership_transfers SET expires_at = NOW() WHERE id = $1`, offered.ID)
-	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), offered.ID, new(version), nil)
+	_, err = f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), offered.ID, new(version), nil)
 	wantErr(t, "accept an expired one", err, errs.ErrTransferNotPending)
 	again := f.offer(t, f.project, f.caio)
 	f.Exec(`UPDATE ownership_transfers SET expires_at = NOW() WHERE id = $1`, again.ID)
-	must(t, "cleanup", jobs.Registry(jobs.Deps{DB: f.DB}).Dispatch(t.Context(), libjobs.Envelope{Kind: jobs.CleanupInvitations}))
+	must(t, "cleanup", f.transfers.ExpirePending(t.Context()))
 	if n := f.count(t, `SELECT COUNT(*) FROM ownership_transfers WHERE status = 'expired'`); n != 2 {
 		t.Errorf("%d expired", n)
 	}
@@ -265,7 +263,7 @@ func TestTransferDeclinedCancelledExpiredRealDB(t *testing.T) {
 
 	// Deleting the project takes the offer with it.
 	f.offer(t, f.project, f.bia)
-	must(t, "delete", f.projects.DeleteProject(as(f.ana), testseed.Caller(as(f.ana)), f.project.ID))
+	must(t, "delete", f.projects.DeleteProject(as(f.ana), testsetup.Caller(as(f.ana)), f.project.ID))
 	if n := f.count(t, `SELECT COUNT(*) FROM ownership_transfers WHERE status = 'pending'`); n != 0 {
 		t.Errorf("%d still pending", n)
 	}
@@ -294,7 +292,7 @@ func TestImmediateTransfersRealDB(t *testing.T) {
 	third := f.newProject(f.ana, nil, "third")
 	f.identify(t, third, "cpf")
 	f.Exec(`UPDATE projects SET agreement_migrated_at = NOW() WHERE id = $1`, third.ID)
-	moved, err = f.projects.TransferProject(as(f.ana), testseed.Caller(as(f.ana)), models.TransferProjectInput{ProjectID: third.ID, TargetOrganizationID: &f.org.ID})
+	moved, err = f.projects.TransferProject(as(f.ana), testsetup.Caller(as(f.ana)), models.TransferProjectInput{ProjectID: third.ID, TargetOrganizationID: &f.org.ID})
 	must(t, "into one's own organization", err)
 	if moved.PendingTransfer != nil || moved.OrganizationID == nil {
 		t.Errorf("own organization: %+v", moved)
@@ -316,7 +314,7 @@ func TestTransferToAnOrganizationRealDB(t *testing.T) {
 	f.OrgMember(biaOrg, f.ana, models.OrganizationRoleAdmin)
 	start := func() *models.OwnershipTransfer {
 		t.Helper()
-		res, err := f.projects.TransferProject(as(f.ana), testseed.Caller(as(f.ana)), models.TransferProjectInput{ProjectID: f.project.ID, TargetOrganizationID: &biaOrg.ID})
+		res, err := f.projects.TransferProject(as(f.ana), testsetup.Caller(as(f.ana)), models.TransferProjectInput{ProjectID: f.project.ID, TargetOrganizationID: &biaOrg.ID})
 		must(t, "transfer", err)
 		if res.PendingTransfer == nil || res.PendingTransfer.ToOwnerID != f.bia.ID {
 			t.Fatalf("it's the organization's owner who accepts: %+v", res)
@@ -326,14 +324,14 @@ func TestTransferToAnOrganizationRealDB(t *testing.T) {
 	// The organization got another owner in between.
 	stale := start()
 	f.Exec(`UPDATE organizations SET owner_id = $1 WHERE id = $2`, f.caio.ID, biaOrg.ID)
-	_, err := f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), stale.ID, new(version), nil)
+	_, err := f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), stale.ID, new(version), nil)
 	wantErr(t, "accept for an organization that isn't theirs", err, errs.ErrTransferNotPending)
 	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances`); n != 0 {
 		t.Error("a transfer that fails leaves no acceptance")
 	}
 	f.Exec(`UPDATE organizations SET owner_id = $1 WHERE id = $2`, f.bia.ID, biaOrg.ID)
 
-	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), stale.ID, new(version), nil)
+	_, err = f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), stale.ID, new(version), nil)
 	must(t, "accept", err)
 	p, err := f.DB.GetProjectByID(t.Context(), f.project.ID)
 	must(t, "project", err)
@@ -346,7 +344,7 @@ func TestOrganizationTransferRealDB(t *testing.T) {
 	f := newFixture(t)
 	f.require(t)
 	hand := func(org *models.Organization) (*models.TransferredOrganization, error) {
-		return f.orgs.TransferOrganizationOwnership(as(f.ana), testseed.Caller(as(f.ana)), models.TransferOrganizationOwnershipInput{OrganizationID: org.ID, NewOwnerID: f.bia.ID})
+		return f.orgs.TransferOrganizationOwnership(as(f.ana), testsetup.Caller(as(f.ana)), models.TransferOrganizationOwnershipInput{OrganizationID: org.ID, NewOwnerID: f.bia.ID})
 	}
 	// Without projects there is nothing to answer for.
 	empty := f.Org(f.ana, "emptyorg")
@@ -368,27 +366,27 @@ func TestOrganizationTransferRealDB(t *testing.T) {
 	}
 	_, err = f.transfers.GetOrganizationTransfer(as(f.caio), f.org.ID)
 	wantErr(t, "a stranger learns nothing", err, database.ErrNotFound)
-	wantErr(t, "cancel by a stranger", f.transfers.CancelOrganizationTransfer(as(f.caio), testseed.Caller(as(f.caio)), f.org.ID), database.ErrNotFound)
-	wantErr(t, "cancel by an admin", f.transfers.CancelOrganizationTransfer(as(f.bia), testseed.Caller(as(f.bia)), f.org.ID), libauthz.ErrInsufficientRole)
-	must(t, "cancel", f.transfers.CancelOrganizationTransfer(as(f.ana), testseed.Caller(as(f.ana)), f.org.ID))
+	wantErr(t, "cancel by a stranger", f.transfers.CancelOrganizationTransfer(as(f.caio), testsetup.Caller(as(f.caio)), f.org.ID), database.ErrNotFound)
+	wantErr(t, "cancel by an admin", f.transfers.CancelOrganizationTransfer(as(f.bia), testsetup.Caller(as(f.bia)), f.org.ID), libauthz.ErrInsufficientRole)
+	must(t, "cancel", f.transfers.CancelOrganizationTransfer(as(f.ana), testsetup.Caller(as(f.ana)), f.org.ID))
 
 	res, err = hand(f.org)
 	must(t, "again", err)
-	must(t, "leave", f.DB.RemoveOrganizationMember(t.Context(), sqlc.RemoveOrganizationMemberParams{ActorID: f.bia.ID, OrganizationID: f.org.ID}))
-	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), res.PendingTransfer.ID, new(version), nil)
+	must(t, "leave", f.DB.RemoveOrganizationMember(t.Context(), db.RemoveOrganizationMemberParams{ActorID: f.bia.ID, OrganizationID: f.org.ID}))
+	_, err = f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), res.PendingTransfer.ID, new(version), nil)
 	wantErr(t, "after leaving", err, errs.ErrNotOrgMember)
 	f.OrgMember(f.org, f.bia, models.OrganizationRoleAdmin)
 
 	// What the last owner had offered out of the organization goes too.
 	offered := f.offer(t, company, f.caio)
-	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), res.PendingTransfer.ID, new(version), nil)
+	_, err = f.transfers.AcceptTransfer(as(f.bia), testsetup.Caller(as(f.bia)), res.PendingTransfer.ID, new(version), nil)
 	must(t, "accept", err)
 	org, err := f.DB.GetOrganizationByID(t.Context(), f.org.ID)
 	must(t, "org", err)
 	if org.OwnerID != f.bia.ID || f.owner(t, person) != f.bia.ID || f.owner(t, company) != f.bia.ID {
 		t.Errorf("not everything moved: %+v", org)
 	}
-	_, err = f.transfers.AcceptTransfer(as(f.caio), testseed.Caller(as(f.caio)), offered.ID, new(version), nil)
+	_, err = f.transfers.AcceptTransfer(as(f.caio), testsetup.Caller(as(f.caio)), offered.ID, new(version), nil)
 	wantErr(t, "the last owner's offer", err, errs.ErrTransferNotPending)
 	if f.count(t, `SELECT COUNT(*) FROM project_legal_identities WHERE tax_id_type = 'cpf'`) != 0 ||
 		f.count(t, `SELECT COUNT(*) FROM project_legal_identities WHERE tax_id_type = 'cnpj'`) != 1 {

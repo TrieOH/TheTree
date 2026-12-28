@@ -9,19 +9,18 @@ import (
 	"time"
 	"uuid"
 
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	programs "univents/internal/features/programs"
-	"univents/internal/notify"
-	"univents/internal/purchasing"
-	"univents/internal/sqlc"
-	"univents/internal/testseed"
+	"univents/internal/features/purchases"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
 // fixture is an occurrence of a program, the edition's ticket, three people
 // who hold one, and one of the event's staff.
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	ops        *programs.Operations
 	event      *models.Event
@@ -37,16 +36,16 @@ type fixture struct {
 // newActivity is an activity with room for two.
 func newActivity(t *testing.T) fixture {
 	t.Helper()
-	return newFixture(t, testseed.New(t), models.ProgramKindActivity, new(2))
+	return newFixture(t, testsetup.New(t), models.ProgramKindActivity, new(2))
 }
 
 // newCheckpoint is a checkpoint: pass-through, so without a capacity.
 func newCheckpoint(t *testing.T) fixture {
 	t.Helper()
-	return newFixture(t, testseed.New(t), models.ProgramKindCheckpoint, nil)
+	return newFixture(t, testsetup.New(t), models.ProgramKindCheckpoint, nil)
 }
 
-func newFixture(t *testing.T, w *testseed.World, kind models.ProgramKind, capacity *int) fixture {
+func newFixture(t *testing.T, w *testsetup.World, kind models.ProgramKind, capacity *int) fixture {
 	t.Helper()
 	fx := fixture{World: w, event: w.Event(), regs: map[uuid.UUID]uuid.UUID{}, a: uuid.New(), b: uuid.New(), c: uuid.New(), staff: uuid.New()}
 	fx.ops = programs.New(programs.Deps{DB: w.DB, Authz: w.Authz, Changes: w.Changes})
@@ -62,15 +61,15 @@ func newFixture(t *testing.T, w *testseed.World, kind models.ProgramKind, capaci
 }
 
 func (fx fixture) register(attendee uuid.UUID) (*models.ProgramParticipation, error) {
-	return fx.ops.RegisterOccurrence(context.Background(), testseed.Person(attendee), fx.occurrence.ID)
+	return fx.ops.RegisterOccurrence(context.Background(), testsetup.Person(attendee), fx.occurrence.ID)
 }
 
 func (fx fixture) deregister(attendee uuid.UUID) (*models.ProgramParticipation, error) {
-	return fx.ops.DeregisterOccurrence(context.Background(), testseed.Person(attendee), fx.occurrence.ID)
+	return fx.ops.DeregisterOccurrence(context.Background(), testsetup.Person(attendee), fx.occurrence.ID)
 }
 
 func (fx fixture) checkIn(actor, attendee uuid.UUID) (*models.ProgramParticipation, error) {
-	return fx.ops.CheckInOccurrence(testseed.As(actor), fx.occurrence.ID, attendee)
+	return fx.ops.CheckInOccurrence(testsetup.As(actor), fx.occurrence.ID, attendee)
 }
 
 // in is the participation that call gives, failing the test on an error.
@@ -96,7 +95,7 @@ func (fx fixture) mustDeregister(t *testing.T, attendee uuid.UUID) *models.Progr
 func (fx fixture) mustMarkAttended(t *testing.T, partID uuid.UUID) *models.ProgramParticipation {
 	t.Helper()
 	return in(t, func() (*models.ProgramParticipation, error) {
-		return fx.ops.MarkParticipationAttended(testseed.As(fx.staff), partID)
+		return fx.ops.MarkParticipationAttended(testsetup.As(fx.staff), partID)
 	})
 }
 
@@ -119,16 +118,16 @@ func refusedWith(t *testing.T, err error, status int) {
 // ledger is how many rows an attendee has for the occurrence: cancelled ones
 // are kept, and signing up again adds one.
 func (fx fixture) ledger(attendee uuid.UUID) int64 {
-	return testseed.Read[int64](fx.World, "SELECT count(*) FROM program_participations WHERE occurrence_id = $1 AND registration_id = $2", fx.occurrence.ID, fx.regs[attendee])
+	return testsetup.Read[int64](fx.World, "SELECT count(*) FROM program_participations WHERE occurrence_id = $1 AND registration_id = $2", fx.occurrence.ID, fx.regs[attendee])
 }
 
 // deltas are how many times the occurrence's stock changed.
 func (fx fixture) deltas(t *testing.T) int {
 	t.Helper()
 	for _, payload := range fx.Published() {
-		var n notify.StockNotification
+		var n models.StockChange
 		err := json.Unmarshal([]byte(payload), &n)
-		if err != nil || n.Kind != notify.KindStock || n.EditionID != fx.edition.ID || len(n.ItemIDs) != 1 || n.ItemIDs[0] != fx.occurrence.ID {
+		if err != nil || n.Kind != models.ChangeStock || n.EditionID != fx.edition.ID || len(n.ItemIDs) != 1 || n.ItemIDs[0] != fx.occurrence.ID {
 			t.Fatalf("published %s (%v), want only the occurrence's stock", payload, err)
 		}
 	}
@@ -138,7 +137,7 @@ func (fx fixture) deltas(t *testing.T) int {
 // participant is an attendee on the staff's list.
 func (fx fixture) participant(t *testing.T, attendee uuid.UUID) models.ProgramParticipant {
 	t.Helper()
-	list, err := fx.ops.ListOccurrenceParticipants(testseed.As(fx.staff), fx.occurrence.ID)
+	list, err := fx.ops.ListOccurrenceParticipants(testsetup.As(fx.staff), fx.occurrence.ID)
 	if err != nil {
 		t.Fatalf("participants: %v", err)
 	}
@@ -212,7 +211,7 @@ func TestRegisterOccurrence_Gates(t *testing.T) {
 	_, err = fx.register(unpaid)
 	refused(t, err, errs.ErrTicketRequiredForActivity, http.StatusForbidden)
 
-	_, err = fx.ops.RegisterOccurrence(context.Background(), testseed.Person(fx.a), uuid.New())
+	_, err = fx.ops.RegisterOccurrence(context.Background(), testsetup.Person(fx.a), uuid.New())
 	refusedWith(t, err, http.StatusNotFound)
 
 	if n := fx.deltas(t); n != 0 {
@@ -253,9 +252,9 @@ func TestProgramAccess(t *testing.T) {
 // TestRegisterOccurrence_FullOnLockedRow409 pins that the capacity comes from
 // the locked row: one lowered after the first read still refuses the sign-up.
 func TestRegisterOccurrence_FullOnLockedRow409(t *testing.T) {
-	first := testseed.New(t)
+	first := testsetup.New(t)
 	fx := newFixture(t, first.Hook(func(sql string) error {
-		if testseed.IsQuery(sql, "GetProgramOccurrenceByIDForUpdate") {
+		if testsetup.IsQuery(sql, "GetProgramOccurrenceByIDForUpdate") {
 			first.Exec("UPDATE program_occurrences SET max_capacity = 0")
 		}
 		return nil
@@ -271,7 +270,7 @@ func TestActivityRegistration_Availability(t *testing.T) {
 	fx := newActivity(t)
 	reserved := func() int64 {
 		t.Helper()
-		items, err := purchasing.Availability(context.Background(), fx.DB, fx.edition.ID)
+		items, err := purchases.Availability(context.Background(), fx.DB, fx.edition.ID)
 		if err != nil {
 			t.Fatalf("availability: %v", err)
 		}
@@ -363,12 +362,12 @@ func TestCheckpointCheckIn_Gates(t *testing.T) {
 	_, err = fx.checkIn(fx.staff, unpaid)
 	refused(t, err, errs.ErrTicketPaymentPending, http.StatusConflict)
 
-	_, err = fx.ops.CheckInOccurrence(testseed.As(fx.staff), uuid.New(), fx.a)
+	_, err = fx.ops.CheckInOccurrence(testsetup.As(fx.staff), uuid.New(), fx.a)
 	refusedWith(t, err, http.StatusNotFound)
 
 	// Activities keep the participation-driven mark-attended flow.
 	activity := fx.Occurrence(fx.Program(fx.edition, models.ProgramKindActivity), nil)
-	_, err = fx.ops.CheckInOccurrence(testseed.As(fx.staff), activity.ID, fx.a)
+	_, err = fx.ops.CheckInOccurrence(testsetup.As(fx.staff), activity.ID, fx.a)
 	refused(t, err, errs.ErrCheckInNotCheckpoint, http.StatusBadRequest)
 }
 
@@ -383,7 +382,7 @@ func TestAttendance_KeepsTheFirstTime(t *testing.T) {
 		t.Fatal("the first mark has no time")
 	}
 	marked := fx.mustMarkAttended(t, part.ID)
-	scanned, err := fx.DB.UpsertParticipationAttended(context.Background(), sqlc.UpsertParticipationAttendedParams{
+	scanned, err := fx.DB.UpsertParticipationAttended(context.Background(), db.UpsertParticipationAttendedParams{
 		EditionID: fx.edition.ID, OccurrenceID: fx.occurrence.ID, RegistrationID: fx.regs[fx.a],
 	})
 	if err != nil {
@@ -403,12 +402,12 @@ func TestMarkParticipationAttended_Refused(t *testing.T) {
 	fx := newActivity(t)
 	part := fx.mustRegister(t, fx.a)
 
-	_, err := fx.ops.MarkParticipationAttended(testseed.As(fx.b), part.ID)
+	_, err := fx.ops.MarkParticipationAttended(testsetup.As(fx.b), part.ID)
 	refusedWith(t, err, http.StatusForbidden)
-	_, err = fx.ops.MarkParticipationAttended(testseed.As(fx.staff), uuid.New())
+	_, err = fx.ops.MarkParticipationAttended(testsetup.As(fx.staff), uuid.New())
 	refusedWith(t, err, http.StatusNotFound)
 
 	fx.mustDeregister(t, fx.a)
-	_, err = fx.ops.MarkParticipationAttended(testseed.As(fx.staff), part.ID)
+	_, err = fx.ops.MarkParticipationAttended(testsetup.As(fx.staff), part.ID)
 	refused(t, err, errs.ErrParticipationCancelled, http.StatusConflict)
 }

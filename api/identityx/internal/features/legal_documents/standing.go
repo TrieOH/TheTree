@@ -1,16 +1,17 @@
 package legal_documents
 
 import (
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/sqlc"
-	"IdentityX/models"
 	"bytes"
 	"context"
 	"encoding/csv"
 	"strings"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/xslices"
 )
@@ -21,7 +22,7 @@ func (o *Operations) standing(ctx context.Context, actor *models.Actor) ([]model
 	if actor.Type != models.HumanActorType {
 		return nil, nil
 	}
-	list, err := o.DB.ListLegalStatus(ctx, sqlc.ListLegalStatusParams{ActorID: actor.ID, ProjectID: actor.ProjectID, Kinds: kindNames(models.UserLegalDocuments)})
+	list, err := o.DB.ListLegalStatus(ctx, db.ListLegalStatusParams{ActorID: actor.ID, ProjectID: actor.ProjectID, Kinds: kindNames(models.UserLegalDocuments)})
 	if err != nil || firstDue(list) == nil {
 		return list, err
 	}
@@ -181,7 +182,7 @@ func (o *Operations) countAcceptances(ctx context.Context, kind models.LegalDocu
 	if err != nil {
 		return 0, nil, err
 	}
-	list, err := o.DB.ListLegalVersionStats(ctx, sqlc.ListLegalVersionStatsParams{Kind: kind, ProjectID: projectID})
+	list, err := o.DB.ListLegalVersionStats(ctx, db.ListLegalVersionStatsParams{Kind: kind, ProjectID: projectID})
 	return active, list, err
 }
 
@@ -223,8 +224,8 @@ func (o *Operations) export(ctx context.Context, kind models.LegalDocumentKind, 
 		return nil, err
 	}
 	// It takes everybody's email out of IdentityX, so it leaves a trace.
-	o.Audit.Observe(ctx, audit.Event{
-		Action: models.AuditLegalAcceptancesExported, ProjectID: projectID, After: audit.Fields{"kind": kind, "rows": len(list)},
+	o.Audit.Observe(ctx, audit_log.Event{
+		Action: models.AuditLegalAcceptancesExported, ProjectID: projectID, After: audit_log.Fields{"kind": kind, "rows": len(list)},
 	})
 	return buf.Bytes(), nil
 }

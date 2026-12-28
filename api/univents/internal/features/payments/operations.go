@@ -3,14 +3,15 @@ package payments
 import (
 	"context"
 	"fmt"
-	payssage "sdk/payssage"
 	"slices"
 	"strings"
-	"univents/errs"
-	"univents/internal/authz"
-	"univents/internal/sqlc"
-	"univents/models"
 	"uuid"
+
+	payssage "sdk/payssage"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/rules/authz"
+	"univents/models"
 )
 
 type PayssageClient interface {
@@ -19,7 +20,7 @@ type PayssageClient interface {
 }
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Payssage PayssageClient
 	Authz    *authz.Service
 	WalletID uuid.UUID
@@ -51,7 +52,7 @@ func (o *Operations) CompleteEventPayments(ctx context.Context, eventID, sellerI
 		return nil, errs.ErrSellerNotInPlatformWallet
 	}
 
-	return o.DB.SetEventPaymentsConfig(ctx, sqlc.SetEventPaymentsConfigParams{PayssageSellerID: &sellerID, PayssagePublicKey: &publicKey, ID: eventID})
+	return o.DB.SetEventPaymentsConfig(ctx, db.SetEventPaymentsConfigParams{PayssageSellerID: &sellerID, PayssagePublicKey: &publicKey, ID: eventID})
 }
 
 // ConnectEventPayments starts the provider OAuth flow for a seller on the platform wallet.

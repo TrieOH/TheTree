@@ -6,11 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"wspr/errs"
-	"wspr/internal/authz"
-	"wspr/internal/envwrite"
-	"wspr/internal/seal"
-	"wspr/internal/sqlc"
+	"wspr/gen/db"
+	"wspr/gen/errs"
+	"wspr/internal/rules/authz"
 	"wspr/models"
 )
 
@@ -21,10 +19,10 @@ const maxValueSize = 64 << 10
 var nameFormat = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	Authz  *authz.Authz
-	Writer envwrite.Writer
-	Vault  *seal.Vault
+	Writer Writer
+	Vault  *Vault
 }
 
 type Operations struct{ Deps }
@@ -46,7 +44,7 @@ func (o *Operations) ListSecrets(ctx context.Context, caller authz.Caller, owner
 		if values == nil || !*values {
 			continue
 		}
-		value, err := o.Vault.OpenSecret(env.ID, s.Name, seal.Sealed{RootKeyID: s.RootKeyID, Ciphertext: s.Ciphertext})
+		value, err := o.Vault.OpenSecret(env.ID, s.Name, Sealed{RootKeyID: s.RootKeyID, Ciphertext: s.Ciphertext})
 		if err != nil {
 			return nil, err
 		}
@@ -64,14 +62,14 @@ func (o *Operations) ChangeSecrets(ctx context.Context, caller authz.Caller, own
 	if err != nil {
 		return nil, err
 	}
-	set := sqlc.SetSecretsParams{EnvironmentID: env.ID, RootKeyID: o.Vault.RootKeyID()}
+	set := db.SetSecretsParams{EnvironmentID: env.ID, RootKeyID: o.Vault.RootKeyID()}
 	for name, value := range body.Set {
 		set.Names = append(set.Names, name)
 		set.Ciphertexts = append(set.Ciphertexts, o.Vault.SealSecret(env.ID, name, value).Ciphertext)
 	}
 	version, err := o.Writer.Write(ctx, env.ID, func(ctx context.Context) error {
 		if len(body.Delete) > 0 {
-			n, err := o.DB.DeleteSecrets(ctx, sqlc.DeleteSecretsParams{EnvironmentID: env.ID, Names: body.Delete})
+			n, err := o.DB.DeleteSecrets(ctx, db.DeleteSecretsParams{EnvironmentID: env.ID, Names: body.Delete})
 			if err != nil {
 				return err
 			}

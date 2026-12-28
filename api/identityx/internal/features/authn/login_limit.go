@@ -7,10 +7,10 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/ratebucket"
+	"IdentityX/gen/errs"
 
 	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/ratelimit"
 )
 
 // loginLimit holds back password guessing. Only failed logins count, so any
@@ -29,8 +29,8 @@ import (
 // and a restart forgets it.
 type loginLimit struct {
 	mu        sync.Mutex
-	onAccount *ratebucket.Buckets[clientAccount]
-	onAny     *ratebucket.Buckets[string]
+	onAccount *ratelimit.Buckets[clientAccount]
+	onAny     *ratelimit.Buckets[string]
 	failures  map[account]failures
 	// reported is when a refusal was last reported (see report).
 	reported  map[clientAccount]time.Time
@@ -67,8 +67,8 @@ type failures struct {
 
 func newLoginLimit() *loginLimit {
 	return &loginLimit{
-		onAccount: ratebucket.New[clientAccount](10, 30*time.Second),
-		onAny:     ratebucket.New[string](50, 5*time.Second),
+		onAccount: ratelimit.New[clientAccount](10, 30*time.Second),
+		onAny:     ratelimit.New[string](50, 5*time.Second),
 		failures:  map[account]failures{},
 		reported:  map[clientAccount]time.Time{},
 	}

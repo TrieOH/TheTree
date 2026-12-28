@@ -3,21 +3,20 @@ package signatures
 import (
 	"context"
 	"fmt"
-	"lib/crypto"
 	"time"
-	"univents/assets"
-	"univents/errs"
-	"univents/internal/authz"
-	"univents/internal/sqlc"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/values"
-
-	"github.com/TrieOH/ts/kit/email"
-	"github.com/TrieOH/ts/kit/telemetry"
+	"lib/crypto"
+	"univents/assets"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/rules/authz"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/telemetry"
+	"github.com/TrieOH/ts/kit/types"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -26,7 +25,7 @@ type EmailSender interface {
 }
 
 type Deps struct {
-	DB         *sqlc.DB
+	DB         *db.DB
 	Email      EmailSender
 	HmacSecret string
 	AppURL     string
@@ -82,7 +81,7 @@ func (o *Operations) CancelSignatureRequest(ctx context.Context, requestID uuid.
 		return errs.ErrSignatureRequestNotPending
 	}
 
-	return o.DB.CancelSignatureRequest(ctx, sqlc.CancelSignatureRequestParams{ID: requestID, StatusReason: reason})
+	return o.DB.CancelSignatureRequest(ctx, db.CancelSignatureRequestParams{ID: requestID, StatusReason: reason})
 }
 
 func (o *Operations) CreateSignature(ctx context.Context, caller *idx.Identity, payload models.AddSignatureInput) (*models.Signature, error) {
@@ -91,7 +90,7 @@ func (o *Operations) CreateSignature(ctx context.Context, caller *idx.Identity, 
 		return nil, err
 	}
 
-	sig, err := o.DB.CreateSignature(ctx, sqlc.CreateSignatureParams{
+	sig, err := o.DB.CreateSignature(ctx, db.CreateSignatureParams{
 		EditionID:       payload.EditionID,
 		CreatedBy:       caller.Sub.ID,
 		SignatoryName:   payload.SignatoryName,
@@ -120,7 +119,7 @@ func (o *Operations) CreateSignatureRequest(ctx context.Context, caller *idx.Ide
 		expiresInDays = *payload.ExpiresInDays
 	}
 	expiresAt := time.Now().Add(time.Duration(expiresInDays) * 24 * time.Hour)
-	request, err := o.DB.CreateSignatureRequest(ctx, sqlc.CreateSignatureRequestParams{
+	request, err := o.DB.CreateSignatureRequest(ctx, db.CreateSignatureRequestParams{
 		EditionID:       payload.EditionID,
 		CreatedBy:       caller.Sub.ID,
 		SignatoryName:   payload.SignatoryName,
@@ -194,16 +193,16 @@ func (o *Operations) DenySignatureRequest(ctx context.Context, token string, rea
 		return err
 	}
 
-	return o.DB.CancelSignatureRequest(ctx, sqlc.CancelSignatureRequestParams{ID: request.ID, StatusReason: reason})
+	return o.DB.CancelSignatureRequest(ctx, db.CancelSignatureRequestParams{ID: request.ID, StatusReason: reason})
 }
 
-func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, imageURL values.Image) (*models.Signature, error) {
+func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, imageURL types.Image) (*models.Signature, error) {
 	request, err := o.requestOf(ctx, token)
 	if err != nil {
 		return nil, err
 	}
 
-	sig, err := o.DB.CreateSignature(ctx, sqlc.CreateSignatureParams{
+	sig, err := o.DB.CreateSignature(ctx, db.CreateSignatureParams{
 		EditionID:       request.EditionID,
 		CreatedBy:       request.CreatedBy,
 		SignatoryName:   request.SignatoryName,
@@ -216,7 +215,7 @@ func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, 
 		return nil, err
 	}
 
-	err = o.DB.CompleteSignatureRequest(ctx, sqlc.CompleteSignatureRequestParams{ID: request.ID, SignatureID: &sig.ID})
+	err = o.DB.CompleteSignatureRequest(ctx, db.CompleteSignatureRequestParams{ID: request.ID, SignatureID: &sig.ID})
 	if err != nil {
 		return nil, err
 	}

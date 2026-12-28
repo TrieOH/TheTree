@@ -1,26 +1,30 @@
 package actors
 
 import (
-	"IdentityX/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/sessiongate"
-	"IdentityX/internal/sqlc"
-	"IdentityX/models"
 	"context"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/verification"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/rules/signin"
+	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
-	Audit *audit.Log
-	// Gate refuses the email of a banned person, and one person too many in a
-	// project that isn't verified. Nil lets everybody through.
-	Gate *sessiongate.Gate
+	Audit *audit_log.Log
+	// SignIn refuses the email of a banned person. Nil lets everybody through.
+	SignIn *signin.Rules
+	// Verification refuses one person too many in a project that isn't
+	// verified. Nil lets everybody in.
+	Verification *verification.Operations
 }
 
 type Operations struct{ Deps }
@@ -46,13 +50,13 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		return nil, errs.ErrPasswordOnlyForHumans
 	}
 	if payload.Type == models.HumanActorType && payload.Email != nil {
-		err = o.Gate.CheckEmail(ctx, payload.ProjectID, string(*payload.Email))
+		err = o.SignIn.CheckEmail(ctx, payload.ProjectID, string(*payload.Email))
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	created, place, err := o.register(ctx, sqlc.RegisterActorParams{
+	created, place, err := o.register(ctx, db.RegisterActorParams{
 		ProjectID:  payload.ProjectID,
 		AuthMethod: payload.AuthMethod,
 		Email:      (*string)(payload.Email),
@@ -63,25 +67,25 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		return nil, err
 	}
 	place.Taken(ctx)
-	o.Audit.Observe(ctx, audit.Event{
+	o.Audit.Observe(ctx, audit_log.Event{
 		Action:    models.AuditUserCreated,
 		Target:    &created.ID,
 		ProjectID: created.ProjectID,
-		After:     audit.Fields{"type": created.Type, "method": created.AuthMethod},
+		After:     audit_log.Fields{"type": created.Type, "method": created.AuthMethod},
 	})
 	return created, nil
 }
 
 // register creates the account. A person takes one of the project's places;
 // services and machines don't.
-func (o *Operations) register(ctx context.Context, actor sqlc.RegisterActorParams) (created *models.Actor, place sessiongate.Place, err error) {
+func (o *Operations) register(ctx context.Context, actor db.RegisterActorParams) (created *models.Actor, place verification.Place, err error) {
 	if actor.Type != models.HumanActorType {
 		created, err = o.DB.RegisterActor(ctx, actor)
 		return created, place, err
 	}
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
-		place, err = o.Gate.TakePlace(ctx, actor.ProjectID)
+		place, err = o.Verification.Take(ctx, actor.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -97,7 +101,7 @@ func (o *Operations) GetActorByEmail(ctx context.Context, actorEmail string, pro
 		return nil, err
 	}
 
-	return o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: actorEmail, ProjectID: &projectID})
+	return o.DB.GetActorByEmail(ctx, db.GetActorByEmailParams{Email: actorEmail, ProjectID: &projectID})
 }
 
 func (o *Operations) GetActor(ctx context.Context, caller *models.Identity, actorID, projectID uuid.UUID) (*models.Actor, error) {
@@ -109,7 +113,7 @@ func (o *Operations) GetActor(ctx context.Context, caller *models.Identity, acto
 		}
 	}
 
-	return o.DB.GetProjectActor(ctx, sqlc.GetProjectActorParams{ID: actorID, ProjectID: &projectID})
+	return o.DB.GetProjectActor(ctx, db.GetProjectActorParams{ID: actorID, ProjectID: &projectID})
 }
 
 func (o *Operations) ListActors(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
@@ -132,7 +136,7 @@ func (o *Operations) BatchGetActors(ctx context.Context, projectID uuid.UUID, ac
 	if len(actorIDs) == 0 {
 		return []models.Actor{}, nil
 	}
-	return o.DB.ListActorsByIDsFromProject(ctx, sqlc.ListActorsByIDsFromProjectParams{ProjectID: &projectID, ActorIds: xslices.Unique(actorIDs, 200)})
+	return o.DB.ListActorsByIDsFromProject(ctx, db.ListActorsByIDsFromProjectParams{ProjectID: &projectID, ActorIds: xslices.Unique(actorIDs, 200)})
 }
 
 // GetMyDataExport assembles the LGPD personal data export for the
