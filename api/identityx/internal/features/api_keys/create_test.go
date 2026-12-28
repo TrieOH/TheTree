@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -15,7 +15,7 @@ import (
 // fixture is a project, and the operations as a caller who may hold a role
 // on it.
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	ops     *Operations
 	project *models.Project
@@ -27,7 +27,7 @@ type fixture struct {
 // role means the caller isn't a member.
 func newFixture(t *testing.T, role models.ProjectRole) *fixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	f := &fixture{
 		World: w, ops: New(Deps{HmacSecret: []byte("test-hmac-secret"), DB: w.DB, Authz: w.Authz, Audit: w.Audit}),
 		project: w.AProject("testco"), caller: w.Actor("caller@trieoh.com"),
@@ -35,18 +35,18 @@ func newFixture(t *testing.T, role models.ProjectRole) *fixture {
 	if role != "" {
 		w.ProjectMember(f.project, f.caller, role)
 	}
-	f.ctx = testseed.As(f.caller)
+	f.ctx = testsetup.As(f.caller)
 	return f
 }
 
 // create mints a key for subject.
 func (f *fixture) create(subject *models.Actor) (*models.CreateAPIKeyResponse, error) {
-	return f.ops.CreateAPIKey(f.ctx, testseed.Caller(f.ctx), subject.ID, new("deploy key"), new("prod"), nil, f.project.ID)
+	return f.ops.CreateAPIKey(f.ctx, testsetup.Caller(f.ctx), subject.ID, new("deploy key"), new("prod"), nil, f.project.ID)
 }
 
 // service is one of project's own service actors.
 func (f *fixture) service(project *models.Project, email string) *models.Actor {
-	return f.Actor(email, testseed.InProject(project.ID), testseed.OfType(models.ServiceActorType))
+	return f.Actor(email, testsetup.InProject(project.ID), testsetup.OfType(models.ServiceActorType))
 }
 
 func TestCreateAPIKeyStrangerForbidden(t *testing.T) {
@@ -94,7 +94,7 @@ func TestCreateAPIKeySubjectRefused(t *testing.T) {
 		{"the caller", f.caller, database.ErrNotFound},
 		{"platform actor", f.Actor("human@trieoh.com"), database.ErrNotFound},
 		{"another project's service", f.service(f.AProject("other"), "svc@other.com"), database.ErrNotFound},
-		{"human of the project", f.Actor("human@testco.com", testseed.InProject(f.project.ID)), libauthz.ErrInsufficientRole},
+		{"human of the project", f.Actor("human@testco.com", testsetup.InProject(f.project.ID)), libauthz.ErrInsufficientRole},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

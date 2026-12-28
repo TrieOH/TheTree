@@ -71,14 +71,17 @@ When a model and its table don't match by name, say so on the model: `db:"editio
 - **`models/`** holds the domain types, like `models.Step`. Every layer uses them, the API's schemas come from them, and they import nothing from the backend.
 - **Data** isn't owned by one feature: any operation can call any query. Informd's `fields` reads a step with `o.DB.GetStepInForm`.
 - **Operations** are shared by taking the other feature's in `Deps`. Univents' `checkouts` emits a badge through `Badges *badges.Operations`.
-- **Code that isn't a feature itself** goes outside `features/`. Univents' `internal/purchasing` is what checkout, the webhook and the expiry job do alike with a purchase.
+- **What several features do alike** goes in the feature it's about, as a function. Univents' `purchases.Move` is what checkout, the webhook and the expiry job do with a purchase.
+- **Whether something may happen** is a rule, in `internal/rules`. It answers yes or an error. It can read the database, but it never writes, has no routes and never imports a feature. Every backend has `rules/authz`.
+
+Imports go one way: `app`, `jobs`, `features`, `rules`. The linter checks it (ADR-0054).
 
 Declare an interface only for something outside the backend, next to the code that calls it, so a test can stand in for it:
 
 ```go
 // api/univents/internal/features/checkouts/operations.go
 type PayssageClient interface {
-	purchasing.IntentClient
+	purchases.IntentClient
 
 	Checkout(ctx context.Context, walletID uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error)
 	CancelIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
@@ -110,7 +113,7 @@ A change that goes in the audit log uses `Audit.Change` instead. It opens the tr
 
 ```go
 // api/payssage/internal/features/sellers/operations.go
-event := audit.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit.Fields{"paused": paused}}
+event := audit_log.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit_log.Fields{"paused": paused}}
 return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 	return o.DB.PauseSeller(ctx, db.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
 })
@@ -120,11 +123,11 @@ The function can still fill the event in, like with the ID of what it created.
 
 ## Testing a feature
 
-Tests run the operations on a real Postgres, so they test the SQL too. `ts/kit/testdb` starts one with the backend's migrations, and empties it after each test. In IdentityX and Univents, `internal/testseed` builds on it. It gives a test a world with the DB, and helpers that add the rows it needs:
+Tests run the operations on a real Postgres, so they test the SQL too. `ts/kit/testdb` starts one with the backend's migrations, and empties it after each test. In IdentityX and Univents, `internal/testsetup` builds on it. It gives a test a world with the DB, and helpers that add the rows it needs:
 
 ```go
 // api/univents/internal/features/webhooks/receive_test.go
-w := testseed.New(t)
+w := testsetup.New(t)
 order := w.Order(w.Store(), models.PurchaseStatusPending)
 
 receive(t, w, order, "payment.succeeded", nil)
@@ -134,6 +137,6 @@ wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 
 - `w.Hook(before)` calls `before` with each query about to run. Return an error to fail that query, or change a row there to test two requests that race.
 - What is outside the backend, like Payssage or the mail server, is a Mockio mock of its interface. Don't write fakes by hand.
-- These tests live in the external test package (`package webhooks_test`), because `testseed` imports some of the features.
+- These tests live in the external test package (`package webhooks_test`), because `testsetup` imports some of the features.
 
 `just test` skips the tests that need a database, and `just test-all` runs them all.

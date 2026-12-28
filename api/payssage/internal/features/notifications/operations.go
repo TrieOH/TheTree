@@ -2,16 +2,25 @@ package notifications
 
 import (
 	"context"
-	"payssage/gen/db"
-	"payssage/gen/errs"
-	"payssage/models"
 	"uuid"
 
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/gen/jobs"
+	"payssage/models"
+
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/email"
 )
 
 type Deps struct {
 	DB *db.DB
+	// IDX knows people's addresses. Payssage doesn't keep them.
+	IDX   *idx.Client
+	Email email.Sender
+	Queue *jobs.Queue
+	// AppURL is the website, where emails point to.
+	AppURL string
 }
 
 type Operations struct{ Deps }

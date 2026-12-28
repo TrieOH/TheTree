@@ -1,11 +1,12 @@
 package steps
 
 import (
-	"Informd/gen/db"
-	"Informd/internal/authz"
-	"Informd/models"
 	"context"
 	"uuid"
+
+	"Informd/gen/db"
+	"Informd/internal/rules/authz"
+	"Informd/models"
 
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/TrieOH/ts/kit/xslices"

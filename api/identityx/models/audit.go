@@ -8,7 +8,7 @@ import (
 )
 
 // AuditAction is what an audit entry records. The spec declares the values
-// (AuditAction in features/audit_log/spec.yml) and internal/audit says how
+// (AuditAction in features/audit_log/spec.yml) and features/audit_log says how
 // each is kept; a test holds the three together.
 // @ What was done. New values are added over time, so handle an unknown
 // @ one.
@@ -144,7 +144,7 @@ const (
 )
 
 // AuditEntry is one row of the audit log. Before and After hold only what
-// the action allows (internal/audit), and are nil when there is nothing to
+// the action allows (features/audit_log), and are nil when there is nothing to
 // compare.
 // @ One audit log entry. It never changes, and it stays after what it
 // @ names is deleted.

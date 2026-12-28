@@ -6,9 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/fakes/script"
-	"payssage/internal/features/intents"
+	"payssage/internal/providers/fakes/mercadopago"
+	"payssage/internal/providers/fakes/script"
 	"payssage/models"
 )
 
@@ -120,7 +119,7 @@ func TestRefunds_UnknownOutcome(t *testing.T) {
 	if n := len(w.mp.Requests("POST", "/v1/payments/"+order.TransactionID()+"/refunds")); n != 2 {
 		t.Errorf("asked %d times, want 2", n)
 	}
-	w.runJob(intents.CheckRefundArgs{RefundID: got.ID}) // a late repeat does nothing
+	w.runJob("refund.check", models.RefundCheck{RefundID: got.ID}) // a late repeat does nothing
 	if got := w.intent(order.ID.String()).RefundedCents; got != 1000 {
 		t.Errorf("refunded = %d, want 1000", got)
 	}

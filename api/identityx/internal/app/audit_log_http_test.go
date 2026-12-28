@@ -4,20 +4,17 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	spec "IdentityX"
-	"IdentityX/internal/audit"
 	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/verification"
-	"IdentityX/internal/jobs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 )
 
@@ -38,39 +35,25 @@ func TestAuditActionsMatchSpec(t *testing.T) {
 		declared = append(declared, models.AuditAction(value))
 	}
 	slices.Sort(declared)
-	if !slices.Equal(declared, audit.Actions()) {
-		t.Fatalf("spec: %v\ncatalog: %v", declared, audit.Actions())
-	}
-}
-
-// TestWorkerRunsEveryPeriodicJob — on Cloudflare the Worker's cron starts
-// the periodic jobs, from a list of its own.
-func TestWorkerRunsEveryPeriodicJob(t *testing.T) {
-	src, err := os.ReadFile("../../cloudflare/src/index.ts")
-	mustNoErrApp(t, "read the Worker", err)
-	crons := regexp.MustCompile(`(?s)PERIODIC: Record<string, string\[\]> = \{(.*?)\n\};`).FindString(string(src))
-	for _, p := range jobs.Periodic(time.Hour) {
-		if !strings.Contains(crons, `"`+p.Job.Kind()+`"`) {
-			t.Errorf("the Worker never runs %s", p.Job.Kind())
-		}
+	if !slices.Equal(declared, audit_log.Actions()) {
+		t.Fatalf("spec: %v\ncatalog: %v", declared, audit_log.Actions())
 	}
 }
 
 // TestBuildRefusesAHalfWiredFeature — a nil audit log records nothing, and a
-// nil verification hears of nothing, and nil API keys go on for a while, so forgetting one must not go unnoticed.
+// nil verification hears of nothing, so forgetting one must not go unnoticed.
 func TestBuildRefusesAHalfWiredFeature(t *testing.T) {
-	log, verifications, keys := audit.New(nil, nil), verification.New(verification.Deps{}), api_keys.New(api_keys.Deps{})
+	log, verifications := audit_log.NewLog(nil, nil), verification.New(verification.Deps{})
 	for lacks, deps := range map[string]projects.Deps{
-		"Audit":        {Verification: verifications, APIKeys: keys},
-		"Verification": {Audit: log, APIKeys: keys},
-		"APIKeys":      {Audit: log, Verification: verifications},
+		"Audit":        {Verification: verifications},
+		"Verification": {Audit: log},
 	} {
 		err := requireWiring(operations{projects: projects.New(deps)})
 		if err == nil || !strings.Contains(err.Error(), "projects feature lacks "+lacks) {
 			t.Fatalf("err = %v, want it to name the feature and %s", err, lacks)
 		}
 	}
-	mustNoErrApp(t, "with all", requireWiring(operations{projects: projects.New(projects.Deps{Audit: log, Verification: verifications, APIKeys: keys})}))
+	mustNoErrApp(t, "with all", requireWiring(operations{projects: projects.New(projects.Deps{Audit: log, Verification: verifications})}))
 }
 
 func (f *unifiedFixture) auditLog(t *testing.T, path, bearer string) models.AuditEntryList {
@@ -127,7 +110,7 @@ func TestAccountEventsAreAuditedRealDB(t *testing.T) {
 	ownerTokens, err := f.authnOps.Tokens.Mint(t.Context(), owner)
 	mustNoErrApp(t, "mint owner", err)
 	f.Exec("UPDATE actors SET password_hash = 'x' WHERE id = $1", owner.ID)
-	f.authnOps.Audit.Observe(t.Context(), audit.ByUser(models.AuditUserLogin, owner))
+	f.authnOps.Audit.Observe(t.Context(), audit_log.ByUser(models.AuditUserLogin, owner))
 	path := "/projects/" + f.project.ID.String() + "/audit-log"
 	project := f.auditLog(t, path, ownerTokens.AccessToken)
 	want = []string{"user.token_refreshed success", "user.login success", "user.login failure", "user.login failure", "user.signed_up success"}
@@ -222,9 +205,9 @@ func TestRefusedLoginsAreAuditedOnceRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	owner, err := f.DB.GetActorByID(t.Context(), f.project.OwnerID)
 	mustNoErrApp(t, "owner", err)
-	ctx := testseed.As(owner)
+	ctx := testsetup.As(owner)
 	keys := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: f.DB, Authz: f.Authz, Audit: f.Audit})
-	key, err := keys.CreateAPIKey(ctx, testseed.Caller(ctx), f.service(t, f.project.ID).ID, new("server"), nil, nil, f.project.ID)
+	key, err := keys.CreateAPIKey(ctx, testsetup.Caller(ctx), f.service(t, f.project.ID).ID, new("server"), nil, nil, f.project.ID)
 	mustNoErrApp(t, "create key", err)
 	f.register(t, email, password, &f.project.ID)
 	attempt := func(password string) *httptest.ResponseRecorder {

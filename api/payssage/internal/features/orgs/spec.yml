@@ -227,8 +227,8 @@ components:
           example: "user@example.com"
           x-oapi-codegen-extra-tags:
             validate: "required"
-          x-go-type: values.Email
-          x-go-type-import: { path: github.com/TrieOH/ts/kit/values }
+          x-go-type: types.Email
+          x-go-type-import: { path: github.com/TrieOH/ts/kit/types }
           type: string
           format: email
           minLength: 3

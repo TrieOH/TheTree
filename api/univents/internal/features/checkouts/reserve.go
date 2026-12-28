@@ -3,12 +3,12 @@ package checkouts
 import (
 	"context"
 	"time"
+	"uuid"
+
 	"univents/gen/db"
 	"univents/gen/errs"
-	"univents/internal/jobs"
-	"univents/internal/purchasing"
+	"univents/internal/features/purchases"
 	"univents/models"
-	"uuid"
 
 	"github.com/TrieOH/ts/kit/fielderr"
 )
@@ -29,7 +29,7 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			return err
 		}
 		// The current purchase isn't inserted yet, so it never counts itself.
-		short, err := purchasing.Short(ctx, o.DB, editionID, askedFor(body.Items))
+		short, err := purchases.Short(ctx, o.DB, editionID, askedFor(body.Items))
 		if err != nil {
 			return err
 		}
@@ -82,10 +82,10 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 	return res, nil
 }
 
-func askedFor(items []models.CheckoutItem) []purchasing.Line {
-	out := make([]purchasing.Line, len(items))
+func askedFor(items []models.CheckoutItem) []purchases.Line {
+	out := make([]purchases.Line, len(items))
 	for i, item := range items {
-		out[i] = purchasing.Line{ItemType: item.ItemType, ItemID: item.ItemID, Quantity: item.Quantity}
+		out[i] = purchases.Line{ItemType: item.ItemType, ItemID: item.ItemID, Quantity: item.Quantity}
 	}
 	return out
 }
@@ -95,7 +95,7 @@ func askedFor(items []models.CheckoutItem) []purchasing.Line {
 // concurrent checkouts on the same items before availability is checked — no
 // oversell on the last unit.
 func (o *Operations) lockAndPrice(ctx context.Context, editionID uuid.UUID, items []models.CheckoutItem) ([]pricedLine, error) {
-	tickets, variants, err := purchasing.Lock(ctx, o.DB, askedFor(items))
+	tickets, variants, err := purchases.Lock(ctx, o.DB, askedFor(items))
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (o *Operations) register(ctx context.Context, res *reservation) ([]models.R
 			if err != nil {
 				return nil, nil, err
 			}
-			jobs.EnqueueGiftEmail(ctx, o.Jobs, &registrations[i])
+			purchases.QueueGiftEmail(ctx, o.Queue, &registrations[i])
 		}
 	}
 	return registrations, lines, nil

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/jobs"
 	"IdentityX/models"
 )
 
@@ -227,7 +226,9 @@ func TestModerationRetentionRealDB(t *testing.T) {
 		INSERT INTO ban_identities SELECT id, 'v1:x' FROM b`, gone.ID, owner)
 	f.Exec(`UPDATE projects SET deleted_at = NOW() WHERE id = $1`, gone.ID)
 
-	mustNoErrApp(t, "cleanup", f.runJob(t, jobs.CleanupModeration))
+	for _, job := range []string{"cleanup_moderation", "cleanup_reports"} {
+		mustNoErrApp(t, job, f.runJob(t, job))
+	}
 	left := f.scalar(t, `SELECT concat_ws(' | ',
 		(SELECT string_agg(contact_email, ' ') FROM project_reports),
 		(SELECT string_agg(reason, ' ' ORDER BY reason) FROM bans),

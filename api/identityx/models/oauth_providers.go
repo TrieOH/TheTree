@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // CreateOAuthProviderInput is the payload for configuring a provider for a
@@ -18,7 +18,7 @@ type CreateOAuthProviderInput struct {
 	ClientSecret string `json:"client_secret" validate:"required" example:"GOCSPX-example"`
 	// @ The provider redirect URI this project registered in the
 	// @ provider console. Called back after consent.
-	CallbackURL values.URL `json:"callback_url" validate:"required" example:"https://myapp.example.com/auth/callback"`
+	CallbackURL types.URL `json:"callback_url" validate:"required" example:"https://myapp.example.com/auth/callback"`
 }
 
 // UpdateOAuthProviderInput is the partial payload for editing a provider.
@@ -31,7 +31,7 @@ type UpdateOAuthProviderInput struct {
 	// @ The provider-side client secret. Omitted keeps the stored value.
 	ClientSecret *string `json:"client_secret" validate:"omitempty,min=1" example:"GOCSPX-new-secret"`
 	// @ The provider redirect URI. Omitted keeps the stored value.
-	CallbackURL *values.URL `json:"callback_url"`
+	CallbackURL *types.URL `json:"callback_url"`
 }
 
 // OAuthLoginState is one connect attempt: the opaque state token handed to

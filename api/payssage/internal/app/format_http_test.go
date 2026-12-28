@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/models"
 )
 

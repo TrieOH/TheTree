@@ -8,18 +8,19 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"payssage/gen/db"
-	"payssage/gen/errs"
-	"payssage/internal/apps"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/events"
-	"payssage/internal/seal"
-	"payssage/models"
 	"slices"
 	"strings"
 	"time"
 	"uuid"
+
+	"lib/crypto"
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/features/webhook_events"
+	"payssage/internal/providers"
+	"payssage/internal/rules/authz"
+	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -29,10 +30,10 @@ import (
 type Deps struct {
 	DB     *db.DB
 	Authz  *authz.Service
-	Apps   *apps.Apps
-	Vault  *seal.Vault
-	Audit  *audit.Log
-	Events *events.Emitter
+	Apps   *providers.Apps
+	Vault  *crypto.Vault
+	Audit  *audit_log.Log
+	Events *webhook_events.Emitter
 	// Payments ends what a seller leaves open (intents.Operations).
 	Payments interface {
 		ReleaseSeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) error
@@ -86,8 +87,8 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 		WalletID: *state.WalletID, Provider: app.Provider, Sandbox: app.Sandbox, CollectorID: app.CollectorID,
 		ProviderUserID: account.ID, PublicKey: account.PublicKey, Ready: account.Ready, Methods: account.Methods, Credentials: sealed,
 	}
-	var outbox events.Outbox
-	event := audit.Event{Action: models.AuditSellerConnected, WalletID: state.WalletID, After: audit.Fields{"provider": app.Provider, "sandbox": app.Sandbox}}
+	var outbox webhook_events.Outbox
+	event := audit_log.Event{Action: models.AuditSellerConnected, WalletID: state.WalletID, After: audit_log.Fields{"provider": app.Provider, "sandbox": app.Sandbox}}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		if state.SellerID != nil {
 			connection.ID = *state.SellerID
@@ -118,7 +119,7 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 		if !saved.Ready {
 			what = "signing_up"
 		}
-		return o.Events.Save(ctx, &outbox, events.Seller(what, saved, state.Reference))
+		return o.Events.Save(ctx, &outbox, webhook_events.Seller(what, saved, state.Reference))
 	})
 	if err != nil {
 		return err
@@ -230,7 +231,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		return "", err
 	}
 	// The browser that comes back says nothing about who asked for this.
-	o.Audit.Observe(ctx, audit.Event{Action: models.AuditSellerConnecting, WalletID: &wallet.ID, Target: payload.SellerID, After: audit.Fields{"provider": app.Provider, "sandbox": app.Sandbox}})
+	o.Audit.Observe(ctx, audit_log.Event{Action: models.AuditSellerConnecting, WalletID: &wallet.ID, Target: payload.SellerID, After: audit_log.Fields{"provider": app.Provider, "sandbox": app.Sandbox}})
 	return page, nil
 }
 
@@ -281,7 +282,7 @@ func (o *Operations) AccountChanged(ctx context.Context, app models.ProviderApp,
 	for i := range sellers {
 		was := sellers[i].Ready
 		sellers[i].Ready, sellers[i].Methods, sellers[i].PublicKey = account.Ready, account.Methods, app.PublicKey
-		var outbox events.Outbox
+		var outbox webhook_events.Outbox
 		err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 			saved, err := o.connect(ctx, sellers[i])
 			if err != nil || was == account.Ready {
@@ -291,10 +292,10 @@ func (o *Operations) AccountChanged(ctx context.Context, app models.ProviderApp,
 			if !saved.Ready {
 				what = "blocked"
 			}
-			return o.Events.Save(ctx, &outbox, events.Seller(what, saved, ""))
+			return o.Events.Save(ctx, &outbox, webhook_events.Seller(what, saved, ""))
 		})
 		if err != nil {
-			return events.Internal("save a seller's change", err)
+			return webhook_events.Internal("save a seller's change", err)
 		}
 		o.Events.Send(ctx, &outbox)
 	}
@@ -415,8 +416,8 @@ func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atPr
 	if failed != nil {
 		telemetry.Log().ErrorContext(ctx, "seller not disconnected at the provider", slog.String("seller_id", seller.ID.String()), telemetry.Err(failed))
 	}
-	var outbox events.Outbox
-	event := audit.Event{Action: models.AuditSellerDisconnected, WalletID: &seller.WalletID, Target: &seller.ID, After: audit.Fields{"provider": seller.Provider, "sandbox": seller.Sandbox}}
+	var outbox webhook_events.Outbox
+	event := audit_log.Event{Action: models.AuditSellerDisconnected, WalletID: &seller.WalletID, Target: &seller.ID, After: audit_log.Fields{"provider": seller.Provider, "sandbox": seller.Sandbox}}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.RevokeSeller(ctx, db.RevokeSellerParams{SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID})
 		if err != nil {
@@ -424,7 +425,7 @@ func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atPr
 		}
 		gone := *seller
 		gone.Connected = false
-		return o.Events.Save(ctx, &outbox, events.Seller("disconnected", &gone, ""))
+		return o.Events.Save(ctx, &outbox, webhook_events.Seller("disconnected", &gone, ""))
 	})
 	if err != nil {
 		return err

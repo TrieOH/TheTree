@@ -1,14 +1,15 @@
 package legal_documents
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/models"
 	"context"
 	"strings"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 )
 
 func deref(s *string) string {
@@ -19,11 +20,11 @@ func deref(s *string) string {
 }
 
 // draftEvent has no target: a draft is named by its project and document.
-func draftEvent(action models.AuditAction, draft *models.LegalDraft) audit.Event {
-	return audit.Event{
+func draftEvent(action models.AuditAction, draft *models.LegalDraft) audit_log.Event {
+	return audit_log.Event{
 		Action:    action,
 		ProjectID: &draft.ProjectID,
-		After:     audit.Fields{"kind": draft.Kind, "change": draft.Change, "publish_on": draft.PublishOn},
+		After:     audit_log.Fields{"kind": draft.Kind, "change": draft.Change, "publish_on": draft.PublishOn},
 	}
 }
 
@@ -83,7 +84,7 @@ func (o *Operations) DeleteProjectLegalDraft(ctx context.Context, projectID uuid
 	if err != nil {
 		return err
 	}
-	o.Audit.Observe(ctx, audit.Event{Action: models.AuditLegalDraftDeleted, ProjectID: &projectID, After: audit.Fields{"kind": kind}})
+	o.Audit.Observe(ctx, audit_log.Event{Action: models.AuditLegalDraftDeleted, ProjectID: &projectID, After: audit_log.Fields{"kind": kind}})
 	return nil
 }
 
@@ -99,7 +100,7 @@ func (o *Operations) ScheduleProjectLegalDraft(ctx context.Context, caller *mode
 	if err != nil || !day.After(time.Now()) {
 		return nil, errs.ErrInvalidLegalPublishDay
 	}
-	event := audit.Event{Action: models.AuditLegalDraftScheduled, ProjectID: &in.ProjectID, After: audit.Fields{"kind": in.Kind}}
+	event := audit_log.Event{Action: models.AuditLegalDraftScheduled, ProjectID: &in.ProjectID, After: audit_log.Fields{"kind": in.Kind}}
 	var scheduled *models.LegalDraft
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		now, err := o.lockVersions(ctx, in.Kind, &in.ProjectID)
@@ -194,17 +195,6 @@ func (o *Operations) dropPublishedDraft(ctx context.Context, doc *models.LegalDo
 	return o.DB.DeleteLegalDraft(ctx, db.DeleteLegalDraftParams{ProjectID: *doc.ProjectID, Kind: doc.Kind})
 }
 
-// SendTestEmailArgs is the job that sends one person what a document's
-// notice will look like. It names the draft: a queue message is too small
-// for its text. A nil project is the platform's embedded document.
-type SendTestEmailArgs struct {
-	ActorID   uuid.UUID                `json:"actor_id"`
-	ProjectID *uuid.UUID               `json:"project_id,omitempty"`
-	Document  models.LegalDocumentKind `json:"document"`
-}
-
-func (SendTestEmailArgs) Kind() string { return "legal_test_email.send" }
-
 // SendProjectLegalTestEmail sends the notice of the project's draft to the
 // caller, and to nobody else.
 func (o *Operations) SendProjectLegalTestEmail(ctx context.Context, caller *models.Identity, projectID uuid.UUID, kind models.LegalDocumentKind) error {
@@ -234,7 +224,7 @@ func (o *Operations) sendTestEmail(ctx context.Context, caller *models.Identity,
 	if !caller.InPerson() {
 		return errs.ErrHumanOnly
 	}
-	return o.Jobs.Enqueue(ctx, SendTestEmailArgs{ActorID: caller.Sub.ID, ProjectID: projectID, Document: kind})
+	return o.Queue.LegalTestEmailSend(ctx, models.LegalTestEmail{ActorID: caller.Sub.ID, ProjectID: projectID, Document: kind})
 }
 
 // TestDocument is the version a test email shows: the draft, or the

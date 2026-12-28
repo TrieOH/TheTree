@@ -11,16 +11,17 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/clientinfo"
+	"IdentityX/gen/jobs"
 	"IdentityX/internal/features/legal_documents"
-	"IdentityX/internal/jobs"
-	"IdentityX/internal/testseed"
+	erase "IdentityX/internal/jobs"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -30,6 +31,7 @@ import (
 type queue struct {
 	libjobs.DelayedEnqueuer
 
+	tb    testing.TB
 	mu    sync.Mutex
 	jobs  []libjobs.Job
 	delay time.Duration // of the last delayed job
@@ -38,7 +40,7 @@ type queue struct {
 
 func newQueue(t *testing.T) *queue {
 	t.Helper()
-	q := &queue{DelayedEnqueuer: mock.Mock[libjobs.DelayedEnqueuer](mock.NewMockController(t))}
+	q := &queue{tb: t, DelayedEnqueuer: mock.Mock[libjobs.DelayedEnqueuer](mock.NewMockController(t))}
 	answer := func(args []any) []any {
 		q.mu.Lock()
 		defer q.mu.Unlock()
@@ -56,24 +58,20 @@ func newQueue(t *testing.T) *queue {
 }
 
 // take empties the queue and returns the notices that were in it.
-func (q *queue) take() []legal_documents.SendNoticeArgs {
+func (q *queue) take() []models.LegalNoticeJob {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	var out []legal_documents.SendNoticeArgs
-	for _, job := range q.jobs {
-		if notice, ok := job.(legal_documents.SendNoticeArgs); ok {
-			out = append(out, notice)
-		}
-	}
+	out := testsetup.Args[models.LegalNoticeJob](q.tb, q.jobs, "legal_notice.send")
 	q.jobs = nil
 	return out
 }
 
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	ops     *legal_documents.Operations
 	queue   *queue
+	mail    *inbox
 	owner   *models.Actor // of the project; a platform account
 	user    *models.Actor // of the project
 	project *models.Project
@@ -88,7 +86,7 @@ func must(t *testing.T, what string, err error) {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{World: testseed.New(t), queue: newQueue(t)}
+	f := &fixture{World: testsetup.New(t), queue: newQueue(t), mail: newInbox(t)}
 	f.ops = f.newOps()
 	f.owner = f.Actor("owner@example.com")
 	f.project = f.newProject(f.owner, "acmelegal")
@@ -107,32 +105,30 @@ func (f *fixture) newProject(owner *models.Actor, slug string) *models.Project {
 // newOps is one instance of the API over the shared database.
 func (f *fixture) newOps() *legal_documents.Operations {
 	return legal_documents.New(legal_documents.Deps{
-		DB: f.DB, Authz: f.Authz, Hasher: testseed.Hasher, Audit: f.Audit, Jobs: f.queue,
+		DB: f.DB, Authz: f.Authz, Hasher: testsetup.Hasher, Audit: f.Audit, Queue: jobs.NewQueue(f.queue),
+		Email: f.mail, AppName: "IdentityX", AppURL: "https://idx.test",
 	})
 }
 
 // human is one of the project's users.
 func (f *fixture) human(address string) *models.Actor {
-	return f.Actor(address, testseed.InProject(f.project.ID))
+	return f.Actor(address, testsetup.InProject(f.project.ID))
 }
 
-// work runs a job as its carrier does.
-func (f *fixture) work(t *testing.T, d jobs.Deps, job libjobs.Job) error {
+// send runs the job of one notice as the queue does.
+func (f *fixture) send(t *testing.T, notice models.LegalNoticeJob) error {
 	t.Helper()
-	env, err := libjobs.Encode(t.Context(), job)
-	must(t, "encode "+job.Kind(), err)
-	d.DB, d.Audit, d.Hasher = f.DB, f.Audit, testseed.Hasher
-	return jobs.Registry(d).Dispatch(t.Context(), env)
+	return testsetup.Run(t, f.ops, "legal_notice.send", notice)
 }
 
 // as is ctx with the actor signed in.
 func as(ctx context.Context, actor *models.Actor) context.Context {
-	return models.WithIdentity(ctx, testseed.Caller(testseed.As(actor)))
+	return models.WithIdentity(ctx, testsetup.Caller(testsetup.As(actor)))
 }
 
 func (f *fixture) acceptAs(ctx context.Context, actor *models.Actor, version string) (*models.LegalAcceptance, error) {
 	ctx = as(ctx, actor)
-	return f.ops.AcceptProjectLegalDocument(ctx, testseed.Caller(ctx), f.project.ID, models.LegalTerms, version, nil)
+	return f.ops.AcceptProjectLegalDocument(ctx, testsetup.Caller(ctx), f.project.ID, models.LegalTerms, version, nil)
 }
 
 func (f *fixture) publish(t *testing.T, change models.LegalChange, content string) *models.LegalDocument {
@@ -147,7 +143,7 @@ func (f *fixture) tryPublish(ctx context.Context, change models.LegalChange, con
 	if err != nil {
 		return nil, err
 	}
-	return f.ops.PublishProjectLegalDocument(as(ctx, f.owner), testseed.Caller(as(ctx, f.owner)), models.PublishLegalDocumentInput{
+	return f.ops.PublishProjectLegalDocument(as(ctx, f.owner), testsetup.Caller(as(ctx, f.owner)), models.PublishLegalDocumentInput{
 		ProjectID: f.project.ID, Kind: models.LegalTerms, Change: change, Summary: "Changed.", Content: content, AffectedUsers: &affected,
 	})
 }
@@ -224,7 +220,7 @@ func TestPublishingRulesRealDB(t *testing.T) {
 	_, err = f.ops.GetPlatformLegalDocument(ctx, models.LegalTerms)
 	wantErr(t, "the platform's terms", err, database.ErrNotFound)
 
-	_, err = f.ops.PublishProjectLegalDocument(as(ctx, f.user), testseed.Caller(as(ctx, f.user)), models.PublishLegalDocumentInput{
+	_, err = f.ops.PublishProjectLegalDocument(as(ctx, f.user), testsetup.Caller(as(ctx, f.user)), models.PublishLegalDocumentInput{
 		ProjectID: f.project.ID, Kind: models.LegalTerms, Change: models.LegalMajor, Summary: "x", Content: "mine",
 	})
 	if err == nil {
@@ -257,7 +253,7 @@ func TestAcceptingIsRefusedRealDB(t *testing.T) {
 	}
 	_, err = f.acceptAs(ctx, f.owner, "2.1")
 	wantErr(t, "somebody from outside the project", err, errs.ErrActorNotInProject)
-	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, f.user), testseed.Caller(as(ctx, f.user)), models.LegalTerms, "1.0", nil)
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, f.user), testsetup.Caller(as(ctx, f.user)), models.LegalTerms, "1.0", nil)
 	wantErr(t, "a project user, on the platform's", err, errs.ErrActorNotInProject)
 	service := *f.user
 	service.Type = models.ServiceActorType
@@ -277,7 +273,7 @@ func TestAcceptanceRecordRealDB(t *testing.T) {
 	f.publish(t, models.LegalMajor, "two")
 	f.publish(t, models.LegalRevision, "two and a bit")
 	from := func(ip, agent string) context.Context {
-		return clientinfo.With(ctx, clientinfo.Info{IP: &ip, UserAgent: &agent})
+		return httpserver.WithClient(ctx, httpserver.Client{Peer: ip, UserAgent: agent})
 	}
 
 	// A stale revision of the current major is recorded as it was shown.
@@ -303,7 +299,7 @@ func TestAcceptanceRecordRealDB(t *testing.T) {
 	var ip, agent, emailHash string
 	must(t, "read record", f.Pool.QueryRow(ctx,
 		`SELECT count(*) OVER (), ip, user_agent, email_hash FROM legal_acceptances WHERE actor_id = $1`, f.user.ID).Scan(&rows, &ip, &agent, &emailHash))
-	if rows != 1 || ip != "203.0.113.7" || agent != "First/1.0" || emailHash != testseed.Hasher.Email("user@example.com") {
+	if rows != 1 || ip != "203.0.113.7" || agent != "First/1.0" || emailHash != testsetup.Hasher.Email("user@example.com") {
 		t.Errorf("got %d rows, %s, %s, %s", rows, ip, agent, emailHash)
 	}
 
@@ -332,7 +328,7 @@ func TestAcceptancesAreAppendOnlyRealDB(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	f.publish(t, models.LegalMajor, "one")
-	f.accept(t, clientinfo.With(ctx, clientinfo.Info{IP: new("203.0.113.7"), UserAgent: new("A")}), f.user, "1.0")
+	f.accept(t, httpserver.WithClient(ctx, httpserver.Client{Peer: "203.0.113.7", UserAgent: "A"}), f.user, "1.0")
 
 	refuse := func(sql string) {
 		t.Helper()
@@ -367,7 +363,7 @@ func (f *fixture) purge(t *testing.T, actor *models.Actor) {
 	must(t, "pause projects", f.DB.DeactivatePersonalProjectsByOwner(t.Context(), &actor.ID))
 	_, err := f.Pool.Exec(t.Context(), `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, actor.ID)
 	must(t, "backdate", err)
-	must(t, "purge", f.work(t, jobs.Deps{Jobs: f.NoQueue}, libjobs.New(jobs.PurgeDeactivatedActors, nil)))
+	must(t, "purge", testsetup.Run(t, erase.NewEraser(erase.Deps{DB: f.DB, Audit: f.Audit, Hasher: testsetup.Hasher, Queue: f.NoQueue}), "purge_deactivated_actors", nil))
 }
 
 type record struct {
@@ -390,7 +386,7 @@ func (f *fixture) record(t *testing.T, actorID uuid.UUID) *record {
 
 func TestAcceptancesOutliveTheAccountRealDB(t *testing.T) {
 	f := newFixture(t)
-	ctx := clientinfo.With(t.Context(), clientinfo.Info{IP: new("203.0.113.7"), UserAgent: new("Agent/1.0")})
+	ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "203.0.113.7", UserAgent: "Agent/1.0"})
 	doc := f.publish(t, models.LegalMajor, "one")
 	kept := f.human("kept@example.com")
 	f.accept(t, ctx, f.user, "1.0")
@@ -399,7 +395,7 @@ func TestAcceptancesOutliveTheAccountRealDB(t *testing.T) {
 	must(t, "change email", err)
 	f.purge(t, f.user)
 
-	hasher := testseed.Hasher
+	hasher := testsetup.Hasher
 	got := f.record(t, f.user.ID)
 	if got == nil || got.DeletedAt == nil || got.LastHash == nil || *got.LastHash != hasher.Email("renamed@example.com") || got.IP == nil {
 		t.Fatalf("the record must outlive the account, with a hash of its last email: %+v", got)
@@ -425,7 +421,7 @@ func TestAcceptancesOutliveTheAccountRealDB(t *testing.T) {
 
 func TestAcceptanceRetentionRealDB(t *testing.T) {
 	f := newFixture(t)
-	ctx := clientinfo.With(t.Context(), clientinfo.Info{IP: new("203.0.113.7"), UserAgent: new("Agent/1.0")})
+	ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "203.0.113.7", UserAgent: "Agent/1.0"})
 	doc := f.publish(t, models.LegalMajor, "one")
 
 	// Accounts deleted some time ago, and one that still exists however old
@@ -446,7 +442,7 @@ func TestAcceptanceRetentionRealDB(t *testing.T) {
 	overTen := seed(ago(10, 2))
 
 	for range 2 { // running it again changes nothing
-		must(t, "cleanup", f.work(t, jobs.Deps{}, libjobs.New(jobs.CleanupLegalAcceptances, nil)))
+		must(t, "cleanup", f.ops.ForgetOld(t.Context()))
 	}
 	for name, c := range map[string]struct {
 		id             uuid.UUID
@@ -532,7 +528,7 @@ func TestPlatformSyncRealDB(t *testing.T) {
 	// a major after the first.
 	purges := 0
 	for _, job := range f.queue.jobs {
-		if reflect.DeepEqual(job, libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.PlatformLegalDocument(models.LegalTerms)}})) {
+		if reflect.DeepEqual(job, httpcache.Purged(cachetags.PlatformLegalDocument(models.LegalTerms))) {
 			purges++
 		}
 	}
@@ -605,13 +601,13 @@ func TestAcceptingInALanguageRealDB(t *testing.T) {
 	reader := f.Actor("reader@example.com")
 	accept := func(what string, actor *models.Actor, language *models.LegalLanguage, want models.LegalLanguage, hash string) {
 		t.Helper()
-		got, err := f.ops.AcceptPlatformLegalDocument(as(ctx, actor), testseed.Caller(as(ctx, actor)), models.LegalProjectAgreement, "1.0", language)
+		got, err := f.ops.AcceptPlatformLegalDocument(as(ctx, actor), testsetup.Caller(as(ctx, actor)), models.LegalProjectAgreement, "1.0", language)
 		must(t, what, err)
 		if got.Language != want || got.ContentHash != hash {
 			t.Errorf("%s: %+v", what, got)
 		}
 	}
-	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, reader), testseed.Caller(as(ctx, reader)), models.LegalProjectAgreement, "1.0", new(models.LegalLanguage("fr")))
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, reader), testsetup.Caller(as(ctx, reader)), models.LegalProjectAgreement, "1.0", new(models.LegalLanguage("fr")))
 	wantErr(t, "a language it doesn't have", err, errs.ErrLegalLanguageUnavailable)
 	accept("read in English", reader, new(models.LegalEnglish), models.LegalEnglish, english)
 	accept("the first record stands", reader, nil, models.LegalEnglish, english)
@@ -632,6 +628,6 @@ func TestAcceptingInALanguageRealDB(t *testing.T) {
 
 	// The next version may not have the language.
 	f.syncAgreement(t, "2.0", "dois", "")
-	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, reader), testseed.Caller(as(ctx, reader)), models.LegalProjectAgreement, "2.0", new(models.LegalEnglish))
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, reader), testsetup.Caller(as(ctx, reader)), models.LegalProjectAgreement, "2.0", new(models.LegalEnglish))
 	wantErr(t, "a language it no longer has", err, errs.ErrLegalLanguageUnavailable)
 }

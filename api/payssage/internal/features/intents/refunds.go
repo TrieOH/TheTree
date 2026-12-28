@@ -4,18 +4,19 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"payssage/gen/db"
-	"payssage/gen/errs"
-	"payssage/internal/alerts"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/events"
-	"payssage/models"
 	"slices"
 	"time"
 	"uuid"
 
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/features/webhook_events"
+	"payssage/internal/rules/authz"
+	"payssage/models"
+
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -145,10 +146,10 @@ func (o *Operations) openRefund(ctx context.Context, intent *models.Intent, req 
 	return refund, err
 }
 
-func refunded(intent *models.Intent, refund *models.Refund) audit.Event {
-	return audit.Event{
+func refunded(intent *models.Intent, refund *models.Refund) audit_log.Event {
+	return audit_log.Event{
 		Action: models.AuditPaymentRefunded, WalletID: &intent.WalletID, Target: &intent.ID,
-		After: audit.Fields{"refund_id": refund.ID, "amount_cents": refund.AmountCents},
+		After: audit_log.Fields{"refund_id": refund.ID, "amount_cents": refund.AmountCents},
 	}
 }
 
@@ -226,9 +227,9 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 		return refund, nil
 	case unknownOutcome(cause):
 		if !errors.Is(cause, models.ErrRefundNotDone) {
-			alerts.Raise(ctx, alerts.ProviderDown, slog.String("provider", intent.Provider), telemetry.Err(cause))
+			models.AlertProviderDown.Raise(ctx, slog.String("provider", intent.Provider), telemetry.Err(cause))
 		}
-		enqueued := o.Jobs.EnqueueAfter(ctx, CheckRefundArgs{RefundID: refund.ID}, settledCheck)
+		enqueued := o.Queue.RefundCheck(ctx, models.RefundCheck{RefundID: refund.ID}, jobs.After(settledCheck))
 		if enqueued != nil {
 			telemetry.Log().ErrorContext(ctx, "refund check not queued", slog.String("refund_id", refund.ID.String()), telemetry.Err(enqueued))
 		}
@@ -241,7 +242,7 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 		if err != nil {
 			return models.WebhookEvent{}, err
 		}
-		return events.Refund(intent, refund), nil
+		return webhook_events.Refund(intent, refund), nil
 	})
 	if err != nil {
 		return nil, err
@@ -271,7 +272,7 @@ func (o *Operations) confirmRefund(ctx context.Context, intent *models.Intent, r
 		if err != nil {
 			return models.WebhookEvent{}, err
 		}
-		return events.Refund(intent, done), nil
+		return webhook_events.Refund(intent, done), nil
 	})
 	return done, err
 }
@@ -280,7 +281,7 @@ func (o *Operations) confirmRefund(ctx context.Context, intent *models.Intent, r
 // disputes, and tells the app what's new. Everything that reads a payment ends
 // here, so it doesn't matter who learns first.
 func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload []byte) (*models.Intent, error) {
-	var outbox events.Outbox
+	var outbox webhook_events.Outbox
 	updated, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Intent, error) {
 		_, err := o.save(ctx, intent) // locks the payment
 		if err != nil {
@@ -288,11 +289,11 @@ func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload 
 		}
 		err = o.recordRefunds(ctx, intent, &outbox)
 		if err != nil {
-			return nil, events.Internal("record refunds", err)
+			return nil, webhook_events.Internal("record refunds", err)
 		}
 		err = o.recordDispute(ctx, intent, &outbox)
 		if err != nil {
-			return nil, events.Internal("record dispute", err)
+			return nil, webhook_events.Internal("record dispute", err)
 		}
 		updated, err := o.DB.SumIntentRefunds(ctx, intent.ID)
 		if err != nil {
@@ -301,7 +302,7 @@ func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload 
 		if updated.TransactionID() == "" && updated.Status.Open() {
 			return updated, nil // nothing happened yet
 		}
-		return updated, o.Events.Save(ctx, &outbox, events.Payment(updated, payload))
+		return updated, o.Events.Save(ctx, &outbox, webhook_events.Payment(updated, payload))
 	})
 	if err != nil {
 		return nil, err
@@ -312,7 +313,7 @@ func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload 
 
 // recordRefunds matches the provider's refunds with ours. One we didn't ask
 // for was made on the provider's own site, and is recorded too.
-func (o *Operations) recordRefunds(ctx context.Context, intent *models.Intent, outbox *events.Outbox) error {
+func (o *Operations) recordRefunds(ctx context.Context, intent *models.Intent, outbox *webhook_events.Outbox) error {
 	if len(intent.ProviderRefunds) == 0 {
 		return nil
 	}
@@ -349,7 +350,7 @@ func (o *Operations) recordRefunds(ctx context.Context, intent *models.Intent, o
 			}
 		}
 		if err == nil {
-			err = o.Events.Save(ctx, outbox, events.Refund(intent, recorded))
+			err = o.Events.Save(ctx, outbox, webhook_events.Refund(intent, recorded))
 		}
 		if err != nil {
 			return err
@@ -358,14 +359,7 @@ func (o *Operations) recordRefunds(ctx context.Context, intent *models.Intent, o
 	return nil
 }
 
-// CheckRefundArgs asks again about a refund nobody knows the end of.
-type CheckRefundArgs struct {
-	RefundID uuid.UUID `json:"refund_id"`
-}
-
-func (CheckRefundArgs) Kind() string { return "refund.check" }
-
-func (o *Operations) CheckRefund(ctx context.Context, args CheckRefundArgs) error {
+func (o *Operations) CheckRefund(ctx context.Context, args models.RefundCheck) error {
 	refund, err := o.DB.GetRefund(ctx, args.RefundID)
 	if errors.Is(err, database.ErrNotFound) {
 		return nil
@@ -385,7 +379,7 @@ func (o *Operations) CheckRefund(ctx context.Context, args CheckRefundArgs) erro
 func (o *Operations) sweepRefunds(ctx context.Context) error {
 	stale, err := o.DB.ListStalePendingRefunds(ctx, db.ListStalePendingRefundsParams{Before: time.Now().Add(-time.Hour), MaxRows: sweepBatch})
 	for _, id := range stale {
-		err = errors.Join(err, o.Jobs.Enqueue(ctx, CheckRefundArgs{RefundID: id}))
+		err = errors.Join(err, o.Queue.RefundCheck(ctx, models.RefundCheck{RefundID: id}))
 	}
 	return err
 }

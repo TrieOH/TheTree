@@ -9,8 +9,7 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -41,21 +40,21 @@ func seedOrg(t *testing.T, queries *db.DB, ownerID uuid.UUID, name, slug string,
 	return org
 }
 
-func testOps(w *testseed.World) *profiles.Operations {
-	return profiles.New(profiles.Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz})
+func testOps(w *testsetup.World) *profiles.Operations {
+	return profiles.New(profiles.Deps{DB: w.DB, Authz: w.Authz})
 }
 
 func newProfilesFixture(t *testing.T) (*db.DB, *profiles.Operations) {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ops := testOps(w)
 	return w.DB, ops
 }
 
 // orgProfile is an organization's profile as the database has it.
-func orgProfile(w *testseed.World, orgID uuid.UUID) (profile string, version int, outdated bool) {
+func orgProfile(w *testsetup.World, orgID uuid.UUID) (profile string, version int, outdated bool) {
 	of := func(column string) string { return "SELECT " + column + " FROM profiles WHERE organization_id = $1" }
-	return testseed.Read[string](w, of("profile::text"), orgID), testseed.Read[int](w, of("schema_version"), orgID), testseed.Read[bool](w, of("outdated"), orgID)
+	return testsetup.Read[string](w, of("profile::text"), orgID), testsetup.Read[int](w, of("schema_version"), orgID), testsetup.Read[bool](w, of("outdated"), orgID)
 }
 
 // syncOrgSchema does what startup does with the organization schema.
@@ -75,7 +74,7 @@ func syncOrgSchema(ctx context.Context, queries *db.DB, ops *profiles.Operations
 
 func TestSyncOrganizationSchemaAndAutoMigrationRealDB(t *testing.T) {
 	ctx := context.Background()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	r := w.DB
 	ops := testOps(w)
 
@@ -130,7 +129,7 @@ func TestSyncOrganizationSchemaAndAutoMigrationRealDB(t *testing.T) {
 	})
 }
 
-func assertSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, orgPruneID, orgValidID uuid.UUID) {
+func assertSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *testsetup.World, ops *profiles.Operations, orgPruneID, orgValidID uuid.UUID) {
 	t.Helper()
 	v2Schema := json.RawMessage(`{
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -160,7 +159,7 @@ func assertSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *testseed.W
 	}
 }
 
-func assertSyncV3FlagsOutdated(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, orgValidID uuid.UUID) {
+func assertSyncV3FlagsOutdated(ctx context.Context, t *testing.T, w *testsetup.World, ops *profiles.Operations, orgValidID uuid.UUID) {
 	t.Helper()
 	v3Schema := json.RawMessage(`{
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -199,7 +198,7 @@ func syncPlatformSchema(ctx context.Context, queries *db.DB, ops *profiles.Opera
 
 func TestSyncPlatformProfileSchemaAndAutoMigrationRealDB(t *testing.T) {
 	ctx := context.Background()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	r := w.DB
 	ops := testOps(w)
 
@@ -241,7 +240,7 @@ func TestSyncPlatformProfileSchemaAndAutoMigrationRealDB(t *testing.T) {
 	})
 }
 
-func assertPlatformSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, actorPruneID, actorValidID uuid.UUID) {
+func assertPlatformSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *testsetup.World, ops *profiles.Operations, actorPruneID, actorValidID uuid.UUID) {
 	t.Helper()
 	v2Schema := json.RawMessage(`{
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -271,7 +270,7 @@ func assertPlatformSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *te
 	}
 }
 
-func assertPlatformSyncV3FlagsOutdated(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, actorValidID uuid.UUID) {
+func assertPlatformSyncV3FlagsOutdated(ctx context.Context, t *testing.T, w *testsetup.World, ops *profiles.Operations, actorValidID uuid.UUID) {
 	t.Helper()
 	v3Schema := json.RawMessage(`{
 		"$schema": "https://json-schema.org/draft/2020-12/schema",

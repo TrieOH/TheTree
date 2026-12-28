@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/MintzyG/problematic v1.1.0
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.3.0
-	github.com/TrieOH/ts/kit v0.15.0
+	github.com/TrieOH/ts/kit v0.16.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oapi-codegen/runtime v1.10.0
@@ -50,6 +50,7 @@ require (
 	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260802145828-341c2f0c90b5 // indirect
 	github.com/magiconair/properties v1.18.12 // indirect
+	github.com/maypok86/otter/v2 v2.4.0 // indirect
 	github.com/mfridman/interpolate v0.2.0 // indirect
 	github.com/moby/docker-image-spec v1.3.1 // indirect
 	github.com/moby/go-archive v0.3.3 // indirect

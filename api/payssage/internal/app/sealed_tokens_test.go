@@ -5,10 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-
-	"payssage/internal/features/sellers"
 	"payssage/models"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 func (w *world) storedTokens(seller string) (stored string) {
@@ -39,7 +38,7 @@ func TestSellerTokens_AreEncrypted(t *testing.T) {
 	}
 	w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 
-	_ = w.jobs.Enqueue(t.Context(), libjobs.New(sellers.SealJob, nil))
+	_ = w.jobs.Enqueue(t.Context(), libjobs.New("sellers.seal", nil))
 	w.jobs.run(t)
 	if got := w.storedTokens(s.seller); strings.Contains(got, "access_token") {
 		t.Fatalf("still in the open after the job: %s", got)

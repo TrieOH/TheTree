@@ -8,14 +8,14 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/apikeys"
 )
 
 var testSecret = []byte("test-hmac-secret")
 
-func opsOn(w *testseed.World) *Operations {
+func opsOn(w *testsetup.World) *Operations {
 	return New(Deps{HmacSecret: testSecret, DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 }
 
@@ -33,15 +33,15 @@ func expiring(at time.Time) func(*db.CreateApiKeyParams) {
 }
 
 // machine is a machine actor of a new project.
-func machine(w *testseed.World) *models.Actor {
+func machine(w *testsetup.World) *models.Actor {
 	project := w.AProject("acme")
-	return w.Actor("svc@acme.example", testseed.InProject(project.ID), testseed.OfType(models.MachineActorType))
+	return w.Actor("svc@acme.example", testsetup.InProject(project.ID), testsetup.OfType(models.MachineActorType))
 }
 
 func TestAuthenticateLookupDBErrorPropagates(t *testing.T) {
 	dbErr := errors.New("column project_id does not exist")
 
-	_, err := opsOn(testseed.Broken(t, dbErr)).Authenticate(context.Background(), generate(t, testSecret).Raw)
+	_, err := opsOn(testsetup.Broken(t, dbErr)).Authenticate(context.Background(), generate(t, testSecret).Raw)
 	if !errors.Is(err, dbErr) {
 		t.Fatalf("want db error %v, got %v", dbErr, err)
 	}
@@ -51,9 +51,9 @@ func TestAuthenticateLookupDBErrorPropagates(t *testing.T) {
 }
 
 func TestKeyProject(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	inProject, other, platform := machine(w), w.AProject("other"), w.Actor("human@trieoh.com")
-	user := w.Actor("user@acme.example", testseed.InProject(*inProject.ProjectID))
+	user := w.Actor("user@acme.example", testsetup.InProject(*inProject.ProjectID))
 	cases := []struct {
 		name  string
 		actor *models.Actor

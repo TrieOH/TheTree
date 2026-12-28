@@ -5,15 +5,13 @@ import (
 	"fmt"
 	"uuid"
 
-	"univents/internal/config"
-
 	payssage "sdk/payssage"
 )
 
 // SetupPayssage builds the platform-authenticated Payssage client.
 // PAYSSAGE_URL is server-to-server only; provider OAuth callbacks go directly
 // to Payssage.
-func SetupPayssage(cfg config.Config) *payssage.Client {
+func SetupPayssage(cfg Config) *payssage.Client {
 	return payssage.New(payssage.Config{
 		BaseURL: cfg.PayssageURL,
 		APIKey:  cfg.PayssageAPIKey,

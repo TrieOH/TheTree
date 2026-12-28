@@ -12,10 +12,9 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/emails"
-	"IdentityX/internal/jobs"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
@@ -73,18 +72,12 @@ func (f *unifiedFixture) tryRegister(t *testing.T, email string) *httptest.Respo
 }
 
 // verificationMail is the emails to owners queued since the last call.
-func (f *unifiedFixture) verificationMail(t *testing.T) []emails.SendVerificationEmailArgs {
+func (f *unifiedFixture) verificationMail(t *testing.T) []models.VerificationEmail {
 	t.Helper()
-	var out []emails.SendVerificationEmailArgs
-	for _, job := range f.Jobs.Take() {
-		if m, ok := job.(emails.SendVerificationEmailArgs); ok {
-			out = append(out, m)
-		}
-	}
-	return out
+	return testsetup.Args[models.VerificationEmail](t, f.Jobs.Take(), "verification_email.send")
 }
 
-func (f *unifiedFixture) wantNotice(t *testing.T, notice models.VerificationNotice, to string) emails.SendVerificationEmailArgs {
+func (f *unifiedFixture) wantNotice(t *testing.T, notice models.VerificationNotice, to string) models.VerificationEmail {
 	t.Helper()
 	sent := f.verificationMail(t)
 	if len(sent) != 1 || sent[0].Notice != notice || sent[0].ToEmail != to {
@@ -117,7 +110,7 @@ func (f *unifiedFixture) checklist(t *testing.T, token string) (models.ProjectVe
 
 func (f *unifiedFixture) runDaily(t *testing.T) {
 	t.Helper()
-	mustNoErrApp(t, "daily", f.runJob(t, jobs.CheckVerifications))
+	mustNoErrApp(t, "daily", f.runJob(t, "verifications.check"))
 }
 
 func (f *unifiedFixture) inApp(t *testing.T, actorID uuid.UUID, kind string) int {
@@ -487,13 +480,11 @@ func TestPublishingVerifiesRealDB(t *testing.T) {
 func (f *unifiedFixture) confirmationToken(t *testing.T, to string) string {
 	t.Helper()
 	token := ""
-	for _, job := range f.Jobs.Take() {
-		if m, ok := job.(emails.SendSupportEmailConfirmationArgs); ok {
-			if m.ToEmail != to || m.BaseURL != "https://idx.test" || m.ExpiryHours != 48 {
-				t.Fatalf("sent %+v", m)
-			}
-			token = m.Token
+	for _, m := range testsetup.Args[models.SupportEmailConfirmation](t, f.Jobs.Take(), "support_email_confirmation.send") {
+		if m.ToEmail != to || m.BaseURL != "https://idx.test" || m.ExpiryHours != 48 {
+			t.Fatalf("sent %+v", m)
 		}
+		token = m.Token
 	}
 	return token
 }

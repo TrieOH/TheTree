@@ -4,11 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-
-	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/fakes/script"
-	"payssage/internal/features/intents"
+	"payssage/internal/providers/fakes/mercadopago"
+	"payssage/internal/providers/fakes/script"
 	"payssage/models"
 )
 
@@ -58,14 +55,14 @@ func TestRecovery_LostCheck(t *testing.T) {
 	w.outcome(intent, mercadopago.Approved)
 	w.lose()
 	w.jobs.queue = nil
-	w.runJob(libjobs.New(intents.SweepJob, nil))
+	w.runJob("payment.sweep", nil)
 	wantEvents(t, w) // not overdue yet
 
 	_, err := w.pool.Exec(t.Context(), `UPDATE intents SET check_at = now() - interval '1 hour'`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.runJob(libjobs.New(intents.SweepJob, nil))
+	w.runJob("payment.sweep", nil)
 	wantEvents(t, w, "payment.succeeded")
 }
 

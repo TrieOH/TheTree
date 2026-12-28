@@ -7,16 +7,14 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/setup"
+	"IdentityX/internal/features/authn"
 
-	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 )
 
 // guards are the middlewares IdentityX adds to the chains the spec makes, in
 // order: the setup guard goes ahead of authentication, the others after it.
-func guards(st *setup.State, queries *db.DB, legal legalChecker, auths httpserver.Authenticators) []httpserver.Guard {
+func guards(st *authn.State, queries *db.DB, legal legalChecker, auths httpserver.Authenticators) []httpserver.Guard {
 	return []httpserver.Guard{
 		{
 			Name:   "setup guard",
@@ -78,7 +76,7 @@ func guards(st *setup.State, queries *db.DB, legal legalChecker, auths httpserve
 }
 
 // setupGuard refuses every request until setup has completed.
-func setupGuard(st *setup.State) func(http.Handler) http.Handler {
+func setupGuard(st *authn.State) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			done, err := st.Check(r.Context())
@@ -97,14 +95,11 @@ func setupGuard(st *setup.State) func(http.Handler) http.Handler {
 
 // optionalAuth authenticates when valid credentials are present and silently
 // falls back to anonymous otherwise. X-API-Key takes precedence over Bearer
-// (an invalid API key does not fall back to Bearer). It also lets the
-// operation keep a private view out of the shared edge cache.
+// (an invalid API key does not fall back to Bearer).
 func optionalAuth(auths httpserver.Authenticators) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := cachetags.WithNoStore(r.Context(), func() {
-				w.Header().Set("Cache-Control", httpcache.Private)
-			})
+			ctx := r.Context()
 			if key := r.Header.Get("X-API-Key"); key != "" && auths.APIKey != nil {
 				authed, err := auths.APIKey(ctx, key)
 				if err == nil {

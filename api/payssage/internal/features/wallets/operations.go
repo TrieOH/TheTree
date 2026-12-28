@@ -3,22 +3,23 @@ package wallets
 import (
 	"context"
 	"errors"
+	"uuid"
+
 	"payssage/gen/db"
 	"payssage/gen/errs"
-	"payssage/internal/apps"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/providers"
+	"payssage/internal/rules/authz"
 	"payssage/models"
-	"uuid"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
 	DB       *db.DB
-	Apps     *apps.Apps
+	Apps     *providers.Apps
 	Authz    *authz.Service
-	Audit    *audit.Log
+	Audit    *audit_log.Log
 	Accounts interface {
 		Returned(ctx context.Context, actorID uuid.UUID) error
 	}
@@ -42,7 +43,7 @@ func (o *Operations) CreateWallet(ctx context.Context, caller *idx.Identity, pay
 		ownerID = org.OwnerID
 	}
 
-	event := audit.Event{Action: models.AuditWalletCreated, OrganizationID: payload.OrganizationID, After: audit.Fields{"name": payload.Name}}
+	event := audit_log.Event{Action: models.AuditWalletCreated, OrganizationID: payload.OrganizationID, After: audit_log.Fields{"name": payload.Name}}
 	var created *models.Wallet
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateWallet(ctx, db.CreateWalletParams{OwnerID: ownerID, OrganizationID: payload.OrganizationID, Name: payload.Name})
@@ -105,9 +106,9 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 		return err
 	}
 
-	event := audit.Event{
+	event := audit_log.Event{
 		Action: models.AuditWalletSandbox, WalletID: &wallet.ID, Target: &wallet.ID,
-		Before: audit.Fields{"sandbox": wallet.Sandbox}, After: audit.Fields{"sandbox": payload.Sandbox},
+		Before: audit_log.Fields{"sandbox": wallet.Sandbox}, After: audit_log.Fields{"sandbox": payload.Sandbox},
 	}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		return o.DB.SetWalletSandboxState(ctx, db.SetWalletSandboxStateParams{ID: wallet.ID, Sandbox: payload.Sandbox})
@@ -166,7 +167,7 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 			return nil, errs.ErrFeeNeedsCollector
 		}
 	}
-	event := audit.Event{Action: models.AuditWalletSettings, WalletID: &before.ID, Target: &before.ID, Before: settingsOf(before)}
+	event := audit_log.Event{Action: models.AuditWalletSettings, WalletID: &before.ID, Target: &before.ID, Before: settingsOf(before)}
 	var after *models.Wallet
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		after, err = o.DB.UpdateWalletSettings(ctx, db.UpdateWalletSettingsParams{
@@ -182,8 +183,8 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 	return after, err
 }
 
-func settingsOf(w *models.Wallet) audit.Fields {
-	return audit.Fields{
+func settingsOf(w *models.Wallet) audit_log.Fields {
+	return audit_log.Fields{
 		"name": w.Name, "fee_bps": w.FeeBps, "refunds_allowed": w.RefundsAllowed, "donations_allowed": w.DonationsAllowed,
 		"notify": w.Notify, "card_attempt_limit": w.CardAttemptLimit, "default_deadline_minutes": w.DefaultDeadlineMinutes,
 	}

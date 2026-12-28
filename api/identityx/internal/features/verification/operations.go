@@ -16,29 +16,28 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/emails"
-	"IdentityX/internal/plaintext"
-	"IdentityX/internal/tokens"
+	"IdentityX/gen/jobs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/sessions"
+	"IdentityX/internal/rules/authz"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
-	"github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 type Deps struct {
 	DB           *db.DB
-	ActionTokens *tokens.ActionTokenManager
+	ActionTokens *sessions.ActionTokenManager
 	Authz        *authz.Service
-	Audit        *audit.Log
-	Jobs         jobs.Enqueuer
+	Audit        *audit_log.Log
+	Queue        *jobs.Queue
 	AppName      string
 	// AppURL is where the link that confirms a support email leads.
 	AppURL string
@@ -105,13 +104,41 @@ func (o *Operations) state(ctx context.Context, projectID uuid.UUID) (models.Ver
 
 // ── the limit ─────────────────────────────────────────────────────────────
 
-// TakePlace lets one more person sign up to the project, or answers
+// Place is one more person in a project, once Take gave it.
+type Place struct {
+	o         *Operations
+	projectID uuid.UUID
+	warn      bool
+}
+
+// Taken is called once the account committed. It warns the project's owner
+// when there are few places left.
+func (p Place) Taken(ctx context.Context) {
+	if p.warn {
+		p.o.Refresh(ctx, p.projectID)
+	}
+}
+
+// Take refuses one more person in a project that isn't verified and is full.
+// Every way to create a person's account calls it, in the transaction that
+// creates it and before anything there that tells whether the email is free: a
+// full project answers everybody the same. A nil project is the platform, which
+// has no limit, and nil operations have none either, in unit tests.
+func (o *Operations) Take(ctx context.Context, projectID *uuid.UUID) (Place, error) {
+	if o == nil || projectID == nil {
+		return Place{}, nil
+	}
+	warn, err := o.takePlace(ctx, *projectID)
+	return Place{o: o, projectID: *projectID, warn: warn}, err
+}
+
+// takePlace lets one more person sign up to the project, or answers
 // errs.ErrSignUpsClosed. Call it in the transaction that creates the account:
 // the place is held until that ends. warn asks for a Refresh once it
 // committed, since the owner has to hear that the project is filling up.
 //
 // A verified project, or one in its grace, costs one query and no lock.
-func (o *Operations) TakePlace(ctx context.Context, projectID uuid.UUID) (warn bool, err error) {
+func (o *Operations) takePlace(ctx context.Context, projectID uuid.UUID) (warn bool, err error) {
 	exempt, err := o.DB.IsExemptFromUserLimit(ctx, projectID)
 	if err != nil || exempt {
 		return false, err
@@ -189,7 +216,7 @@ func (o *Operations) RefreshSince(ctx context.Context, projectID uuid.UUID, sinc
 	}
 	httpcache.Purge(ctx, cachetags.Directory)
 	// A caller outside a request has no response to carry that one.
-	err = o.Jobs.Enqueue(run, jobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.Directory}}))
+	err = o.Queue.Signal(run, httpcache.Purged(cachetags.Directory))
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "could not purge the directory after a project's verification changed",
 			slog.String("project_id", projectID.String()), telemetry.Err(err))
@@ -214,7 +241,7 @@ func (o *Operations) RunDaily(ctx context.Context) error {
 	}
 	if anyChanged {
 		// A job has no response to carry the purge.
-		failed = append(failed, o.Jobs.Enqueue(ctx, jobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.Directory}})))
+		failed = append(failed, o.Queue.Signal(ctx, httpcache.Purged(cachetags.Directory)))
 	}
 	return errors.Join(failed...)
 }
@@ -292,15 +319,15 @@ func (o *Operations) RefreshIn(ctx context.Context, projectID uuid.UUID, since *
 // record writes that the project became verified, or stopped being it. It's
 // the system's doing: what caused it has its own entry.
 func (o *Operations) record(ctx context.Context, standing *models.ProjectStanding, state *models.VerificationState) error {
-	event := audit.Event{Action: models.AuditProjectVerified, Target: &standing.ProjectID}
+	event := audit_log.Event{Action: models.AuditProjectVerified, Target: &standing.ProjectID}
 	if !state.Verified {
 		event.Action = models.AuditProjectVerificationLost
-		event.After = audit.Fields{"missing": joinRequirements(standing.Missing())}
+		event.After = audit_log.Fields{"missing": joinRequirements(standing.Missing())}
 		if state.InGrace(o.Now()) {
 			event.After["grace_ends_at"] = state.GraceEndsAt.UTC().Format(time.RFC3339)
 		}
 	}
-	return o.Audit.Record(audit.AsSystem(ctx), event)
+	return o.Audit.Record(audit_log.AsSystem(ctx), event)
 }
 
 func joinRequirements(list []models.ProjectRequirement) string {
@@ -345,7 +372,7 @@ func (o *Operations) tell(ctx context.Context, notice models.VerificationNotice,
 	if err != nil || to == nil {
 		return err
 	}
-	return o.Jobs.Enqueue(ctx, emails.SendVerificationEmailArgs{
+	return o.Queue.VerificationEmailSend(ctx, models.VerificationEmail{
 		Notice: notice, ToEmail: *to, Project: oneLine(standing.ProjectName), Missing: missing,
 		GraceEndsAt: graceEndsAt, Users: people, AppName: o.AppName,
 	})
@@ -378,7 +405,7 @@ func (o *Operations) SendSupportEmailConfirmation(ctx context.Context, caller *m
 	if err != nil {
 		return err
 	}
-	return o.Jobs.Enqueue(ctx, emails.SendSupportEmailConfirmationArgs{
+	return o.Queue.SupportEmailConfirmationSend(ctx, models.SupportEmailConfirmation{
 		ToEmail: *project.SupportEmail, Project: oneLine(project.Name), Token: token, BaseURL: o.AppURL,
 		ExpiryHours: int(ttl.Hours()), AppName: o.AppName,
 	})
@@ -404,7 +431,7 @@ func (o *Operations) ConfirmSupportEmail(ctx context.Context, token string) erro
 		if err != nil {
 			return err
 		}
-		return o.Audit.Record(ctx, audit.Event{Action: models.AuditProjectSupportEmailConfirmed, Target: &projectID})
+		return o.Audit.Record(ctx, audit_log.Event{Action: models.AuditProjectSupportEmailConfirmed, Target: &projectID})
 	})
 	if err != nil {
 		return err
@@ -436,12 +463,12 @@ func (o *Operations) SetDataProtectionContact(ctx context.Context, in models.Set
 	if err != nil {
 		return nil, err
 	}
-	name := oneLine(plaintext.Clean(in.Name))
-	email, ok := plaintext.EmailAddress(in.Email)
+	name := oneLine(types.Clean(in.Name))
+	email, ok := types.ParseEmail(in.Email)
 	if !ok || name == "" || utf8.RuneCountInString(name) > maxContactName {
 		return nil, errs.ErrInvalidDataProtectionContact
 	}
-	return o.changeContact(ctx, in.ProjectID, &models.DataProtectionContact{Name: name, Email: email})
+	return o.changeContact(ctx, in.ProjectID, &models.DataProtectionContact{Name: name, Email: string(email)})
 }
 
 // RemoveDataProtectionContact clears it.
@@ -455,7 +482,7 @@ func (o *Operations) RemoveDataProtectionContact(ctx context.Context, projectID 
 }
 
 func (o *Operations) changeContact(ctx context.Context, projectID uuid.UUID, contact *models.DataProtectionContact) (*models.Project, error) {
-	event := audit.Event{Action: models.AuditProjectDataProtectionContactRemoved, Target: &projectID}
+	event := audit_log.Event{Action: models.AuditProjectDataProtectionContactRemoved, Target: &projectID}
 	in := db.SetDataProtectionContactParams{ProjectID: projectID}
 	if contact != nil {
 		event.Action = models.AuditProjectDataProtectionContactSet

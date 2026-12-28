@@ -1,14 +1,14 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ A tenant webhook endpoint. `secret` is the HMAC key used to sign
@@ -36,10 +36,10 @@ func (e *WebhookEndpoint) Wants(eventType string) bool {
 
 // UpdateWebhookEndpointInput changes only what is set.
 type UpdateWebhookEndpointInput struct {
-	EndpointID uuid.UUID   `json:"-"`
-	Name       *string     `json:"name"   validate:"omitempty,min=1"`
-	URL        *values.URL `json:"url"`
-	Paused     *bool       `json:"paused"`
+	EndpointID uuid.UUID  `json:"-"`
+	Name       *string    `json:"name"   validate:"omitempty,min=1"`
+	URL        *types.URL `json:"url"`
+	Paused     *bool      `json:"paused"`
 	// @ The events to send, like `refund.failed`, or `payment.*` for a whole group.
 	// @ Left out or empty, all of them.
 	EventTypes *[]string `json:"event_types" validate:"omitempty,max=50,dive,max=100" example:"[\"payment.*\", \"refund.failed\"]"`
@@ -128,9 +128,9 @@ type UpdateDeliveryParams struct {
 
 // @ Request body for webhook endpoint creation.
 type CreateWebhookEndpointInput struct {
-	WalletID uuid.UUID  `json:"-"`
-	Name     string     `json:"name" validate:"required" example:"Payment events"`
-	URL      values.URL `json:"url"  validate:"required" example:"https://app.example.com/webhooks/payments"`
+	WalletID uuid.UUID `json:"-"`
+	Name     string    `json:"name" validate:"required" example:"Payment events"`
+	URL      types.URL `json:"url"  validate:"required" example:"https://app.example.com/webhooks/payments"`
 	// @ The events to send, like `refund.failed`, or `payment.*` for a whole group.
 	// @ Left out or empty, all of them.
 	EventTypes *[]string `json:"event_types" validate:"omitempty,max=50,dive,max=100"`

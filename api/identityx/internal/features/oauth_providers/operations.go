@@ -1,32 +1,32 @@
 package oauth_providers
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/accounts"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/sessiongate"
-	"IdentityX/internal/tokens"
-	"IdentityX/models"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/crypto"
-	"lib/oauth"
 	"log/slog"
 	"strings"
 	"time"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/sessions"
+	"IdentityX/internal/features/verification"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/rules/signin"
+	"IdentityX/models"
+	"lib/crypto"
+	"lib/oauth"
+
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/telemetry"
-
 	"golang.org/x/oauth2"
 	"resty.dev/v3"
 )
@@ -34,12 +34,15 @@ import (
 type Deps struct {
 	DB     *db.DB
 	Authz  *authz.Service
-	Tokens *tokens.Manager
-	// Gate refuses sign-ins and sign-ups to the banned, and to a closed
-	// project. Nil lets everybody through.
-	Gate          *sessiongate.Gate
-	Invitations   accounts.InvitationBackfiller
-	Audit         *audit.Log
+	Tokens *sessions.Manager
+	// Gate refuses sign-ins to the banned, and to a closed project, and SignIn
+	// sign-ups. Verification refuses one person too many in a project that
+	// isn't verified. Nil lets everybody through.
+	Gate          *sessions.Gate
+	SignIn        *signin.Rules
+	Verification  *verification.Operations
+	Invitations   sessions.InvitationBackfiller
+	Audit         *audit_log.Log
 	Client        *resty.Client
 	Meta          map[string]oauth.Provider
 	Vault         *crypto.Vault
@@ -92,10 +95,10 @@ func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state
 
 	// From here on it's a login attempt in a known scope, so it's recorded
 	// either way.
-	event := audit.Event{
+	event := audit_log.Event{
 		Action:    models.AuditUserLogin,
 		ProjectID: loginState.ProjectID,
-		After:     audit.Fields{"method": provider},
+		After:     audit_log.Fields{"method": provider},
 	}
 	actor, out, err := o.signIn(ctx, provider, code, loginState)
 	if actor != nil {
@@ -172,7 +175,7 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 			return existing, nil, err
 		}
 		// Somebody banned must not come in through another person's account.
-		err = o.Gate.CheckIdentity(ctx, loginState.ProjectID, fetched.provider, fetched.info.SubString(), nil)
+		err = o.SignIn.CheckIdentity(ctx, loginState.ProjectID, fetched.provider, fetched.info.SubString(), nil)
 		if err != nil {
 			return existing, nil, err
 		}
@@ -203,11 +206,11 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 // checkNewPerson refuses a sign-up to a closed project, or by somebody banned
 // from the scope.
 func (o *Operations) checkNewPerson(ctx context.Context, fetched *providerAccount, projectID *uuid.UUID) error {
-	err := o.Gate.CheckSignUp(ctx, projectID)
+	err := o.SignIn.CheckSignUp(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	return o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), &fetched.info.Email)
+	return o.SignIn.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), &fetched.info.Email)
 }
 
 // providerAccount is what a code exchange learned about the provider
@@ -282,9 +285,9 @@ func (o *Operations) fetchProviderAccount(ctx context.Context, provider string, 
 // linkToExistingAccount attaches a first-seen provider account to the
 // human account that already holds its email, so the caller signs in to
 // it. A deactivated account and its paused personal projects come back; the
-// caller checked that it still may (sessiongate.CheckSignIn).
+// caller checked that it still may (sessions.Gate).
 //
-// An account whose email was never verified is taken over (accounts.TakeOver),
+// An account whose email was never verified is taken over (sessions.TakeOver),
 // and every session it had ends (endedSessions true): the owner then sets a
 // fresh password through the password-setup gate. A verified account keeps
 // its password and sessions.
@@ -293,13 +296,13 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 	unverified := actor.VerifiedAt == nil
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		if reactivate {
-			err := accounts.Reactivate(ctx, o.DB, actor)
+			err := sessions.Reactivate(ctx, o.DB, actor)
 			if err != nil {
 				return err
 			}
 		}
 		if unverified {
-			err := accounts.TakeOver(ctx, o.DB, actor)
+			err := sessions.TakeOver(ctx, o.DB, actor)
 			if err != nil {
 				return err
 			}
@@ -317,24 +320,24 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 
 	o.Audit.Observe(ctx, identityEvent(models.AuditUserIdentityLinked, actor, account.provider))
 	if reactivate {
-		accounts.Reactivated(ctx, actor)
-		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
+		sessions.Reactivated(ctx, actor)
+		o.Audit.Observe(ctx, audit_log.ByUser(models.AuditUserReactivated, actor))
 	}
 	if unverified {
 		actor.PasswordHash = nil
 		actor.VerifiedAt = new(time.Now())
 		// Verification is what backfills a platform actor's pending
 		// invitations (as verify-email and an OAuth sign-up do).
-		accounts.Verified(ctx, o.Invitations, actor)
+		sessions.Verified(ctx, o.Invitations, actor)
 	}
 	return unverified, nil
 }
 
 // identityEvent is a provider linked to, or unlinked from, the actor's own
 // account.
-func identityEvent(action models.AuditAction, actor *models.Actor, provider string) audit.Event {
-	event := audit.ByUser(action, actor)
-	event.After = audit.Fields{"provider": provider}
+func identityEvent(action models.AuditAction, actor *models.Actor, provider string) audit_log.Event {
+	event := audit_log.ByUser(action, actor)
+	event.After = audit_log.Fields{"provider": provider}
 	return event
 }
 
@@ -403,15 +406,15 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 	return created, nil
 }
 
-func providerEvent(action models.AuditAction, row *models.ProjectOAuthProviders) audit.Event {
-	return audit.Event{Action: action, Target: &row.ID, ProjectID: &row.ProjectID}
+func providerEvent(action models.AuditAction, row *models.ProjectOAuthProviders) audit_log.Event {
+	return audit_log.Event{Action: action, Target: &row.ID, ProjectID: &row.ProjectID}
 }
 
 // providerFields is a provider's configuration as the audit log compares
 // it. The client secret isn't an allowed field, so an entry only says that
 // it changed.
-func providerFields(row *models.ProjectOAuthProviders) audit.Fields {
-	return audit.Fields{
+func providerFields(row *models.ProjectOAuthProviders) audit_log.Fields {
+	return audit_log.Fields{
 		"provider":      row.Provider,
 		"client_id":     row.ClientID,
 		"client_secret": row.EncryptedClientSecret,
@@ -432,7 +435,7 @@ func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uu
 	if err != nil {
 		return err
 	}
-	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	httpcache.Purge(ctx, cachetags.OAuthProviders(row.ProjectID))
 	event := providerEvent(models.AuditOAuthProviderDeleted, row)
 	event.Before = providerFields(row)
 	o.Audit.Observe(ctx, event)
@@ -555,7 +558,7 @@ func (o *Operations) setEnabled(ctx context.Context, id uuid.UUID, enabled bool)
 			action = models.AuditOAuthProviderEnabled
 		}
 		event := providerEvent(action, row)
-		event.After = audit.Fields{"provider": row.Provider}
+		event.After = audit_log.Fields{"provider": row.Provider}
 		o.Audit.Observe(ctx, event)
 	}
 	return row, nil
@@ -668,15 +671,15 @@ func (o *Operations) signInExisting(ctx context.Context, account *providerAccoun
 		err = o.updateTokens(ctx, account, projectID)
 	} else {
 		err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-			err := accounts.Reactivate(ctx, o.DB, actor)
+			err := sessions.Reactivate(ctx, o.DB, actor)
 			if err != nil {
 				return err
 			}
 			return o.updateTokens(ctx, account, projectID)
 		})
 		if err == nil {
-			accounts.Reactivated(ctx, actor)
-			o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
+			sessions.Reactivated(ctx, actor)
+			o.Audit.Observe(ctx, audit_log.ByUser(models.AuditUserReactivated, actor))
 		}
 	}
 	if err != nil {
@@ -692,10 +695,10 @@ func (o *Operations) signUp(ctx context.Context, account *providerAccount, proje
 	// The account and its external identity commit together: no
 	// half-registered actor.
 	var actor *models.Actor
-	var place sessiongate.Place
+	var place verification.Place
 	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
-		place, err = o.Gate.TakePlace(ctx, projectID)
+		place, err = o.Verification.Take(ctx, projectID)
 		if err != nil {
 			return err
 		}
@@ -715,11 +718,11 @@ func (o *Operations) signUp(ctx context.Context, account *providerAccount, proje
 	if err != nil {
 		return nil, err
 	}
-	event := audit.ByUser(models.AuditUserSignedUp, actor)
-	event.After = audit.Fields{"method": account.provider}
+	event := audit_log.ByUser(models.AuditUserSignedUp, actor)
+	event.After = audit_log.Fields{"method": account.provider}
 	o.Audit.Observe(ctx, event)
 	place.Taken(ctx)
-	accounts.Verified(ctx, o.Invitations, actor)
+	sessions.Verified(ctx, o.Invitations, actor)
 	return actor, nil
 }
 

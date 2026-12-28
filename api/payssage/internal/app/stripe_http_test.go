@@ -11,11 +11,8 @@ import (
 	"testing"
 	"time"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-
-	"payssage/internal/fakes/script"
-	"payssage/internal/fakes/stripe"
-	"payssage/internal/features/intents"
+	"payssage/internal/providers/fakes/script"
+	"payssage/internal/providers/fakes/stripe"
 	"payssage/models"
 )
 
@@ -310,7 +307,7 @@ func TestStripe_SellerWithoutBalance(t *testing.T) {
 	w.receive()
 	w.stripe.Fail(stripe.OpRefund, script.Failure{Status: http.StatusBadRequest, Message: "Insufficient balance"})
 	w.refund(intent, object{"idempotency_key": "1"}).problem(http.StatusBadRequest, "provider-rejected")
-	w.runJob(libjobs.New(intents.SweepJob, nil))
+	w.runJob("payment.sweep", nil)
 	wantEvents(t, w, "payment.succeeded", "refund.failed")
 }
 

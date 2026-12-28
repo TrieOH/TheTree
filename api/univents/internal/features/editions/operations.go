@@ -3,18 +3,18 @@ package editions
 import (
 	"context"
 	"log/slog"
-	"univents/gen/db"
-	"univents/gen/errs"
-	"univents/internal/authz"
-	"univents/internal/cachetags"
-	"univents/internal/features/badges"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/httpcache"
-	"github.com/TrieOH/ts/kit/telemetry"
+	"univents/gen/cachetags"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/features/badges"
+	"univents/internal/rules/authz"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {

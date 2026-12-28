@@ -7,7 +7,7 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -32,7 +32,7 @@ func (f *fixture) secret(id uuid.UUID, want string) *models.ProjectOAuthProvider
 	if stored.EncryptedClientSecret == want {
 		f.t.Fatal("secret must not be stored in plaintext")
 	}
-	decrypted, err := testseed.Vault.DecryptPrivateKey(stored.EncryptedClientSecret)
+	decrypted, err := testsetup.Vault.DecryptPrivateKey(stored.EncryptedClientSecret)
 	if err != nil {
 		f.t.Fatalf("decrypt stored secret: %v", err)
 	}

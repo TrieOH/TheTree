@@ -36,7 +36,7 @@ IdentityX has two secrets the other backends don't:
 
 Steps 3, 4 and 6 are covered in [Authorization](/services/identityx/docs/authorization).
 
-When something fails, the code returns a named error from `gen/errs`. `gen/problems` and `internal/app/errmap` turn it into its problem. For a named error, the problem's `detail` is the error's own message.
+When something fails, the code returns a named error from `gen/errs`. `gen/problems` and `internal/app/problems.go` turn it into its problem. For a named error, the problem's `detail` is the error's own message.
 
 ## Where things are
 
@@ -44,15 +44,11 @@ When something fails, the code returns a named error from `gen/errs`. `gen/probl
 | --- | --- |
 | `internal/app` | The wiring: `build.go` builds every part, `auth.go` and `auth_guard.go` add the checks above. |
 | `internal/features/<name>` | One folder per feature: `spec.yml` (its routes and problems), `operations.go`, and `handlers.go` for a handler that does more than translate. |
-| `internal/authz` | The access check and the `platform-only` scope. |
-| `internal/keys` | Signing keys: creating, rotating, retiring. |
-| `internal/tokens` | Access and refresh tokens, and the single-use tokens in emails. |
-| `internal/setup` | Whether the first setup is done. |
-| `internal/emails`, `internal/jobs` | Email content and the background jobs. |
-| `internal/cachetags` | Names for the profile reads cached at the edge. |
+| `internal/rules/<name>` | Whether something may happen: `authz` (access and the `platform-only` scope), `members` (joining, leaving and roles) and `signin` (who is banned, or in a closed project). A rule never changes anything. |
+| `internal/jobs` | Erasing deleted accounts, projects and organizations. Every other job is in its feature. |
 | `gen` | Generated code: the server and its handlers, the DB, the problems and the named errors. `just gen identityx` writes it. |
 | `models` | Shared types, and the few errors the spec can't declare. |
-| `internal/testseed` | For tests only: a database to start from, and helpers that add rows to it. |
+| `internal/testsetup` | For tests only: a database to start from, and helpers that add rows to it. |
 | `db/migrations`, `db/queries` | The schema and the SQL. |
 | `cloudflare` | The Worker in front of the container. |
 
@@ -60,12 +56,20 @@ When something fails, the code returns a named error from `gen/errs`. `gen/probl
 
 | Feature | What it does |
 | --- | --- |
-| `authn` | Setup, sign up, email verification, login, refresh, logout, password reset |
+| `authn` | Setup, sign up, email verification, login, password reset |
+| `sessions` | Access and refresh tokens, the single-use tokens in emails, refresh, logout and introspection |
+| `keys` | Signing keys: creating, rotating, retiring, and publishing them |
 | `oauth_providers` | Google and GitHub login, and each project's login providers |
-| `organizations` | Organizations, their members and their projects |
-| `projects` | Projects and their members |
+| `organizations` | Organizations and their projects |
+| `projects` | Projects |
+| `members` | The members of organizations and projects |
+| `domains` | A project's domain: proving it, and checking it again every day |
 | `actors` | Listing and creating a project's actors |
 | `api_keys` | Making, listing and revoking API keys, and checking a key on each request |
 | `profiles`, `profile_schemas` | Profiles, and the schema each project's profiles follow |
-| `email_templates` | A project's own versions of the auth emails |
-| `tos` | Terms of service and who accepted them |
+| `emails` | What every email says, sending them, and a project's own versions of the auth emails |
+| `legal_documents` | Terms, privacy policies and the project agreement: publishing them, and who accepted them |
+| `invitations`, `transfers` | Inviting somebody, and handing a project or an organization over |
+| `verification` | What a project needs before it can have any number of users |
+| `moderation`, `reports` | Bans and warnings, and what people report |
+| `audit_log`, `notifications` | Who did what, and what people are told in the app |

@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 type Project struct {
@@ -16,7 +16,7 @@ type Project struct {
 }
 
 type CreateProjectInput struct {
-	Slug values.Slug `json:"slug" validate:"required" example:"informd"`
+	Slug types.Slug `json:"slug" validate:"required" example:"informd"`
 }
 
 type Environment struct {
@@ -34,7 +34,7 @@ type Environment struct {
 func (e *Environment) Derive() { e.Role = RoleManage }
 
 type CreateEnvironmentInput struct {
-	Slug values.Slug `json:"slug" validate:"required" example:"prod"`
+	Slug types.Slug `json:"slug" validate:"required" example:"prod"`
 }
 
 type EnvironmentRef struct {

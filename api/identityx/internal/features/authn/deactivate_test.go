@@ -7,16 +7,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TrieOH/ts/kit/values"
-
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 func (f *fixture) deactivate(ctx context.Context, confirm *[]string) error {
-	return f.ops.PostDeactivate(ctx, testseed.Caller(ctx), confirm)
+	return f.ops.PostDeactivate(ctx, testsetup.Caller(ctx), confirm)
 }
 
 // assertDeactivated checks that actor is out: deactivated, and every session
@@ -36,7 +36,7 @@ func TestPostDeactivateBlockedWhenOwningActiveOrganization(t *testing.T) {
 	actor := f.Actor("actor@trieoh.com")
 	f.Org(actor, "acme")
 
-	err := f.deactivate(testseed.As(actor), nil)
+	err := f.deactivate(testsetup.As(actor), nil)
 	if !errors.Is(err, errs.ErrActorOwnsActiveOrganizations) {
 		t.Fatalf("got %v, want ErrActorOwnsActiveOrganizations", err)
 	}
@@ -69,8 +69,8 @@ func TestPostDeactivatePersonalProjectsConfirmation(t *testing.T) {
 				}
 			}
 
-			err := f.deactivate(testseed.As(actor), tc.provided)
-			active := testseed.Read[int](f.World, `SELECT count(*) FROM projects WHERE owner_id = $1 AND deactivated_at IS NULL`, actor.ID)
+			err := f.deactivate(testsetup.As(actor), tc.provided)
+			active := testsetup.Read[int](f.World, `SELECT count(*) FROM projects WHERE owner_id = $1 AND deactivated_at IS NULL`, actor.ID)
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("got %v, want %v", err, tc.wantErr)
@@ -95,9 +95,9 @@ func TestPostDeactivatePersonalProjectsConfirmation(t *testing.T) {
 // confirm.
 func TestPostDeactivateProjectActor(t *testing.T) {
 	f := newFixture(t)
-	actor := f.Actor("user@acme.com", testseed.InProject(f.AProject("acme").ID))
+	actor := f.Actor("user@acme.com", testsetup.InProject(f.AProject("acme").ID))
 
-	err := f.deactivate(testseed.As(actor), nil)
+	err := f.deactivate(testsetup.As(actor), nil)
 	if err != nil {
 		t.Fatalf("PostDeactivate: %v", err)
 	}
@@ -112,11 +112,11 @@ func TestPostLoginRejectsDeactivatedPastGraceWindow(t *testing.T) {
 	f.Exec(`UPDATE actors SET deactivated_at = $2 WHERE id = $1`, actor.ID, past)
 	f.Exec(`UPDATE projects SET deactivated_at = $2 WHERE id = $1`, project.ID, past)
 
-	_, err := f.ops.PostLogin(context.Background(), models.IDXLoginInput{Email: values.Email(*actor.Email), Password: testPassword})
+	_, err := f.ops.PostLogin(context.Background(), models.IDXLoginInput{Email: types.Email(*actor.Email), Password: testPassword})
 	if !errors.Is(err, errs.ErrInvalidCredentials) {
 		t.Fatalf("got %v, want ErrInvalidCredentials", err)
 	}
-	stillOut := testseed.Read[bool](f.World, `SELECT a.deactivated_at IS NOT NULL AND p.deactivated_at IS NOT NULL
+	stillOut := testsetup.Read[bool](f.World, `SELECT a.deactivated_at IS NOT NULL AND p.deactivated_at IS NOT NULL
 		FROM actors a, projects p WHERE a.id = $1 AND p.id = $2`, actor.ID, project.ID)
 	if !stillOut {
 		t.Fatal("a refused login brought the account back")

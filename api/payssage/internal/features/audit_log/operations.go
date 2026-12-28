@@ -2,12 +2,14 @@ package audit_log
 
 import (
 	"context"
-	"payssage/gen/db"
-	"payssage/internal/authz"
-	"payssage/models"
 	"uuid"
 
+	"payssage/gen/db"
+	"payssage/internal/rules/authz"
+	"payssage/models"
+
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/jobs"
 )
 
 type Deps struct {
@@ -18,6 +20,13 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+func (o *Operations) Jobs() jobs.List {
+	return jobs.List{jobs.Daily("audit.cleanup", o.ForgetOld)}
+}
+
+// ForgetOld deletes the entries past their time.
+func (o *Operations) ForgetOld(ctx context.Context) error { return o.DB.DeleteExpiredAuditEntries(ctx) }
 
 func (o *Operations) list(ctx context.Context, scope models.AuditScope, f models.AuditFilter) (*models.AuditEntryList, error) {
 	return models.NewPage(f.Limit, func(e *models.AuditEntry) uuid.UUID { return e.ID }, func(limit int) ([]models.AuditEntry, error) {

@@ -11,7 +11,7 @@ import (
 	"wspr/gen/db"
 	"wspr/gen/problems"
 	"wspr/internal/features/admin"
-	"wspr/internal/seal"
+	"wspr/internal/features/secrets"
 	"wspr/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -27,7 +27,7 @@ const (
 	adminPassword = "correct horse battery"
 )
 
-var testVault = seal.NewVault(bytes.Repeat([]byte{7}, 32))
+var testVault = secrets.NewVault(bytes.Repeat([]byte{7}, 32))
 
 // api is WSPR's real routes, auth and error answers over a test database.
 type api struct {

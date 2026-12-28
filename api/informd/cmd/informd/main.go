@@ -4,7 +4,6 @@ import (
 	spec "Informd"
 	"Informd/gen/problems"
 	"Informd/internal/app"
-	"Informd/internal/config"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/identityx"
@@ -14,7 +13,7 @@ import (
 )
 
 func main() {
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	errx.Exit(backend.Run(backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,

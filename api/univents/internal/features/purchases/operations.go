@@ -2,15 +2,21 @@ package purchases
 
 import (
 	"context"
+
 	"univents/gen/db"
-	"univents/internal/purchasing"
 	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/email"
 )
 
 type Deps struct {
-	DB *db.DB
+	DB    *db.DB
+	Email email.Sender
+	// Changes tells the open pages.
+	Changes database.Publisher
+	AppURL  string
 }
 
 type Operations struct{ Deps }
@@ -22,13 +28,13 @@ func (o *Operations) ListMyPurchases(ctx context.Context, caller *idx.Identity) 
 	if err != nil {
 		return nil, err
 	}
-	items, err := purchasing.Items(ctx, o.DB, list)
+	items, err := Items(ctx, o.DB, list)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]models.PurchaseView, 0, len(list))
 	for i := range list {
-		out = append(out, purchasing.View(&list[i], items[list[i].ID]))
+		out = append(out, View(&list[i], items[list[i].ID]))
 	}
 	return out, nil
 }

@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"IdentityX/gen/db"
-	"IdentityX/internal/audit"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/setup"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -36,8 +36,8 @@ type startup struct {
 
 // setupState starts from what the batch found, so the first request of a
 // platform that is set up doesn't ask again.
-func (s *startup) setupState(probe func(context.Context) (bool, error)) *setup.State {
-	st := setup.NewState(probe)
+func (s *startup) setupState(probe func(context.Context) (bool, error)) *authn.State {
+	st := authn.NewState(probe)
 	if s.setupDone {
 		st.MarkComplete()
 	}
@@ -45,7 +45,7 @@ func (s *startup) setupState(probe func(context.Context) (bool, error)) *setup.S
 }
 
 // recordSchemas records the embedded schemas this boot changed, if any.
-func (s *startup) recordSchemas(ctx context.Context, log *audit.Log) {
+func (s *startup) recordSchemas(ctx context.Context, log *audit_log.Log) {
 	for _, saved := range []*models.ProjectProfileSchema{&s.orgSchema, &s.platformSchema} {
 		var old *models.ProjectProfileSchema
 		for i := range s.schemasBefore {
@@ -53,7 +53,7 @@ func (s *startup) recordSchemas(ctx context.Context, log *audit.Log) {
 				old = &s.schemasBefore[i]
 			}
 		}
-		audit.ProfileSchemaSet(ctx, log, old, saved)
+		audit_log.ProfileSchemaSet(ctx, log, old, saved)
 	}
 }
 

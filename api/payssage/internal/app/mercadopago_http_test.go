@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"testing"
 
-	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/fakes/script"
+	"payssage/internal/providers/fakes/mercadopago"
+	"payssage/internal/providers/fakes/script"
 	"payssage/models"
 )
 

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"uuid"
 
-	"payssage/internal/authz"
 	"payssage/internal/features/wallet_keys"
+	"payssage/internal/rules/authz"
 
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/telemetry"

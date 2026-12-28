@@ -14,8 +14,7 @@ import (
 	"uuid"
 
 	store "univents/internal/features/store"
-	"univents/internal/notify"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -112,7 +111,7 @@ func (c *sseClient) readEvent(t *testing.T) (event, bool) {
 // replays a payload to the store the way LISTEN/NOTIFY would.
 func newStore(t *testing.T) (ops *store.Operations, fx fixture, fire func(payload string)) {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	fx = fixture{World: w, edition: w.Edition(w.Event())}
 	fx.ticket = w.Ticket(fx.edition, 1000, new(10))
 	fx.variant = w.Variant(fx.edition, 5000, nil)
@@ -131,7 +130,7 @@ func newStore(t *testing.T) (ops *store.Operations, fx fixture, fire func(payloa
 }
 
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	edition    *models.Edition
 	ticket     *models.TicketType
@@ -201,8 +200,8 @@ func TestSSEDeltaRecomputesStockFromDB(t *testing.T) {
 	// A purchase reserves 4 units → the relay re-reads and broadcasts the
 	// recomputed number (7-4=3), never a publisher-provided value.
 	fx.sell(4)
-	raw, _ := json.Marshal(notify.StockNotification{
-		Kind:      notify.KindStock,
+	raw, _ := json.Marshal(models.StockChange{
+		Kind:      models.ChangeStock,
 		EditionID: fx.edition.ID,
 		ItemIDs:   []uuid.UUID{fx.ticket.ID},
 	})

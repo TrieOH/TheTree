@@ -9,8 +9,8 @@ Every request to IdentityX passes three checks, in this order:
 | Check | Question | Where |
 | --- | --- | --- |
 | Authentication | Who is calling? | IdentityX's own token and API key checks, in `internal/app/auth.go` |
-| Scope | May this kind of caller use this route at all? | `x-scope` in the route's spec, checked by `internal/authz` |
-| Access check | May this caller act on this organization, project or platform? | The feature's operation, calling `internal/authz` |
+| Scope | May this kind of caller use this route at all? | `x-scope` in the route's spec, checked by `internal/rules/authz` |
+| Access check | May this caller act on this organization, project or platform? | The feature's operation, calling `internal/rules/authz` |
 
 The first two run before the handler. The access check runs inside the operation, because only the operation knows which project or organization the request is about.
 
@@ -79,10 +79,10 @@ post:
   x-scope: platform-only
 ```
 
-`requirePlatformClient` in `internal/authz` checks it: the caller must have no `project_id`. A project actor gets the `platform-only` problem, status 401.
+`requirePlatformClient` in `internal/rules/authz` checks it: the caller must have no `project_id`. A project actor gets the `platform-only` problem, status 401.
 
-`ScopeCheckers` in `internal/authz/authz.go` maps each `x-scope` value to its check. The boot fails if a route names a scope that isn't in the map. To add a scope, add the `x-scope` line to the spec and one entry to `ScopeCheckers`. [ADR-0005](/docs/decisions/adr-0005) explains why it works this way.
+`ScopeCheckers` in `internal/rules/authz/authz.go` maps each `x-scope` value to its check. The boot fails if a route names a scope that isn't in the map. To add a scope, add the `x-scope` line to the spec and one entry to `ScopeCheckers`. [ADR-0005](/docs/decisions/adr-0005) explains why it works this way.
 
 ## Tests
 
-`internal/authz/authz_test.go` has a test for each rule on this page, such as "a role set on the project wins over the organization role". Add a case there when you change a rule.
+`internal/rules/authz/authz_test.go` has a test for each rule on this page, such as "a role set on the project wins over the organization role". Add a case there when you change a rule.

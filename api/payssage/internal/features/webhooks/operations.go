@@ -5,8 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+
 	"payssage/gen/errs"
-	"payssage/internal/apps"
+	"payssage/internal/providers"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -16,7 +17,7 @@ import (
 type Deps struct {
 	Payments Settler
 	Sellers  SellerKeeper
-	Apps     *apps.Apps
+	Apps     *providers.Apps
 }
 
 // Settler saves what a provider said about a payment (intents.Operations).

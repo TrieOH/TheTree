@@ -1,13 +1,12 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"encoding/json"
 	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/patch"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ A purchasable product for an edition.
@@ -109,7 +108,7 @@ type PatchProductVariantInput struct {
 	Description patch.Field[string] `json:"description"`
 	Price       *Cents              `json:"price,omitempty"`
 	Stock       patch.Field[int]    `json:"stock"                 validate:"omitempty,min=0"`
-	GalleryURLs *[]values.Image     `json:"gallery_urls"` // nil keeps them
+	GalleryURLs *[]types.Image      `json:"gallery_urls"` // nil keeps them
 }
 
 // StoreStockItem represents an item's stock; a nil Stock means unlimited.

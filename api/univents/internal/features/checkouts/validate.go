@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"univents/gen/errs"
-	"univents/internal/accounts"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/values"
+	"univents/gen/errs"
+	"univents/models"
 
+	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/fielderr"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 func validatePayment(in models.CreateCheckoutRequest) error {
@@ -64,7 +64,7 @@ func validateLines(items []models.CheckoutItem) error {
 			if line.Attendee == nil {
 				return fielderr.On(errs.ErrTicketNeedsAttendee, field+".attendee", "required")
 			}
-			attendeeKey := "e:" + accounts.Email(string(line.Attendee.Email))
+			attendeeKey := "e:" + string(line.Attendee.Email.Normalize())
 			if line.Attendee.UserID != nil {
 				attendeeKey = "u:" + line.Attendee.UserID.String()
 			}
@@ -103,11 +103,11 @@ func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID
 			continue
 		}
 
-		email := accounts.Email(string(line.Attendee.Email))
+		email := string(line.Attendee.Email.Normalize())
 		if email == "" {
 			return fielderr.On(errs.ErrTicketNeedsAttendeeEmail, fmt.Sprintf("items[%d].attendee.email", i), "required")
 		}
-		line.Attendee.Email = values.Email(email)
+		line.Attendee.Email = types.Email(email)
 
 		if purchaserEmail == nil {
 			purchaserEmail, err = o.purchaserEmail(ctx, purchaserID)
@@ -142,11 +142,11 @@ func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID
 func (o *Operations) resolveByEmail(ctx context.Context, purchaserID uuid.UUID, i int, att *models.CheckoutAttendee) error {
 	actor, err := o.Accounts.GetByEmail(ctx, string(att.Email))
 	switch {
-	case err != nil && !errors.Is(err, accounts.ErrNotFound):
+	case err != nil && !errors.Is(err, identityx.ErrNoAccount):
 		return err
-	case errors.Is(err, accounts.ErrNotFound) && att.UserID != nil:
+	case errors.Is(err, identityx.ErrNoAccount) && att.UserID != nil:
 		return fielderr.On(errs.ErrAttendeeEmailUnknown, fmt.Sprintf("items[%d].attendee.email", i), string(att.Email))
-	case errors.Is(err, accounts.ErrNotFound):
+	case errors.Is(err, identityx.ErrNoAccount):
 	case actor.VerifiedAt == nil && actor.ID != purchaserID:
 		if att.UserID != nil && *att.UserID != actor.ID {
 			return fielderr.On(errs.ErrAttendeeUserMismatch, fmt.Sprintf("items[%d].attendee.user_id", i), att.UserID.String())
@@ -163,12 +163,12 @@ func (o *Operations) resolveByEmail(ctx context.Context, purchaserID uuid.UUID, 
 func (o *Operations) purchaserEmail(ctx context.Context, purchaserID uuid.UUID) (*string, error) {
 	actor, err := o.Accounts.GetByID(ctx, purchaserID)
 	switch {
-	case errors.Is(err, accounts.ErrNotFound):
+	case errors.Is(err, identityx.ErrNoAccount):
 		return new(""), nil
 	case err != nil:
 		return nil, err
 	case actor.Email == nil:
 		return new(""), nil
 	}
-	return new(accounts.Email(*actor.Email)), nil
+	return new(string(types.Email(*actor.Email).Normalize())), nil
 }

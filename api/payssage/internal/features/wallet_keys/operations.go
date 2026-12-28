@@ -2,14 +2,15 @@ package wallet_keys
 
 import (
 	"context"
-	"lib/apikeys"
 	"log/slog"
+	"uuid"
+
+	"lib/apikeys"
 	"payssage/gen/db"
 	"payssage/gen/errs"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/rules/authz"
 	"payssage/models"
-	"uuid"
 
 	"github.com/TrieOH/ts/kit/telemetry"
 )
@@ -17,7 +18,7 @@ import (
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
-	Audit *audit.Log
+	Audit *audit_log.Log
 	// Secret goes into every key's hash, so a copy of the database can't be
 	// used to test guesses.
 	Secret []byte
@@ -37,7 +38,7 @@ func (o *Operations) CreateWalletKey(ctx context.Context, walletID uuid.UUID, na
 		return nil, err
 	}
 	refunds := canRefund != nil && *canRefund
-	event := audit.Event{Action: models.AuditKeyCreated, WalletID: &walletID, After: audit.Fields{"name": name, "can_refund": refunds}}
+	event := audit_log.Event{Action: models.AuditKeyCreated, WalletID: &walletID, After: audit_log.Fields{"name": name, "can_refund": refunds}}
 	var key *models.WalletKey
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		key, err = o.DB.CreateWalletKey(ctx, db.CreateWalletKeyParams{
@@ -68,7 +69,7 @@ func (o *Operations) UpdateWalletKey(ctx context.Context, walletID, keyID uuid.U
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditKeyChanged, WalletID: &walletID, Target: &keyID, After: audit.Fields{"can_refund": canRefund}}
+	event := audit_log.Event{Action: models.AuditKeyChanged, WalletID: &walletID, Target: &keyID, After: audit_log.Fields{"can_refund": canRefund}}
 	var key *models.WalletKey
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		key, err = o.DB.SetWalletKeyRefunds(ctx, db.SetWalletKeyRefundsParams{WalletID: walletID, ID: keyID, CanRefund: canRefund})
@@ -82,7 +83,7 @@ func (o *Operations) RevokeWalletKey(ctx context.Context, walletID, keyID uuid.U
 	if err != nil {
 		return err
 	}
-	event := audit.Event{Action: models.AuditKeyRevoked, WalletID: &walletID, Target: &keyID}
+	event := audit_log.Event{Action: models.AuditKeyRevoked, WalletID: &walletID, Target: &keyID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		return o.DB.RevokeWalletKey(ctx, db.RevokeWalletKeyParams{WalletID: walletID, ID: keyID})
 	})

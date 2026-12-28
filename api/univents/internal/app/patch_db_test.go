@@ -6,15 +6,15 @@ import (
 	"reflect"
 	"testing"
 	"time"
-	"univents/gen/server"
 
 	"univents/gen/openapi"
+	"univents/gen/server"
 	"univents/internal/features/editions"
 	"univents/internal/features/events"
 	"univents/internal/features/products"
 	"univents/internal/features/programs"
 	"univents/internal/features/ticket_types"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
@@ -44,14 +44,14 @@ func instant(v any) any {
 // A PATCH keeps the fields it leaves out and clears those sent as
 // null, from the JSON body down to the row and back.
 func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	edition := w.Edition(event)
 	ticket := w.Ticket(edition, 0, nil)
 	variant := w.Variant(edition, 0, nil)
 	program := w.Program(edition, models.ProgramKindActivity)
 	occurrence := w.Occurrence(program, nil)
-	ctx := testseed.As(event.OwnerID)
+	ctx := testsetup.As(event.OwnerID)
 
 	srv := server.New(
 		nil, nil, nil,

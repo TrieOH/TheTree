@@ -8,10 +8,10 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 	"lib/crypto"
 )
@@ -21,7 +21,7 @@ import (
 // in the same transaction, belongs to the org's owner, and gets no
 // member rows, since org members reach it through their org role.
 func TestCreateOrgProjectRealDB(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 
 	ctx := context.Background()
 
@@ -33,7 +33,7 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 	ops := projects.New(projects.Deps{
-		Legal: testops.Legal(w), DB: w.DB, Transfers: testops.Transfers(w, testops.Legal(w)),
+		Members: ops.Members(w), Legal: ops.Legal(w), DB: w.DB, Transfers: ops.Transfers(w, ops.Legal(w)),
 		Keys:  keysMgr,
 		Authz: w.Authz, Audit: w.Audit,
 	})
@@ -65,7 +65,7 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 	})
 
 	slug := randLettersSlug()
-	created, err := ops.CreateProject(identCtx, testseed.Caller(identCtx), models.CreateProjectInput{
+	created, err := ops.CreateProject(identCtx, testsetup.Caller(identCtx), models.CreateProjectInput{
 		OrganizationID: &org.ID,
 		Name:           "Proj",
 		BrandSlug:      models.BrandSlug(slug),
@@ -96,11 +96,11 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 		t.Fatalf("org project got %d member rows, want none", len(rows))
 	}
 
-	listed, err := ops.ListProjects(identCtx, testseed.Caller(identCtx), &org.ID)
+	listed, err := ops.ListProjects(identCtx, testsetup.Caller(identCtx), &org.ID)
 	if err != nil || len(listed) != 1 || listed[0].ID != created.ID {
 		t.Fatalf("ListProjects(org) = %v, %v; want the new project", listed, err)
 	}
-	own, err := ops.ListProjects(identCtx, testseed.Caller(identCtx), nil)
+	own, err := ops.ListProjects(identCtx, testsetup.Caller(identCtx), nil)
 	if err != nil || len(own) != 0 {
 		t.Fatalf("ListProjects(nil) = %v, %v; want no personal projects", own, err)
 	}

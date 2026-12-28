@@ -10,7 +10,6 @@ import (
 	"wspr/db"
 	"wspr/gen/problems"
 	"wspr/internal/app"
-	"wspr/internal/config"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/postgres"
@@ -35,7 +34,7 @@ func main() {
 		}
 		return
 	}
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	errx.Exit(backend.Run(backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"Informd/gen/server"
 	"bytes"
 	"context"
 	"net/http"
@@ -13,12 +12,13 @@ import (
 	"Informd/gen/db"
 	"Informd/gen/openapi"
 	"Informd/gen/problems"
-	"Informd/internal/authz"
+	"Informd/gen/server"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/responses"
 	"Informd/internal/features/steps"
+	"Informd/internal/rules/authz"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"

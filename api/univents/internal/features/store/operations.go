@@ -14,11 +14,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"univents/gen/db"
-	"univents/internal/notify"
-	"univents/internal/purchasing"
-	"univents/models"
 	"uuid"
+
+	"univents/gen/db"
+	"univents/internal/features/purchases"
+	"univents/models"
 
 	"github.com/TrieOH/ts/kit/telemetry"
 )
@@ -55,7 +55,7 @@ func (o *Operations) ListEditionStoreStock(ctx context.Context, editionID uuid.U
 // stockOf is an edition's stock, as the storefront reads it and the SSE
 // stream sends it.
 func stockOf(ctx context.Context, queries *db.DB, editionID uuid.UUID) ([]models.StoreStockItem, error) {
-	availability, err := purchasing.Availability(ctx, queries, editionID)
+	availability, err := purchases.Availability(ctx, queries, editionID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func newRelayManager(queries *db.DB, notifier Notifier) *RelayManager {
 		notifier: notifier,
 		relays:   make(map[uuid.UUID]*Relay),
 	}
-	notifier.Subscribe(notify.Channel, func(payload string) {
+	notifier.Subscribe(models.ChangesChannel, func(payload string) {
 		go m.handleStock(payload)
 	})
 	return m
@@ -147,8 +147,8 @@ func (m *RelayManager) relayFor(editionID uuid.UUID) *Relay {
 }
 
 func (m *RelayManager) handleStock(payload string) {
-	kind, stock, _ := notify.Parse(payload)
-	if kind != notify.KindStock || stock == nil || len(stock.ItemIDs) == 0 {
+	stock, _ := models.ParseChange(payload)
+	if stock == nil || len(stock.ItemIDs) == 0 {
 		return
 	}
 
@@ -206,7 +206,7 @@ func (s *subscription) close() {
 }
 
 // broadcast re-queries availability for the notified item IDs and sends one stock event per item.
-func (r *Relay) broadcast(stock *notify.StockNotification) {
+func (r *Relay) broadcast(stock *models.StockChange) {
 	items, err := stockOf(context.Background(), r.db, r.editionID)
 	if err != nil {
 		telemetry.Log().ErrorContext(context.Background(), "store: relay availability read failed",

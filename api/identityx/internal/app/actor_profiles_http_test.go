@@ -11,14 +11,12 @@ import (
 	"uuid"
 
 	spec "IdentityX"
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
 	"IdentityX/gen/openapi"
 	"IdentityX/gen/problems"
-	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
@@ -42,12 +40,12 @@ type actorProfileHTTPFixture struct {
 	projService *models.Actor
 }
 
-func seedProfileHTTPActors(t *testing.T, w *testseed.World) (*actorProfileHTTPFixture, *profiles.Operations) {
+func seedProfileHTTPActors(t *testing.T, w *testsetup.World) (*actorProfileHTTPFixture, *profiles.Operations) {
 	t.Helper()
 	ctx, queries := context.Background(), w.DB
 
 	regProj := func(projectID uuid.UUID, email string) *models.Actor {
-		return w.Actor(email, testseed.InProject(projectID))
+		return w.Actor(email, testsetup.InProject(projectID))
 	}
 
 	f := &actorProfileHTTPFixture{
@@ -66,7 +64,7 @@ func seedProfileHTTPActors(t *testing.T, w *testseed.World) (*actorProfileHTTPFi
 	f.projPriv = regProj(f.proj.ID, "p1@app.com")
 	f.projPub = regProj(f.proj.ID, "p2@app.com")
 	f.projOther = regProj(f.proj.ID, "p3@app.com")
-	f.projService = w.Actor("svc@app.com", testseed.InProject(f.proj.ID), testseed.OfType(models.ServiceActorType))
+	f.projService = w.Actor("svc@app.com", testsetup.InProject(f.proj.ID), testsetup.OfType(models.ServiceActorType))
 
 	seeds := []struct {
 		id     uuid.UUID
@@ -89,21 +87,21 @@ func seedProfileHTTPActors(t *testing.T, w *testseed.World) (*actorProfileHTTPFi
 	}
 
 	ops := profiles.New(profiles.Deps{
-		DB: queries, Schemas: profileschemas.NewStore(queries), Authz: w.Authz,
+		DB: queries, Authz: w.Authz,
 	})
 	return f, ops
 }
 
 func newActorProfileHTTPFixture(t *testing.T) *actorProfileHTTPFixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	f, profOps := seedProfileHTTPActors(t, w)
 
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {
 		t.Fatalf("parse spec: %v", err)
 	}
-	httpserver.UseProblems(problems.Mapper(errmap.Problem), "https://api.identityx.trieoh.com/problems")
+	httpserver.UseProblems(problems.Mapper(Problem), "https://api.identityx.trieoh.com/problems")
 	httpserver.UseOperationProblems(specOps, false)
 
 	jwtUsers := map[string]models.Subject{

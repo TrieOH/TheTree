@@ -10,14 +10,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/TrieOH/ts/kit/values"
-
 	"lib/crypto"
 	"wspr/gen/db"
 	"wspr/gen/errs"
-	"wspr/internal/authz"
-	"wspr/internal/names"
+	"wspr/internal/rules/authz"
 	"wspr/models"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 const (
@@ -49,11 +48,11 @@ func (o *Operations) Create(ctx context.Context, handle, email, password string)
 	if !errors.Is(err, errs.ErrNoAdmin) {
 		return nil, err
 	}
-	err = names.CheckHandle(handle)
+	err = models.CheckHandle(handle)
 	if err != nil {
 		return nil, err
 	}
-	address, ok := values.ParseEmail(email)
+	address, ok := types.ParseEmail(email)
 	if !ok {
 		return nil, errs.ErrInvalidEmail
 	}
@@ -149,7 +148,7 @@ func hashToken(token string) []byte {
 }
 
 func CheckEmail(email string) error {
-	_, ok := values.ParseEmail(email)
+	_, ok := types.ParseEmail(email)
 	if !ok {
 		return errs.ErrInvalidEmail
 	}

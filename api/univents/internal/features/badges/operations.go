@@ -8,24 +8,31 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"univents/gen/db"
-	"univents/gen/errs"
-	"univents/internal/accounts"
-	"univents/internal/authz"
-	"univents/internal/cachetags"
-	"univents/internal/jobs"
-	"univents/models"
 	"uuid"
 
+	"univents/gen/cachetags"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/gen/jobs"
+	"univents/internal/rules/authz"
+	"univents/models"
+
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/httpcache"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
+// EmailSender delivers an email with a picture in it: the QR code.
+type EmailSender interface {
+	SendWithInlineImage(ctx context.Context, msg email.Message, images ...email.InlineImage) error
+}
+
 type Deps struct {
 	DB       *db.DB
-	Accounts accounts.Finder
-	Jobs     libjobs.DelayedEnqueuer
+	Accounts identityx.Accounts
+	Queue    *jobs.Queue
+	Email    EmailSender
 	Authz    *authz.Service
 	AppURL   string
 }
@@ -201,7 +208,7 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 	}
 
 	if emission.EmailSentAt == nil {
-		jobs.EnqueueBadgeEmail(ctx, o.Jobs, emission, reg)
+		o.queueEmail(ctx, emission, reg)
 	}
 	return emission, nil
 }
@@ -300,12 +307,12 @@ func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 			slog.String("user_id", userID.String()), telemetry.Err(err))
 		return
 	}
-	email := accounts.VerifiedEmail(actor)
-	if email == "" {
+	address := identityx.VerifiedEmail(actor)
+	if address == "" {
 		return
 	}
 
-	claimed, err := o.DB.ClaimAllByAttendeeEmail(ctx, db.ClaimAllByAttendeeEmailParams{AttendeeEmail: email, AttendeeUserID: &userID})
+	claimed, err := o.DB.ClaimAllByAttendeeEmail(ctx, db.ClaimAllByAttendeeEmailParams{AttendeeEmail: address, AttendeeUserID: &userID})
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "badge claim: gift claim failed",
 			slog.String("user_id", userID.String()), telemetry.Err(err))

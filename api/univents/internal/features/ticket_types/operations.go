@@ -2,10 +2,11 @@ package ticket_types
 
 import (
 	"context"
-	"univents/gen/db"
-	"univents/internal/authz"
-	"univents/models"
 	"uuid"
+
+	"univents/gen/db"
+	"univents/internal/rules/authz"
+	"univents/models"
 )
 
 type Deps struct {

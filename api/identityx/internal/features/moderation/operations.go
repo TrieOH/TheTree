@@ -1,6 +1,6 @@
 // Package moderation is the moderation feature: bans of projects and people,
 // and the warnings IdentityX gives a project (ADR-0033). What a ban stops is
-// decided elsewhere, by reading it: internal/sessiongate for sign-ins and
+// decided elsewhere, by reading it: internal/rules/signin for sign-ins and
 // sign-ups, the token check for sessions already out, and the views
 // blocked_projects and active_humans for the rest. Build wires it.
 package moderation
@@ -15,38 +15,34 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/emails"
-	"IdentityX/internal/features/api_keys"
+	"IdentityX/gen/jobs"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/members"
 	"IdentityX/internal/features/transfers"
-	"IdentityX/internal/keyedhash"
-	"IdentityX/internal/members"
-	"IdentityX/internal/plaintext"
+	"IdentityX/internal/rules/authz"
 	"IdentityX/models"
+	"lib/crypto"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 type Deps struct {
 	DB     *db.DB
 	Authz  *authz.Service
-	Hasher *keyedhash.Hasher
+	Hasher *crypto.Hasher
 	// Transfers and Invitations take back what a banned person offered.
 	Transfers   *transfers.Operations
 	Invitations *invitations.Operations
-	// APIKeys forgets the keys a ban stops.
-	APIKeys *api_keys.Operations
-	Audit   *audit.Log
-	Jobs    libjobs.Enqueuer
+	Audit       *audit_log.Log
+	Queue       *jobs.Queue
 	// AppName is what the platform is called in its emails.
 	AppName string
 	// ContactEmail is where people write to the platform.
@@ -83,7 +79,7 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditUserBanned, Target: &actorID, ProjectID: actor.ProjectID}
+	event := audit_log.Event{Action: models.AuditUserBanned, Target: &actorID, ProjectID: actor.ProjectID}
 	var ban *models.Ban
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
@@ -101,8 +97,7 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 	if err != nil {
 		return nil, err
 	}
-	o.APIKeys.Forget()
-	o.tellPerson(ctx, emails.AccountBanned, ban)
+	o.tellPerson(ctx, models.AccountBanned, ban)
 	return ban, nil
 }
 
@@ -122,7 +117,7 @@ func (o *Operations) BanProjectUser(ctx context.Context, caller *models.Identity
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditUserBanned, Target: &actorID, ProjectID: actor.ProjectID}
+	event := audit_log.Event{Action: models.AuditUserBanned, Target: &actorID, ProjectID: actor.ProjectID}
 	var ban *models.Ban
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
@@ -136,8 +131,7 @@ func (o *Operations) BanProjectUser(ctx context.Context, caller *models.Identity
 	if err != nil {
 		return nil, err
 	}
-	o.APIKeys.Forget()
-	o.tellPerson(ctx, emails.AccountBanned, ban)
+	o.tellPerson(ctx, models.AccountBanned, ban)
 	return ban, nil
 }
 
@@ -180,8 +174,8 @@ func (o *Operations) banUser(ctx context.Context, caller *models.Identity, actor
 	return o.DB.GetActiveUserBan(ctx, db.GetActiveUserBanParams{ProjectID: actor.ProjectID, ActorID: &actor.ID})
 }
 
-func userEvent(action models.AuditAction, ban *models.Ban) audit.Event {
-	return audit.Event{Action: action, Target: ban.ActorID, ProjectID: ban.ProjectID, After: audit.Fields{"ban_id": ban.ID}}
+func userEvent(action models.AuditAction, ban *models.Ban) audit_log.Event {
+	return audit_log.Event{Action: action, Target: ban.ActorID, ProjectID: ban.ProjectID, After: audit_log.Fields{"ban_id": ban.ID}}
 }
 
 // takeBackOffers ends what waits for the person or on them.
@@ -236,7 +230,7 @@ func (o *Operations) unbanUser(ctx context.Context, caller *models.Identity, ban
 	if err != nil {
 		return err
 	}
-	o.tellPerson(ctx, emails.AccountUnbanned, ban)
+	o.tellPerson(ctx, models.AccountUnbanned, ban)
 	return nil
 }
 
@@ -289,7 +283,7 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditProjectBanned, Target: &projectID}
+	event := audit_log.Event{Action: models.AuditProjectBanned, Target: &projectID}
 	var ban *models.Ban
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		id, err := o.DB.CreateBan(ctx, db.CreateBanParams{
@@ -310,15 +304,14 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 		if err != nil {
 			return err
 		}
-		event.After = audit.Fields{"ban_id": id}
+		event.After = audit_log.Fields{"ban_id": id}
 		return o.notifyOwner(ctx, project, models.NotificationProjectBanned, models.NotificationCategoryAlert, id, map[string]any{"reason": reason})
 	})
 	if err != nil {
 		return nil, err
 	}
-	o.APIKeys.Forget()
 	purgeProject(ctx, project)
-	o.tellOwner(ctx, project.OwnerID, emails.SendModerationEmailArgs{Notice: emails.ProjectBanned, Scope: project.Name, Reason: reason})
+	o.tellOwner(ctx, project.OwnerID, models.ModerationEmail{Notice: models.ProjectBanned, Scope: project.Name, Reason: reason})
 	return ban, nil
 }
 
@@ -337,7 +330,7 @@ func (o *Operations) UnbanProject(ctx context.Context, caller *models.Identity, 
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
-	event := audit.Event{Action: models.AuditProjectUnbanned, Target: &projectID, After: audit.Fields{"ban_id": ban.ID}}
+	event := audit_log.Event{Action: models.AuditProjectUnbanned, Target: &projectID, After: audit_log.Fields{"ban_id": ban.ID}}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.lift(ctx, caller, ban)
 		if err != nil || project == nil {
@@ -349,7 +342,7 @@ func (o *Operations) UnbanProject(ctx context.Context, caller *models.Identity, 
 		return err
 	}
 	purgeProject(ctx, project)
-	o.tellOwner(ctx, project.OwnerID, emails.SendModerationEmailArgs{Notice: emails.ProjectUnbanned, Scope: project.Name})
+	o.tellOwner(ctx, project.OwnerID, models.ModerationEmail{Notice: models.ProjectUnbanned, Scope: project.Name})
 	return nil
 }
 
@@ -383,7 +376,7 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 	if deadline != nil && !deadline.After(time.Now()) {
 		return nil, errs.ErrWarningDeadlinePassed
 	}
-	event := audit.Event{Action: models.AuditProjectWarned, Target: &projectID}
+	event := audit_log.Event{Action: models.AuditProjectWarned, Target: &projectID}
 	var warning *models.ProjectWarning
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
@@ -396,14 +389,14 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 		if err != nil {
 			return err
 		}
-		event.After = audit.Fields{"warning_id": warning.ID, "deadline": deadline}
+		event.After = audit_log.Fields{"warning_id": warning.ID, "deadline": deadline}
 		return o.notifyOwner(ctx, project, models.NotificationProjectWarned, models.NotificationCategoryAlert, warning.ID,
 			map[string]any{"reason": reason, "deadline": deadline})
 	})
 	if err != nil {
 		return nil, err
 	}
-	o.tellOwner(ctx, project.OwnerID, emails.SendModerationEmailArgs{Notice: emails.ProjectWarned, Scope: project.Name, Reason: reason, Deadline: deadline})
+	o.tellOwner(ctx, project.OwnerID, models.ModerationEmail{Notice: models.ProjectWarned, Scope: project.Name, Reason: reason, Deadline: deadline})
 	return warning, nil
 }
 
@@ -450,7 +443,7 @@ func (o *Operations) checkReader(ctx context.Context, projectID uuid.UUID) (byPl
 }
 
 func checkReason(reason string) (string, error) {
-	reason = plaintext.Clean(reason)
+	reason = types.Clean(reason)
 	if reason == "" {
 		return "", errs.ErrBanReasonRequired
 	}
@@ -475,7 +468,7 @@ func (o *Operations) notifyOwner(ctx context.Context, project *models.Project, k
 }
 
 // tellOwner emails a project's owner, who writes to the platform about it.
-func (o *Operations) tellOwner(ctx context.Context, ownerID uuid.UUID, args emails.SendModerationEmailArgs) {
+func (o *Operations) tellOwner(ctx context.Context, ownerID uuid.UUID, args models.ModerationEmail) {
 	owner, err := o.DB.GetActorByID(ctx, ownerID)
 	if err != nil {
 		o.logUnsent(ctx, args.Notice, ownerID, err)
@@ -487,8 +480,8 @@ func (o *Operations) tellOwner(ctx context.Context, ownerID uuid.UUID, args emai
 
 // tellPerson emails who was banned, or isn't any more. An account that is
 // gone has no email left to write to.
-func (o *Operations) tellPerson(ctx context.Context, notice emails.ModerationNotice, ban *models.Ban) {
-	args := emails.SendModerationEmailArgs{Notice: notice, Scope: o.AppName, Platform: ban.ProjectID == nil, Reason: ban.Reason, ContactEmail: o.ContactEmail}
+func (o *Operations) tellPerson(ctx context.Context, notice models.ModerationNotice, ban *models.Ban) {
+	args := models.ModerationEmail{Notice: notice, Scope: o.AppName, Platform: ban.ProjectID == nil, Reason: ban.Reason, ContactEmail: o.ContactEmail}
 	if ban.ProjectID != nil {
 		project, err := o.DB.GetProjectByID(ctx, *ban.ProjectID)
 		if err != nil {
@@ -505,19 +498,19 @@ func (o *Operations) tellPerson(ctx context.Context, notice emails.ModerationNot
 
 // send queues the email. What it tells already happened, so a queue that
 // refuses it is only logged.
-func (o *Operations) send(ctx context.Context, actorID uuid.UUID, to *string, args emails.SendModerationEmailArgs) {
+func (o *Operations) send(ctx context.Context, actorID uuid.UUID, to *string, args models.ModerationEmail) {
 	if to == nil {
 		return
 	}
 	args.ToEmail, args.AppName = *to, o.AppName
 	args.Scope = strings.Join(strings.Fields(args.Scope), " ") // it goes in the subject
-	err := o.Jobs.Enqueue(ctx, args)
+	err := o.Queue.ModerationEmailSend(ctx, args)
 	if err != nil {
 		o.logUnsent(ctx, args.Notice, actorID, err)
 	}
 }
 
-func (o *Operations) logUnsent(ctx context.Context, notice emails.ModerationNotice, actorID uuid.UUID, err error) {
+func (o *Operations) logUnsent(ctx context.Context, notice models.ModerationNotice, actorID uuid.UUID, err error) {
 	telemetry.Log().ErrorContext(ctx, "could not send a moderation email",
 		slog.String("notice", string(notice)), slog.String("actor_id", actorID.String()), telemetry.Err(err))
 }

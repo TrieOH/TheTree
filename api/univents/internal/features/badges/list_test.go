@@ -5,12 +5,12 @@ import (
 	"testing"
 	"uuid"
 
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
 // listed is a user's public badges.
-func listed(t *testing.T, w *testseed.World, userID uuid.UUID) *models.BadgeProfileGroups {
+func listed(t *testing.T, w *testsetup.World, userID uuid.UUID) *models.BadgeProfileGroups {
 	t.Helper()
 	groups, err := w.Badges.ListUserBadges(context.Background(), userID)
 	if err != nil {
@@ -26,7 +26,7 @@ func listed(t *testing.T, w *testseed.World, userID uuid.UUID) *models.BadgeProf
 // response. The account email casing differs from the gift email to exercise
 // the normalization, mirroring the my-ticket claim.
 func TestListUserBadges_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	gift := w.Gift(w.Ticket(w.Edition(w.Event()), 1000, nil), "sophia@example.com", models.RegistrationStatusConfirmed)
 	userID := uuid.New()
 	w.Account(" Sophia@Example.com ", userID)
@@ -40,7 +40,7 @@ func TestListUserBadges_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 	if n := emissions(w); n != 1 {
 		t.Errorf("emissions = %d, want 1", n)
 	}
-	if got := testseed.Read[uuid.UUID](w, "SELECT attendee_user_id FROM registrations WHERE id = $1", gift.ID); got != userID {
+	if got := testsetup.Read[uuid.UUID](w, "SELECT attendee_user_id FROM registrations WHERE id = $1", gift.ID); got != userID {
 		t.Errorf("gift claimed by %s, want %s", got, userID)
 	}
 }
@@ -49,7 +49,7 @@ func TestListUserBadges_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 // gift is claimed (tied to the account) but emits no badge — emission waits
 // for confirmation.
 func TestListUserBadges_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	w.Gift(w.Ticket(w.Edition(w.Event()), 1000, nil), "sophia@example.com", models.RegistrationStatusPending)
 	userID := uuid.New()
 	w.Account("sophia@example.com", userID)
@@ -57,7 +57,7 @@ func TestListUserBadges_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 	if groups := listed(t, w, userID); len(groups.Attendant.Current)+len(groups.Attendant.Past) != 0 {
 		t.Fatalf("pending gift must not render a badge, got %+v", groups.Attendant)
 	}
-	if got := testseed.Read[uuid.UUID](w, "SELECT attendee_user_id FROM registrations"); got != userID {
+	if got := testsetup.Read[uuid.UUID](w, "SELECT attendee_user_id FROM registrations"); got != userID {
 		t.Errorf("gift claimed by %s, want %s", got, userID)
 	}
 }
@@ -65,7 +65,7 @@ func TestListUserBadges_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 // TestListUserBadges_UnverifiedAccountClaimsNothing pins that an account that
 // never proved it owns its email can't take the gifts sent to that address.
 func TestListUserBadges_UnverifiedAccountClaimsNothing(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	w.Gift(w.Ticket(w.Edition(w.Event()), 1000, nil), "victim@example.com", models.RegistrationStatusConfirmed)
 	userID := uuid.New()
 	w.UnverifiedAccount("victim@example.com", userID)
@@ -73,7 +73,7 @@ func TestListUserBadges_UnverifiedAccountClaimsNothing(t *testing.T) {
 	if groups := listed(t, w, userID); len(groups.Attendant.Current) != 0 {
 		t.Fatalf("badges = %+v, want none", groups.Attendant)
 	}
-	if testseed.Read[bool](w, "SELECT attendee_user_id IS NOT NULL FROM registrations") {
+	if testsetup.Read[bool](w, "SELECT attendee_user_id IS NOT NULL FROM registrations") {
 		t.Error("the gift was claimed")
 	}
 }
@@ -81,7 +81,7 @@ func TestListUserBadges_UnverifiedAccountClaimsNothing(t *testing.T) {
 // ── An edition's badges ──────────────────────────────────────────────────
 
 func TestGetEditionBadgesPrint(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	edition := w.Edition(event)
 	active := ticketBadge(t, w, w.Ticket(edition, 1000, nil), uuid.New())
@@ -92,7 +92,7 @@ func TestGetEditionBadgesPrint(t *testing.T) {
 
 	printed := func(ids *[]uuid.UUID) map[uuid.UUID]models.BadgePrintItem {
 		t.Helper()
-		items, err := w.Badges.GetEditionBadgesPrint(testseed.As(event.OwnerID), edition.ID, ids)
+		items, err := w.Badges.GetEditionBadgesPrint(testsetup.As(event.OwnerID), edition.ID, ids)
 		if err != nil {
 			t.Fatalf("GetEditionBadgesPrint: %v", err)
 		}

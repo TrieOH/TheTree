@@ -11,53 +11,52 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/keys"
+	"IdentityX/internal/features/members"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/jobs"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 
 	kitaudit "github.com/TrieOH/ts/kit/audit"
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/validator"
 )
 
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	views    *audit_log.Operations
 	orgs     *organizations.Operations
 	projects *projects.Operations
+	members  *members.Operations
 	apiKeys  *api_keys.Operations
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	validator.SetupValidator()
-	return wire(testseed.New(t))
+	return wire(testsetup.New(t))
 }
 
 // wire builds the operations over a world.
-func wire(w *testseed.World) *fixture {
+func wire(w *testsetup.World) *fixture {
 	f := &fixture{World: w}
 	keysMgr := keys.NewManager(w.DB, keys.Config{
-		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * time.Hour, RotateInterval: time.Hour, Vault: testseed.Vault,
+		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * time.Hour, RotateInterval: time.Hour, Vault: testsetup.Vault,
 	})
-	legal := testops.Legal(w)
+	legal := ops.Legal(w)
 	f.views = audit_log.New(audit_log.Deps{DB: w.DB, Authz: w.Authz})
 	f.orgs = organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, legal),
+		Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: ops.Transfers(w, legal),
 	})
+	f.members = members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: ops.Members(w), Audit: w.Audit})
 	f.projects = projects.New(projects.Deps{
-		Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legal, Transfers: testops.Transfers(w, legal),
+		Members: ops.Members(w), Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legal, Transfers: ops.Transfers(w, legal),
 	})
 	f.apiKeys = api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	return f
@@ -76,38 +75,28 @@ func (f *fixture) user(name string, projectID *uuid.UUID) *models.Actor {
 
 func (f *fixture) org(t *testing.T, owner *models.Actor, slug string) *models.Organization {
 	t.Helper()
-	ctx := testseed.As(owner)
-	org, err := f.orgs.CreateOrganization(ctx, testseed.Caller(ctx), models.CreateOrganizationInput{Name: "Org " + slug, Slug: models.Handle(slug)})
+	ctx := testsetup.As(owner)
+	org, err := f.orgs.CreateOrganization(ctx, testsetup.Caller(ctx), models.CreateOrganizationInput{Name: "Org " + slug, Slug: models.Handle(slug)})
 	must(t, "create org", err)
 	return org
 }
 
 func (f *fixture) project(t *testing.T, owner *models.Actor, orgID *uuid.UUID, slug string) *models.Project {
 	t.Helper()
-	ctx := testseed.As(owner)
-	p, err := f.projects.CreateProject(ctx, testseed.Caller(ctx), models.CreateProjectInput{Name: "App " + slug, BrandSlug: models.BrandSlug(slug), OrganizationID: orgID})
+	ctx := testsetup.As(owner)
+	p, err := f.projects.CreateProject(ctx, testsetup.Caller(ctx), models.CreateProjectInput{Name: "App " + slug, BrandSlug: models.BrandSlug(slug), OrganizationID: orgID})
 	must(t, "create project", err)
 	return p
 }
 
 func (f *fixture) mine(ctx context.Context) (*models.AuditEntryList, error) {
-	return f.views.ListMyAuditLog(ctx, testseed.Caller(ctx), models.AuditFilter{})
+	return f.views.ListMyAuditLog(ctx, testsetup.Caller(ctx), models.AuditFilter{})
 }
 
 // login records a login of a, as authn does.
 func (f *fixture) login(t *testing.T, a *models.Actor) {
 	t.Helper()
-	f.Audit.Observe(t.Context(), audit.ByUser(models.AuditUserLogin, a))
-}
-
-// work runs a job as its carrier does.
-func (f *fixture) work(t *testing.T, job libjobs.Job) error {
-	t.Helper()
-	env, err := libjobs.Encode(t.Context(), job)
-	if err != nil {
-		return err
-	}
-	return jobs.Registry(jobs.Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.NoQueue}).Dispatch(t.Context(), env)
+	f.Audit.Observe(t.Context(), audit_log.ByUser(models.AuditUserLogin, a))
 }
 
 func actions(l *models.AuditEntryList) []models.AuditAction {
@@ -162,7 +151,7 @@ func TestViewAccessRealDB(t *testing.T) {
 		{"the project's end user", endUser, denied, hidden, denied},
 	} {
 		t.Run(tc.who, func(t *testing.T) {
-			ctx := testseed.As(tc.actor)
+			ctx := testsetup.As(tc.actor)
 			_, err := f.views.ListPlatformAuditLog(ctx, models.ListPlatformAuditLogInput{})
 			if !errors.Is(err, tc.platform) {
 				t.Errorf("platform view: %v, want %v", err, tc.platform)
@@ -195,37 +184,37 @@ func TestViewsShowOnlyTheirScopeRealDB(t *testing.T) {
 	// The member signs in to IdentityX, works on another project, has a
 	// project of their own; the end user signs in to the project.
 	f.login(t, member)
-	_, err := f.projects.UpdateProject(testseed.As(member), models.UpdateProjectInput{ProjectID: elsewhere.ID, Name: new("Renamed")})
+	_, err := f.projects.UpdateProject(testsetup.As(member), models.UpdateProjectInput{ProjectID: elsewhere.ID, Name: new("Renamed")})
 	must(t, "update elsewhere", err)
 	f.project(t, member, nil, "ownthing")
 	f.login(t, endUser)
-	f.Audit.FailedIf(t.Context(), errs.ErrInvalidCredentials, audit.Event{Action: models.AuditUserLogin, Target: &member.ID})
+	f.Audit.FailedIf(t.Context(), errs.ErrInvalidCredentials, audit_log.Event{Action: models.AuditUserLogin, Target: &member.ID})
 	// Somebody acts on the member: their own view must not show who.
-	_, err = f.projects.UpdateProjectMemberRole(testseed.As(owner), testseed.Caller(testseed.As(owner)), models.UpdateProjectMemberRoleInput{
+	_, err = f.members.UpdateProjectMemberRole(testsetup.As(owner), testsetup.Caller(testsetup.As(owner)), models.UpdateProjectMemberRoleInput{
 		ProjectID: project.ID, ActorID: member.ID, Role: models.ProjectRoleAdmin,
 	})
 	must(t, "change role", err)
 
 	t.Run("project", func(t *testing.T) {
-		got, err := f.views.ListProjectAuditLog(testseed.As(owner), project.ID, models.AuditFilter{})
+		got, err := f.views.ListProjectAuditLog(testsetup.As(owner), project.ID, models.AuditFilter{})
 		must(t, "list", err)
 		want := []models.AuditAction{models.AuditProjectMemberRoleChanged, models.AuditUserLogin, models.AuditProjectCreated}
 		if !slices.Equal(actions(got), want) {
 			t.Fatalf("got %v, want %v", actions(got), want)
 		}
 		// Asking for the member by id finds what they did here: nothing.
-		got, err = f.views.ListProjectAuditLog(testseed.As(owner), project.ID, models.AuditFilter{ActorID: &member.ID})
+		got, err = f.views.ListProjectAuditLog(testsetup.As(owner), project.ID, models.AuditFilter{ActorID: &member.ID})
 		must(t, "list by actor", err)
 		if len(got.Items) != 0 {
 			t.Fatalf("a member's activity elsewhere leaked: %v", actions(got))
 		}
-		login := find(t, mustList(t)(f.views.ListProjectAuditLog(testseed.As(owner), project.ID, models.AuditFilter{})), models.AuditUserLogin)
+		login := find(t, mustList(t)(f.views.ListProjectAuditLog(testsetup.As(owner), project.ID, models.AuditFilter{})), models.AuditUserLogin)
 		if *login.ActorID != endUser.ID || login.OrganizationID == nil || *login.OrganizationID != org.ID {
 			t.Fatalf("login = %+v", login)
 		}
 	})
 	t.Run("organization", func(t *testing.T) {
-		got := mustList(t)(f.views.ListOrganizationAuditLog(testseed.As(owner), org.ID, models.AuditFilter{}))
+		got := mustList(t)(f.views.ListOrganizationAuditLog(testsetup.As(owner), org.ID, models.AuditFilter{}))
 		want := []models.AuditAction{
 			models.AuditProjectMemberRoleChanged, models.AuditUserLogin, models.AuditProjectCreated, models.AuditOrganizationCreated,
 		}
@@ -234,7 +223,7 @@ func TestViewsShowOnlyTheirScopeRealDB(t *testing.T) {
 		}
 	})
 	t.Run("user", func(t *testing.T) {
-		got := mustList(t)(f.mine(testseed.As(member)))
+		got := mustList(t)(f.mine(testsetup.As(member)))
 		want := []models.AuditAction{models.AuditUserLogin, models.AuditProjectCreated, models.AuditProjectUpdated, models.AuditUserLogin}
 		if !slices.Equal(actions(got), want) {
 			t.Fatalf("got %v, want %v", actions(got), want)
@@ -263,7 +252,7 @@ func assertPlatformView(t *testing.T, f *fixture, orgID, projectID, userID uuid.
 	admin := f.user("admin", nil)
 	f.PlatformRole(admin, models.PlatformRoleAdmin)
 	list := func(in models.ListPlatformAuditLogInput) []models.AuditAction {
-		return actions(mustList(t)(f.views.ListPlatformAuditLog(testseed.As(admin), in)))
+		return actions(mustList(t)(f.views.ListPlatformAuditLog(testsetup.As(admin), in)))
 	}
 	if got := list(models.ListPlatformAuditLogInput{}); slices.Contains(got, models.AuditUserLogin) || !slices.Contains(got, models.AuditProjectCreated) {
 		t.Fatalf("default must be important only: %v", got)
@@ -306,13 +295,13 @@ func TestRetentionRealDB(t *testing.T) {
 		return id
 	}
 	day := 24 * time.Hour
-	routine, important := audit.Cutoffs(now)
+	routine, important := audit_log.Cutoffs(now)
 	keep := []uuid.UUID{add(false, routine.Add(day)), add(true, routine.Add(-day)), add(true, important.Add(day))}
 	add(false, routine.Add(-day))
 	add(true, important.Add(-day))
 
 	for range 2 { // safe to run again
-		must(t, "cleanup", f.work(t, libjobs.New(jobs.CleanupAuditLog, nil)))
+		must(t, "cleanup", f.views.ForgetOld(t.Context()))
 	}
 	rows, err := f.Pool.Query(t.Context(), `SELECT id FROM audit_log`)
 	must(t, "query", err)
@@ -341,7 +330,7 @@ func TestAppendOnlyAndIdempotentRealDB(t *testing.T) {
 		ActorKind: models.AuditActorHuman, TargetType: models.AuditTargetUser,
 	}
 	for range 2 {
-		must(t, "append", f.work(t, libjobs.New(kitaudit.AppendJob, entry)))
+		must(t, "append", testsetup.Run(t, f.Audit, kitaudit.AppendJob, entry))
 	}
 	var n int
 	must(t, "count", f.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log`).Scan(&n))

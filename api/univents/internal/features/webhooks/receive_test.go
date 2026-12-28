@@ -13,15 +13,14 @@ import (
 	"uuid"
 
 	webhooks "univents/internal/features/webhooks"
-	"univents/internal/jobs"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
 const testSecret = "webhook-test-secret" //nolint:gosec // test-only shared secret, not a credential
 
-func newOps(w *testseed.World) *webhooks.Operations {
-	return webhooks.New(webhooks.Deps{DB: w.DB, Badges: w.Badges, Changes: w.Changes, Jobs: w.Jobs, Secret: testSecret})
+func newOps(w *testsetup.World) *webhooks.Operations {
+	return webhooks.New(webhooks.Deps{DB: w.DB, Badges: w.Badges, Changes: w.Changes, Queue: w.Queue, Secret: testSecret})
 }
 
 // sign reproduces payssage's X-Payssage-Signature over the raw body.
@@ -32,7 +31,7 @@ func sign(body []byte) string {
 }
 
 // receive delivers a signed event about an order's intent.
-func receive(t *testing.T, w *testseed.World, order testseed.Order, eventType string, reason *string) {
+func receive(t *testing.T, w *testsetup.World, order testsetup.Order, eventType string, reason *string) {
 	t.Helper()
 	err := newOps(w).Receive(context.Background(), input(*order.Purchase.PayssageIntentID, eventType, reason))
 	if err != nil {
@@ -46,7 +45,7 @@ func input(intentID uuid.UUID, eventType string, reason *string) webhooks.Receiv
 }
 
 // wantStatuses checks an order's purchase, and what it bought.
-func wantStatuses(t *testing.T, w *testseed.World, order testseed.Order, purchase, registration, product string) {
+func wantStatuses(t *testing.T, w *testsetup.World, order testsetup.Order, purchase, registration, product string) {
 	t.Helper()
 	got := []string{
 		w.StatusOf("purchases", order.Purchase.ID),
@@ -59,8 +58,8 @@ func wantStatuses(t *testing.T, w *testseed.World, order testseed.Order, purchas
 }
 
 // badge is the status of the badge an order's ticket gave, "" without one.
-func badge(w *testseed.World, order testseed.Order) string {
-	return testseed.Read[string](w, "SELECT coalesce((SELECT status FROM badge_emissions WHERE registration_id = $1), '')", order.Registration.ID)
+func badge(w *testsetup.World, order testsetup.Order) string {
+	return testsetup.Read[string](w, "SELECT coalesce((SELECT status FROM badge_emissions WHERE registration_id = $1), '')", order.Registration.ID)
 }
 
 // change mirrors the notifier payload schema (split 6): kind stock or
@@ -75,7 +74,7 @@ type change struct {
 
 // wantPublished checks what the hub and the relay were told: the order's
 // stock changed and, unless status is "", the status its purchase reached.
-func wantPublished(t *testing.T, w *testseed.World, order testseed.Order, status string) {
+func wantPublished(t *testing.T, w *testsetup.World, order testsetup.Order, status string) {
 	t.Helper()
 	published := w.Published()
 	got := make([]change, 0, len(published))
@@ -98,7 +97,7 @@ func wantPublished(t *testing.T, w *testseed.World, order testseed.Order, status
 	}
 }
 
-func wantNothingPublished(t *testing.T, w *testseed.World) {
+func wantNothingPublished(t *testing.T, w *testsetup.World) {
 	t.Helper()
 	if got := w.Published(); len(got) != 0 {
 		t.Fatalf("published %v, want nothing", got)
@@ -108,7 +107,7 @@ func wantNothingPublished(t *testing.T, w *testseed.World) {
 func TestReceive_RejectsBadSignature(t *testing.T) {
 	// No correlation attempt happens before verification: a query would fail
 	// with a 500.
-	w := testseed.Broken(t, errors.New("queried before verifying"))
+	w := testsetup.Broken(t, errors.New("queried before verifying"))
 	in := input(uuid.New(), "payment.succeeded", nil)
 	in.Signature = "deadbeef"
 
@@ -121,7 +120,7 @@ func TestReceive_RejectsBadSignature(t *testing.T) {
 // TestReceive_Approve pins the approve path: pending→approved, what was
 // bought confirmed, the badge emitted, and the hub and the relay told.
 func TestReceive_Approve(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	order := w.Order(w.Store(), models.PurchaseStatusPending)
 
 	receive(t, w, order, "payment.succeeded", nil)
@@ -132,7 +131,7 @@ func TestReceive_Approve(t *testing.T) {
 	}
 	wantPublished(t, w, order, "approved")
 	// Account holders never get the gift email.
-	if got := testseed.Enqueued[jobs.SendGiftEmailArgs](w); len(got) != 0 {
+	if got := testsetup.Queued[models.GiftEmail](w, "gifts.send_email"); len(got) != 0 {
 		t.Fatalf("gift emails = %v, want none (attendee has an account)", got)
 	}
 }
@@ -142,7 +141,7 @@ func TestReceive_Approve(t *testing.T) {
 // gift) confirms the registration, defers the badge, and enqueues
 // gifts.send_email in the same tx.
 func TestReceive_ApproveGiftEmailOnly(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	order := w.Order(w.Store(), models.PurchaseStatusPending)
 	w.Exec("UPDATE registrations SET attendee_user_id = NULL WHERE id = $1", order.Registration.ID)
 
@@ -153,8 +152,8 @@ func TestReceive_ApproveGiftEmailOnly(t *testing.T) {
 	if got := badge(w, order); got != "" {
 		t.Fatalf("badge = %q, want none (no profile to attach it to)", got)
 	}
-	want := []jobs.SendGiftEmailArgs{{RegistrationID: order.Registration.ID}}
-	if got := testseed.Enqueued[jobs.SendGiftEmailArgs](w); !slices.Equal(got, want) {
+	want := []models.GiftEmail{{RegistrationID: order.Registration.ID}}
+	if got := testsetup.Queued[models.GiftEmail](w, "gifts.send_email"); !slices.Equal(got, want) {
 		t.Fatalf("gift emails = %v, want %v", got, want)
 	}
 }
@@ -162,7 +161,7 @@ func TestReceive_ApproveGiftEmailOnly(t *testing.T) {
 // TestReceive_DuplicateDeliveryIsNoOp pins idempotency: a second delivery
 // finds the purchase already approved, and nothing happens again.
 func TestReceive_DuplicateDeliveryIsNoOp(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	order := w.Order(w.Store(), models.PurchaseStatusPending)
 
 	receive(t, w, order, "payment.succeeded", nil)
@@ -170,7 +169,7 @@ func TestReceive_DuplicateDeliveryIsNoOp(t *testing.T) {
 
 	wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 	wantPublished(t, w, order, "approved") // by the first delivery only
-	if got := testseed.Enqueued[jobs.SendBadgeEmailArgs](w); len(got) != 1 {
+	if got := testsetup.Queued[models.BadgeEmail](w, "badges.send_email"); len(got) != 1 {
 		t.Fatalf("badge emits = %d, want 1", len(got))
 	}
 }
@@ -179,11 +178,11 @@ func TestReceive_DuplicateDeliveryIsNoOp(t *testing.T) {
 // both deliveries read a pending purchase, and the one that comes second
 // changes nothing.
 func TestReceive_ConcurrentDeliveryIsNoOp(t *testing.T) {
-	first := testseed.New(t)
+	first := testsetup.New(t)
 	order := first.Order(first.Store(), models.PurchaseStatusPending)
 	interleaved := false
 	second := first.Hook(func(sql string) error {
-		if !interleaved && testseed.IsQuery(sql, "UpdatePurchaseStatusIf") {
+		if !interleaved && testsetup.IsQuery(sql, "UpdatePurchaseStatusIf") {
 			interleaved = true
 			first.Exec("UPDATE purchases SET status = 'approved' WHERE id = $1", order.Purchase.ID)
 		}
@@ -199,13 +198,13 @@ func TestReceive_ConcurrentDeliveryIsNoOp(t *testing.T) {
 // TestReceive_CardRace pins D3: a card's payment can settle before the
 // checkout stores its intent, so a miss is looked up again a second later.
 func TestReceive_CardRace(t *testing.T) {
-	first := testseed.New(t)
+	first := testsetup.New(t)
 	order := first.Order(first.Store(), models.PurchaseStatusPending)
 	first.Exec("UPDATE purchases SET payssage_intent_id = NULL WHERE id = $1", order.Purchase.ID)
 
 	lookups := 0
 	w := first.Hook(func(sql string) error {
-		if !testseed.IsQuery(sql, "GetPurchaseByIntentID") {
+		if !testsetup.IsQuery(sql, "GetPurchaseByIntentID") {
 			return nil
 		}
 		lookups++
@@ -220,14 +219,14 @@ func TestReceive_CardRace(t *testing.T) {
 }
 
 func TestReceive_CardRaceStillMissingReturnsNon2xx(t *testing.T) {
-	err := newOps(testseed.New(t)).Receive(context.Background(), input(uuid.New(), "payment.succeeded", nil))
+	err := newOps(testsetup.New(t)).Receive(context.Background(), input(uuid.New(), "payment.succeeded", nil))
 	if err == nil || statusOf(err) != http.StatusInternalServerError {
 		t.Fatalf("want internal (non-2xx → payssage retries), got %v", err)
 	}
 }
 
 func TestReceive_LateApprovalHonoredWithFullStock(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	order := w.Order(w.Store(), models.PurchaseStatusExpired)
 
 	receive(t, w, order, "payment.approved", nil)
@@ -242,7 +241,7 @@ func TestReceive_LateApprovalHonoredWithFullStock(t *testing.T) {
 // TestReceive_LateApprovalWithoutStockDefersRefund pins D1: the purchase
 // stays expired with the reason set; no approval, no badge.
 func TestReceive_LateApprovalWithoutStockDefersRefund(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	store := w.Store()
 	order := w.Order(store, models.PurchaseStatusExpired)
 	w.Order(store, models.PurchaseStatusApproved) // took the last one
@@ -251,7 +250,7 @@ func TestReceive_LateApprovalWithoutStockDefersRefund(t *testing.T) {
 	receive(t, w, order, "payment.succeeded", nil)
 
 	wantStatuses(t, w, order, "expired", "expired", "expired")
-	reason := testseed.Read[string](w, "SELECT coalesce(status_reason, '') FROM purchases WHERE id = $1", order.Purchase.ID)
+	reason := testsetup.Read[string](w, "SELECT coalesce(status_reason, '') FROM purchases WHERE id = $1", order.Purchase.ID)
 	if reason != "refunded_after_expiry" {
 		t.Fatalf("status_reason = %q, want refunded_after_expiry", reason)
 	}
@@ -268,13 +267,13 @@ func TestReceive_FailureCancelsPendingPurchase(t *testing.T) {
 		"payment.failed": "failed", "payment.rejected": "rejected", "payment.cancelled": "cancelled",
 	} {
 		t.Run(status, func(t *testing.T) {
-			w := testseed.New(t)
+			w := testsetup.New(t)
 			order := w.Order(w.Store(), models.PurchaseStatusPending)
 
 			receive(t, w, order, eventType, new("invalid_card"))
 
 			wantStatuses(t, w, order, status, "cancelled", "cancelled")
-			reason := testseed.Read[string](w, "SELECT coalesce(status_reason, '') FROM purchases WHERE id = $1", order.Purchase.ID)
+			reason := testsetup.Read[string](w, "SELECT coalesce(status_reason, '') FROM purchases WHERE id = $1", order.Purchase.ID)
 			if reason != "invalid_card" {
 				t.Fatalf("status_reason = %q, want invalid_card", reason)
 			}
@@ -291,11 +290,11 @@ func TestReceive_FailureCancelsPendingPurchase(t *testing.T) {
 // purchase → refunded, materialized rows → cancelled, badge revoked, stock
 // NOTIFYed (no purchase event).
 func TestReceive_RefundEndToEnd(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	order := w.Order(w.Store(), models.PurchaseStatusPending)
 	receive(t, w, order, "payment.succeeded", nil)
 
-	refunds := testseed.On(t, w.Pool) // publishes apart from the approval
+	refunds := testsetup.On(t, w.Pool) // publishes apart from the approval
 	receive(t, refunds, order, "payment.refunded", nil)
 
 	wantStatuses(t, w, order, "refunded", "cancelled", "cancelled")
@@ -320,7 +319,7 @@ func TestReceive_Ignored(t *testing.T) {
 		"an event nobody knows":            {models.PurchaseStatusPending, "payment.whatsapp"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := testseed.New(t)
+			w := testsetup.New(t)
 			order := w.Order(w.Store(), tt.status)
 
 			receive(t, w, order, tt.eventType, nil)

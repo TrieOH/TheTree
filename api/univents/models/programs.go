@@ -1,12 +1,11 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/patch"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 type ProgramKind string
@@ -121,13 +120,13 @@ type CreateProgramInput struct {
 
 // @ Request body for program updates.
 type PatchProgramInput struct {
-	ProgramID      uuid.UUID                 `json:"-"`
-	Kind           *ProgramKind              `json:"kind,omitempty"       validate:"omitempty,oneof=activity checkpoint"`
-	Name           *string                   `json:"name,omitempty"       validate:"omitempty,min=2"`
-	Description    patch.Field[string]       `json:"description"`
-	MinAccessLevel patch.Field[AccessLevel]  `json:"min_access_level"`
-	StaffOnly      *bool                     `json:"staff_only,omitempty"`
-	BannerURL      patch.Field[values.Image] `json:"banner_url"`
+	ProgramID      uuid.UUID                `json:"-"`
+	Kind           *ProgramKind             `json:"kind,omitempty"       validate:"omitempty,oneof=activity checkpoint"`
+	Name           *string                  `json:"name,omitempty"       validate:"omitempty,min=2"`
+	Description    patch.Field[string]      `json:"description"`
+	MinAccessLevel patch.Field[AccessLevel] `json:"min_access_level"`
+	StaffOnly      *bool                    `json:"staff_only,omitempty"`
+	BannerURL      patch.Field[types.Image] `json:"banner_url"`
 }
 
 // @ Request body for occurrence creation.

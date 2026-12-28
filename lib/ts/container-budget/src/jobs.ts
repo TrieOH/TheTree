@@ -4,7 +4,7 @@ import { PURGE_RETRY_SECONDS, cached, isPurgeJob } from "./edge";
 // through the Worker, the queue hands each job back to the Worker, and the
 // Worker delivers it to the container's job endpoint. The Worker is only a
 // carrier: retries, backoff and give-ups are decided by the container
-// (lib/jobs.Registry.Handle) and come back as an Outcome. Every API Worker
+// (kit/jobs, Registry.Handle) and come back as an Outcome. Every API Worker
 // with jobs uses these; what's left in each Worker is what only that API does.
 
 // The container enqueues by POSTing a job here (JOBS_URL). The request never
@@ -34,7 +34,8 @@ export function jobsSecret(env: object): string | undefined {
 
 // trace is the W3C trace context of whatever enqueued the job
 // (lib/jobs.Envelope.Trace). The Worker passes it through untouched.
-export type Job = { kind: string; args?: unknown; trace?: Record<string, string> };
+// scheduled marks a job the clock started.
+export type Job = { kind: string; args?: unknown; trace?: Record<string, string>; scheduled?: boolean };
 export type JobsEnv = { JOBS: Queue };
 
 // True for the job endpoint, which the public must never reach.
@@ -149,16 +150,23 @@ export async function runJobs(batch: MessageBatch<Job>, ctx: ExecutionContext, o
 	}
 }
 
-// The jobs a cron runs. Each Worker's table mirrors jobs.Periodic in its
-// internal/jobs/jobs.go; keep it and wrangler.jsonc's triggers in step.
-export function periodicJobs(periodic: Record<string, string[]>, cron: string): string[] {
-	const kinds = periodic[cron] ?? [];
-	if (kinds.length === 0) console.error(`no periodic jobs for cron ${cron}`);
-	return kinds;
+// The message of a clock: "it's time for the jobs of this interval"
+// (ts/kit/jobs.ScheduledKind). The container knows which jobs those are.
+export const SCHEDULED_KIND = "jobs.scheduled";
+
+// Tells the container that a cron fired. schedule has how often each cron of
+// wrangler.jsonc is, as a Go duration: { "0 3 * * *": "24h" }.
+export async function tick(queue: Queue, schedule: Record<string, string>, cron: string): Promise<void> {
+	const every = schedule[cron];
+	if (!every) {
+		console.error(`cron ${cron} isn't in the schedule`);
+		return;
+	}
+	await queue.send({ kind: SCHEDULED_KIND, args: { every } }, { contentType: "json" });
 }
 
-// Enqueues argument-less jobs, as crons start them.
-export async function enqueue(queue: Queue, kinds: string[]): Promise<void> {
-	if (kinds.length === 0) return;
-	await queue.sendBatch(kinds.map((kind) => ({ body: { kind }, contentType: "json" as const })));
+// True for a job the clock started, and for the clock's own message: nobody
+// did anything to cause it.
+export function isScheduled(job: Job): boolean {
+	return job.kind === SCHEDULED_KIND || job.scheduled === true;
 }

@@ -14,8 +14,7 @@ import (
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
 	"IdentityX/internal/features/legal_documents"
-	"IdentityX/internal/jobs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -67,13 +66,8 @@ func (in *inbox) to() []string {
 	return out
 }
 
-// mailer runs the jobs about legal documents, with its mail going to in.
-func (f *fixture) mailer(in *inbox) jobs.Deps {
-	return jobs.Deps{Legal: f.ops, Email: in, Jobs: f.queue, AppName: "IdentityX", AppURL: "https://idx.test"}
-}
-
 // deliver runs the queued notices until none is left, making every retry due.
-func (f *fixture) deliver(t *testing.T, m jobs.Deps) {
+func (f *fixture) deliver(t *testing.T) {
 	t.Helper()
 	for range 30 {
 		notices := f.queue.take()
@@ -81,7 +75,7 @@ func (f *fixture) deliver(t *testing.T, m jobs.Deps) {
 			return
 		}
 		for _, notice := range notices {
-			must(t, "send notice", f.work(t, m, notice))
+			must(t, "send notice", f.send(t, notice))
 		}
 		f.Exec(`UPDATE legal_notice_recipients SET next_attempt_at = NOW() WHERE status = 'pending'`)
 	}
@@ -133,7 +127,7 @@ func TestOnlyTheOwnerPublishesAMajorRealDB(t *testing.T) {
 		Metadata:  json.RawMessage(`{}`),
 	}))
 	publish := func(ctx context.Context, change models.LegalChange, content string, affected *int) error {
-		_, err := f.ops.PublishProjectLegalDocument(ctx, testseed.Caller(ctx), models.PublishLegalDocumentInput{
+		_, err := f.ops.PublishProjectLegalDocument(ctx, testsetup.Caller(ctx), models.PublishLegalDocumentInput{
 			ProjectID: f.project.ID, Kind: models.LegalTerms, Change: change, Summary: "Changed.", Content: content, AffectedUsers: affected,
 		})
 		return err
@@ -168,7 +162,7 @@ func TestOnlyTheOwnerPublishesAMajorRealDB(t *testing.T) {
 func TestEffectiveDateRealDB(t *testing.T) {
 	f := newFixture(t)
 	publish := func(change models.LegalChange, content string, at time.Time) (*models.LegalDocument, error) {
-		return f.ops.PublishProjectLegalDocument(as(t.Context(), f.owner), testseed.Caller(as(t.Context(), f.owner)), models.PublishLegalDocumentInput{
+		return f.ops.PublishProjectLegalDocument(as(t.Context(), f.owner), testsetup.Caller(as(t.Context(), f.owner)), models.PublishLegalDocumentInput{
 			ProjectID: f.project.ID, Kind: models.LegalTerms, Change: change, Summary: "Changed.", Content: content, AffectedUsers: new(1), EffectiveAt: &at,
 		})
 	}
@@ -215,13 +209,12 @@ func TestAnnouncementRealDB(t *testing.T) {
 	// Somebody leaves between the publication and the email.
 	late := f.human("late@example.com")
 	must(t, "deactivate", f.DB.DeactivateActor(ctx, other.ID))
-	in := newInbox(t)
-	m := f.mailer(in)
+	in := f.mail
 	notices := f.queue.take()
 	if len(notices) != 1 {
 		t.Fatalf("queued %+v", notices)
 	}
-	must(t, "send", f.work(t, m, notices[0]))
+	must(t, "send", f.send(t, notices[0]))
 	message := in.sent[0]
 	if got := in.to(); !slices.Equal(got, []string{"user@example.com"}) {
 		t.Fatalf("emailed %v", got)
@@ -231,16 +224,16 @@ func TestAnnouncementRealDB(t *testing.T) {
 	}
 
 	// The queue delivers again, before and after the notice is closed.
-	must(t, "redelivery", f.work(t, m, notices[0]))
+	must(t, "redelivery", f.send(t, notices[0]))
 	f.Exec(`UPDATE legal_notices SET finished_at = NULL`)
-	must(t, "redelivery", f.work(t, m, notices[0]))
+	must(t, "redelivery", f.send(t, notices[0]))
 	if got := in.to(); len(got) != 0 {
 		t.Errorf("a redelivery emailed %v", got)
 	}
 	if n := f.count(t, `SELECT count(*) FROM legal_notice_recipients WHERE actor_id = $1`, late.ID); n != 0 {
 		t.Error("who signs up later accepts the new version at once, and isn't told about it")
 	}
-	err = f.work(t, m, legal_documents.SendNoticeArgs{DocumentID: uuid.New(), Purpose: models.LegalAnnouncement})
+	err = f.send(t, models.LegalNoticeJob{DocumentID: uuid.New(), Purpose: models.LegalAnnouncement})
 	if !libjobs.IsPermanent(err) {
 		t.Errorf("a notice that doesn't exist never will: %v", err)
 	}
@@ -260,15 +253,14 @@ func TestReminderRealDB(t *testing.T) {
 	}
 	soon := f.inEffectIn(t, &f.project.ID, 1, inDays(5))
 	otherProject := f.newProject(f.owner, "otherlegal")
-	f.Actor("elsewhere@example.com", testseed.InProject(otherProject.ID))
+	f.Actor("elsewhere@example.com", testsetup.InProject(otherProject.ID))
 	f.inEffectIn(t, &otherProject.ID, 1, inDays(6))
 	past := f.newProject(f.owner, "pastlegal")
-	f.Actor("past@example.com", testseed.InProject(past.ID))
+	f.Actor("past@example.com", testsetup.InProject(past.ID))
 	f.inEffectIn(t, &past.ID, 1, -day)
 	f.accept(t, ctx, accepted, "1.0")
 
-	in := newInbox(t)
-	m := f.mailer(in)
+	in := f.mail
 	must(t, "daily", f.ops.RunDaily(ctx))
 	// Somebody accepts while the reminders are going out.
 	racer := f.human("zz-racer@example.com")
@@ -283,7 +275,7 @@ func TestReminderRealDB(t *testing.T) {
 	if len(notices) != 1 || notices[0].DocumentID != soon.ID || notices[0].Purpose != models.LegalReminder {
 		t.Fatalf("reminders for %+v", notices)
 	}
-	must(t, "send", f.work(t, m, notices[0]))
+	must(t, "send", f.send(t, notices[0]))
 	if len(in.sent) != 1 || in.sent[0].Subject != "Please accept our Terms of Service" {
 		t.Errorf("sent %+v", in.sent)
 	}
@@ -296,8 +288,8 @@ func TestReminderRealDB(t *testing.T) {
 
 	// The next days, and a redelivery, repeat nothing.
 	must(t, "daily again", f.ops.RunDaily(ctx))
-	must(t, "redelivery", f.work(t, m, notices[0]))
-	f.deliver(t, m)
+	must(t, "redelivery", f.send(t, notices[0]))
+	f.deliver(t)
 	if got := in.to(); len(got) != 0 {
 		t.Errorf("reminded twice: %v", got)
 	}
@@ -309,8 +301,7 @@ func TestPlatformNoticesRealDB(t *testing.T) {
 	admin := f.Actor("super@example.com")
 	_, err := f.DB.GivePlatformRole(ctx, db.GivePlatformRoleParams{ActorID: admin.ID, Role: models.PlatformRoleSuperAdmin})
 	must(t, "super admin", err)
-	in := newInbox(t)
-	m := f.mailer(in)
+	in := f.mail
 	sync := func(docs ...legal_documents.PlatformDocument) {
 		t.Helper()
 		must(t, "boot", f.ops.SyncPlatformDocumentsWith(ctx, docs))
@@ -332,7 +323,7 @@ func TestPlatformNoticesRealDB(t *testing.T) {
 
 	// v2 by email too, to super admins as well.
 	sync(platformDoc(t, models.LegalTerms, "2.0", "major", false, "new terms"))
-	f.deliver(t, m)
+	f.deliver(t)
 	if got := in.to(); !slices.Equal(got, []string{"owner@example.com", "super@example.com"}) {
 		t.Errorf("v2 went to %v", got)
 	}
@@ -399,8 +390,8 @@ func TestWithdrawalRealDB(t *testing.T) {
 	}
 
 	// Its emails never leave; 1.0's do.
-	in := newInbox(t)
-	f.deliver(t, f.mailer(in))
+	in := f.mail
+	f.deliver(t)
 	if got := in.to(); !slices.Equal(got, []string{"user@example.com"}) {
 		t.Errorf("emailed %v, want only 1.0's announcement", got)
 	}
@@ -437,7 +428,7 @@ func (f *fixture) save(t *testing.T, content string) *models.LegalDraft {
 }
 
 func (f *fixture) schedule(actor *models.Actor, hash, on string, affected *int) (*models.LegalDraft, error) {
-	return f.ops.ScheduleProjectLegalDraft(as(context.Background(), actor), testseed.Caller(as(context.Background(), actor)), models.ScheduleLegalDraftInput{
+	return f.ops.ScheduleProjectLegalDraft(as(context.Background(), actor), testsetup.Caller(as(context.Background(), actor)), models.ScheduleLegalDraftInput{
 		ProjectID: f.project.ID, Kind: models.LegalTerms, PublishOn: on, Hash: hash, AffectedUsers: affected,
 	})
 }
@@ -553,8 +544,8 @@ func TestScheduledDraftIsPublishedRealDB(t *testing.T) {
 	if kind != "system" || !strings.Contains(after, f.owner.ID.String()) {
 		t.Errorf("the entry names the job and who scheduled it: %s %s", kind, after)
 	}
-	in := newInbox(t)
-	f.deliver(t, f.mailer(in))
+	in := f.mail
+	f.deliver(t)
 	if got := in.to(); !slices.Equal(got, []string{"since@example.com", "user@example.com"}) {
 		t.Errorf("emailed %v", got)
 	}
@@ -614,7 +605,7 @@ func TestStandingRealDB(t *testing.T) {
 		t.Errorf("got %v, want 2.0's date", at)
 	}
 	must(t, "not blocked before it", f.ops.CheckAccess(ctx, covered.ID))
-	mine, err := f.ops.GetMyLegalDocuments(as(ctx, covered), testseed.Caller(as(ctx, covered)))
+	mine, err := f.ops.GetMyLegalDocuments(as(ctx, covered), testsetup.Caller(as(ctx, covered)))
 	must(t, "status", err)
 	if mine.Blocked || len(mine.Items) != 1 || mine.Items[0].CurrentVersion.String() != "2.0" || mine.Items[0].AcceptedVersion.String() != "1.0" || !mine.Items[0].NeedsAcceptance {
 		t.Errorf("got %+v", mine)

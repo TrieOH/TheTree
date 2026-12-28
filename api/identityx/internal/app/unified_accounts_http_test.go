@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,15 +20,16 @@ import (
 	"IdentityX/gen/errs"
 	"IdentityX/gen/openapi"
 	"IdentityX/gen/problems"
-	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/clientinfo"
-	"IdentityX/internal/emails"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/domains"
+	"IdentityX/internal/features/emails"
 	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/members"
 	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
@@ -36,21 +38,20 @@ import (
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/reports"
+	"IdentityX/internal/features/sessions"
 	"IdentityX/internal/features/verification"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sessiongate"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/jobs"
+	"IdentityX/internal/rules/signin"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 	"lib/oauth"
 
 	"github.com/TrieOH/ts/kit/httpserver"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/openapispec"
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/go-chi/chi/v5"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 	"golang.org/x/oauth2"
 	"resty.dev/v3"
 )
@@ -113,7 +114,7 @@ func (p *fakeProvider) meta() map[string]oauth.Provider {
 }
 
 type unifiedFixture struct {
-	*testseed.World
+	*testsetup.World
 
 	router     chi.Router
 	provider   *fakeProvider
@@ -122,6 +123,7 @@ type unifiedFixture struct {
 	legalOps   *legal_documents.Operations
 	projectOps *projects.Operations
 	project    *models.Project
+	jobs       libjobs.List // the daily ones
 
 	verifications *verification.Operations
 	// now moves the clock of verification.
@@ -136,49 +138,46 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	t.Helper()
 	ctx := context.Background()
 	validator.SetupValidator()
-	w := testseed.New(t)
-	ctrl := mock.NewMockController(t)
+	w := testsetup.New(t)
 
 	keysMgr := keys.NewManager(w.DB, keys.Config{
-		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * 24 * time.Hour, RotateInterval: time.Hour, Vault: testseed.Vault,
+		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * 24 * time.Hour, RotateInterval: time.Hour, Vault: testsetup.Vault,
 	})
-	enq := mock.Mock[emails.Enqueuer](ctrl)
-	actionTokens := tokens.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
+	actionTokens := sessions.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"), sessions.ActionTokenConfig{
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
 	})
 	provider := newFakeProvider(t)
 	f := &unifiedFixture{World: w, provider: provider, now: time.Now}
 	f.verifications = verification.New(verification.Deps{
-		DB: w.DB, ActionTokens: actionTokens, Authz: w.Authz, Audit: w.Audit, Jobs: f.Jobs, AppName: "IdentityX", AppURL: "https://idx.test",
+		DB: w.DB, ActionTokens: actionTokens, Authz: w.Authz, Audit: w.Audit, Queue: f.Queue, AppName: "IdentityX", AppURL: "https://idx.test",
 		Now: func() time.Time { return f.now() },
 	})
 	legalOps := legal_documents.New(legal_documents.Deps{
-		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Audit: w.Audit, Verification: f.verifications, Jobs: enq,
+		DB: w.DB, Authz: w.Authz, Hasher: testsetup.Hasher, Audit: w.Audit, Verification: f.verifications, Queue: w.Queue,
 	})
-	gate := sessiongate.New(sessiongate.Deps{
-		Projects: legalOps, Limit: f.verifications, DB: w.DB, Hasher: testseed.Hasher, Tokens: actionTokens, ContactEmail: "contact@idx.test",
-	})
-	tokensMgr := tokens.NewManager(w.DB, tokens.Config{
-		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testseed.Vault,
-	}, tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
+	signIn := signin.New(signin.Deps{Projects: legalOps, DB: w.DB, Hasher: testsetup.Hasher, ContactEmail: "contact@idx.test"})
+	gate := sessions.NewGate(signIn, actionTokens)
+	tokensMgr := sessions.NewManager(w.DB, sessions.Config{
+		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testsetup.Vault,
+	}, sessions.WithKeys(keysMgr), sessions.WithLegalDeadlines(legalOps), sessions.WithSessionGate(gate))
 	f.legalOps = legalOps
 	f.authnOps = authn.New(authn.Deps{
 		DB: w.DB, Tokens: tokensMgr, ActionTokens: actionTokens,
-		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq),
-		Legal:       legalOps, Gate: gate, Audit: w.Audit,
+		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", w.Queue),
+		Legal:       legalOps, Gate: gate, SignIn: signIn, Verification: f.verifications, Audit: w.Audit,
 	})
 	invitationOps := invitations.New(invitations.Deps{
-		DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: f.Jobs,
+		Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: f.Queue,
 	})
 	f.oauthOps = oauth_providers.New(oauth_providers.Deps{
-		DB: w.DB, Authz: w.Authz, Tokens: tokensMgr, Gate: gate, Audit: w.Audit,
-		Invitations: invitationOps, Client: resty.New(), Meta: provider.meta(), Vault: testseed.Vault,
+		DB: w.DB, Authz: w.Authz, Tokens: tokensMgr, Gate: gate, SignIn: signIn, Verification: f.verifications, Audit: w.Audit,
+		Invitations: invitationOps, Client: resty.New(), Meta: provider.meta(), Vault: testsetup.Vault,
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: "plat-google", ClientSecret: "s"},
 			"github": {ClientID: "plat-github", ClientSecret: "s"},
 		},
 	})
-	actorsOps := actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Gate: gate})
+	actorsOps := actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, SignIn: signIn, Verification: f.verifications})
 	apiKeysOps := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 
 	f.project = f.seedProject(t)
@@ -186,33 +185,54 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	mustNoErrApp(t, "parse spec", err)
-	httpserver.UseProblems(problems.Mapper(errmap.Problem), "http://identityx.test")
+	httpserver.UseProblems(problems.Mapper(Problem), "http://identityx.test")
 	httpserver.UseOperationProblems(specOps, false)
 	auths := authenticators(tokensMgr, apiKeysOps)
 	chains, err := httpserver.Chains(specOps, authPrimitives(auths, w.Authz))
 	mustNoErrApp(t, "chains", err)
 	mustNoErrApp(t, "guards", httpserver.AddGuards(chains, guards(completedSetup(), w.DB, legalOps.CheckAccess, auths)...))
 	mustNoErrApp(t, "data access", acceptDataAccess(chains, dataAccessOpener(actionTokens, tokensMgr, w.DB)))
-	transferOps := testops.Transfers(w, legalOps)
+	transferOps := ops.Transfers(w, legalOps)
 	transferOps.Verification = f.verifications
 	f.projectOps = projects.New(projects.Deps{
-		Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legalOps, Transfers: transferOps, Vault: testseed.Vault,
+		Members: ops.Members(w), Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legalOps, Transfers: transferOps, Vault: testsetup.Vault,
 		Verification: f.verifications,
 	})
-	schemas := profileschemas.NewStore(w.DB)
-	orgOps := organizations.New(organizations.Deps{DB: w.DB, Schemas: schemas, Authz: w.Authz, Audit: w.Audit, Transfers: transferOps})
-	profileOps := profiles.New(profiles.Deps{DB: w.DB, Schemas: schemas, Authz: w.Authz})
+	orgOps := organizations.New(organizations.Deps{Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: transferOps})
+	profileOps := profiles.New(profiles.Deps{DB: w.DB, Authz: w.Authz})
 	// The kit's own stack, which names the client, as production runs it.
 	router, _ := httpserver.NewRouter(httpserver.Config{
 		AppName: "identityx", ClientIPHeader: "none", RateLimit: httpserver.RateLimit{Disabled: true}, KeyProject: apiKeysOps.KeyProject,
 	})
 	moderationOps := moderation.New(moderation.Deps{
-		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Transfers: transferOps, Invitations: invitationOps, APIKeys: apiKeysOps,
-		Audit: w.Audit, Jobs: f.Jobs, AppName: "IdentityX", ContactEmail: "contact@idx.test",
+		DB: w.DB, Authz: w.Authz, Hasher: testsetup.Hasher, Transfers: transferOps, Invitations: invitationOps,
+		Audit: w.Audit, Queue: f.Queue, AppName: "IdentityX", ContactEmail: "contact@idx.test",
 	})
 	reportOps := reports.New(reports.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
+	eraser := jobs.NewEraser(jobs.Deps{DB: w.DB, Audit: w.Audit, Hasher: testsetup.Hasher, Queue: w.NoQueue})
+	f.jobs = slices.Concat(eraser.Jobs(), moderationOps.Jobs(), reportOps.Jobs(), f.verifications.Jobs())
 	auditOps := audit_log.New(audit_log.Deps{DB: w.DB, Authz: w.Authz})
-	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{DB: w.DB}), moderation: moderationOps, reports: reportOps, invitations: invitationOps, verification: f.verifications, profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz, Audit: w.Audit})}), chains)
+	openapi.Mount(router, serverFrom(operations{
+		actors:         actorsOps,
+		apiKeys:        apiKeysOps,
+		auditLog:       auditOps,
+		authn:          f.authnOps,
+		domains:        domains.New(domains.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Verification: f.verifications, Queue: w.Queue}),
+		invitations:    invitationOps,
+		legalDocuments: legalOps,
+		members:        members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: ops.Members(w), Audit: w.Audit}),
+		moderation:     moderationOps,
+		notifications:  notifications.New(notifications.Deps{DB: w.DB}),
+		oauthProviders: f.oauthOps,
+		organizations:  orgOps,
+		profileSchemas: profile_schemas.New(profile_schemas.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit}),
+		profiles:       profileOps,
+		projects:       f.projectOps,
+		reports:        reportOps,
+		sessions:       sessions.New(sessions.Deps{DB: w.DB, Tokens: tokensMgr, Legal: legalOps, Audit: w.Audit}),
+		transfers:      transferOps,
+		verification:   f.verifications,
+	}), chains)
 	f.router = router
 	return f
 }
@@ -230,7 +250,7 @@ func (f *unifiedFixture) seedProject(t *testing.T) *models.Project {
 	ctx := context.Background()
 	owner := f.Actor("owner@trieoh.com")
 	proj := f.Project(owner, f.Org(owner, "org"), "app")
-	secret, err := testseed.Vault.EncryptPrivateKey([]byte("proj-secret"))
+	secret, err := testsetup.Vault.EncryptPrivateKey([]byte("proj-secret"))
 	mustNoErrApp(t, "seal", err)
 	_, err = f.DB.CreateProjectOAuthProvider(ctx, db.CreateProjectOAuthProviderParams{
 		ProjectID:             proj.ID,
@@ -403,7 +423,7 @@ func (f *unifiedFixture) invite(email string) {
 // invitationNotices is how many invitations an account was told of.
 func (f *unifiedFixture) invitationNotices(t *testing.T, id uuid.UUID) int {
 	t.Helper()
-	return testseed.Read[int](f.World, `SELECT count(*) FROM notifications WHERE actor_id = $1 AND kind = 'org_invitation'`, id)
+	return testsetup.Read[int](f.World, `SELECT count(*) FROM notifications WHERE actor_id = $1 AND kind = 'org_invitation'`, id)
 }
 
 func scopes(f *unifiedFixture) []struct {
@@ -701,8 +721,8 @@ func TestExplicitIdentityLinking(t *testing.T) {
 		Subject:  "github-carol",
 	})
 	mustNoErrApp(t, "seed github", err)
-	mustNoErrApp(t, "unlink one of two", f.oauthOps.UnlinkIdentity(carolCtx, testseed.Caller(carolCtx), "github"))
-	err = f.oauthOps.UnlinkIdentity(carolCtx, testseed.Caller(carolCtx), "google")
+	mustNoErrApp(t, "unlink one of two", f.oauthOps.UnlinkIdentity(carolCtx, testsetup.Caller(carolCtx), "github"))
+	err = f.oauthOps.UnlinkIdentity(carolCtx, testsetup.Caller(carolCtx), "google")
 	if !errors.Is(err, errs.ErrLastSignInMethod) {
 		t.Fatalf("want last-sign-in-method, got %v", err)
 	}

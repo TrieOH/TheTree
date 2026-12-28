@@ -2,10 +2,11 @@ package intents
 
 import (
 	"context"
-	"payssage/gen/db"
-	"payssage/internal/events"
-	"payssage/models"
 	"uuid"
+
+	"payssage/gen/db"
+	"payssage/internal/features/webhook_events"
+	"payssage/models"
 )
 
 func (o *Operations) ListDisputes(ctx context.Context, intentID uuid.UUID) ([]models.Dispute, error) {
@@ -18,7 +19,7 @@ func (o *Operations) ListDisputes(ctx context.Context, intentID uuid.UUID) ([]mo
 
 // recordDispute saves what the provider says about a dispute, and its event
 // when that's news.
-func (o *Operations) recordDispute(ctx context.Context, intent *models.Intent, outbox *events.Outbox) error {
+func (o *Operations) recordDispute(ctx context.Context, intent *models.Intent, outbox *webhook_events.Outbox) error {
 	if intent.ProviderDispute == nil {
 		return nil
 	}
@@ -31,5 +32,5 @@ func (o *Operations) recordDispute(ctx context.Context, intent *models.Intent, o
 	if err != nil || dispute == nil { // nothing new
 		return err
 	}
-	return o.Events.Save(ctx, outbox, events.Dispute(intent, dispute))
+	return o.Events.Save(ctx, outbox, webhook_events.Dispute(intent, dispute))
 }

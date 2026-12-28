@@ -1,5 +1,3 @@
-// Package audit_log is the audit log feature: the four views over the log.
-// Entries are written through internal/audit, never from here.
 package audit_log
 
 import (
@@ -8,8 +6,7 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
+	"IdentityX/internal/rules/authz"
 	"IdentityX/models"
 )
 
@@ -30,7 +27,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // page reads one page through list: it asks for one entry more than the page
 // holds, which is how it knows there is a next one.
 func page(f models.AuditFilter, list func(limit int) ([]models.AuditEntry, error)) (*models.AuditEntryList, error) {
-	if f.Action != nil && !audit.Known(*f.Action) {
+	if f.Action != nil && !Known(*f.Action) {
 		return nil, errs.ErrInvalidAuditAction
 	}
 	size := defaultPageSize
@@ -56,7 +53,7 @@ func withoutAdmins(f models.AuditFilter) func(*models.AuditEntryList, error) (*m
 		if err != nil {
 			return nil, err
 		}
-		list.Items = audit.HideAdmins(list.Items, f.ActorID != nil)
+		list.Items = HideAdmins(list.Items, f.ActorID != nil)
 		return list, nil
 	}
 }

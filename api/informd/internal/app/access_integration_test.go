@@ -7,18 +7,16 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
-	"Informd/internal/authz"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/steps"
+	"Informd/internal/rules/authz"
 	"Informd/models"
 
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/testdb"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-
 	"github.com/stretchr/testify/require"
 )
 

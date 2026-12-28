@@ -1,14 +1,14 @@
 package legal_documents
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/clientinfo"
-	"IdentityX/models"
 	"context"
 	"slices"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 )
 
 // CheckTicks validates the ticks a sign-up or a first password sent, and
@@ -130,7 +130,7 @@ func (o *Operations) acceptable(ctx context.Context, kind models.LegalDocumentKi
 // password, so neither exists without the other, and ObserveAcceptances once
 // that commits. It returns the versions that weren't on record yet.
 func (o *Operations) RecordAcceptances(ctx context.Context, actor *models.Actor, docs []models.ReadLegalDocument, source models.LegalAcceptanceSource) ([]models.ReadLegalDocument, error) {
-	client := clientinfo.From(ctx, actor.ProjectID)
+	client := models.ClientOf(ctx, actor.ProjectID)
 	var emailHash *string
 	if actor.Email != nil {
 		emailHash = new(o.Hasher.Email(*actor.Email))
@@ -160,9 +160,9 @@ func (o *Operations) RecordAcceptances(ctx context.Context, actor *models.Actor,
 // ObserveAcceptances writes the audit entries of recorded acceptances.
 func (o *Operations) ObserveAcceptances(ctx context.Context, actor *models.Actor, docs []models.ReadLegalDocument) {
 	for _, doc := range docs {
-		event := audit.ByUser(models.AuditLegalDocumentAccepted, actor)
+		event := audit_log.ByUser(models.AuditLegalDocumentAccepted, actor)
 		event.Target = &doc.ID
-		event.After = audit.Fields{"kind": doc.Kind, "version": doc.Version.String(), "language": doc.Read.Language}
+		event.After = audit_log.Fields{"kind": doc.Kind, "version": doc.Version.String(), "language": doc.Read.Language}
 		o.Audit.Observe(ctx, event)
 	}
 }

@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
-	"payssage/gen/db"
-	"payssage/internal/authz"
-	"payssage/models"
 	"strconv"
 	"strings"
 	"time"
 	"uuid"
+
+	"payssage/gen/db"
+	"payssage/internal/rules/authz"
+	"payssage/models"
 )
 
 type Deps struct {

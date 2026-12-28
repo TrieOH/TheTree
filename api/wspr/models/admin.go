@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // Admin is the install's one super admin, and the owner it acts as.
@@ -16,7 +16,7 @@ type Admin struct {
 }
 
 type LoginInput struct {
-	Email values.Email `json:"email" validate:"required"`
+	Email types.Email `json:"email" validate:"required"`
 	// @format password
 	Password string `json:"password" validate:"required"`
 }

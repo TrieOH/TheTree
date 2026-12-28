@@ -1,11 +1,11 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // AuthMethod records how an actor was first created. It is informative
@@ -167,7 +167,7 @@ type CreateActorInput struct {
 	AuthMethod AuthMethod `json:"auth_method" validate:"required,oneof=password api_key"      example:"api_key"`
 	Type       ActorType  `json:"type"        validate:"required,oneof=human service machine" example:"service"`
 	// @ Actor's email address.
-	Email *values.Email `json:"email" example:"checkout@example.com"`
+	Email *types.Email `json:"email" example:"checkout@example.com"`
 }
 
 // AccountDataExport is the LGPD personal data portability bundle returned by

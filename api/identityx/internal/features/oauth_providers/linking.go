@@ -7,7 +7,7 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/accounts"
+	"IdentityX/internal/rules/signin"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -24,7 +24,7 @@ import (
 // ListLinkedIdentities lists the providers linked to the caller's account,
 // oldest first, without any provider token.
 func (o *Operations) ListLinkedIdentities(ctx context.Context, caller *models.Identity) ([]models.LinkedIdentity, error) {
-	actor, err := accounts.Human(ctx, o.DB, caller)
+	actor, err := signin.Human(ctx, o.DB, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func (o *Operations) ListLinkedIdentities(ctx context.Context, caller *models.Id
 // GetIdentityLinkConnect starts a link flow in the caller's own scope and
 // returns the provider's consent URL. The state remembers the caller.
 func (o *Operations) GetIdentityLinkConnect(ctx context.Context, caller *models.Identity, provider string) (string, error) {
-	actor, err := accounts.Human(ctx, o.DB, caller)
+	actor, err := signin.Human(ctx, o.DB, caller)
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +73,7 @@ func (o *Operations) GetIdentityLinkConnect(ctx context.Context, caller *models.
 // caller. A provider account another account in the scope already holds
 // is refused; the caller's own is a no-op that refreshes its tokens.
 func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *models.Identity, provider, code, state string) (*models.LinkedIdentity, error) {
-	actor, err := accounts.Human(ctx, o.DB, caller)
+	actor, err := signin.Human(ctx, o.DB, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +123,7 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *model
 		return &models.LinkedIdentity{Provider: existing.Provider, CreatedAt: existing.CreatedAt}, nil
 	}
 
-	err = o.Gate.CheckIdentity(ctx, actor.ProjectID, provider, account.info.SubString(), nil)
+	err = o.SignIn.CheckIdentity(ctx, actor.ProjectID, provider, account.info.SubString(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *model
 // The actor row is locked while checking, so two unlinks (or an unlink and
 // a concurrent change) cannot both pass the check and strand the account.
 func (o *Operations) UnlinkIdentity(ctx context.Context, caller *models.Identity, provider string) error {
-	human, err := accounts.Human(ctx, o.DB, caller)
+	human, err := signin.Human(ctx, o.DB, caller)
 	if err != nil {
 		return err
 	}

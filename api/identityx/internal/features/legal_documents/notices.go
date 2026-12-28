@@ -1,11 +1,6 @@
 package legal_documents
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/cachetags"
-	"IdentityX/models"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +8,12 @@ import (
 	"maps"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/cachetags"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -30,16 +31,6 @@ func startOfDay(t time.Time) time.Time {
 	y, m, d := t.In(models.Brasilia).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, models.Brasilia)
 }
-
-// SendNoticeArgs is the job that sends a notice's emails. The recipients are
-// rows written with the version, so the job may be lost, late or repeated:
-// it only sends what is still missing.
-type SendNoticeArgs struct {
-	DocumentID uuid.UUID                 `json:"document_id"`
-	Purpose    models.LegalNoticePurpose `json:"purpose"`
-}
-
-func (SendNoticeArgs) Kind() string { return "legal_notice.send" }
 
 // emailed reports whether a major is announced by email too. The platform's
 // first documents aren't: everybody has an account already, and a reminder
@@ -161,7 +152,7 @@ func notification(kind string, category models.NotificationCategory, doc *models
 // sendNotice queues the job of a notice that already committed. If it can't,
 // the daily run picks the notice up.
 func (o *Operations) sendNotice(ctx context.Context, documentID uuid.UUID, purpose models.LegalNoticePurpose) {
-	err := o.Jobs.Enqueue(ctx, SendNoticeArgs{DocumentID: documentID, Purpose: purpose})
+	err := o.Queue.LegalNoticeSend(ctx, models.LegalNoticeJob{DocumentID: documentID, Purpose: purpose})
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "could not queue a legal notice; the daily run will",
 			slog.String("document_id", documentID.String()), slog.String("purpose", string(purpose)), telemetry.Err(err))
@@ -203,7 +194,7 @@ func (o *Operations) CloseNotice(ctx context.Context, notice *models.LegalNotice
 // are due, and queues every notice that still has somebody waiting. One
 // failure doesn't stop the rest, and running it again repeats nothing.
 func (o *Operations) RunDaily(ctx context.Context) error {
-	ctx = audit.AsSystem(ctx)
+	ctx = audit_log.AsSystem(ctx)
 	return errors.Join(o.publishDueDrafts(ctx), o.remind(ctx), o.resumeNotices(ctx))
 }
 

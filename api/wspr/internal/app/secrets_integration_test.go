@@ -13,17 +13,14 @@ import (
 
 	"wspr/gen/db"
 	"wspr/gen/errs"
-	"wspr/internal/authz"
-	"wspr/internal/envwrite"
 	"wspr/internal/features/keys"
 	"wspr/internal/features/secrets"
-	"wspr/internal/seal"
+	"wspr/internal/rules/authz"
 	"wspr/models"
-
-	"trieoh.com/wspr/servicekey"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"trieoh.com/wspr/servicekey"
 )
 
 const prod = "/projects/sophia/shop/environments/prod"
@@ -135,7 +132,7 @@ func TestOnlyTheLookupValueGetsABundle(t *testing.T) {
 	a.bundle("").problem(http.StatusUnauthorized, "unauthenticated")
 	a.bundle("made-up").problem(http.StatusUnauthorized, "invalid-api-key")
 	a.bundle(key.Key).problem(http.StatusUnauthorized, "invalid-api-key")
-	a.bundle(string(seal.HashLookup(derived.Lookup))).problem(http.StatusUnauthorized, "invalid-api-key")
+	a.bundle(string(secrets.HashLookup(derived.Lookup))).problem(http.StatusUnauthorized, "invalid-api-key")
 	a.call(token, http.MethodGet, "/bundle", nil).problem(http.StatusUnauthorized, "unauthenticated")
 	a.call(derived.Lookup, http.MethodGet, prod+"/secrets", nil).problem(http.StatusUnauthorized, "invalid-token")
 }
@@ -294,7 +291,7 @@ func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 func TestAnotherRootKeyStopsTheBoot(t *testing.T) {
 	a, token := newProd(t)
 	queries := db.NewDB(a.pool)
-	other := seal.NewVault(bytes.Repeat([]byte{8}, 32))
+	other := secrets.NewVault(bytes.Repeat([]byte{8}, 32))
 	require.NoError(t, checkRootKey(t.Context(), queries, other), "an empty database takes any")
 
 	a.newKey(token)
@@ -309,7 +306,7 @@ func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
 
 	queries := db.NewDB(a.pool)
 	az := authz.New(queries)
-	writer := envwrite.Writer{DB: queries}
+	writer := secrets.Writer{DB: queries}
 	secretOps := secrets.New(secrets.Deps{DB: queries, Authz: az, Writer: writer, Vault: testVault})
 	keyOps := keys.New(keys.Deps{DB: queries, Authz: az, Writer: writer, Vault: testVault})
 	var other uuid.UUID

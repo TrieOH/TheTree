@@ -6,9 +6,12 @@ import (
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
-	"IdentityX/internal/features/email_templates"
+	"IdentityX/internal/features/domains"
+	"IdentityX/internal/features/emails"
 	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/members"
 	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
@@ -17,6 +20,7 @@ import (
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/reports"
+	"IdentityX/internal/features/sessions"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/features/verification"
 )
@@ -28,9 +32,12 @@ type operations struct {
 	apiKeys        *api_keys.Operations
 	auditLog       *audit_log.Operations
 	authn          *authn.Operations
-	emailTemplates *email_templates.Operations
+	domains        *domains.Operations
+	emails         *emails.Operations
 	invitations    *invitations.Operations
+	keys           *keys.Operations
 	legalDocuments *legal_documents.Operations
+	members        *members.Operations
 	moderation     *moderation.Operations
 	notifications  *notifications.Operations
 	oauthProviders *oauth_providers.Operations
@@ -39,6 +46,7 @@ type operations struct {
 	profiles       *profiles.Operations
 	projects       *projects.Operations
 	reports        *reports.Operations
+	sessions       *sessions.Operations
 	transfers      *transfers.Operations
 	verification   *verification.Operations
 }
@@ -51,9 +59,12 @@ func serverFrom(ops operations) *server.Server {
 		ops.apiKeys,
 		ops.auditLog,
 		ops.authn,
-		ops.emailTemplates,
+		ops.domains,
+		ops.emails,
 		ops.invitations,
+		ops.keys,
 		ops.legalDocuments,
+		ops.members,
 		ops.moderation,
 		ops.notifications,
 		ops.oauthProviders,
@@ -62,6 +73,7 @@ func serverFrom(ops operations) *server.Server {
 		ops.profiles,
 		ops.projects,
 		ops.reports,
+		ops.sessions,
 		ops.transfers,
 		ops.verification,
 	)

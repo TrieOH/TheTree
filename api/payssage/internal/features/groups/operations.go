@@ -2,10 +2,11 @@ package groups
 
 import (
 	"context"
-	"payssage/gen/db"
-	"payssage/internal/authz"
-	"payssage/models"
 	"uuid"
+
+	"payssage/gen/db"
+	"payssage/internal/rules/authz"
+	"payssage/models"
 )
 
 type Deps struct {

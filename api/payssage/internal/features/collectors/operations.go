@@ -3,22 +3,23 @@ package collectors
 import (
 	"context"
 	"encoding/json"
+	"uuid"
+
+	"lib/crypto"
 	"payssage/gen/db"
 	"payssage/gen/errs"
-	"payssage/internal/apps"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/seal"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/providers"
+	"payssage/internal/rules/authz"
 	"payssage/models"
-	"uuid"
 )
 
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
-	Apps  *apps.Apps
-	Vault *seal.Vault
-	Audit *audit.Log
+	Apps  *providers.Apps
+	Vault *crypto.Vault
+	Audit *audit_log.Log
 	// APIURL is where providers send webhooks, and RedirectURLs where they
 	// send a seller back to, by provider.
 	APIURL       string
@@ -47,7 +48,7 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditCollectorCreated, WalletID: &in.WalletID, After: audit.Fields{"name": in.Name, "provider": in.Provider}}
+	event := audit_log.Event{Action: models.AuditCollectorCreated, WalletID: &in.WalletID, After: audit_log.Fields{"name": in.Name, "provider": in.Provider}}
 	var saved *models.Collector
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		existing, err := o.DB.ListCollectorsByWallet(ctx, in.WalletID)
@@ -153,7 +154,7 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditCollectorChanged, WalletID: &collector.WalletID, Target: &collector.ID, After: audit.Fields{"name": collector.Name}}
+	event := audit_log.Event{Action: models.AuditCollectorChanged, WalletID: &collector.WalletID, Target: &collector.ID, After: audit_log.Fields{"name": collector.Name}}
 	if in.ClientSecret != nil || in.WebhookSecret != nil || in.Sandbox != nil {
 		event.After["secrets"] = true // that they changed, and nothing about them
 	}
@@ -202,7 +203,7 @@ func (o *Operations) EnableCollector(ctx context.Context, collectorID uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{Action: models.AuditCollectorEnabled, WalletID: &collector.WalletID, Target: &collector.ID}
+	event := audit_log.Event{Action: models.AuditCollectorEnabled, WalletID: &collector.WalletID, Target: &collector.ID}
 	var enabled *models.Collector
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		enabled, err = o.enable(ctx, collector)

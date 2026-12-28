@@ -6,25 +6,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TrieOH/ts/kit/values"
-
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/emails"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/jobs"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/features/sessions"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/email"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
@@ -32,17 +29,16 @@ import (
 type securityFixture struct {
 	pool         *pgxpool.Pool
 	db           *db.DB
-	tokensMgr    *tokens.Manager
-	actionTokens *tokens.ActionTokenManager
+	tokensMgr    *sessions.Manager
+	actionTokens *sessions.ActionTokenManager
 	authnOps     *authn.Operations
 	projOps      *projects.Operations
-	enqueued     *[]libjobs.Job
+	enqueued     *testsetup.Queue
 }
 
 func newSecurityFixture(t *testing.T) *securityFixture {
 	t.Helper()
-	w := testseed.New(t)
-	ctrl := mock.NewMockController(t)
+	w := testsetup.New(t)
 
 	vault, err := crypto.NewVault("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 	mustNoErr(t, "NewVault", err)
@@ -58,44 +54,38 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 	})
 	mustNoErr(t, "EnsureAll", keysMgr.EnsureAll(context.Background()))
 
-	tokensMgr := tokens.NewManager(w.DB, tokens.Config{
+	tokensMgr := sessions.NewManager(w.DB, sessions.Config{
 		Issuer:     "https://identityx.test",
 		AccessTTL:  time.Hour,
 		RefreshTTL: 7 * 24 * time.Hour,
 		Vault:      vault,
-	}, tokens.WithKeys(keysMgr))
+	}, sessions.WithKeys(keysMgr))
 
-	actionTokens := tokens.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
+	actionTokens := sessions.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"), sessions.ActionTokenConfig{
 		VerifyTTL: time.Hour,
 		ResetTTL:  time.Hour,
 	})
 
-	enqueued := new([]libjobs.Job)
-	enq := mock.Mock[libjobs.Enqueuer](ctrl)
-	_ = mock.When(enq.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).ThenAnswer(func(args []any) []any {
-		*enqueued = append(*enqueued, args[1].(libjobs.Job))
-		return []any{nil}
-	})
-	sender := emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq)
+	sender := emails.NewSender(actionTokens, "https://idx.test", "IdentityX", w.Queue)
 
 	return &securityFixture{
 		pool:         w.Pool,
 		db:           w.DB,
 		tokensMgr:    tokensMgr,
 		actionTokens: actionTokens,
-		enqueued:     enqueued,
+		enqueued:     w.Jobs,
 		authnOps: authn.New(authn.Deps{
 			DB:           w.DB,
 			Tokens:       tokensMgr,
 			ActionTokens: actionTokens,
 			EmailSender:  sender,
 			Legal: legal_documents.New(legal_documents.Deps{
-				DB: w.DB, Authz: w.Authz, Jobs: enq, Hasher: testseed.Hasher,
+				DB: w.DB, Authz: w.Authz, Queue: w.Queue, Hasher: testsetup.Hasher,
 			}),
 			Audit: w.Audit,
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
+			Members: ops.Members(w), DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: ops.Legal(w), Transfers: ops.Transfers(w, ops.Legal(w)),
 		}),
 	}
 }
@@ -116,13 +106,13 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 		Type:       models.HumanActorType,
 	})
 	mustNoErr(t, "Register oauth actor", err)
-	mustErrIs(t, "OAuth-only change-password", f.authnOps.PostChangePassword(callerCtx(oauthUser), testseed.Caller(callerCtx(oauthUser)), models.ChangePasswordInput{
+	mustErrIs(t, "OAuth-only change-password", f.authnOps.PostChangePassword(callerCtx(oauthUser), testsetup.Caller(callerCtx(oauthUser)), models.ChangePasswordInput{
 		CurrentPassword: "AnyPassword1!",
 		NewPassword:     "NewPassword1!",
 	}), errs.ErrNoPasswordSet)
 
 	// Wrong current password rejected
-	mustErrIs(t, "wrong current password", f.authnOps.PostChangePassword(platformCtx, testseed.Caller(platformCtx), models.ChangePasswordInput{
+	mustErrIs(t, "wrong current password", f.authnOps.PostChangePassword(platformCtx, testsetup.Caller(platformCtx), models.ChangePasswordInput{
 		CurrentPassword: "WrongPassword1!",
 		NewPassword:     "NewPassword1!",
 	}), errs.ErrInvalidCurrentPassword)
@@ -132,22 +122,22 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 	mustNoErr(t, "Mint before change-password", err)
 
 	newPass := "N3wS3curePass!"
-	mustNoErr(t, "PostChangePassword (platform)", f.authnOps.PostChangePassword(platformCtx, testseed.Caller(platformCtx), models.ChangePasswordInput{
+	mustNoErr(t, "PostChangePassword (platform)", f.authnOps.PostChangePassword(platformCtx, testsetup.Caller(platformCtx), models.ChangePasswordInput{
 		CurrentPassword: testLGPDPassword,
-		NewPassword:     values.Password(newPass),
+		NewPassword:     types.Password(newPass),
 	}))
 
 	mustErrIs(t, "access token revoked after change-password", f.tokensMgr.Verify(ctx, toksBefore.AccessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 	mustErrIs(t, "refresh token revoked after change-password", f.tokensMgr.Verify(ctx, toksBefore.RefreshToken, &models.RefreshClaims{}), errs.ErrTokenRevoked)
 
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*platformUser.Email), Password: testLGPDPassword})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: types.Email(*platformUser.Email), Password: testLGPDPassword})
 	mustErrIs(t, "old password login fails", err, errs.ErrInvalidCredentials)
 
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*platformUser.Email), Password: values.Password(newPass)})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: types.Email(*platformUser.Email), Password: types.Password(newPass)})
 	mustNoErr(t, "new password login succeeds", err)
 
 	// Project actor: change-password + logout-all
-	proj, err := f.projOps.CreateProject(platformCtx, testseed.Caller(platformCtx), models.CreateProjectInput{
+	proj, err := f.projOps.CreateProject(platformCtx, testsetup.Caller(platformCtx), models.CreateProjectInput{
 		Name: "Security App", BrandSlug: "secapp",
 	})
 	mustNoErr(t, "CreateProject", err)
@@ -160,41 +150,37 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 	projTok2, err := f.tokensMgr.Mint(ctx, projUser)
 	mustNoErr(t, "Mint device 2", err)
 
-	mustNoErr(t, "PostLogoutAll (project)", f.authnOps.PostLogoutAll(projUserCtx, testseed.Caller(projUserCtx)))
+	mustNoErr(t, "PostLogoutAll (project)", sessions.New(sessions.Deps{DB: f.db, Tokens: f.tokensMgr}).PostLogoutAll(projUserCtx, testsetup.Caller(projUserCtx)))
 	mustErrIs(t, "device 1 access revoked", f.tokensMgr.Verify(ctx, projTok1.AccessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 	mustErrIs(t, "device 1 refresh revoked", f.tokensMgr.Verify(ctx, projTok1.RefreshToken, &models.RefreshClaims{}), errs.ErrTokenRevoked)
 	mustErrIs(t, "device 2 access revoked", f.tokensMgr.Verify(ctx, projTok2.AccessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 	mustErrIs(t, "device 2 refresh revoked", f.tokensMgr.Verify(ctx, projTok2.RefreshToken, &models.RefreshClaims{}), errs.ErrTokenRevoked)
 
 	// Project actor change-password
-	mustNoErr(t, "PostChangePassword (project)", f.authnOps.PostChangePassword(projUserCtx, testseed.Caller(projUserCtx), models.ChangePasswordInput{
+	mustNoErr(t, "PostChangePassword (project)", f.authnOps.PostChangePassword(projUserCtx, testsetup.Caller(projUserCtx), models.ChangePasswordInput{
 		CurrentPassword: testLGPDPassword,
-		NewPassword:     values.Password(newPass),
+		NewPassword:     types.Password(newPass),
 	}))
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*projUser.Email), Password: values.Password(newPass), ProjectID: &proj.ID})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: types.Email(*projUser.Email), Password: types.Password(newPass), ProjectID: &proj.ID})
 	mustNoErr(t, "project actor login with new password", err)
 }
 
-func extractEmailChangeTokens(t *testing.T, enqueued *[]libjobs.Job) (oldJob, newJob emails.SendEmailChangeArgs) {
+func extractEmailChangeTokens(t *testing.T, enqueued *testsetup.Queue) (oldJob, newJob models.EmailChangeEmail) {
 	t.Helper()
-	if len(*enqueued) != 2 {
-		t.Fatalf("expected 2 enqueued email_change jobs, got %d", len(*enqueued))
+	sent := testsetup.Args[models.EmailChangeEmail](t, enqueued.Take(), "email_change.send")
+	if len(sent) != 2 {
+		t.Fatalf("expected 2 enqueued email_change jobs, got %d", len(sent))
 	}
-	for _, j := range *enqueued {
-		args, ok := j.(emails.SendEmailChangeArgs)
-		if !ok {
-			t.Fatalf("unexpected job type: %T", j)
-		}
+	for _, args := range sent {
 		switch args.Target {
-		case emails.EmailChangeTargetOld:
+		case models.EmailChangeTargetOld:
 			oldJob = args
-		case emails.EmailChangeTargetNew:
+		case models.EmailChangeTargetNew:
 			newJob = args
 		default:
 			t.Fatalf("unexpected target: %s", args.Target)
 		}
 	}
-	*enqueued = nil
 	return oldJob, newJob
 }
 
@@ -207,11 +193,11 @@ func TestChangeEmailDualConfirmationRealDB(t *testing.T) {
 	bob := seedHumanActor(t, f.db, "bob-taken@trieoh.com", nil)
 
 	// Reject same email
-	mustErrIs(t, "same email", f.authnOps.PostChangeEmail(aliceCtx, testseed.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: "ALICE-OLD@trieoh.com"}), errs.ErrSameEmail)
+	mustErrIs(t, "same email", f.authnOps.PostChangeEmail(aliceCtx, testsetup.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: "ALICE-OLD@trieoh.com"}), errs.ErrSameEmail)
 
 	// A taken address is accepted at request time (no enumeration) but
 	// refused at completion; the account email stays put.
-	mustNoErr(t, "taken email request", f.authnOps.PostChangeEmail(aliceCtx, testseed.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: values.Email(*bob.Email)}))
+	mustNoErr(t, "taken email request", f.authnOps.PostChangeEmail(aliceCtx, testsetup.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: types.Email(*bob.Email)}))
 	takenOld, takenNew := extractEmailChangeTokens(t, f.enqueued)
 	_, err := f.authnOps.PostConfirmEmailChange(ctx, models.ConfirmEmailChangeInput{Token: takenOld.Token})
 	mustNoErr(t, "confirm old (taken)", err)
@@ -229,19 +215,19 @@ func TestChangeEmailDualConfirmationRealDB(t *testing.T) {
 	aliceTok, err := f.tokensMgr.Mint(ctx, alice)
 	mustNoErr(t, "Mint alice", err)
 
-	mustNoErr(t, "PostChangeEmail (platform)", f.authnOps.PostChangeEmail(aliceCtx, testseed.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: "alice-new@trieoh.com"}))
+	mustNoErr(t, "PostChangeEmail (platform)", f.authnOps.PostChangeEmail(aliceCtx, testsetup.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: "alice-new@trieoh.com"}))
 	oldJob, newJob := extractEmailChangeTokens(t, f.enqueued)
 
 	// The job renders and sends both emails cleanly
-	ctrl := mock.NewMockController(t)
-	mailClient := mock.Mock[email.Sender](ctrl)
+	mailClient := mock.Mock[email.Sender](mock.NewMockController(t))
 	var sent []email.Message
 	_ = mock.When(mailClient.Send(mock.AnyContext(), mock.Any[email.Message]())).ThenAnswer(func(args []any) []any {
 		sent = append(sent, args[1].(email.Message))
 		return []any{nil}
 	})
-	work(t, jobs.Deps{Email: mailClient}, oldJob)
-	work(t, jobs.Deps{Email: mailClient}, newJob)
+	mailer := emails.New(emails.Deps{DB: f.db, Email: mailClient})
+	mustNoErr(t, "send to the old address", mailer.SendEmailChange(ctx, oldJob))
+	mustNoErr(t, "send to the new address", mailer.SendEmailChange(ctx, newJob))
 	if len(sent) != 2 {
 		t.Fatalf("expected 2 emails sent, got %d", len(sent))
 	}
@@ -289,7 +275,7 @@ func TestChangeEmailDualConfirmationProjectAndExpiryRealDB(t *testing.T) {
 	aliceCtx := callerCtx(alice)
 
 	// Project actor: reverse order (NEW first, OLD second) + project domain URL
-	proj, err := f.projOps.CreateProject(aliceCtx, testseed.Caller(aliceCtx), models.CreateProjectInput{
+	proj, err := f.projOps.CreateProject(aliceCtx, testsetup.Caller(aliceCtx), models.CreateProjectInput{
 		Name: "Email Change App", BrandSlug: "emailapp",
 	})
 	mustNoErr(t, "CreateProject", err)
@@ -300,10 +286,10 @@ func TestChangeEmailDualConfirmationProjectAndExpiryRealDB(t *testing.T) {
 	projUserCtx := callerCtx(projUser)
 
 	// Initiating a second request replaces the first one cleanly
-	mustNoErr(t, "first project change-email", f.authnOps.PostChangeEmail(projUserCtx, testseed.Caller(projUserCtx), models.ChangeEmailInput{NewEmail: "proj-temp@trieoh.com"}))
+	mustNoErr(t, "first project change-email", f.authnOps.PostChangeEmail(projUserCtx, testsetup.Caller(projUserCtx), models.ChangeEmailInput{NewEmail: "proj-temp@trieoh.com"}))
 	staleOld, _ := extractEmailChangeTokens(t, f.enqueued)
 
-	mustNoErr(t, "second project change-email", f.authnOps.PostChangeEmail(projUserCtx, testseed.Caller(projUserCtx), models.ChangeEmailInput{NewEmail: "proj-final@trieoh.com"}))
+	mustNoErr(t, "second project change-email", f.authnOps.PostChangeEmail(projUserCtx, testsetup.Caller(projUserCtx), models.ChangeEmailInput{NewEmail: "proj-final@trieoh.com"}))
 	pOldJob, pNewJob := extractEmailChangeTokens(t, f.enqueued)
 	if pOldJob.BaseDomain != "https://tenant.example.com" || pNewJob.BaseDomain != "https://tenant.example.com" {
 		t.Fatalf("project baseDomain mismatch: old=%q new=%q", pOldJob.BaseDomain, pNewJob.BaseDomain)
@@ -336,7 +322,7 @@ func TestChangeEmailDualConfirmationProjectAndExpiryRealDB(t *testing.T) {
 	}
 
 	// Expired token -> 410 ErrEmailChangeExpired, then cleaned up by the daily job
-	mustNoErr(t, "change-email for expiry test", f.authnOps.PostChangeEmail(aliceCtx, testseed.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: "alice-exp@trieoh.com"}))
+	mustNoErr(t, "change-email for expiry test", f.authnOps.PostChangeEmail(aliceCtx, testsetup.Caller(aliceCtx), models.ChangeEmailInput{NewEmail: "alice-exp@trieoh.com"}))
 	expOld, _ := extractEmailChangeTokens(t, f.enqueued)
 	_, err = f.pool.Exec(ctx, `UPDATE email_change_requests SET expires_at = NOW() - INTERVAL '1 minute' WHERE actor_id = $1 AND completed_at IS NULL`, alice.ID)
 	mustNoErr(t, "backdate expires_at", err)
@@ -344,7 +330,7 @@ func TestChangeEmailDualConfirmationProjectAndExpiryRealDB(t *testing.T) {
 	_, err = f.authnOps.PostConfirmEmailChange(ctx, models.ConfirmEmailChangeInput{Token: expOld.Token})
 	mustErrIs(t, "expired token", err, errs.ErrEmailChangeExpired)
 
-	work(t, jobs.Deps{DB: f.db, ActionTokens: f.actionTokens}, libjobs.New(jobs.CleanupActionTokens, nil))
+	mustNoErr(t, "cleanup", f.authnOps.ForgetExpired(ctx))
 
 	var remaining int
 	mustNoErr(t, "count expired requests", f.pool.QueryRow(ctx, `SELECT COUNT(*) FROM email_change_requests WHERE actor_id = $1 AND completed_at IS NULL`, alice.ID).Scan(&remaining))

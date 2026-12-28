@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"IdentityX/gen/problems"
-	"IdentityX/internal/setup"
+	"IdentityX/internal/features/authn"
 
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
@@ -43,7 +43,7 @@ func guardedChains(t *testing.T, gs []httpserver.Guard) map[string][]func(http.H
 }
 
 func TestSetupGuardLetsOnlyTheSetupRoutesThrough(t *testing.T) {
-	chains := guardedChains(t, guards(setup.NewState(nil), nil, nil, httpserver.Authenticators{})) // setup not done
+	chains := guardedChains(t, guards(authn.NewState(nil), nil, nil, httpserver.Authenticators{})) // setup not done
 	for id, chain := range chains {
 		want := id == "GetSetup" || id == "PostSetup"
 		if reached := runChain(t.Context(), chain); reached != want {

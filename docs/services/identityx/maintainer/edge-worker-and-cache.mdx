@@ -60,7 +60,7 @@ A tag is a label on a cached answer. Each answer carries tags that say what it h
 
 A schema change clears every profile in its project because profiles move to the new schema when they are read. A read by handle doesn't know the project before it runs, so a schema change clears all of them.
 
-The tags are named in `internal/cachetags`. The Go side sets `Cache-Tag` and `Cache-Purge-Tag`, along with `Cache-Control` and `CDN-Cache-Control` for the week at the edge. Cloudflare reads `Cache-Tag`. The Worker takes `Cache-Purge-Tag` off the response and clears those tags. If Cloudflare rejects a clear, usually because of its rate limit, the Worker retries it as a `cache.purge` job on the queue. That job is handled by the Worker, so it never reaches the container.
+The specs name the tags, and `just gen` writes them in `gen/cachetags`. The Go side sets `Cache-Tag` and `Cache-Purge-Tag`, along with `Cache-Control` and `CDN-Cache-Control` for the week at the edge. Cloudflare reads `Cache-Tag`. The Worker takes `Cache-Purge-Tag` off the response and clears those tags. If Cloudflare rejects a clear, usually because of its rate limit, the Worker retries it as a `cache.purge` job on the queue. That job is handled by the Worker, so it never reaches the container.
 
 To add a cached read:
 

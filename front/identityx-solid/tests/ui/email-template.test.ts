@@ -8,7 +8,7 @@ import {
 } from "@/features/emails/model";
 import { tokenizeHtml } from "@/features/emails/model/tokenize-html";
 
-// What `emails.Data` offers in api/identityx/internal/emails/emails.go.
+// What `emails.Data` offers in api/identityx/internal/features/emails/emails.go.
 const API_VARIABLES = [
   "ActionURL",
   "ProjectName",

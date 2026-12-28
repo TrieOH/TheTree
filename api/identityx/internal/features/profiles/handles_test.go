@@ -6,13 +6,13 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 )
 
 // People and organizations take their handles from the same names.
 func TestAPersonAndAnOrganizationCantShareAHandle(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	person := w.Actor("person@trieoh.com")
 	take := func(handle string) error {
 		_, err := w.DB.UpsertActorProfile(t.Context(), db.UpsertActorProfileParams{

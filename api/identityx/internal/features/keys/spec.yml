@@ -1,0 +1,43 @@
+# The routes of keys, with the schemas and problems only they use. ts gen
+# bundles everything into gen/api-spec.yml.
+paths:
+  /.well-known/jwks.json:
+    get:
+      tags: [authn]
+      operationId: getJWKS
+      summary: Get a JWKS
+      description: |
+        Provides the JSON Web Key Set (JWKS) for verifying JWTs issued by
+        the authentication service. Omit `project_id` for the platform
+        keyset, or pass a project id for that project's keyset. Response
+        is a raw JWKS document (RFC 7517), and is
+        cached for 2 hours by the server.
+      security: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: JWKS document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JWKS'
+              example:
+                keys:
+                  - kty: OKP
+                    crv: Ed25519
+                    kid: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    x: 11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo
+
+components:
+  schemas:
+    JWKS:
+      type: object
+      properties:
+        keys:
+          type: array
+          description: Public keys used to verify tokens.
+          items:
+            type: object
+            additionalProperties: true

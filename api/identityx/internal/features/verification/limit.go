@@ -5,7 +5,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/ratebucket"
+	"github.com/TrieOH/ts/kit/ratelimit"
 )
 
 // Each project sends linkBurst links, then one more every linkEvery: the
@@ -19,12 +19,12 @@ const (
 // linkLimit is in memory, like the login limit.
 type linkLimit struct {
 	mu        sync.Mutex
-	projects  *ratebucket.Buckets[uuid.UUID]
+	projects  *ratelimit.Buckets[uuid.UUID]
 	lastSweep time.Time
 }
 
 func newLinkLimit() *linkLimit {
-	return &linkLimit{projects: ratebucket.New[uuid.UUID](linkBurst, linkEvery)}
+	return &linkLimit{projects: ratelimit.New[uuid.UUID](linkBurst, linkEvery)}
 }
 
 func (l *linkLimit) take(projectID uuid.UUID, now time.Time) bool {

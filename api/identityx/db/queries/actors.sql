@@ -171,6 +171,7 @@ WHERE project_id = @project_id
   AND id = ANY(@actor_ids::uuid[]);
 
 -- name: DeactivateActor :exec
+-- @purge ApiKeys
 UPDATE actors
 SET deactivated_at = NOW(),
     updated_at     = NOW()
