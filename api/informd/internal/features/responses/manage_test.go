@@ -85,3 +85,55 @@ func TestReadingAResponse(t *testing.T) {
 	w.CallAs(uuid.NewV7(), "GET", response, nil).Is(http.StatusNotFound)
 	w.Anyone("GET", response, nil).Is(http.StatusUnauthorized)
 }
+
+func TestCorrectingAResponse(t *testing.T) {
+	w := api.New(t)
+	form := w.Form(api.Object{"key": "name", "required": true})
+	name := w.Answerable(form).Pages[0].Questions[0].ID
+	answers := func(value string) api.Object { return api.Object{"answers": api.Object{name.String(): value}} }
+	var sent models.SentResponse
+	w.Anyone("POST", form+"/responses", answers("Ana")).Into(http.StatusCreated, &sent)
+	response := form + "/responses/" + sent.ID.String()
+
+	w.CallAs(w.Joined(form, models.RoleMember), "PUT", response+"/answers", answers("Bia")).Is(http.StatusForbidden)
+	w.Call("PUT", response+"/answers", answers(" ")).Problem(http.StatusBadRequest, "validation")
+	w.Call("PUT", response+"/answers", answers(" Ana ")).Is(http.StatusOK) // it changes nothing
+	admin := w.Joined(form, models.RoleAdmin)
+	var corrected models.ReceivedResponse
+	w.CallAs(admin, "PUT", response+"/answers", answers("Ana Maria")).Into(http.StatusOK, &corrected)
+	if string(corrected.Answers[name]) != `"Ana Maria"` || corrected.CorrectedAt == nil || corrected.EditedAt != nil {
+		t.Errorf("corrected = %+v", corrected)
+	}
+	var kept struct{ Items []models.Correction }
+	w.Call("GET", response+"/corrections", nil).Into(http.StatusOK, &kept)
+	if len(kept.Items) != 1 || kept.Items[0].CorrectedBy != admin || string(kept.Items[0].Before[name]) != `"Ana"` {
+		t.Errorf("corrections = %+v, want what it said before", kept.Items)
+	}
+	var mine models.MyResponse
+	w.Send("GET", form+"/my-response", nil, http.Header{"X-Response-Token": {sent.Token}}).Into(http.StatusOK, &mine)
+	if mine.CorrectedAt == nil {
+		t.Error("whoever answered isn't told")
+	}
+
+	// The audit log says who, and never what.
+	entry := api.Entry(t, w.AuditLog(w.Owner, form+"/audit-log"), models.AuditResponseCorrected)
+	if entry.ActorID == nil || *entry.ActorID != admin || entry.Before != nil || entry.After != nil {
+		t.Errorf("entry = %+v", entry)
+	}
+}
+
+func TestDeletingAResponse(t *testing.T) {
+	w := api.New(t)
+	form := w.Form(api.Object{"key": "name"})
+	w.Call("PUT", form+"/settings", api.Object{"audience": "signed_in", "once": true}).Is(http.StatusOK)
+	ana, send := uuid.NewV7(), api.Object{"answers": api.Object{}}
+	response := form + "/responses/" + w.CallAs(ana, "POST", form+"/responses", send).ID()
+	w.CallAs(ana, "POST", form+"/responses", send).Problem(http.StatusConflict, "already-answered")
+
+	w.CallAs(w.Joined(form, models.RoleMember), "DELETE", response, nil).Is(http.StatusForbidden)
+	w.Call("DELETE", response, nil).Is(http.StatusNoContent)
+	w.Call("GET", response, nil).Is(http.StatusNotFound)
+	w.Call("DELETE", response, nil).Is(http.StatusNotFound)
+	w.CallAs(ana, "POST", form+"/responses", send).Is(http.StatusCreated)
+	api.Entry(t, w.AuditLog(w.Owner, form+"/audit-log"), models.AuditResponseDeleted)
+}

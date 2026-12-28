@@ -55,12 +55,23 @@ func (o *Operations) EditMyResponse(ctx context.Context, formID uuid.UUID, body 
 	if form.Settings.Anonymous {
 		at = at.UTC().Truncate(24 * time.Hour)
 	}
-	edited, err := o.replace(ctx, response, way, &at)
+	files, err := o.newFiles(ctx, response, way)
+	if err != nil {
+		return nil, err
+	}
+	edited, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
+		err := o.swapFiles(ctx, response.ID, files)
+		if err != nil {
+			return nil, err
+		}
+		return o.DB.UpdateAnswers(ctx, db.UpdateAnswersParams{ID: response.ID, Answers: way.Answers, EditedAt: &at})
+	})
 	return o.sent(edited), err
 }
 
-// replace gives a response other answers, with their files.
-func (o *Operations) replace(ctx context.Context, response *models.Response, way models.Way, editedAt *time.Time) (*models.Response, error) {
+// newFiles are the files a response will have with other answers, once they
+// were checked.
+func (o *Operations) newFiles(ctx context.Context, response *models.Response, way models.Way) ([]uuid.UUID, error) {
 	files, problems, err := o.Files.Sent(ctx, response.FormID, &response.ID, way)
 	if err != nil {
 		return nil, err
@@ -71,15 +82,15 @@ func (o *Operations) replace(ctx context.Context, response *models.Response, way
 	if files == nil {
 		files = []uuid.UUID{} // or the database compares with nothing
 	}
-	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
-		err := o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: files, ResponseID: &response.ID})
-		if err != nil {
-			return nil, err
-		}
-		err = o.DB.DetachFiles(ctx, db.DetachFilesParams{ResponseID: &response.ID, Kept: files})
-		if err != nil {
-			return nil, err
-		}
-		return o.DB.UpdateAnswers(ctx, db.UpdateAnswersParams{ID: response.ID, Answers: way.Answers, EditedAt: editedAt})
-	})
+	return files, nil
+}
+
+// swapFiles gives a response these files and no others, in the transaction
+// that changes its answers.
+func (o *Operations) swapFiles(ctx context.Context, responseID uuid.UUID, files []uuid.UUID) error {
+	err := o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: files, ResponseID: &responseID})
+	if err != nil {
+		return err
+	}
+	return o.DB.DetachFiles(ctx, db.DetachFilesParams{ResponseID: &responseID, Kept: files})
 }

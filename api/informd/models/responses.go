@@ -25,6 +25,25 @@ type Response struct {
 	FinishedAt *time.Time `json:"finished_at"`
 	// @ When whoever answered last changed it. Null if they never did.
 	EditedAt *time.Time `json:"edited_at"`
+	// @ When one of the form's people last changed it. Null if nobody did.
+	CorrectedAt *time.Time `json:"corrected_at"`
+}
+
+// @ What a response said before one of the form's people changed it.
+type Correction struct {
+	ID         uuid.UUID `json:"id"`
+	ResponseID uuid.UUID `json:"response_id"`
+	// @ The account that changed it.
+	CorrectedBy uuid.UUID `json:"corrected_by"`
+	// @ All the answers, as they were.
+	Before    Answers   `json:"before"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// @ The body of correctResponse.
+type CorrectResponseInput struct {
+	// @ All of them: what isn't here is removed.
+	Answers Answers `json:"answers" validate:"required"`
 }
 
 // @ A response, as the form's people see it.

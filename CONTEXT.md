@@ -322,6 +322,9 @@ A form that never says who answered, not even to its owner. It still tells if so
 **Response**:
 One person's answers to one version of a form.
 
+**Correction**:
+What a response said before one of the form's people changed it, and who did. When whoever answered changes it, that's an edit, and nothing is kept.
+
 ## WSPR
 
 **Secret**:

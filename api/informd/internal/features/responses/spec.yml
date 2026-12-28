@@ -107,6 +107,46 @@ paths:
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json ResponseInFull
+    delete:
+      tags: [responses]
+      operationId: deleteResponse
+      summary: Delete a response
+      description: |
+        Erases it at once, with its files and corrections, and can't be undone.
+        Whoever sent it can answer again. For the form's admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        204: !empty
+
+  /forms/{form_id}/responses/{response_id}/answers:
+    put:
+      tags: [responses]
+      operationId: correctResponse
+      summary: Correct a response
+      description: |
+        Send all the answers, to the version that was answered. The answers
+        before it are kept as a correction, and whoever answered sees that it
+        was changed. Files can be kept or removed, and not added. For the
+        form's admins.
+      parameters: !path
+      requestBody: !body CorrectResponseRequest
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json ReceivedResponse
+
+  /forms/{form_id}/responses/{response_id}/corrections:
+    get:
+      tags: [responses]
+      operationId: listCorrections
+      summary: List a response's corrections
+      description: |
+        Who changed it and what it said before, the newest first. For the
+        form's members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Correction
 
 components:
   parameters:
@@ -172,6 +212,8 @@ components:
         type: string
 
   schemas:
+    Correction: { x-go-type: models.Correction }
+    CorrectResponseRequest: { x-go-type: models.CorrectResponseInput }
     ResponseInFull: { x-go-type: models.ResponseInFull }
     CheckAnswersRequest: { x-go-type: models.CheckAnswersInput }
     AnswerCheck: { x-go-type: models.AnswerCheck }

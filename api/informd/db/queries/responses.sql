@@ -56,3 +56,29 @@ RETURNING *;
 -- name: GetResponse :one
 SELECT * FROM responses
 WHERE id = @id;
+
+-- name: LockResponse :one
+-- So what a correction says was there before is what it replaced.
+SELECT * FROM responses
+WHERE id = @id
+FOR UPDATE;
+
+-- name: CorrectAnswers :one
+UPDATE responses
+SET answers      = @answers,
+    corrected_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: AddCorrection :exec
+INSERT INTO corrections (response_id, corrected_by, before)
+VALUES (@response_id, @corrected_by, @before);
+
+-- name: ListCorrections :many
+SELECT * FROM corrections
+WHERE response_id = @response_id
+ORDER BY id DESC;
+
+-- name: DeleteResponse :exec
+DELETE FROM responses
+WHERE id = @id;

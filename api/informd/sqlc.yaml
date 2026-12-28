@@ -21,6 +21,7 @@ overrides:
       - { column: "reports.reason", go_type: { import: "Informd/models", type: "ReportReason" } }
       - { column: "responses.answers", go_type: { import: "Informd/models", type: "Answers" } }
       - { column: "forms.settings", go_type: { import: "Informd/models", type: "FormSettings" } }
+      - { column: "corrections.before", go_type: { import: "Informd/models", type: "Answers" } }
       - { column: "responses.hidden", go_type: { type: "map[string]string" } }
       - { column: "responses.respondent", go_type: { import: "Informd/models", type: "Respondent", pointer: true } }
       - { column: "unfinished.answers", go_type: { import: "Informd/models", type: "Answers" } }

@@ -24,6 +24,8 @@ const (
 	AuditFormLinksCreated    AuditAction = "form_links.created"
 	AuditFormLinkDeleted     AuditAction = "form_link.deleted"
 	AuditResponseTagged      AuditAction = "response.tagged"
+	AuditResponseCorrected   AuditAction = "response.corrected"
+	AuditResponseDeleted     AuditAction = "response.deleted"
 	AuditFormPublished       AuditAction = "form.published"
 	AuditNamespaceCreated    AuditAction = "namespace.created"
 	AuditNamespaceChanged    AuditAction = "namespace.changed"
