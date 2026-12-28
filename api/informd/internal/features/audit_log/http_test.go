@@ -15,8 +15,8 @@ func TestAudit_WhoDidWhat(t *testing.T) {
 	w := api.New(t)
 	namespace := w.Call("POST", "/namespaces", api.Object{"name": "Main"}).ID()
 	form := w.Call("POST", "/forms", api.Object{"title": "Feedback", "namespace_id": namespace}).ID()
-	member, stranger := uuid.NewV7(), uuid.NewV7()
-	w.Call("POST", "/namespaces/"+namespace+"/members", api.Object{"user_id": member, "role": "member"}).Is(http.StatusCreated)
+	member, stranger := w.Joined("/namespaces/"+namespace, "member"), uuid.NewV7()
+	w.Call("PATCH", "/namespaces/"+namespace+"/members/"+member.String(), api.Object{"role": "member"}).Is(http.StatusOK)
 	w.Call("POST", "/forms/"+form+"/steps", api.Object{"title": "One", "position_hint": 1}).Is(http.StatusCreated)
 	w.Call("POST", "/forms/"+form+"/open", nil).Is(http.StatusOK)
 
@@ -28,8 +28,8 @@ func TestAudit_WhoDidWhat(t *testing.T) {
 	if edited := api.Entry(t, all, models.AuditFormEdited); edited.Important {
 		t.Error("an edit is an everyday action")
 	}
-	if added := api.Entry(t, all, models.AuditNamespaceMemberAdded); *added.TargetID != member {
-		t.Errorf("added = %+v", added)
+	if changed := api.Entry(t, all, models.AuditMemberRole); *changed.TargetID != member {
+		t.Errorf("changed = %+v", changed)
 	}
 
 	log := "/forms/" + form + "/audit-log"
@@ -42,7 +42,7 @@ func TestAudit_WhoDidWhat(t *testing.T) {
 		t.Errorf("the member did %+v, want nothing", mine.Items)
 	}
 	w.CallAs(member, "GET", log, nil).Is(http.StatusForbidden)
-	w.CallAs(stranger, "GET", log, nil).Is(http.StatusForbidden)
+	w.CallAs(stranger, "GET", log, nil).Is(http.StatusNotFound)
 }
 
 func TestAudit_OnlyGrows(t *testing.T) {

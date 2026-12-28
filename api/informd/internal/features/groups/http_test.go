@@ -3,7 +3,6 @@ package groups_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
@@ -14,15 +13,13 @@ type list[T any] struct{ Items []T }
 func TestGroupsOfAnOrganization(t *testing.T) {
 	w := api.New(t)
 	org := w.Call("POST", "/organizations", api.Object{"name": "Events"}).ID()
-	admin, member := uuid.NewV7(), uuid.NewV7()
-	w.Join(org, admin, "admin")
-	w.Join(org, member, "member")
+	admin, member := w.Joined("/organizations/"+org, "admin"), w.Joined("/organizations/"+org, "member")
 
 	uenf := w.CallAs(admin, "POST", "/namespaces", api.Object{"name": "UENF", "organization_id": org, "external_id": "1"}).ID()
 	ufrj := w.CallAs(admin, "POST", "/namespaces", api.Object{"name": "UFRJ", "organization_id": org, "external_id": "2"}).ID()
 	w.CallAs(admin, "POST", "/namespaces", api.Object{"name": "Again", "organization_id": org, "external_id": "1"}).Problem(http.StatusConflict, "external-id-taken")
 	w.CallAs(member, "POST", "/namespaces", api.Object{"name": "Mine", "organization_id": org}).Is(http.StatusForbidden)
-	w.CallAs(member, "GET", "/namespaces/"+uenf, nil).Is(http.StatusForbidden)
+	w.CallAs(member, "GET", "/namespaces/"+uenf, nil).Is(http.StatusNotFound)
 
 	var found list[models.Namespace]
 	w.Call("GET", "/namespaces?external_id=2&organization_id="+org, nil).Into(http.StatusOK, &found)
@@ -58,4 +55,39 @@ func TestGroupsOfAnOrganization(t *testing.T) {
 		t.Errorf("created = %+v, want everything the form is in", e)
 	}
 	api.Entry(t, w.AuditLog(w.Owner, "/organizations/"+org+"/audit-log"), models.AuditGroupChanged)
+}
+
+func TestMoving(t *testing.T) {
+	w := api.New(t)
+	from := w.Call("POST", "/namespaces", api.Object{"name": "From"}).ID()
+	to := w.Call("POST", "/namespaces", api.Object{"name": "To"}).ID()
+	group := w.Call("POST", "/namespaces/"+from+"/groups", api.Object{"name": "SECOMP"}).ID()
+	form := w.Call("POST", "/forms", api.Object{"title": "Feedback", "group_id": group}).ID()
+	onlyFrom := w.Joined("/namespaces/"+from, "admin")
+	inGroup := w.Joined("/groups/"+group, "admin")
+
+	w.CallAs(onlyFrom, "POST", "/groups/"+group+"/move", api.Object{"namespace_id": to}).Is(http.StatusNotFound)
+	w.CallAs(inGroup, "POST", "/groups/"+group+"/move", api.Object{"namespace_id": to}).Is(http.StatusNotFound)
+	w.Call("POST", "/groups/"+group+"/move", api.Object{"namespace_id": to}).Is(http.StatusOK)
+	w.CallAs(onlyFrom, "GET", "/forms/"+form+"/members", nil).Is(http.StatusNotFound)
+	w.CallAs(inGroup, "GET", "/forms/"+form+"/members", nil).Is(http.StatusOK)
+
+	// Someone's own form becomes the namespace's.
+	mine := w.Call("POST", "/forms", api.Object{"title": "Mine"}).ID()
+	friend := w.Joined("/forms/"+mine, "admin")
+	w.Join("/namespaces/"+to, friend, "admin")
+	w.CallAs(friend, "POST", "/forms/"+mine+"/move", api.Object{"namespace_id": to}).Is(http.StatusForbidden)
+	w.Call("POST", "/forms/"+mine+"/move", api.Object{"namespace_id": to, "group_id": group}).Problem(http.StatusBadRequest, "move-needs-one-place")
+	var moved models.Form
+	w.Call("POST", "/forms/"+mine+"/move", api.Object{"group_id": group}).Into(http.StatusOK, &moved)
+	if moved.OwnerID != nil || moved.NamespaceID.String() != to || moved.GroupID.String() != group {
+		t.Errorf("moved = %+v", moved)
+	}
+	var people list[models.Member]
+	w.Call("GET", "/forms/"+mine+"/members", nil).Into(http.StatusOK, &people)
+	for _, m := range people.Items {
+		if m.Role != models.RoleAdmin {
+			t.Errorf("%s is still the form's %s", m.UserID, m.Role)
+		}
+	}
 }

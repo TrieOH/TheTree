@@ -19,12 +19,10 @@ overrides:
       - { column: "field_select_config.behaviour", go_type: { import: "Informd/models", type: "SelectBehaviour" } }
       - { column: "field_select_config.value_type", go_type: { import: "Informd/models", type: "SelectValueType" } }
       - { column: "fields.type", go_type: { import: "Informd/models", type: "FieldType" } }
-      - { column: "form_members.role", go_type: { import: "Informd/models", type: "FormMemberRole" } }
       - { column: "forms.status", go_type: { import: "Informd/models", type: "FormStatus" } }
-      - { column: "namespace_members.role", go_type: { import: "Informd/models", type: "NamespaceMemberRole" } }
       - { column: "audit_log.action", go_type: { import: "Informd/models", type: "AuditAction" } }
       - { column: "audit_log.actor_kind", go_type: { import: "Informd/models", type: "AuditActorKind" } }
-      - { column: "organization_members.role", go_type: { import: "Informd/models", type: "OrganizationRole" } }
+      - { column: "members.role", go_type: { import: "Informd/models", type: "Role" } }
 
 sql:
   - engine: "postgresql"

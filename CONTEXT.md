@@ -276,6 +276,9 @@ _Avoid_: mock
 **Organization**:
 Who owns namespaces together. Its members are a member, an admin or an owner, and it doesn't exist for anyone else.
 
+**Member**:
+Someone with a role in an organization, a namespace, a group or a form: member, admin or owner. A role reaches everything inside, never what is around it. An organization's plain members only see the organization.
+
 **Form**:
 A survey made of steps, each with fields.
 

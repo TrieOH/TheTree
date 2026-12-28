@@ -42,56 +42,19 @@ type CreateFormInput struct {
 	GroupID *uuid.UUID `json:"group_id"`
 }
 
+// @ The body of moveForm: one of them.
+type MoveFormInput struct {
+	// @ The namespace to move it to, outside of any group.
+	NamespaceID *uuid.UUID `json:"namespace_id"`
+	// @ The group to move it to.
+	GroupID *uuid.UUID `json:"group_id"`
+}
+
 // FormFilter says whose forms to list: a group's, a namespace's, or, with
 // neither, the caller's own.
 type FormFilter struct {
 	NamespaceID *uuid.UUID
 	GroupID     *uuid.UUID
-}
-
-type FormMemberRole string
-
-const (
-	FormMemberRoleMember FormMemberRole = "member"
-	FormMemberRoleAdmin  FormMemberRole = "admin"
-	FormMemberRoleOwner  FormMemberRole = "owner"
-)
-
-func (r FormMemberRole) Rank() int {
-	switch r {
-	case FormMemberRoleMember:
-		return 0
-	case FormMemberRoleAdmin:
-		return 1
-	case FormMemberRoleOwner:
-		return 2
-	default:
-		return 0
-	}
-}
-
-func (r FormMemberRole) String() string { return string(r) }
-
-// @ Membership of a user in a form.
-type FormMember struct {
-	UserID  uuid.UUID      `json:"user_id"`
-	FormID  uuid.UUID      `json:"form_id"`
-	Role    FormMemberRole `json:"role"`
-	AddedAt time.Time      `json:"added_at"`
-	AddedBy uuid.UUID      `json:"added_by"`
-}
-
-// @ Request body for adding a form member.
-type AddFormMemberInput struct {
-	UserID uuid.UUID      `json:"user_id" validate:"required"                          example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
-	FormID uuid.UUID      `json:"-"`
-	Role   FormMemberRole `json:"role"    validate:"required,oneof=member admin owner" example:"admin"`
-}
-
-// @ Request body for removing a form member.
-type RemoveFormMemberInput struct {
-	UserID uuid.UUID `json:"user_id" validate:"required" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
-	FormID uuid.UUID `json:"-"`
 }
 
 // @ A form with its full structure (steps, fields, answers).

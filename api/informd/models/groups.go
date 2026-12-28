@@ -31,3 +31,8 @@ type UpdateGroupInput struct {
 	Name       *string             `json:"name,omitempty" validate:"omitempty,min=1,max=255"`
 	ExternalID patch.Field[string] `json:"external_id"    validate:"omitempty,min=1,max=200"`
 }
+
+// @ The body of moveGroup.
+type MoveGroupInput struct {
+	NamespaceID uuid.UUID `json:"namespace_id" validate:"required"`
+}

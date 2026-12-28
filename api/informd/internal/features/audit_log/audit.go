@@ -37,6 +37,12 @@ type Event struct {
 	Before, After Fields
 }
 
+// At is the event as one in a place.
+func At(place models.Place, event Event) Event {
+	event.OrganizationID, event.NamespaceID, event.GroupID, event.FormID = place.OrganizationID, place.NamespaceID, place.GroupID, place.FormID
+	return event
+}
+
 // Log writes entries. A nil one records nothing, for tests of something else.
 type Log = kitaudit.Log[Event, models.AuditEntry]
 
@@ -56,7 +62,7 @@ var routine = []models.AuditAction{models.AuditFormEdited}
 
 // allowed are the only fields whose values are saved. Never list an answer, a
 // secret, an email or a CPF.
-var allowed = []string{"external_id", "name", "role"}
+var allowed = []string{"external_id", "group_id", "name", "namespace_id", "role"}
 
 func entryOf(ctx context.Context, event Event, failed bool) (models.AuditEntry, error) {
 	before, after, err := kitaudit.Stored(event.Before, event.After, allowed)

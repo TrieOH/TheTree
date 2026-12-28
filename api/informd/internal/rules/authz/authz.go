@@ -1,3 +1,4 @@
+// Package authz answers if a caller may do something somewhere.
 package authz
 
 import (
@@ -20,82 +21,56 @@ func New(queries *db.DB) *Service {
 	return &Service{db: queries}
 }
 
-// Form verifies the caller holds at least minRole on formID, directly or via
-// its namespace.
-func (s *Service) Form(ctx context.Context, formID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
+func (s *Service) Organization(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+	return s.At(ctx, models.AtOrganization(id), minRole)
+}
+
+func (s *Service) Namespace(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+	return s.At(ctx, models.AtNamespace(id), minRole)
+}
+
+func (s *Service) Group(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+	return s.At(ctx, models.AtGroup(id), minRole)
+}
+
+func (s *Service) Form(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+	return s.At(ctx, models.AtForm(id), minRole)
+}
+
+// At verifies the caller holds at least minRole in a place, there or in
+// anything around it. For who has no role at all, the place doesn't exist.
+func (s *Service) At(ctx context.Context, place models.Place, minRole models.Role) (*idx.Identity, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return ident, s.checkForm(ctx, ident.Sub.ID, formID, minRole)
-}
-
-func (s *Service) Namespace(ctx context.Context, namespaceID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	roles, err := s.db.ListRolesAt(ctx, db.ListRolesAtParams{
+		OrganizationID: place.OrganizationID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, FormID: place.FormID, UserID: ident.Sub.ID,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return ident, s.checkNamespace(ctx, ident.Sub.ID, namespaceID, minRole)
-}
-
-// Organization verifies the caller holds at least minRole on an organization.
-// For who isn't in it, it doesn't exist.
-func (s *Service) Organization(ctx context.Context, organizationID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	member, err := s.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: ident.Sub.ID})
-	if err != nil {
-		return nil, err
-	}
-	if member == nil {
-		return nil, errs.ErrOrganizationNotFound
-	}
-	return ident, libauthz.AtLeast(member.Role, minRole)
-}
-
-func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minRole libauthz.Role) error {
-	form, err := s.db.GetFormByID(ctx, formID)
-	if err != nil {
-		return err
-	}
-
-	member, err := s.db.GetFormMember(ctx, db.GetFormMemberParams{UserID: actorID, FormID: formID})
-	if err != nil {
-		return err
-	}
-	if member != nil && libauthz.AtLeast(member.Role, minRole) == nil {
-		return nil
-	}
-	if form.NamespaceID == nil {
-		return libauthz.ErrInsufficientRole
-	}
-	return s.checkNamespace(ctx, actorID, *form.NamespaceID, minRole)
-}
-
-// checkNamespace also lets the organization's admins and owner in, with the
-// same role.
-func (s *Service) checkNamespace(ctx context.Context, actorID, namespaceID uuid.UUID, minRole libauthz.Role) error {
-	namespace, err := s.db.GetNamespaceByID(ctx, namespaceID)
-	if err != nil {
-		return err
-	}
-	if namespace.OrganizationID != nil {
-		member, err := s.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{OrganizationID: *namespace.OrganizationID, UserID: actorID})
-		if err != nil {
-			return err
-		}
-		if member != nil && member.Role != models.OrganizationRoleMember && libauthz.AtLeast(member.Role, minRole) == nil {
-			return nil
+	var best models.Role
+	for _, role := range roles {
+		if role.Rank() > best.Rank() {
+			best = role
 		}
 	}
-	member, err := s.db.GetNamespaceMember(ctx, db.GetNamespaceMemberParams{UserID: actorID, NamespaceID: namespaceID})
-	if err != nil {
-		return err
+	if best == "" {
+		return nil, notFound(place)
 	}
-	if member == nil {
-		return libauthz.ErrInsufficientRole
+	return ident, libauthz.AtLeast(best, minRole)
+}
+
+func notFound(place models.Place) error {
+	switch {
+	case place.OrganizationID != nil:
+		return errs.ErrOrganizationNotFound
+	case place.NamespaceID != nil:
+		return errs.ErrNamespaceNotFound
+	case place.GroupID != nil:
+		return errs.ErrGroupNotFound
+	default:
+		return errs.ErrFormNotFound
 	}
-	return libauthz.AtLeast(member.Role, minRole)
 }

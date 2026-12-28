@@ -185,11 +185,21 @@ func Entry(t *testing.T, list models.AuditEntryList, action models.AuditAction) 
 	return models.AuditEntry{}
 }
 
-// Join puts someone in an organization, without an invitation.
-func (w *API) Join(organizationID string, who uuid.UUID, role models.OrganizationRole) {
+// Join puts someone somewhere, without an invitation. place is a path, like
+// "/forms/" and its ID.
+func (w *API) Join(place string, who uuid.UUID, role models.Role) {
 	w.T.Helper()
-	_, err := w.Pool.Exec(w.T.Context(), `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, $3)`, organizationID, who, role)
+	kind, id, _ := strings.Cut(strings.TrimPrefix(place, "/"), "s/")
+	_, err := w.Pool.Exec(w.T.Context(), `INSERT INTO members (`+kind+`_id, user_id, role) VALUES ($1, $2, $3)`, id, who, role)
 	if err != nil {
 		w.T.Fatal(err)
 	}
+}
+
+// Joined is a new person who is somewhere.
+func (w *API) Joined(place string, role models.Role) uuid.UUID {
+	w.T.Helper()
+	who := uuid.NewV7()
+	w.Join(place, who, role)
+	return who
 }

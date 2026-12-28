@@ -1,7 +1,6 @@
 package authz_test
 
 import (
-	"context"
 	"testing"
 	"uuid"
 
@@ -9,19 +8,16 @@ import (
 	"Informd/gen/errs"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
-	"Informd/internal/features/namespaces"
 	"Informd/internal/features/steps"
 	"Informd/internal/testsetup"
 	"Informd/models"
 
-	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/stretchr/testify/require"
 )
 
 type accessEnv struct {
 	db     *db.DB
 	forms  *forms.Operations
-	ns     *namespaces.Operations
 	steps  *steps.Operations
 	fields *fields.Operations
 }
@@ -32,7 +28,6 @@ func newAccessEnv(t *testing.T) accessEnv {
 	return accessEnv{
 		db:     w.DB,
 		forms:  forms.New(forms.Deps{DB: w.DB, Authz: w.Authz}),
-		ns:     namespaces.New(namespaces.Deps{DB: w.DB, Authz: w.Authz}),
 		steps:  steps.New(steps.Deps{DB: w.DB, Authz: w.Authz}),
 		fields: fields.New(fields.Deps{DB: w.DB, Authz: w.Authz}),
 	}
@@ -97,68 +92,4 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	edit[0].Key, edit[0].Type = "renamed", models.FieldTypeSelect
 	require.NoError(t, e.fields.BulkEditFields(victim, vf.ID, vs.ID, edit))
 	require.NoError(t, e.fields.DeleteField(victim, vf.ID, vs.ID, vfield.ID))
-}
-
-func TestFormMembers(t *testing.T) {
-	e := newAccessEnv(t)
-	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	owner, admin := testsetup.As(ownerID), testsetup.As(adminID)
-
-	f, err := e.forms.CreateForm(owner, testsetup.Caller(owner), models.CreateFormInput{Title: "form"})
-	require.NoError(t, err)
-	add := func(ctx context.Context, userID uuid.UUID, role models.FormMemberRole) error {
-		return e.forms.AddFormMember(ctx, testsetup.Caller(ctx), models.AddFormMemberInput{FormID: f.ID, UserID: userID, Role: role})
-	}
-	remove := func(ctx context.Context, userID uuid.UUID) error {
-		return e.forms.RemoveFormMember(ctx, testsetup.Caller(ctx), models.RemoveFormMemberInput{FormID: f.ID, UserID: userID})
-	}
-
-	require.NoError(t, add(owner, adminID, models.FormMemberRoleAdmin))
-	require.ErrorIs(t, add(admin, coOwnerID, models.FormMemberRoleOwner), libauthz.ErrInsufficientRole)
-	require.NoError(t, add(owner, coOwnerID, models.FormMemberRoleOwner))
-	require.NoError(t, add(admin, memberID, models.FormMemberRoleMember))
-	require.ErrorIs(t, add(admin, memberID, models.FormMemberRoleMember), errs.ErrAlreadyFormMember)
-
-	require.ErrorIs(t, remove(admin, ownerID), errs.ErrRemoveFormOwner)
-	require.ErrorIs(t, remove(admin, coOwnerID), libauthz.ErrInsufficientRole)
-	require.ErrorIs(t, remove(admin, uuid.New()), errs.ErrNotFormMember)
-
-	require.NoError(t, remove(admin, memberID))
-	formMember, err := e.db.GetFormMember(context.Background(), db.GetFormMemberParams{UserID: memberID, FormID: f.ID})
-	require.NoError(t, err)
-	require.Nil(t, formMember)
-	require.NoError(t, remove(owner, coOwnerID))
-}
-
-func TestNamespaceMembers(t *testing.T) {
-	e := newAccessEnv(t)
-	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	owner, admin := testsetup.As(ownerID), testsetup.As(adminID)
-
-	ns, err := e.ns.CreateNamespace(owner, testsetup.Caller(owner), models.CreateNamespaceInput{Name: "access-" + uuid.New().String()})
-	require.NoError(t, err)
-	add := func(ctx context.Context, userID uuid.UUID, role models.NamespaceMemberRole) error {
-		return e.ns.AddNamespaceMember(ctx, testsetup.Caller(ctx), models.AddNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID, Role: role})
-	}
-	remove := func(ctx context.Context, userID uuid.UUID) error {
-		return e.ns.RemoveNamespaceMember(ctx, models.RemoveNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID})
-	}
-
-	require.NoError(t, add(owner, adminID, models.NamespaceMemberRoleAdmin))
-	require.ErrorIs(t, add(admin, coOwnerID, models.NamespaceMemberRoleOwner), libauthz.ErrInsufficientRole)
-	require.NoError(t, add(owner, coOwnerID, models.NamespaceMemberRoleOwner))
-	require.NoError(t, add(admin, memberID, models.NamespaceMemberRoleMember))
-
-	require.ErrorIs(t, remove(admin, ownerID), errs.ErrRemoveNamespaceOwner)
-	require.ErrorIs(t, remove(testsetup.As(coOwnerID), ownerID), errs.ErrRemoveNamespaceOwner)
-	require.ErrorIs(t, remove(admin, coOwnerID), libauthz.ErrInsufficientRole)
-	member, err := e.db.GetNamespaceMember(context.Background(), db.GetNamespaceMemberParams{UserID: ownerID, NamespaceID: ns.ID})
-	require.NoError(t, err)
-	require.NotNil(t, member)
-
-	require.NoError(t, remove(admin, memberID))
-	member, err = e.db.GetNamespaceMember(context.Background(), db.GetNamespaceMemberParams{UserID: memberID, NamespaceID: ns.ID})
-	require.NoError(t, err)
-	require.Nil(t, member)
-	require.NoError(t, remove(owner, coOwnerID))
 }

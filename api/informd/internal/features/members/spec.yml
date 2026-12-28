@@ -1,0 +1,175 @@
+# The people of organizations, namespaces, groups and forms. The four work the
+# same.
+paths:
+  /me/memberships:
+    get:
+      tags: [members]
+      operationId: listMyMemberships
+      summary: List what you are in
+      description: |
+        Every organization, namespace, group and form you were let into, the
+        newest first. What you reach through one of them isn't listed.
+      x-problems: []
+      responses:
+        200: !list Membership
+
+  /organizations/{organization_id}/members:
+    get:
+      tags: [members]
+      operationId: listOrganizationMembers
+      summary: List an organization's members
+      description: |
+        Only its own. People who reach it through something around it aren't
+        listed. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Member
+
+  /organizations/{organization_id}/members/{user_id}:
+    patch:
+      tags: [members]
+      operationId: setOrganizationMemberRole
+      summary: Change a member's role in an organization
+      description: |
+        For its admins, and only the owner changes another admin.
+      parameters: !path
+      requestBody: !body SetRoleRequest
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        200: !json Member
+    delete:
+      tags: [members]
+      operationId: removeOrganizationMember
+      summary: Remove a member from an organization
+      description: |
+        For its admins, and only the owner removes another admin. Remove
+        yourself to leave.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        204: !empty
+
+  /namespaces/{namespace_id}/members:
+    get:
+      tags: [members]
+      operationId: listNamespaceMembers
+      summary: List a namespace's members
+      description: |
+        Only its own. People who reach it through something around it aren't
+        listed. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Member
+
+  /namespaces/{namespace_id}/members/{user_id}:
+    patch:
+      tags: [members]
+      operationId: setNamespaceMemberRole
+      summary: Change a member's role in a namespace
+      description: |
+        For its admins, and only the owner changes another admin.
+      parameters: !path
+      requestBody: !body SetRoleRequest
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        200: !json Member
+    delete:
+      tags: [members]
+      operationId: removeNamespaceMember
+      summary: Remove a member from a namespace
+      description: |
+        For its admins, and only the owner removes another admin. Remove
+        yourself to leave.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        204: !empty
+
+  /groups/{group_id}/members:
+    get:
+      tags: [members]
+      operationId: listGroupMembers
+      summary: List a group's members
+      description: |
+        Only its own. People who reach it through something around it aren't
+        listed. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Member
+
+  /groups/{group_id}/members/{user_id}:
+    patch:
+      tags: [members]
+      operationId: setGroupMemberRole
+      summary: Change a member's role in a group
+      description: |
+        For its admins, and only the owner changes another admin.
+      parameters: !path
+      requestBody: !body SetRoleRequest
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        200: !json Member
+    delete:
+      tags: [members]
+      operationId: removeGroupMember
+      summary: Remove a member from a group
+      description: |
+        For its admins, and only the owner removes another admin. Remove
+        yourself to leave.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        204: !empty
+
+  /forms/{form_id}/members:
+    get:
+      tags: [members]
+      operationId: listFormMembers
+      summary: List a form's members
+      description: |
+        Only its own. People who reach it through something around it aren't
+        listed. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Member
+
+  /forms/{form_id}/members/{user_id}:
+    patch:
+      tags: [members]
+      operationId: setFormMemberRole
+      summary: Change a member's role in a form
+      description: |
+        For its admins, and only the owner changes another admin.
+      parameters: !path
+      requestBody: !body SetRoleRequest
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        200: !json Member
+    delete:
+      tags: [members]
+      operationId: removeFormMember
+      summary: Remove a member from a form
+      description: |
+        For its admins, and only the owner removes another admin. Remove
+        yourself to leave.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, owner-stays]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    Role: { x-go-type: models.Role }
+    Member: { x-go-type: models.Member }
+    Membership: { x-go-type: models.Membership }
+    SetRoleRequest: { x-go-type: models.SetRoleInput }
+
+    OwnerStays:
+      x-problem:
+        status: 409
+        description: "The owner can't leave, be removed or change role."
+        detail: "the owner can't leave, be removed or change role; hand it over to someone else first"

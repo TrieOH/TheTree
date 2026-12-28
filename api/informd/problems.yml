@@ -11,27 +11,6 @@ components:
         description: "The person has not accepted a legal document that is already in effect."
         detail: "accept the current terms and privacy policy to go on (IdentityX's GET /me/legal-documents says which are missing), then refresh your session"
 
-    NamespaceOwnerAlreadyInForm:
-      x-problem:
-        status: 400
-        description: "Owner of the namespace is already a member of the form."
-        detail: "the namespace's owner already has access to every form in it, so they can't be added as a member"
-    NamespaceMemberAlreadyInForm:
-      x-problem:
-        status: 400
-        description: "Namespace member is already a member of the form."
-        detail: "this person already has access to the form through its namespace; change their namespace role instead"
-    RemoveNamespaceOwnerFromForm:
-      x-problem:
-        status: 400
-        description: "Cannot remove owner of the namespace from form."
-        detail: "the namespace's owner has access to every form in it and can't be removed from one"
-    RemoveNamespaceMemberFromForm:
-      x-problem:
-        status: 400
-        description: "Cannot remove namespace member from form."
-        detail: "this person has access to the form through its namespace; remove them from the namespace instead"
-
     FormNotOpen:
       x-problem:
         status: 409
@@ -65,6 +44,13 @@ components:
         constraints: [uniq_responder_email_on_system]
         detail: "someone with this email answered at the same moment; send the answers again"
 
+    AlreadyAMember:
+      x-problem:
+        status: 409
+        description: "That person is already a member here."
+        constraints: [uniq_members]
+        detail: "that person is already a member here; change their role instead"
+
     ExternalIdTaken:
       x-problem:
         status: 409
@@ -86,10 +72,17 @@ x-shared-errors:
     ErrResponderNotFound: "responder not found"
     ErrOrganizationNotFound: "organization not found"
     ErrGroupNotFound: "group not found"
+    ErrNotAMember: "that person isn't a member here"
   validation:
     ErrOneOwner:
       detail: "it belongs to a person or to what it's in, and never to both"
       constraints: [chk_namespaces_one_owner, chk_forms_one_owner]
+    ErrInvalidRole:
+      detail: "role must be one of: member, admin, owner"
+      constraints: [chk_members_role]
+    ErrOnePlace:
+      detail: "it's about one organization, namespace, group or form"
+      constraints: [chk_members_one_place]
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
       constraints: [chk_forms_valid_status]
@@ -111,12 +104,3 @@ x-shared-errors:
     ErrInvalidSelectType:
       detail: "select_type must be one of: email, int, float, date, time, datetime, phone, url"
       constraints: [chk_select_value_type]
-    ErrInvalidNamespaceMemberRole:
-      detail: "namespace member role must be one of: owner, admin, member"
-      constraints: [chk_valid_namespace_member_role]
-    ErrInvalidFormMemberRole:
-      detail: "form member role must be one of: owner, admin, member"
-      constraints: [chk_valid_form_member_role]
-    ErrInvalidOrganizationMemberRole:
-      detail: "organization member role must be one of: owner, admin, member"
-      constraints: [chk_valid_organization_member_role]

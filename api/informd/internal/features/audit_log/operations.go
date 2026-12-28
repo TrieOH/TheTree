@@ -38,7 +38,7 @@ func (o *Operations) list(ctx context.Context, scope models.AuditScope, f models
 }
 
 func (o *Operations) ListFormAuditLog(ctx context.Context, formID uuid.UUID, f models.AuditFilter) (*models.AuditEntryList, error) {
-	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (o *Operations) ListFormAuditLog(ctx context.Context, formID uuid.UUID, f m
 
 // ListNamespaceAuditLog has the namespace and all its forms.
 func (o *Operations) ListNamespaceAuditLog(ctx context.Context, namespaceID uuid.UUID, f models.AuditFilter) (*models.AuditEntryList, error) {
-	_, err := o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleAdmin)
+	_, err := o.Authz.Namespace(ctx, namespaceID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (o *Operations) ListMyAuditLog(ctx context.Context, caller *idx.Identity, f
 }
 
 func (o *Operations) ListOrganizationAuditLog(ctx context.Context, organizationID uuid.UUID, f models.AuditFilter) (*models.AuditEntryList, error) {
-	_, err := o.Authz.Organization(ctx, organizationID, models.OrganizationRoleAdmin)
+	_, err := o.Authz.Organization(ctx, organizationID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -69,11 +69,7 @@ func (o *Operations) ListOrganizationAuditLog(ctx context.Context, organizationI
 }
 
 func (o *Operations) ListGroupAuditLog(ctx context.Context, groupID uuid.UUID, f models.AuditFilter) (*models.AuditEntryList, error) {
-	group, err := o.DB.GetGroupByID(ctx, groupID)
-	if err != nil {
-		return nil, err
-	}
-	_, err = o.Authz.Namespace(ctx, group.NamespaceID, models.NamespaceMemberRoleAdmin)
+	_, err := o.Authz.Group(ctx, groupID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}

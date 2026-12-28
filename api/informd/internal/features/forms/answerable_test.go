@@ -13,7 +13,6 @@ import (
 	"Informd/internal/testsetup"
 	"Informd/models"
 
-	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/types"
 	"github.com/stretchr/testify/require"
 )
@@ -57,7 +56,7 @@ func TestStrangersDontLearnTheStatus(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = ops.CloseForm(stranger, form.ID)
-	require.ErrorIs(t, err, libauthz.ErrInsufficientRole)
+	require.ErrorIs(t, err, errs.ErrFormNotFound)
 	_, err = ops.CloseForm(owner, form.ID)
 	require.ErrorIs(t, err, errs.ErrCloseNotOpen)
 }

@@ -91,6 +91,9 @@ tags:
   - name: groups
     description: Parts of a namespace, with their own forms
 
+  - name: members
+    description: The people of organizations, namespaces, groups and forms
+
   - name: forms
     description: Form lifecycle, members, and public views
 

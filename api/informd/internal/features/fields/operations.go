@@ -41,7 +41,7 @@ func (o *Operations) edited(ctx context.Context, formID uuid.UUID, err error) {
 // says nothing about them.
 
 func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUID, body []models.UpdateFieldRequest) (err error) {
-	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	_, err = o.Authz.Form(ctx, formID, models.RoleAdmin)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func rawJSON(v *map[string]any) *json.RawMessage {
 }
 
 func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInput) (_ *models.Field, err error) {
-	_, err = o.Authz.Form(ctx, req.FormID, models.FormMemberRoleAdmin)
+	_, err = o.Authz.Form(ctx, req.FormID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 }
 
 func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uuid.UUID) (err error) {
-	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	_, err = o.Authz.Form(ctx, formID, models.RoleAdmin)
 	if err != nil {
 		return err
 	}
@@ -189,7 +189,7 @@ func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.U
 	if len(req.Options) == 0 {
 		return nil, errs.ErrSelectWithoutOptions
 	}
-	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	_, err = o.Authz.Form(ctx, formID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +209,7 @@ func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.U
 }
 
 func (o *Operations) GetSelectConfig(ctx context.Context, formID, stepID, fieldID uuid.UUID) (*models.FieldSelectConfig, error) {
-	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
+	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func (o *Operations) GetSelectConfig(ctx context.Context, formID, stepID, fieldI
 }
 
 func (o *Operations) ListFields(ctx context.Context, formID, stepID uuid.UUID) ([]models.Field, error) {
-	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
+	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
 	if err != nil {
 		return nil, err
 	}

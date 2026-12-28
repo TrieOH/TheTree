@@ -54,8 +54,23 @@ paths:
       responses:
         200: !json Group
 
+  /groups/{group_id}/move:
+    post:
+      tags: [groups]
+      operationId: moveGroup
+      summary: Move a group to another namespace
+      description: |
+        Its forms, responses and people go along. You must be an admin of both
+        namespaces.
+      parameters: !path
+      requestBody: !body MoveGroupRequest
+      x-problems: [insufficient-role, not-found, external-id-taken]
+      responses:
+        200: !json Group
+
 components:
   schemas:
+    MoveGroupRequest: { x-go-type: models.MoveGroupInput }
     Group: { x-go-type: models.Group }
     CreateGroupRequest: { x-go-type: models.CreateGroupInput }
     UpdateGroupRequest: { x-go-type: models.UpdateGroupInput }

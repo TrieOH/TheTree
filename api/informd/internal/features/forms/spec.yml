@@ -27,7 +27,7 @@ paths:
         `group_id`, creates it there instead: it belongs to the namespace,
         and you must be an admin of it. Titles can repeat.
       requestBody: !body CreateFormRequest
-      x-problems: [insufficient-role, not-found, group-of-another-namespace]
+      x-problems: [insufficient-role, not-found, group-of-another-namespace, already-a-member]
       responses:
         201: !json Form
 
@@ -76,44 +76,20 @@ paths:
       responses:
         200: !json FullForm
 
-  /forms/{form_id}/members:
-    get:
-      tags: [forms]
-      operationId: listFormMembers
-      summary: List form members
-      description: |
-        Lists the members of a form. The actor must be a member of the
-        form.
-      parameters: !path
-      x-problems: [insufficient-role, not-found]
-      responses:
-        200: !list FormMember
+  /forms/{form_id}/move:
     post:
       tags: [forms]
-      operationId: addFormMember
-      summary: Add a form member
+      operationId: moveForm
+      summary: Move a form
       description: |
-        Adds an actor (by user ID) to the form with the given role. The
-        actor must be an admin or owner of the form, and an owner to
-        grant the `owner` role.
+        Moves the form to another namespace or group, with its responses. You
+        must be an admin of both sides. Your own form then belongs to the
+        namespace, and you stay as one of the form's admins.
       parameters: !path
-      requestBody: !body AddFormMemberRequest
-      x-problems: [add-self-to-form, already-form-member, form-owner-already-member, insufficient-role, not-found]
+      requestBody: !body MoveFormRequest
+      x-problems: [insufficient-role, not-found, move-needs-one-place]
       responses:
-        201: !empty
-    delete:
-      tags: [forms]
-      operationId: removeFormMember
-      summary: Remove a form member
-      description: |
-        Removes an actor (by user ID) from the form. The actor must be
-        an admin or owner of the form, and an owner to remove a member
-        with the `owner` role. The form's owner can't be removed.
-      parameters: !path
-      requestBody: !body RemoveFormMemberRequest
-      x-problems: [not-form-member, remove-form-owner, remove-self-from-form, insufficient-role, not-found]
-      responses:
-        204: !empty
+        200: !json Form
 
   /forms/{form_id}/open:
     post:
@@ -189,10 +165,7 @@ paths:
 
 components:
   schemas:
-    FormMemberRole: { x-go-type: models.FormMemberRole }
-    FormMember: { x-go-type: models.FormMember }
-    AddFormMemberRequest: { x-go-type: models.AddFormMemberInput }
-    RemoveFormMemberRequest: { x-go-type: models.RemoveFormMemberInput }
+    MoveFormRequest: { x-go-type: models.MoveFormInput }
     FullForm: { x-go-type: models.FullForm }
     FullStep: { x-go-type: models.FullStep }
     FullField: { x-go-type: models.FullField }
@@ -239,42 +212,12 @@ components:
         description: "The group isn't in that namespace."
         detail: "that group is in another namespace; leave namespace_id out, or send the group's own"
 
-    # membership
-    AddSelfToForm:
+    MoveNeedsOnePlace:
       x-problem:
         status: 400
-        description: "Users can't add themselves to forms."
-        detail: "you can't add yourself to a form; ask one of its admins or its owner to add you"
+        description: "A form moves to a namespace or to a group."
+        detail: "send namespace_id or group_id, and only one of them"
 
-    FormOwnerAlreadyMember:
-      x-problem:
-        status: 400
-        description: "Owner of the form is already a member of the form."
-        detail: "the form's owner is already part of it and can't be added as a member"
-
-    AlreadyFormMember:
-      x-problem:
-        status: 400
-        description: "User is already a member of the form."
-        detail: "that person is already a member of the form; to change their role, update their membership instead of adding them again"
-
-    RemoveSelfFromForm:
-      x-problem:
-        status: 400
-        description: "Users can't remove themselves from forms."
-        detail: "you can't remove yourself from a form; ask one of its admins or its owner to remove you"
-
-    RemoveFormOwner:
-      x-problem:
-        status: 400
-        description: "Cannot remove owner of the form."
-        detail: "the form's owner can't be removed; transfer ownership first"
-
-    NotFormMember:
-      x-problem:
-        status: 400
-        description: "User is not a member of the form."
-        detail: "that person is not a member of the form, so there is no membership to change or remove"
     FormResponseCount:
       type: object
       required: [count]

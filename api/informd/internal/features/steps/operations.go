@@ -34,7 +34,7 @@ func (o *Operations) edited(ctx context.Context, formID uuid.UUID, err error) {
 }
 
 func (o *Operations) BulkEditSteps(ctx context.Context, formID uuid.UUID, body []models.UpdateStepRequest) (err error) {
-	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	_, err = o.Authz.Form(ctx, formID, models.RoleAdmin)
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormSt
 		return nil, err
 	}
 
-	_, err = o.Authz.Form(ctx, payload.FormID, models.FormMemberRoleAdmin)
+	_, err = o.Authz.Form(ctx, payload.FormID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormSt
 }
 
 func (o *Operations) ListSteps(ctx context.Context, formID uuid.UUID) ([]models.Step, error) {
-	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
+	_, err := o.Authz.Form(ctx, formID, models.RoleMember)
 	if err != nil {
 		return nil, err
 	}

@@ -22,3 +22,11 @@ SET name        = COALESCE(sqlc.narg(name), name),
     updated_at  = now()
 WHERE id = @id
 RETURNING *;
+
+-- name: UpdateGroupNamespace :one
+-- Its forms go along: their foreign key follows the group's namespace.
+UPDATE groups
+SET namespace_id = @namespace_id,
+    updated_at   = now()
+WHERE id = @id
+RETURNING *;
