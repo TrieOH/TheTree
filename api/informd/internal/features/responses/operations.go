@@ -2,6 +2,7 @@ package responses
 
 import (
 	"context"
+	"reflect"
 	"time"
 	"uuid"
 
@@ -82,6 +83,10 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 		return nil, &validator.Error{Fields: problems}
 	}
 	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
+		err := o.still(ctx, form)
+		if err != nil {
+			return nil, err
+		}
 		created, err := o.DB.CreateResponse(ctx, response)
 		if err != nil || created == nil {
 			return created, err
@@ -96,6 +101,32 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 		created, err = o.repeated(ctx, &response) // the same one arrived at the same moment
 	}
 	return o.sent(created), err
+}
+
+// still holds the form until the response is saved, and checks that it takes
+// one more and wasn't changed since it was read: its last place can't go
+// twice, and a name can't end up in a form that just became anonymous.
+func (o *Operations) still(ctx context.Context, before *models.Form) error {
+	hold := o.DB.ShareForm
+	if before.Settings.MaxResponses != nil {
+		hold = o.DB.LockForm
+	}
+	form, err := hold(ctx, before.ID)
+	if err != nil {
+		return err
+	}
+	err = respondents.OnTime(form)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(form.Settings, before.Settings) {
+		return errs.ErrSettingsChanged
+	}
+	full, err := o.People.Full(ctx, form)
+	if err == nil && full {
+		return errs.ErrFormTookAll
+	}
+	return err
 }
 
 func (o *Operations) sent(response *models.Response) *models.SentResponse {

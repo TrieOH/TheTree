@@ -1,6 +1,8 @@
 package models
 
 import (
+	"time"
+
 	"github.com/TrieOH/ts/kit/fielderr"
 )
 
@@ -20,6 +22,12 @@ type FormSettings struct {
 	// @ If people can change their answers after sending them, while the form
 	// @ is open.
 	Editable bool `json:"editable"`
+	// @ When an open form starts taking answers. Null for at once.
+	OpensAt *time.Time `json:"opens_at"`
+	// @ When it stops. Null for never.
+	ClosesAt *time.Time `json:"closes_at"`
+	// @ How many responses it takes. Null for any number.
+	MaxResponses *int `json:"max_responses" validate:"omitempty,min=1" example:"200"`
 }
 
 type Audience string
@@ -35,6 +43,9 @@ func (s *FormSettings) Problems() []fielderr.Field {
 	var out []fielderr.Field
 	if s.Once && s.Audience == AudienceAnyone {
 		out = append(out, fielderr.Field{Field: "once", Message: "nothing tells people apart when anyone may answer; choose another audience"})
+	}
+	if s.OpensAt != nil && s.ClosesAt != nil && !s.ClosesAt.After(*s.OpensAt) {
+		out = append(out, fielderr.Field{Field: "closes_at", Message: "it has to be after opens_at"})
 	}
 	return out
 }

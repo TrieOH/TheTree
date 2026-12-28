@@ -87,6 +87,12 @@ SELECT * FROM forms
 WHERE id = @id
 FOR UPDATE;
 
+-- name: ShareForm :one
+-- Others can answer at the same time, and nobody can change it.
+SELECT * FROM forms
+WHERE id = @id
+FOR SHARE;
+
 -- name: SetFormVersion :one
 -- The first version opens the form.
 UPDATE forms

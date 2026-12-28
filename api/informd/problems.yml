@@ -11,6 +11,28 @@ components:
         description: "The person has not accepted a legal document that is already in effect."
         detail: "accept the current terms and privacy policy to go on (IdentityX's GET /me/legal-documents says which are missing), then refresh your session"
 
+    FormTookAll:
+      x-problem:
+        status: 409
+        description: "The form took all the responses it takes."
+        detail: "this form already has all the responses it takes"
+
+    SettingsChanged:
+      x-problem:
+        status: 409
+        description: "The form's settings changed at the same moment."
+        detail: "the form was changed while you sent your answers; send them again"
+
+    OpensLater:
+      x-problem:
+        status: 409
+        description: "The form doesn't take answers yet."
+        detail: "this form opens at {opens_at}"
+      type: object
+      required: [opens_at]
+      properties:
+        opens_at: { type: string, format: date-time, description: "When it opens." }
+
     FormNotOpen:
       x-problem:
         status: 409

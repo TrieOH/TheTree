@@ -10,7 +10,7 @@ paths:
         Public.
       security: []
       parameters: !path
-      x-problems: [form-not-open, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
+      x-problems: [form-not-open, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
       responses:
         200: !json UnfinishedForm
     put:
@@ -25,7 +25,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body SaveUnfinishedRequest
-      x-problems: [form-not-open, not-found, sign-in-to-answer, link-needed, link-doesnt-work, rate-limited, saved-meanwhile]
+      x-problems: [form-not-open, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, rate-limited, saved-meanwhile]
       responses:
         200: !json UnfinishedForm
     delete:

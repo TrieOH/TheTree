@@ -9,6 +9,7 @@ import (
 	"Informd/gen/db"
 	"Informd/gen/errs"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/rules/respondents"
 	"Informd/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -168,12 +169,20 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 	if err != nil {
 		return nil, err
 	}
-	if form.Status != models.FormStatusOpen || form.Version == nil {
-		return nil, errs.ErrFormNotOpen
+	err = respondents.OnTime(form)
+	if err != nil {
+		return nil, err
 	}
 	who, err := o.People.Allowed(ctx, form)
 	if err != nil {
 		return nil, err
+	}
+	full, err := o.People.Full(ctx, form)
+	if err != nil {
+		return nil, err
+	}
+	if full {
+		return nil, errs.ErrFormTookAll
 	}
 	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *form.Version})
 	if err != nil {

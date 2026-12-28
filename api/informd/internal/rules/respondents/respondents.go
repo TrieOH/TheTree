@@ -168,6 +168,29 @@ func (s *Service) link(ctx context.Context, formID uuid.UUID) (*models.FormLink,
 	return link, nil
 }
 
+// OnTime says if a form takes answers now.
+func OnTime(form *models.Form) error {
+	now := time.Now()
+	switch {
+	case form.Status != models.FormStatusOpen || form.Version == nil:
+		return errs.ErrFormNotOpen
+	case form.Settings.OpensAt != nil && now.Before(*form.Settings.OpensAt):
+		return &errs.OpensLaterError{OpensAt: form.Settings.OpensAt.UTC().Format(time.RFC3339)}
+	case form.Settings.ClosesAt != nil && !now.Before(*form.Settings.ClosesAt):
+		return errs.ErrFormNotOpen
+	}
+	return nil
+}
+
+// Full says if a form took all the responses it takes.
+func (s *Service) Full(ctx context.Context, form *models.Form) (bool, error) {
+	if form.Settings.MaxResponses == nil {
+		return false, nil
+	}
+	count, err := s.DB.CountFormResponses(ctx, form.ID)
+	return count >= int64(*form.Settings.MaxResponses), err
+}
+
 // Answering is a form that someone is answering, the version they see and who
 // they are. Whoever started before a new version finishes the one they saw.
 func (s *Service) Answering(ctx context.Context, formID uuid.UUID, number *int) (*models.Form, *models.FormVersion, *models.Respondent, error) {
@@ -175,8 +198,9 @@ func (s *Service) Answering(ctx context.Context, formID uuid.UUID, number *int) 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if form.Status != models.FormStatusOpen || form.Version == nil {
-		return nil, nil, nil, errs.ErrFormNotOpen
+	err = OnTime(form)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	who, err := s.Allowed(ctx, form)
 	if err != nil {
