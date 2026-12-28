@@ -66,6 +66,8 @@ type Question struct {
 	Default *json.RawMessage `json:"default,omitempty"`
 	// @ Needed when `type` is `select`, and only then.
 	Select *Select `json:"select,omitempty" validate:"omitempty,structonly"`
+	// @ When to ask it. Left out, always.
+	ShowIf *ShowIf `json:"show_if,omitempty" validate:"omitempty,structonly"`
 }
 
 // @ How a select question looks and what it offers.
@@ -157,6 +159,12 @@ func (d *Definition) Problems() []fielderr.Field {
 			q := &page.Questions[j]
 			at := fmt.Sprintf("%s.questions[%d]", at, j)
 			check(at, q)
+			if q.ShowIf != nil {
+				check(at+".show_if", q.ShowIf)
+				for k := range q.ShowIf.Conditions {
+					check(fmt.Sprintf("%s.show_if.conditions[%d]", at, k), &q.ShowIf.Conditions[k])
+				}
+			}
 			if ids[q.ID] {
 				bad(at+".id", "another page or question has this id")
 			}

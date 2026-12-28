@@ -24,6 +24,33 @@ type Path struct {
 	GoTo Destination `json:"go_to"`
 }
 
+// @ When a question shows. It's about earlier questions, on the same page or
+// @ before. A question that isn't shown isn't asked, so it's never required.
+type ShowIf struct {
+	// @ If all the conditions have to be true, or any of them.
+	Match      Match       `json:"match"      validate:"required,oneof=all any" example:"all"`
+	Conditions []Condition `json:"conditions" validate:"min=1,max=20"`
+}
+
+type Match string
+
+const (
+	MatchAll Match = "all"
+	MatchAny Match = "any"
+)
+
+func (s *ShowIf) holds(answers Answers) bool {
+	if s == nil {
+		return true
+	}
+	for i := range s.Conditions {
+		if s.Conditions[i].Holds(answers) == (s.Match == MatchAny) {
+			return s.Match == MatchAny
+		}
+	}
+	return s.Match == MatchAll
+}
+
 type ConditionOp string
 
 const (
@@ -170,41 +197,67 @@ func (d *Definition) indexOf(to Destination) int {
 	return slices.IndexFunc(d.Pages, func(p FormPage) bool { return p.ID == *to.PageID })
 }
 
-// Route is the pages someone goes through with these answers, in order. What
-// they answered on a page they no longer reach doesn't count for the way on.
-func (d *Definition) Route(answers Answers) []*FormPage {
-	var route []*FormPage
-	counted := Answers{}
+// Way is what someone goes through with their answers.
+type Way struct {
+	Pages []*FormPage
+	// Asked are the questions they see, by ID.
+	Asked map[uuid.UUID]*Question
+	// Answers are the ones to those questions. Any other doesn't count, not
+	// even for the way on: they went back and chose something else.
+	Answers Answers
+}
+
+// Follow walks through the form with some answers.
+func (d *Definition) Follow(answers Answers) Way {
+	way := Way{Asked: map[uuid.UUID]*Question{}, Answers: Answers{}}
 	for i := 0; i < len(d.Pages); {
 		page := &d.Pages[i]
-		route = append(route, page)
+		way.Pages = append(way.Pages, page)
 		for j := range page.Questions {
-			id := page.Questions[j].ID
-			if answer, ok := answers[id]; ok {
-				counted[id] = answer
+			q := &page.Questions[j]
+			if !q.ShowIf.holds(way.Answers) {
+				continue
+			}
+			way.Asked[q.ID] = q
+			if answer, ok := answers[q.ID]; ok {
+				way.Answers[q.ID] = answer
 			}
 		}
-		next := d.next(i, counted)
+		next := d.next(i, way.Answers)
 		if next <= i {
 			break // only in a draft: publishing refuses it
 		}
 		i = next
 	}
-	return route
+	return way
 }
 
 // PathProblems are the ones that keep a draft from being published: ways that
-// lead nowhere or back, and pages nobody can reach.
+// lead nowhere or back, pages nobody can reach, and questions that depend on
+// something that comes later.
 func (d *Definition) PathProblems() []fielderr.Field {
 	var out []fielderr.Field
 	bad := func(field, message string) { out = append(out, fielderr.Field{Field: field, Message: message}) }
 	reached := map[int]bool{0: true}
-	seen := map[uuid.UUID]*Question{} // the questions up to and on this page
+	seen := map[uuid.UUID]*Question{} // the questions so far
+	about := func(field string, c *Condition, missing string) {
+		if on := seen[c.QuestionID]; on == nil {
+			bad(field+".question_id", missing)
+		} else if problem := c.problem(on); problem != "" {
+			bad(field, problem)
+		}
+	}
 	for i := range d.Pages {
 		page := &d.Pages[i]
 		at := fmt.Sprintf("pages[%d]", i)
 		for j := range page.Questions {
-			seen[page.Questions[j].ID] = &page.Questions[j]
+			q := &page.Questions[j]
+			if q.ShowIf != nil {
+				for k := range q.ShowIf.Conditions {
+					about(fmt.Sprintf("%s.questions[%d].show_if.conditions[%d]", at, j, k), &q.ShowIf.Conditions[k], "it has to be an earlier question")
+				}
+			}
+			seen[q.ID] = q
 		}
 		leads := func(field string, to Destination) {
 			index := d.indexOf(to)
@@ -223,12 +276,7 @@ func (d *Definition) PathProblems() []fielderr.Field {
 			path := &page.Paths[j]
 			field := fmt.Sprintf("%s.paths[%d]", at, j)
 			leads(field+".go_to", path.GoTo)
-			on := seen[path.When.QuestionID]
-			if on == nil {
-				bad(field+".when.question_id", "it has to be a question on this page or an earlier one")
-			} else if problem := path.When.problem(on); problem != "" {
-				bad(field+".when", problem)
-			}
+			about(field+".when", &path.When, "it has to be a question on this page or an earlier one")
 		}
 		if page.Next != nil {
 			leads(at+".next", *page.Next)
