@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"univents/errs"
+	"univents/gen/errs"
 	events "univents/internal/features/events"
 	"univents/internal/testseed"
 	"univents/models"

@@ -10,7 +10,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/values"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/invitations"
@@ -20,7 +21,6 @@ import (
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -34,7 +34,7 @@ import (
 
 type invDBFixture struct {
 	pool     *pgxpool.Pool
-	db       *sqlc.DB
+	db       *db.DB
 	invOps   *invitations.Operations
 	notifOps *notifications.Operations
 	orgOps   *organizations.Operations
@@ -87,7 +87,7 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 
 	ownerHandle := new("inv-owner")
 	ownerPfp := new("https://cdn.example.com/owner.png")
-	_, err := w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err := w.DB.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &f.owner.ID, Handle: ownerHandle, PfpUrl: ownerPfp, Visibility: new(string(models.ProfileVisibilityPrivate)), Profile: json.RawMessage(`{}`)})
 	if err != nil {
 		t.Fatalf("upsert owner profile: %v", err)
@@ -113,14 +113,14 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 	return f
 }
 
-func seedVerifiedActor(t *testing.T, db *sqlc.DB, email string) *models.Actor {
+func seedVerifiedActor(t *testing.T, queries *db.DB, email string) *models.Actor {
 	t.Helper()
 	ctx := context.Background()
-	a, err := db.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
+	a, err := queries.RegisterActor(ctx, db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register %s: %v", email, err)
 	}
-	err = db.UpdateActorVerifiedAt(ctx, sqlc.UpdateActorVerifiedAtParams{ActorID: a.ID, VerifiedAt: new(time.Now())})
+	err = queries.UpdateActorVerifiedAt(ctx, db.UpdateActorVerifiedAtParams{ActorID: a.ID, VerifiedAt: new(time.Now())})
 	if err != nil {
 		t.Fatalf("verify %s: %v", email, err)
 	}
@@ -227,15 +227,15 @@ func (f *invDBFixture) testPreviewAndInviterVisibility(t *testing.T, inv *models
 	}
 
 	caller := models.ProfileCaller{ID: &f.invitee.ID}
-	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ActorID: &f.owner.ID, CallerID: caller.ID})
+	_, err = f.db.GetVisibleActorProfile(ctx, db.GetVisibleActorProfileParams{ActorID: &f.owner.ID, CallerID: caller.ID})
 	if err != nil {
 		t.Fatalf("invitee should see inviter private profile while pending: %v", err)
 	}
-	batch, err := f.db.ListVisibleActorProfiles(ctx, sqlc.ListVisibleActorProfilesParams{ActorIds: []uuid.UUID{f.owner.ID}, CallerID: caller.ID})
+	batch, err := f.db.ListVisibleActorProfiles(ctx, db.ListVisibleActorProfilesParams{ActorIds: []uuid.UUID{f.owner.ID}, CallerID: caller.ID})
 	if err != nil || len(batch) != 1 {
 		t.Fatalf("batch should include inviter while pending: len=%d err=%v", len(batch), err)
 	}
-	_, err = f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: new("inv-owner"), CallerID: caller.ID})
+	_, err = f.db.GetProfileByHandle(ctx, db.GetProfileByHandleParams{Handle: new("inv-owner"), CallerID: caller.ID})
 	if err != nil {
 		t.Fatalf("by-handle should see inviter while pending: %v", err)
 	}
@@ -285,7 +285,7 @@ func (f *invDBFixture) testDeclineLifecycle(t *testing.T, inv *models.Invitation
 		t.Fatalf("expected invitation_declined notification for inviter, got %+v (err=%v)", ownerNotifs, err)
 	}
 
-	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ActorID: &f.owner.ID, CallerID: &f.invitee.ID})
+	_, err = f.db.GetVisibleActorProfile(ctx, db.GetVisibleActorProfileParams{ActorID: &f.owner.ID, CallerID: &f.invitee.ID})
 	if !errors.Is(err, errs.ErrProfileNotFound) {
 		t.Fatalf("inviter private profile should be hidden after decline, got %v", err)
 	}
@@ -311,7 +311,7 @@ func (f *invDBFixture) testAcceptByTokenLifecycle(t *testing.T) {
 		t.Fatalf("accept must NOT enqueue any email")
 	}
 
-	member, err := f.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: f.invitee.ID, OrganizationID: f.org.ID})
+	member, err := f.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{ActorID: f.invitee.ID, OrganizationID: f.org.ID})
 	if err != nil || member.Role != models.OrganizationRoleAdmin {
 		t.Fatalf("expected invitee to be org admin member, got %+v (err=%v)", member, err)
 	}
@@ -435,7 +435,7 @@ func registerAndVerifyActor(t *testing.T, f *invDBFixture, email string) *models
 		Invitations:  f.invOps,
 	})
 
-	newActor, err := f.db.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
+	newActor, err := f.db.RegisterActor(ctx, db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register future user: %v", err)
 	}
@@ -605,7 +605,7 @@ func (f *invDBFixture) testProjectAcceptByID(t *testing.T) {
 		t.Fatalf("accept must NOT enqueue any email")
 	}
 
-	member, err := f.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.invitee.ID, ProjectID: f.project.ID})
+	member, err := f.db.GetProjectMemberByID(ctx, db.GetProjectMemberByIDParams{ActorID: f.invitee.ID, ProjectID: f.project.ID})
 	if err != nil || member.Role != models.ProjectRoleAdmin {
 		t.Fatalf("expected invitee to be project admin member, got %+v (err=%v)", member, err)
 	}
@@ -637,7 +637,7 @@ func (f *invDBFixture) testProjectAcceptByToken(t *testing.T) {
 		t.Fatalf("accept-token must NOT enqueue any email")
 	}
 
-	member, err := f.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: fourth.ID, ProjectID: f.project.ID})
+	member, err := f.db.GetProjectMemberByID(ctx, db.GetProjectMemberByIDParams{ActorID: fourth.ID, ProjectID: f.project.ID})
 	if err != nil || member.Role != models.ProjectRoleMember {
 		t.Fatalf("expected fourth actor to be project member, got %+v (err=%v)", member, err)
 	}
@@ -679,7 +679,7 @@ func (f *invDBFixture) testOrgMemberRejectedFromOrgProject(t *testing.T) {
 		t.Fatalf("CreateProject in org: %v", err)
 	}
 	orgMember := seedVerifiedActor(t, f.db, "org-mem@trieoh.com")
-	err = f.db.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+	err = f.db.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 		ActorID:        orgMember.ID,
 		OrganizationID: f.org.ID,
 		Role:           models.OrganizationRoleMember,

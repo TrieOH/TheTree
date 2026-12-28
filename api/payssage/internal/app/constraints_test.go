@@ -2,7 +2,7 @@ package app_test
 
 import (
 	"context"
-	"payssage/internal/problems"
+	"payssage/gen/problems"
 	"testing"
 
 	"github.com/TrieOH/ts/kit/database"

@@ -1,6 +1,6 @@
 # The transfers feature's operations, and the components and problems only they
 # use. api-spec.yml imports the paths; `ts gen` bundles everything into
-# api-spec.gen.yml.
+# gen/api-spec.yml.
 paths:
   /organizations/{organization_id}/transfer:
     post:

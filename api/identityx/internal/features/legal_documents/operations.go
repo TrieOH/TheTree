@@ -8,12 +8,12 @@
 package legal_documents
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keyedhash"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	"crypto/sha256"
@@ -34,7 +34,7 @@ import (
 const NoticePeriod = 30 * 24 * time.Hour
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	// Hasher keeps a trace of the email on each acceptance.
 	Hasher *keyedhash.Hasher
@@ -86,7 +86,7 @@ func (o *Operations) current(ctx context.Context, kind models.LegalDocumentKind,
 	if err != nil {
 		return nil, err
 	}
-	doc, err := o.DB.GetCurrentLegalDocument(ctx, sqlc.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID})
+	doc, err := o.DB.GetCurrentLegalDocument(ctx, db.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (o *Operations) versions(ctx context.Context, kind models.LegalDocumentKind
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListLegalDocumentVersions(ctx, sqlc.ListLegalDocumentVersionsParams{Kind: kind, ProjectID: projectID})
+	return o.DB.ListLegalDocumentVersions(ctx, db.ListLegalDocumentVersionsParams{Kind: kind, ProjectID: projectID})
 }
 
 // GetPlatformLegalDocumentVersion returns one of the platform's versions.
@@ -163,7 +163,7 @@ func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, pr
 	if err != nil {
 		return nil, errs.ErrInvalidLegalVersion
 	}
-	doc, err := o.DB.GetLegalDocumentVersion(ctx, sqlc.GetLegalDocumentVersionParams{Kind: kind, ProjectID: projectID, Major: v.Major, Revision: v.Revision})
+	doc, err := o.DB.GetLegalDocumentVersion(ctx, db.GetLegalDocumentVersionParams{Kind: kind, ProjectID: projectID, Major: v.Major, Revision: v.Revision})
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +345,7 @@ func (v versions) next(change models.LegalChange) models.LegalVersion {
 
 // lockVersions takes the document's publishing lock and reads its versions.
 func (o *Operations) lockVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (versions, error) {
-	err := o.DB.LockLegalPublishing(ctx, sqlc.LockLegalPublishingParams{Kind: string(kind), ProjectID: projectID})
+	err := o.DB.LockLegalPublishing(ctx, db.LockLegalPublishingParams{Kind: string(kind), ProjectID: projectID})
 	if err != nil {
 		return versions{}, err
 	}
@@ -353,7 +353,7 @@ func (o *Operations) lockVersions(ctx context.Context, kind models.LegalDocument
 }
 
 func (o *Operations) readVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (versions, error) {
-	latest, err := o.DB.GetLatestLegalDocument(ctx, sqlc.GetLatestLegalDocumentParams{Kind: kind, ProjectID: projectID})
+	latest, err := o.DB.GetLatestLegalDocument(ctx, db.GetLatestLegalDocumentParams{Kind: kind, ProjectID: projectID})
 	if err == nil && latest != nil {
 		err = o.addTranslations(ctx, latest)
 	}
@@ -365,7 +365,7 @@ func (o *Operations) readVersions(ctx context.Context, kind models.LegalDocument
 }
 
 func (o *Operations) currentOrNone(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalDocument, error) {
-	return orNone(o.DB.GetCurrentLegalDocument(ctx, sqlc.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID}))
+	return orNone(o.DB.GetCurrentLegalDocument(ctx, db.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID}))
 }
 
 // orNone turns a missing row into nil, for a query that others need to fail
@@ -391,7 +391,7 @@ func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, curr
 			doc.EffectiveAt = current.EffectiveAt
 		}
 	}
-	published, err := o.DB.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
+	published, err := o.DB.InsertLegalDocument(ctx, db.InsertLegalDocumentParams{
 		Kind:        doc.Kind,
 		ProjectID:   doc.ProjectID,
 		Major:       doc.Version.Major,
@@ -407,7 +407,7 @@ func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, curr
 	}
 	for _, text := range doc.Languages {
 		text.ContentHash = contentHash(text.Content)
-		err = o.DB.InsertLegalTranslation(ctx, sqlc.InsertLegalTranslationParams{
+		err = o.DB.InsertLegalTranslation(ctx, db.InsertLegalTranslationParams{
 			DocumentID: published.ID, Language: text.Language, Summary: text.Summary, Content: text.Content, ContentHash: text.ContentHash,
 		})
 		if err != nil {
@@ -476,7 +476,7 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 	event := audit.Event{Action: models.AuditLegalDocumentWithdrawn, ProjectID: projectID}
 	var doc *models.LegalDocument
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.LockLegalPublishing(ctx, sqlc.LockLegalPublishingParams{Kind: string(kind), ProjectID: projectID})
+		err := o.DB.LockLegalPublishing(ctx, db.LockLegalPublishingParams{Kind: string(kind), ProjectID: projectID})
 		if err != nil {
 			return err
 		}
@@ -492,7 +492,7 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 		if !doc.EffectiveAt.After(time.Now()) {
 			return errs.ErrLegalDocumentInEffect
 		}
-		ids, err := o.DB.WithdrawLegalMajor(ctx, sqlc.WithdrawLegalMajorParams{Kind: kind, ProjectID: projectID, Major: doc.Version.Major})
+		ids, err := o.DB.WithdrawLegalMajor(ctx, db.WithdrawLegalMajorParams{Kind: kind, ProjectID: projectID, Major: doc.Version.Major})
 		if err != nil {
 			return err
 		}

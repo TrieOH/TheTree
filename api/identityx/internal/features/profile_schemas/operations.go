@@ -1,11 +1,11 @@
 package profile_schemas
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	"uuid"
@@ -64,7 +64,7 @@ func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileSch
 	if err != nil {
 		return nil, err
 	}
-	schema, err := o.Schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+	schema, err := o.Schemas.Upsert(ctx, db.UpsertProfileSchemaParams{
 		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: payload.ProjectID,
 		Schema:    payload.Schema,

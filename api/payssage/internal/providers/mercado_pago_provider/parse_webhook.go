@@ -9,8 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"payssage/errs"
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/models"
 	"slices"
 	"strings"
@@ -72,7 +72,7 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	}
 
 	var mpResp *mpPaymentResponse
-	intent, err := p.db.GetIntentByProviderTransactionID(ctx, sqlc.GetIntentByProviderTransactionIDParams{
+	intent, err := p.db.GetIntentByProviderTransactionID(ctx, db.GetIntentByProviderTransactionIDParams{
 		Provider: "mercadopago", Sandbox: p.app.Sandbox, TransactionID: paymentID,
 	})
 	switch {
@@ -218,7 +218,7 @@ func (p *Provider) accountToken(ctx context.Context, mpUserID string) ([]models.
 	if mpUserID == "" {
 		return nil, "", nil
 	}
-	sellers, err := p.db.ListActiveSellersByProviderUserID(ctx, sqlc.ListActiveSellersByProviderUserIDParams{
+	sellers, err := p.db.ListActiveSellersByProviderUserID(ctx, db.ListActiveSellersByProviderUserIDParams{
 		Provider: "mercadopago", Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID, ProviderUserID: mpUserID,
 	})
 	if err != nil {

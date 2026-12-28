@@ -11,13 +11,13 @@ import (
 	"uuid"
 
 	spec "IdentityX"
+	"IdentityX/gen/db"
+	"IdentityX/gen/openapi"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/openapi"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -44,7 +44,7 @@ type actorProfileHTTPFixture struct {
 
 func seedProfileHTTPActors(t *testing.T, w *testseed.World) (*actorProfileHTTPFixture, *profiles.Operations) {
 	t.Helper()
-	ctx, db := context.Background(), w.DB
+	ctx, queries := context.Background(), w.DB
 
 	regProj := func(projectID uuid.UUID, email string) *models.Actor {
 		return w.Actor(email, testseed.InProject(projectID))
@@ -80,7 +80,7 @@ func seedProfileHTTPActors(t *testing.T, w *testseed.World) (*actorProfileHTTPFi
 		{f.projPub.ID, "http-proj-pub", models.ProfileVisibilityPublic, `{"bio":"proj-open"}`},
 	}
 	for _, s := range seeds {
-		_, err := db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		_, err := queries.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 			ActorID: &s.id, Handle: &s.handle, Visibility: new(string(s.vis)), Profile: json.RawMessage(s.bio), SchemaVersion: 1,
 		})
 		if err != nil {
@@ -89,7 +89,7 @@ func seedProfileHTTPActors(t *testing.T, w *testseed.World) (*actorProfileHTTPFi
 	}
 
 	ops := profiles.New(profiles.Deps{
-		DB: db, Schemas: profileschemas.NewStore(db), Authz: w.Authz,
+		DB: queries, Schemas: profileschemas.NewStore(queries), Authz: w.Authz,
 	})
 	return f, ops
 }

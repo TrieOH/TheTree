@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/cache"
@@ -34,21 +34,21 @@ func keyOf(scope models.ProfileSchemaScope, projectID *uuid.UUID) key {
 
 // Store is the profile schemas. Each instance of the API has one.
 type Store struct {
-	db *sqlc.DB
+	db *db.DB
 	// kept holds a nil schema for a scope that has none, so that isn't asked
 	// again and again either.
 	kept *cache.Cache[key, *models.ProjectProfileSchema]
 }
 
-func NewStore(db *sqlc.DB) *Store {
-	return &Store{db: db, kept: cache.New[key, *models.ProjectProfileSchema](cacheSize, cacheTTL)}
+func NewStore(queries *db.DB) *Store {
+	return &Store{db: queries, kept: cache.New[key, *models.ProjectProfileSchema](cacheSize, cacheTTL)}
 }
 
 // Get is a scope's schema, nil when it has none. The caller may change what it
 // gets.
 func (s *Store) Get(ctx context.Context, scope models.ProfileSchemaScope, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
 	schema, err := s.kept.Get(ctx, keyOf(scope, projectID), func(ctx context.Context) (*models.ProjectProfileSchema, error) {
-		return s.db.GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{Scope: scope, ProjectID: projectID})
+		return s.db.GetProfileSchema(ctx, db.GetProfileSchemaParams{Scope: scope, ProjectID: projectID})
 	})
 	if err != nil || schema == nil {
 		return nil, err
@@ -58,7 +58,7 @@ func (s *Store) Get(ctx context.Context, scope models.ProfileSchemaScope, projec
 
 // Upsert writes a scope's schema and keeps it at once. It doesn't know about
 // transactions: one that rolls back leaves the schema kept until it expires.
-func (s *Store) Upsert(ctx context.Context, in sqlc.UpsertProfileSchemaParams) (*models.ProjectProfileSchema, error) {
+func (s *Store) Upsert(ctx context.Context, in db.UpsertProfileSchemaParams) (*models.ProjectProfileSchema, error) {
 	schema, err := s.db.UpsertProfileSchema(ctx, in)
 	if err != nil {
 		return nil, err

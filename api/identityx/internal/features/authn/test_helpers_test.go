@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/legal_documents"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -60,7 +60,7 @@ func hashOf(t *testing.T, password string) string {
 }
 
 // signsInWith gives an actor testPassword.
-func signsInWith(t *testing.T, password string) func(*sqlc.RegisterActorParams) {
+func signsInWith(t *testing.T, password string) func(*db.RegisterActorParams) {
 	t.Helper()
 	return testseed.WithHash(hashOf(t, password))
 }

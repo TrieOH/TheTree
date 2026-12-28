@@ -10,9 +10,9 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/jobs"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -25,7 +25,7 @@ const banBody = `{"reason":"Broke the rules."}`
 func (f *unifiedFixture) platformAdmin(t *testing.T, email string, role models.PlatformRole) (*models.Actor, string) {
 	t.Helper()
 	actor, token := f.signUp(t, email)
-	_, err := f.DB.GivePlatformRole(t.Context(), sqlc.GivePlatformRoleParams{ActorID: actor.ID, Role: role})
+	_, err := f.DB.GivePlatformRole(t.Context(), db.GivePlatformRoleParams{ActorID: actor.ID, Role: role})
 	mustNoErrApp(t, "role", err)
 	return actor, token
 }
@@ -202,7 +202,7 @@ func TestBannedUserRealDB(t *testing.T) {
 	f.giveProject(t, owner)
 	f.register(t, "user@example.com", legalTestPassword, project)
 	user := f.actorByEmail(t, "user@example.com", project)
-	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(t.Context(), sqlc.UpdateActorVerifiedAtParams{ActorID: user.ID, VerifiedAt: new(time.Now())}))
+	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(t.Context(), db.UpdateActorVerifiedAtParams{ActorID: user.ID, VerifiedAt: new(time.Now())}))
 	f.provider.as("google-user", "user@example.com")
 	decodeTokens(t, f.oauthSignIn(t, project), http.StatusCreated)
 	session := decodeTokens(t, f.login(t, "user@example.com", legalTestPassword, project), http.StatusOK)
@@ -351,7 +351,7 @@ func TestBanEvasionRealDB(t *testing.T) {
 	// Nor through an account they have under another email.
 	f.register(t, "friend@example.com", legalTestPassword, project)
 	friend := f.actorByEmail(t, "friend@example.com", project)
-	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(t.Context(), sqlc.UpdateActorVerifiedAtParams{ActorID: friend.ID, VerifiedAt: new(time.Now())}))
+	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(t.Context(), db.UpdateActorVerifiedAtParams{ActorID: friend.ID, VerifiedAt: new(time.Now())}))
 	f.provider.as("g-bad", "friend@example.com")
 	wantBanned(t, f.oauthSignIn(t, project), "contact@idx.test")
 	friendToken := decodeTokens(t, f.login(t, "friend@example.com", legalTestPassword, project), http.StatusOK).AccessToken
@@ -380,7 +380,7 @@ func TestBanEvasionRealDB(t *testing.T) {
 // service is a new service of the project.
 func (f *unifiedFixture) service(t *testing.T, projectID uuid.UUID) *models.Actor {
 	t.Helper()
-	service, err := f.DB.RegisterActor(t.Context(), sqlc.RegisterActorParams{
+	service, err := f.DB.RegisterActor(t.Context(), db.RegisterActorParams{
 		ProjectID: &projectID, AuthMethod: models.APIKeyAuthMethod, Type: models.ServiceActorType,
 	})
 	mustNoErrApp(t, "service", err)
@@ -554,7 +554,7 @@ func TestBannedOwnerRealDB(t *testing.T) {
 func TestWarningsRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	owner, ownerToken := f.signUp(t, "owner@example.com")
-	mustNoErrApp(t, "hand over", f.DB.TransferOrganizationOwnership(t.Context(), sqlc.TransferOrganizationOwnershipParams{OwnerID: owner.ID, ID: *f.project.OrganizationID}))
+	mustNoErrApp(t, "hand over", f.DB.TransferOrganizationOwnership(t.Context(), db.TransferOrganizationOwnershipParams{OwnerID: owner.ID, ID: *f.project.OrganizationID}))
 	_, admin := f.platformAdmin(t, "admin@example.com", models.PlatformRoleAdmin)
 	_, stranger := f.signUp(t, "stranger@example.com")
 	path := "/projects/" + f.project.ID.String() + "/warnings"

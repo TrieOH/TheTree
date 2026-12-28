@@ -8,9 +8,9 @@ import (
 
 	spec "wspr"
 	"wspr/db"
+	"wspr/gen/problems"
 	"wspr/internal/app"
 	"wspr/internal/config"
-	"wspr/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/postgres"

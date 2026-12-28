@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 )
 
@@ -29,7 +29,7 @@ func (p Project) role(ctx context.Context, actorID uuid.UUID) (*role, error) {
 }
 
 func (p Project) direct(ctx context.Context, actorID uuid.UUID) (*role, error) {
-	member, err := p.s.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: p.row.ID})
+	member, err := p.s.db.GetProjectMemberByID(ctx, db.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: p.row.ID})
 	if err != nil || member == nil {
 		return nil, err
 	}
@@ -40,14 +40,14 @@ func (p Project) direct(ctx context.Context, actorID uuid.UUID) (*role, error) {
 func (p Project) mainOwner(context.Context) (uuid.UUID, error) { return p.row.OwnerID, nil }
 
 func (p Project) drop(ctx context.Context, actorID uuid.UUID) error {
-	return p.s.db.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: actorID, ProjectID: p.row.ID})
+	return p.s.db.RemoveProjectMember(ctx, db.RemoveProjectMemberParams{ActorID: actorID, ProjectID: p.row.ID})
 }
 
 //nolint:unparam // an organization says the other one
 func (p Project) where() (project, org *uuid.UUID) { return &p.row.ID, nil }
 
 func (p Project) setRole(ctx context.Context, actorID uuid.UUID, to role) (*models.ProjectMember, error) {
-	return p.s.db.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: to, ProjectID: p.row.ID, ActorID: actorID})
+	return p.s.db.UpdateProjectMemberRole(ctx, db.UpdateProjectMemberRoleParams{Role: to, ProjectID: p.row.ID, ActorID: actorID})
 }
 
 func (p Project) event(what change, actorID uuid.UUID) audit.Event {
@@ -95,7 +95,7 @@ func (p Project) CheckOutside(ctx context.Context, actorID uuid.UUID) error {
 
 // Add makes somebody a member, in the caller's transaction.
 func (p Project) Add(ctx context.Context, actorID uuid.UUID, as models.InvitationRole) error {
-	return p.s.db.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+	return p.s.db.AddProjectMember(ctx, db.AddProjectMemberParams{
 		ProjectID: p.row.ID, ActorID: actorID, Role: role(as), Metadata: json.RawMessage("{}"),
 	})
 }

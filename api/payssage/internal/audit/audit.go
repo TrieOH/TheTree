@@ -10,8 +10,8 @@ import (
 	"time"
 	"uuid"
 
+	"payssage/gen/db"
 	"payssage/internal/authz"
-	"payssage/internal/sqlc"
 	"payssage/models"
 
 	kitaudit "github.com/TrieOH/ts/kit/audit"
@@ -37,9 +37,9 @@ type Event struct {
 // Log writes entries. A nil one records nothing, for tests of something else.
 type Log = kitaudit.Log[Event, models.AuditEntry]
 
-func New(db *sqlc.DB, jobs libjobs.Enqueuer) *Log {
+func New(queries *db.DB, jobs libjobs.Enqueuer) *Log {
 	return &Log{Jobs: jobs, Entry: entryOf, Insert: func(ctx context.Context, e models.AuditEntry) error {
-		return db.AppendAuditEntry(ctx, sqlc.AppendAuditEntryParams{
+		return queries.AppendAuditEntry(ctx, db.AppendAuditEntryParams{
 			ID: e.ID, OccurredAt: e.OccurredAt, Action: e.Action, Important: e.Important, Failed: e.Failed,
 			ActorKind: e.ActorKind, ActorID: e.ActorID, KeyName: e.KeyName, ClaimedUser: e.ClaimedUser, Ip: e.IP,
 			TargetID: e.TargetID, WalletID: e.WalletID, OrganizationID: e.OrganizationID, Before: e.Before, After: e.After,

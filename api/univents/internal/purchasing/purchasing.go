@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	payssage "sdk/payssage"
 	"time"
-	"univents/internal/sqlc"
+	"univents/gen/db"
 	"univents/models"
 	"uuid"
 
@@ -16,16 +16,16 @@ import (
 
 // Availability is the stock of everything an edition sells or fills
 // (available = base - reserved; nil base = unlimited).
-func Availability(ctx context.Context, db *sqlc.DB, editionID uuid.UUID) ([]models.ItemAvailability, error) {
-	tickets, err := db.ListTicketTypeAvailability(ctx, editionID)
+func Availability(ctx context.Context, queries *db.DB, editionID uuid.UUID) ([]models.ItemAvailability, error) {
+	tickets, err := queries.ListTicketTypeAvailability(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
-	variants, err := db.ListProductVariantAvailability(ctx, editionID)
+	variants, err := queries.ListProductVariantAvailability(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
-	occurrences, err := db.ListProgramOccurrenceAvailability(ctx, editionID)
+	occurrences, err := queries.ListProgramOccurrenceAvailability(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ type Line struct {
 // holds their rows until the transaction ends, so whoever buys the same ones
 // waits. Everyone locks in the same order, tickets first and then by ID: two
 // that locked in different orders could deadlock.
-func Lock(ctx context.Context, db *sqlc.DB, lines []Line) (map[uuid.UUID]models.TicketType, map[uuid.UUID]models.ProductVariant, error) {
+func Lock(ctx context.Context, queries *db.DB, lines []Line) (map[uuid.UUID]models.TicketType, map[uuid.UUID]models.ProductVariant, error) {
 	var ticketIDs, variantIDs []uuid.UUID
 	for _, line := range lines {
 		if line.ItemType == models.PurchaseItemTypeTicket {
@@ -65,7 +65,7 @@ func Lock(ctx context.Context, db *sqlc.DB, lines []Line) (map[uuid.UUID]models.
 	}
 	tickets := make(map[uuid.UUID]models.TicketType, len(ticketIDs))
 	if len(ticketIDs) > 0 {
-		locked, err := db.GetTicketTypesByIDsForUpdate(ctx, ticketIDs)
+		locked, err := queries.GetTicketTypesByIDsForUpdate(ctx, ticketIDs)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -75,7 +75,7 @@ func Lock(ctx context.Context, db *sqlc.DB, lines []Line) (map[uuid.UUID]models.
 	}
 	variants := make(map[uuid.UUID]models.ProductVariant, len(variantIDs))
 	if len(variantIDs) > 0 {
-		locked, err := db.GetProductVariantsByIDsForUpdate(ctx, variantIDs)
+		locked, err := queries.GetProductVariantsByIDsForUpdate(ctx, variantIDs)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -89,8 +89,8 @@ func Lock(ctx context.Context, db *sqlc.DB, lines []Line) (map[uuid.UUID]models.
 // Short are the items an edition can't give the whole quantity of, in the
 // order the lines ask for them. Run it after Lock, or the last unit could be
 // sold twice.
-func Short(ctx context.Context, db *sqlc.DB, editionID uuid.UUID, lines []Line) ([]uuid.UUID, error) {
-	availability, err := Availability(ctx, db, editionID)
+func Short(ctx context.Context, queries *db.DB, editionID uuid.UUID, lines []Line) ([]uuid.UUID, error) {
+	availability, err := Availability(ctx, queries, editionID)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func Short(ctx context.Context, db *sqlc.DB, editionID uuid.UUID, lines []Line) 
 }
 
 // Items are the items of each purchase, by its ID.
-func Items(ctx context.Context, db *sqlc.DB, purchases []models.Purchase) (map[uuid.UUID][]models.PurchaseItem, error) {
+func Items(ctx context.Context, queries *db.DB, purchases []models.Purchase) (map[uuid.UUID][]models.PurchaseItem, error) {
 	out := make(map[uuid.UUID][]models.PurchaseItem, len(purchases))
 	if len(purchases) == 0 {
 		return out, nil
@@ -128,7 +128,7 @@ func Items(ctx context.Context, db *sqlc.DB, purchases []models.Purchase) (map[u
 	for i, p := range purchases {
 		ids[i] = p.ID
 	}
-	items, err := db.ListPurchaseItemsByPurchases(ctx, ids)
+	items, err := queries.ListPurchaseItemsByPurchases(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func ItemIDs(items []models.PurchaseItem) []uuid.UUID {
 // Move gives the registrations and product purchases of a purchase's items
 // the status that goes with the purchase's own, and returns the
 // registrations.
-func Move(ctx context.Context, db *sqlc.DB, items []models.PurchaseItem, registration models.RegistrationStatus, product models.ProductPurchaseStatus) ([]models.Registration, error) {
+func Move(ctx context.Context, queries *db.DB, items []models.PurchaseItem, registration models.RegistrationStatus, product models.ProductPurchaseStatus) ([]models.Registration, error) {
 	var registrationIDs, productIDs []uuid.UUID
 	for _, item := range items {
 		switch {
@@ -168,13 +168,13 @@ func Move(ctx context.Context, db *sqlc.DB, items []models.PurchaseItem, registr
 	var registrations []models.Registration
 	if len(registrationIDs) > 0 {
 		var err error
-		registrations, err = db.UpdateRegistrationStatuses(ctx, sqlc.UpdateRegistrationStatusesParams{Ids: registrationIDs, Status: registration})
+		registrations, err = queries.UpdateRegistrationStatuses(ctx, db.UpdateRegistrationStatusesParams{Ids: registrationIDs, Status: registration})
 		if err != nil {
 			return nil, err
 		}
 	}
 	if len(productIDs) > 0 {
-		_, err := db.UpdateProductPurchaseStatuses(ctx, sqlc.UpdateProductPurchaseStatusesParams{Ids: productIDs, Status: product})
+		_, err := queries.UpdateProductPurchaseStatuses(ctx, db.UpdateProductPurchaseStatusesParams{Ids: productIDs, Status: product})
 		if err != nil {
 			return nil, err
 		}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"univents/errs"
+	"univents/gen/errs"
 	"univents/internal/accounts"
 	"univents/models"
 	"uuid"

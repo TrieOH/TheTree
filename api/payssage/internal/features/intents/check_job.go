@@ -5,10 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/alerts"
 	"payssage/internal/events"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"time"
 	"uuid"
@@ -74,7 +74,7 @@ func (o *Operations) Check(ctx context.Context, args CheckArgs) error {
 		o.Events.SellerLost(ctx, intent.WalletID, intent.SellerID, intent.Sandbox, slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
 		return o.DB.UnfollowIntent(ctx, intent.ID)
 	}
-	var perr *errs.ProviderError
+	var perr *models.ProviderError
 	if errors.As(err, &perr) && perr.Status == http.StatusUnauthorized {
 		// The token died, but the seller can connect again.
 		o.Events.SellerLost(ctx, intent.WalletID, intent.SellerID, intent.Sandbox, slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
@@ -94,7 +94,7 @@ func (o *Operations) Check(ctx context.Context, args CheckArgs) error {
 	}
 	if time.Since(updated.CreatedAt) > stuckAfter {
 		alerts.Raise(ctx, alerts.PaymentStuck, slog.String("intent_id", updated.ID.String()))
-		return o.DB.SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: updated.ID, CheckAt: nil})
+		return o.DB.SetIntentCheckAt(ctx, db.SetIntentCheckAtParams{ID: updated.ID, CheckAt: nil})
 	}
 	o.checkLater(ctx, updated, nextCheck(updated))
 	return nil
@@ -129,12 +129,12 @@ func (o *Operations) checkSettled(ctx context.Context, intent *models.Intent) er
 			alerts.Raise(ctx, alerts.CutMissing, slog.String("intent_id", intent.ID.String()), slog.Int64("fee_cents", intent.FeeCents))
 		}
 	}
-	return o.DB.SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: intent.ID, CheckAt: nil})
+	return o.DB.SetIntentCheckAt(ctx, db.SetIntentCheckAtParams{ID: intent.ID, CheckAt: nil})
 }
 
 // Sweep queues the checks that are overdue: their job was lost, or gave up.
 func (o *Operations) Sweep(ctx context.Context) error {
-	overdue, err := o.DB.ListOverdueIntents(ctx, sqlc.ListOverdueIntentsParams{Before: time.Now().Add(-sweepAfter), MaxRows: sweepBatch})
+	overdue, err := o.DB.ListOverdueIntents(ctx, db.ListOverdueIntentsParams{Before: time.Now().Add(-sweepAfter), MaxRows: sweepBatch})
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func nextCheck(intent *models.Intent) time.Time {
 // finds the check.
 func (o *Operations) checkLater(ctx context.Context, intent *models.Intent, at time.Time) {
 	ctx = context.WithoutCancel(ctx)
-	err := o.DB.SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: intent.ID, CheckAt: &at})
+	err := o.DB.SetIntentCheckAt(ctx, db.SetIntentCheckAtParams{ID: intent.ID, CheckAt: &at})
 	if err == nil {
 		err = o.Jobs.EnqueueAfter(ctx, CheckArgs{IntentID: intent.ID}, max(time.Until(at), 0))
 	}
@@ -173,15 +173,15 @@ func (o *Operations) checkLater(ctx context.Context, intent *models.Intent, at t
 // answer, an error of the provider's own, or a 429, which two real refunds
 // answered while going through.
 func unknownOutcome(err error) bool {
-	var perr *errs.ProviderError
-	return errors.Is(err, errs.ErrProviderRequestFailed) || errors.Is(err, errs.ErrRefundNotDone) ||
+	var perr *models.ProviderError
+	return errors.Is(err, errs.ErrProviderRequestFailed) || errors.Is(err, models.ErrRefundNotDone) ||
 		(errors.As(err, &perr) && (perr.Status >= http.StatusInternalServerError || perr.Status == http.StatusTooManyRequests))
 }
 
 // unreachable reports whether err means the seller's payments can't be
 // followed any more.
 func unreachable(err error) bool {
-	var revoked *errs.SellerRevokedError
+	var revoked *models.SellerRevokedError
 	var reconnect *errs.SellerReconnectRequiredError
 	var noToken *errs.WebhookSellerTokenMissingError
 	return errors.As(err, &revoked) || errors.As(err, &reconnect) || errors.As(err, &noToken)

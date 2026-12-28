@@ -3,10 +3,10 @@ package checkouts
 import (
 	"context"
 	"time"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/jobs"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -41,7 +41,7 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			return err
 		}
 
-		purchase := sqlc.CreatePurchaseParams{
+		purchase := db.CreatePurchaseParams{
 			EditionID:     editionID,
 			PurchaserID:   purchaserID,
 			Status:        models.PurchaseStatusPending,
@@ -147,7 +147,7 @@ func checkNoFreeGifts(lines []pricedLine, purchaserID uuid.UUID) error {
 // inside the checkout transaction. Tickets are created first so products can
 // link to the first ticket's registration.
 func (o *Operations) materialize(ctx context.Context, res *reservation) ([]models.PurchaseItem, error) {
-	items := sqlc.CreatePurchaseItemsParams{PurchaseID: res.purchase.ID}
+	items := db.CreatePurchaseItemsParams{PurchaseID: res.purchase.ID}
 	add := func(line pricedLine, registrationID, productPurchaseID uuid.UUID) {
 		items.ItemTypes = append(items.ItemTypes, string(line.ItemType))
 		items.ItemIds = append(items.ItemIds, line.ItemID)
@@ -182,7 +182,7 @@ func (o *Operations) materialize(ctx context.Context, res *reservation) ([]model
 // register creates the registration of each ticket line. A free order's are
 // confirmed at once, with their badges and gift emails.
 func (o *Operations) register(ctx context.Context, res *reservation) ([]models.Registration, []pricedLine, error) {
-	params := sqlc.CreateRegistrationsParams{EditionID: res.purchase.EditionID, PurchaserID: res.purchase.PurchaserID, Status: models.RegistrationStatusPending}
+	params := db.CreateRegistrationsParams{EditionID: res.purchase.EditionID, PurchaserID: res.purchase.PurchaserID, Status: models.RegistrationStatusPending}
 	if res.free() {
 		params.Status = models.RegistrationStatusConfirmed
 	}
@@ -222,7 +222,7 @@ func (o *Operations) register(ctx context.Context, res *reservation) ([]models.R
 
 // buyProducts creates the product purchase of each product line.
 func (o *Operations) buyProducts(ctx context.Context, res *reservation, registrationID *uuid.UUID) ([]models.ProductPurchase, []pricedLine, error) {
-	params := sqlc.CreateProductPurchasesParams{
+	params := db.CreateProductPurchasesParams{
 		EditionID: res.purchase.EditionID, PurchaserID: res.purchase.PurchaserID, RegistrationID: registrationID,
 		Status: models.ProductPurchaseStatusPending,
 	}
@@ -263,7 +263,7 @@ func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid
 	}
 
 	if len(userIDs) > 0 {
-		existing, err := o.DB.ListActiveByEditionAndAttendees(ctx, sqlc.ListActiveByEditionAndAttendeesParams{EditionID: editionID, AttendeeUserIds: userIDs})
+		existing, err := o.DB.ListActiveByEditionAndAttendees(ctx, db.ListActiveByEditionAndAttendeesParams{EditionID: editionID, AttendeeUserIds: userIDs})
 		if err != nil {
 			return err
 		}
@@ -273,7 +273,7 @@ func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid
 	}
 
 	if len(emails) > 0 {
-		existing, err := o.DB.ListActiveByEditionAndAttendeeEmails(ctx, sqlc.ListActiveByEditionAndAttendeeEmailsParams{EditionID: editionID, AttendeeEmails: emails})
+		existing, err := o.DB.ListActiveByEditionAndAttendeeEmails(ctx, db.ListActiveByEditionAndAttendeeEmailsParams{EditionID: editionID, AttendeeEmails: emails})
 		if err != nil {
 			return err
 		}

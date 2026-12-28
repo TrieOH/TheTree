@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 )
 

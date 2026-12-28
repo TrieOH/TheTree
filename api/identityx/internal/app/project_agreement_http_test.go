@@ -12,7 +12,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -29,7 +29,7 @@ const (
 // the given time.
 func (f *unifiedFixture) publishAgreement(t *testing.T, major int, at time.Time) *models.LegalDocument {
 	t.Helper()
-	doc, err := f.DB.InsertLegalDocument(context.Background(), sqlc.InsertLegalDocumentParams{
+	doc, err := f.DB.InsertLegalDocument(context.Background(), db.InsertLegalDocumentParams{
 		Kind:        models.LegalProjectAgreement,
 		Major:       major,
 		Change:      models.LegalMajor,
@@ -89,7 +89,7 @@ func TestCreateProjectSwitchOffRealDB(t *testing.T) {
 	doc := f.publishAgreement(t, 1, time.Now().Add(30*24*time.Hour))
 	bare := decodeAs[models.Project](t, f.createProject(t, token, "stillfine", ""), http.StatusCreated)
 	kind := new(models.NotificationLegalPublished)
-	told, err := f.DB.ListNotificationsForActor(t.Context(), sqlc.ListNotificationsForActorParams{ActorID: owner.ID, UnreadOnly: false, Kind: kind, Lim: 10, Off: 0})
+	told, err := f.DB.ListNotificationsForActor(t.Context(), db.ListNotificationsForActorParams{ActorID: owner.ID, UnreadOnly: false, Kind: kind, Lim: 10, Off: 0})
 	mustNoErrApp(t, "notifications", err)
 	if len(told) != 1 || *told[0].ReferenceID != doc.ID {
 		t.Errorf("an owner who missed the announcement has to hear of the agreement: %+v", told)
@@ -138,7 +138,7 @@ func TestLegalIdentityRealDB(t *testing.T) {
 	admin, adminToken := f.signUp(t, "admin@example.com")
 	project := decodeAs[models.Project](t, f.createProject(t, token, "identified",
 		`,"legal_name":"Ana Example","tax_id":"`+exampleCPF+`"`), http.StatusCreated)
-	mustNoErrApp(t, "add admin", f.DB.AddProjectMember(t.Context(), sqlc.AddProjectMemberParams{
+	mustNoErrApp(t, "add admin", f.DB.AddProjectMember(t.Context(), db.AddProjectMemberParams{
 		ProjectID: project.ID,
 		ActorID:   admin.ID,
 		Role:      models.ProjectRoleAdmin,
@@ -358,7 +358,7 @@ func TestWhoTheAgreementSparesRealDB(t *testing.T) {
 	standing("overdue")
 	wantProblem(t, signIn(), http.StatusForbidden, "project-agreement-overdue")
 
-	_, err := f.DB.GivePlatformRole(t.Context(), sqlc.GivePlatformRoleParams{ActorID: owner.ID, Role: models.PlatformRoleSuperAdmin})
+	_, err := f.DB.GivePlatformRole(t.Context(), db.GivePlatformRoleParams{ActorID: owner.ID, Role: models.PlatformRoleSuperAdmin})
 	mustNoErrApp(t, "super admin", err)
 	standing("exempt")
 	decodeTokens(t, signIn(), http.StatusOK)
@@ -415,7 +415,7 @@ func TestDirectoryRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	owner, token := f.signUp(t, "maker@example.com")
 	f.Exec(`UPDATE projects SET deleted_at = NOW() WHERE id = $1`, f.project.ID)
-	secretOrg, err := f.DB.CreateOrganization(t.Context(), sqlc.CreateOrganizationParams{
+	secretOrg, err := f.DB.CreateOrganization(t.Context(), db.CreateOrganizationParams{
 		OwnerID: &owner.ID, Name: "Hushhush", Slug: "hushhush", Visibility: models.ProfileVisibilityPrivate,
 	})
 	mustNoErrApp(t, "org", err)
@@ -494,7 +494,7 @@ func TestShowOnProfileRealDB(t *testing.T) {
 	handle := new("maker")
 	profile := func(visibility models.ProfileVisibility) {
 		t.Helper()
-		_, err := f.DB.UpsertActorProfile(t.Context(), sqlc.UpsertActorProfileParams{
+		_, err := f.DB.UpsertActorProfile(t.Context(), db.UpsertActorProfileParams{
 			ActorID: &owner.ID, Handle: handle, Visibility: new(string(visibility)), Profile: json.RawMessage(`{}`), SchemaVersion: 1,
 		})
 		mustNoErrApp(t, "profile", err)
@@ -502,7 +502,7 @@ func TestShowOnProfileRealDB(t *testing.T) {
 	profile(models.ProfileVisibilityPublic)
 	project := decodeAs[models.Project](t, f.createProject(t, token, "shown", ""), http.StatusCreated)
 	f.createProject(t, token, "hidden", "")
-	mustNoErrApp(t, "add admin", f.DB.AddProjectMember(t.Context(), sqlc.AddProjectMemberParams{
+	mustNoErrApp(t, "add admin", f.DB.AddProjectMember(t.Context(), db.AddProjectMemberParams{
 		ProjectID: project.ID,
 		ActorID:   admin.ID,
 		Role:      models.ProjectRoleAdmin,

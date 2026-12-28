@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -99,7 +99,7 @@ func (f *fixture) assertDiscovers(projectID *uuid.UUID) {
 func TestDiscoveryOfAProjectHidesDisabledProviders(t *testing.T) {
 	f := newFixture(t)
 	f.provider(true)
-	github, err := f.DB.CreateProjectOAuthProvider(context.Background(), sqlc.CreateProjectOAuthProviderParams{
+	github, err := f.DB.CreateProjectOAuthProvider(context.Background(), db.CreateProjectOAuthProviderParams{
 		ProjectID: f.project.ID, Provider: models.GithubIdentityProvider, ClientID: "id", EncryptedClientSecret: "sealed",
 	})
 	if err != nil {

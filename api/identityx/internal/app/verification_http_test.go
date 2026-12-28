@@ -12,10 +12,10 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/jobs"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
@@ -39,7 +39,7 @@ func (f *unifiedFixture) ownedProject(t *testing.T) (*models.Actor, string) {
 func (f *unifiedFixture) verify(t *testing.T) {
 	t.Helper()
 	for _, kind := range models.UserLegalDocuments {
-		_, err := f.DB.InsertLegalDocument(t.Context(), sqlc.InsertLegalDocumentParams{
+		_, err := f.DB.InsertLegalDocument(t.Context(), db.InsertLegalDocumentParams{
 			Kind:        kind,
 			ProjectID:   &f.project.ID,
 			Major:       1,
@@ -122,7 +122,7 @@ func (f *unifiedFixture) runDaily(t *testing.T) {
 
 func (f *unifiedFixture) inApp(t *testing.T, actorID uuid.UUID, kind string) int {
 	t.Helper()
-	list, err := f.DB.ListNotificationsForActor(t.Context(), sqlc.ListNotificationsForActorParams{ActorID: actorID, UnreadOnly: false, Kind: &kind, Lim: 100, Off: 0})
+	list, err := f.DB.ListNotificationsForActor(t.Context(), db.ListNotificationsForActorParams{ActorID: actorID, UnreadOnly: false, Kind: &kind, Lim: 100, Off: 0})
 	mustNoErrApp(t, "notifications", err)
 	return len(list)
 }
@@ -170,7 +170,7 @@ func TestUserLimitCoversEveryWayInRealDB(t *testing.T) {
 	// Whoever has an account signs in, with a new provider too, and the
 	// platform and other projects go on.
 	user := f.actorByEmail(t, "user@example.com", project)
-	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(t.Context(), sqlc.UpdateActorVerifiedAtParams{ActorID: user.ID, VerifiedAt: new(time.Now())}))
+	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(t.Context(), db.UpdateActorVerifiedAtParams{ActorID: user.ID, VerifiedAt: new(time.Now())}))
 	decodeTokens(t, f.login(t, "user@example.com", legalTestPassword, project), http.StatusOK)
 	f.provider.as("g-user", "user@example.com")
 	decodeTokens(t, f.oauthSignIn(t, project), http.StatusCreated)
@@ -192,7 +192,7 @@ func TestUserLimitCoversEveryWayInRealDB(t *testing.T) {
 	closed("full once more")
 
 	// Super admins' projects follow the same rule.
-	_, err := f.DB.GivePlatformRole(t.Context(), sqlc.GivePlatformRoleParams{ActorID: owner.ID, Role: models.PlatformRoleSuperAdmin})
+	_, err := f.DB.GivePlatformRole(t.Context(), db.GivePlatformRoleParams{ActorID: owner.ID, Role: models.PlatformRoleSuperAdmin})
 	mustNoErrApp(t, "role", err)
 	closed("a super admin's")
 
@@ -306,7 +306,7 @@ func TestEveryRequirementRealDB(t *testing.T) {
 	agreement(models.AgreementAccepted, true)
 	f.publishAgreement(t, 2, time.Now().Add(-time.Minute))
 	agreement(models.AgreementOverdue, false)
-	_, err := f.DB.GivePlatformRole(t.Context(), sqlc.GivePlatformRoleParams{ActorID: owner.ID, Role: models.PlatformRoleSuperAdmin})
+	_, err := f.DB.GivePlatformRole(t.Context(), db.GivePlatformRoleParams{ActorID: owner.ID, Role: models.PlatformRoleSuperAdmin})
 	mustNoErrApp(t, "role", err)
 	agreement(models.AgreementExempt, true)
 }
@@ -586,7 +586,7 @@ func TestDataProtectionContactRealDB(t *testing.T) {
 	// Public with the privacy policy, and nowhere else.
 	f.want(t, http.MethodGet, policy, "", "", http.StatusNotFound, "not-found")
 	for _, kind := range []models.LegalDocumentKind{models.LegalTerms, models.LegalPrivacyPolicy} {
-		_, err := f.DB.InsertLegalDocument(t.Context(), sqlc.InsertLegalDocumentParams{
+		_, err := f.DB.InsertLegalDocument(t.Context(), db.InsertLegalDocumentParams{
 			Kind:        kind,
 			ProjectID:   &f.project.ID,
 			Major:       1,

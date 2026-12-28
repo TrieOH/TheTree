@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/apikeys"
@@ -28,8 +28,8 @@ func generate(t *testing.T, secret []byte) *apikeys.GeneratedAPIKey {
 	return generated
 }
 
-func expiring(at time.Time) func(*sqlc.CreateApiKeyParams) {
-	return func(in *sqlc.CreateApiKeyParams) { in.ExpiresAt = &at }
+func expiring(at time.Time) func(*db.CreateApiKeyParams) {
+	return func(in *db.CreateApiKeyParams) { in.ExpiresAt = &at }
 }
 
 // machine is a machine actor of a new project.
@@ -57,14 +57,14 @@ func TestKeyProject(t *testing.T) {
 	cases := []struct {
 		name  string
 		actor *models.Actor
-		edits []func(*sqlc.CreateApiKeyParams)
+		edits []func(*db.CreateApiKeyParams)
 		want  string
 	}{
 		{"its actor's project", inProject, nil, inProject.ProjectID.String()},
-		{"for another project than its actor's", inProject, []func(*sqlc.CreateApiKeyParams){func(in *sqlc.CreateApiKeyParams) { in.ProjectID = &other.ID }}, ""},
+		{"for another project than its actor's", inProject, []func(*db.CreateApiKeyParams){func(in *db.CreateApiKeyParams) { in.ProjectID = &other.ID }}, ""},
 		{"a user's", user, nil, ""},
 		{"no project", platform, nil, ""},
-		{"expired", inProject, []func(*sqlc.CreateApiKeyParams){expiring(time.Now().Add(-time.Hour))}, ""},
+		{"expired", inProject, []func(*db.CreateApiKeyParams){expiring(time.Now().Add(-time.Hour))}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

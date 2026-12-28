@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 

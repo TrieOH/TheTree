@@ -1,7 +1,7 @@
 package app_test
 
 import (
-	"IdentityX/internal/problems"
+	"IdentityX/gen/problems"
 	"context"
 	"testing"
 

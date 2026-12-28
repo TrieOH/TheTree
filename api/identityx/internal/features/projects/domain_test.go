@@ -6,9 +6,9 @@ import (
 	"errors"
 	"testing"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/domains"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -43,7 +43,7 @@ func newDomainOps(t *testing.T, role models.ProjectRole, answer txt) (*Operation
 func withDomain(t *testing.T, w *testseed.World, slug, token string) *models.Project {
 	t.Helper()
 	owner := w.Actor(slug + "-owner@trieoh.com")
-	project, err := w.DB.CreateProject(context.Background(), sqlc.CreateProjectParams{
+	project, err := w.DB.CreateProject(context.Background(), db.CreateProjectParams{
 		OwnerID: &owner.ID, BrandSlug: slug, Name: slug, Metadata: json.RawMessage(`{}`),
 		Domain: new(testDomain), DomainToken: &token,
 	})

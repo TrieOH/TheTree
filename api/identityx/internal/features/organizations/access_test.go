@@ -6,9 +6,9 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -211,7 +211,7 @@ func TestUpdateOrganizationMemberRoleHierarchy(t *testing.T) {
 		if err != nil || got.Role != models.OrganizationRoleAdmin {
 			t.Fatalf("got (%+v, %v), want admin", got, err)
 		}
-		stored, err := f.DB.GetOrganizationMember(f.ctx(), sqlc.GetOrganizationMemberParams{ActorID: f.target.ID, OrganizationID: f.org.ID})
+		stored, err := f.DB.GetOrganizationMember(f.ctx(), db.GetOrganizationMemberParams{ActorID: f.target.ID, OrganizationID: f.org.ID})
 		if err != nil || stored.Role != models.OrganizationRoleAdmin {
 			t.Fatalf("stored (%+v, %v), want admin", stored, err)
 		}

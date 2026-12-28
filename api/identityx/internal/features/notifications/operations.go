@@ -4,7 +4,7 @@ import (
 	"context"
 	"uuid"
 
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/models"
 )
 
@@ -14,7 +14,7 @@ const (
 )
 
 type Deps struct {
-	DB *sqlc.DB
+	DB *db.DB
 }
 
 type Operations struct{ Deps }
@@ -37,7 +37,7 @@ func (o *Operations) ListMyNotifications(ctx context.Context, caller *models.Ide
 		offset = *in.Offset
 	}
 
-	items, err := o.DB.ListNotificationsForActor(ctx, sqlc.ListNotificationsForActorParams{
+	items, err := o.DB.ListNotificationsForActor(ctx, db.ListNotificationsForActorParams{
 		ActorID:    caller.Sub.ID,
 		UnreadOnly: unreadOnly,
 		Kind:       in.Kind,
@@ -60,7 +60,7 @@ func (o *Operations) ListMyNotifications(ctx context.Context, caller *models.Ide
 }
 
 func (o *Operations) MarkNotificationRead(ctx context.Context, caller *models.Identity, notificationID uuid.UUID) (*models.Notification, error) {
-	return o.DB.MarkNotificationRead(ctx, sqlc.MarkNotificationReadParams{ID: notificationID, ActorID: caller.Sub.ID})
+	return o.DB.MarkNotificationRead(ctx, db.MarkNotificationReadParams{ID: notificationID, ActorID: caller.Sub.ID})
 }
 
 func (o *Operations) MarkAllNotificationsRead(ctx context.Context, caller *models.Identity) error {

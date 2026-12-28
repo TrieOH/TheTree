@@ -7,9 +7,9 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/legal_documents"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -37,7 +37,7 @@ var noticeBackoff = libjobs.Exponential(5*time.Minute, 4*time.Hour)
 // or again after a crash, reaches nobody a second time. The one exception is
 // a crash between the mail server's answer and the mark.
 func (d Deps) sendLegalNotice(ctx context.Context, args legal_documents.SendNoticeArgs) error {
-	notice, err := d.DB.GetLegalNotice(ctx, sqlc.GetLegalNoticeParams{DocumentID: args.DocumentID, Purpose: args.Purpose})
+	notice, err := d.DB.GetLegalNotice(ctx, db.GetLegalNoticeParams{DocumentID: args.DocumentID, Purpose: args.Purpose})
 	if errors.Is(err, database.ErrNotFound) {
 		return libjobs.Permanent(err)
 	}
@@ -51,7 +51,7 @@ func (d Deps) sendLegalNotice(ctx context.Context, args legal_documents.SendNoti
 	scope, err := d.legalScope(ctx, doc.ProjectID)
 	if errors.Is(err, database.ErrNotFound) {
 		// The project was deleted or paused, and its users with it.
-		err = d.DB.SkipLegalNoticeRecipients(ctx, sqlc.SkipLegalNoticeRecipientsParams{
+		err = d.DB.SkipLegalNoticeRecipients(ctx, db.SkipLegalNoticeRecipientsParams{
 			DocumentID: notice.DocumentID,
 			Purpose:    notice.Purpose,
 			Everyone:   true,
@@ -116,7 +116,7 @@ func (d Deps) sendNoticeBatch(ctx context.Context, notice *models.LegalNotice, d
 		if ctx.Err() != nil || time.Now().After(until) {
 			return ctx.Err()
 		}
-		to, err := d.DB.ClaimLegalNoticeRecipient(ctx, sqlc.ClaimLegalNoticeRecipientParams{
+		to, err := d.DB.ClaimLegalNoticeRecipient(ctx, db.ClaimLegalNoticeRecipientParams{
 			DocumentID: notice.DocumentID,
 			Purpose:    notice.Purpose,
 			LeaseUntil: time.Now().Add(noticeLease),
@@ -146,7 +146,7 @@ func (d Deps) sendNoticeBatch(ctx context.Context, notice *models.LegalNotice, d
 func (d Deps) markNotice(ctx context.Context, notice *models.LegalNotice, to *models.LegalNoticeRecipient, sendErr error) error {
 	ctx = context.WithoutCancel(ctx)
 	if sendErr == nil {
-		return d.DB.MarkLegalNoticeSent(ctx, sqlc.MarkLegalNoticeSentParams{
+		return d.DB.MarkLegalNoticeSent(ctx, db.MarkLegalNoticeSentParams{
 			DocumentID: notice.DocumentID,
 			Purpose:    notice.Purpose,
 			ActorID:    to.ActorID,
@@ -164,7 +164,7 @@ func (d Deps) markNotice(ctx context.Context, notice *models.LegalNotice, to *mo
 		slog.Bool("given_up", giveUp),
 		telemetry.Err(sendErr),
 	)
-	return d.DB.MarkLegalNoticeAttemptFailed(ctx, sqlc.MarkLegalNoticeAttemptFailedParams{
+	return d.DB.MarkLegalNoticeAttemptFailed(ctx, db.MarkLegalNoticeAttemptFailedParams{
 		DocumentID:    notice.DocumentID,
 		Purpose:       notice.Purpose,
 		ActorID:       to.ActorID,
@@ -176,7 +176,7 @@ func (d Deps) markNotice(ctx context.Context, notice *models.LegalNotice, to *mo
 // nextNotice queues the job again for whoever is left, when their turn comes, or
 // closes the notice.
 func (d Deps) nextNotice(ctx context.Context, notice *models.LegalNotice) error {
-	err := d.DB.SkipLegalNoticeRecipients(ctx, sqlc.SkipLegalNoticeRecipientsParams{
+	err := d.DB.SkipLegalNoticeRecipients(ctx, db.SkipLegalNoticeRecipientsParams{
 		DocumentID: notice.DocumentID,
 		Purpose:    notice.Purpose,
 		Everyone:   false,
@@ -184,7 +184,7 @@ func (d Deps) nextNotice(ctx context.Context, notice *models.LegalNotice) error 
 	if err != nil {
 		return err
 	}
-	left, err := d.DB.GetLegalNoticeProgress(ctx, sqlc.GetLegalNoticeProgressParams{DocumentID: notice.DocumentID, Purpose: notice.Purpose})
+	left, err := d.DB.GetLegalNoticeProgress(ctx, db.GetLegalNoticeProgressParams{DocumentID: notice.DocumentID, Purpose: notice.Purpose})
 	if err != nil {
 		return err
 	}

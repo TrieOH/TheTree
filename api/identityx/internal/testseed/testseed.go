@@ -14,11 +14,11 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/keyedhash"
-	"IdentityX/internal/problems"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"lib/apikeys"
@@ -37,7 +37,7 @@ import (
 type World struct {
 	tb    testing.TB
 	Pool  *pgxpool.Pool
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Audit *audit.Log
 	// Jobs is a job queue: it keeps what is put in it, and runs nothing.
@@ -82,9 +82,9 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 // On is a world on pool.
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
-	db := sqlc.NewDB(pool)
+	queries := db.NewDB(pool)
 	refuses := noQueue(tb)
-	return &World{tb: tb, Pool: pool, DB: db, Authz: authz.New(db), Audit: audit.New(db, refuses), Jobs: newQueue(tb), NoQueue: refuses}
+	return &World{tb: tb, Pool: pool, DB: queries, Authz: authz.New(queries), Audit: audit.New(queries, refuses), Jobs: newQueue(tb), NoQueue: refuses}
 }
 
 func noQueue(tb testing.TB) jobs.DelayedEnqueuer { //nolint:ireturn // a mock
@@ -103,9 +103,9 @@ func migrations() string {
 
 // Actor registers a human who signs in with a password. Each edit changes
 // what is registered.
-func (w *World) Actor(email string, edits ...func(*sqlc.RegisterActorParams)) *models.Actor {
+func (w *World) Actor(email string, edits ...func(*db.RegisterActorParams)) *models.Actor {
 	w.tb.Helper()
-	in := sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType}
+	in := db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType}
 	for _, edit := range edits {
 		edit(&in)
 	}
@@ -113,27 +113,27 @@ func (w *World) Actor(email string, edits ...func(*sqlc.RegisterActorParams)) *m
 }
 
 // InProject puts an actor in a project's own user base.
-func InProject(id uuid.UUID) func(*sqlc.RegisterActorParams) {
-	return func(in *sqlc.RegisterActorParams) { in.ProjectID = &id }
+func InProject(id uuid.UUID) func(*db.RegisterActorParams) {
+	return func(in *db.RegisterActorParams) { in.ProjectID = &id }
 }
 
 // WithHash gives an actor a password hash.
-func WithHash(hash string) func(*sqlc.RegisterActorParams) {
-	return func(in *sqlc.RegisterActorParams) { in.PasswordHash = &hash }
+func WithHash(hash string) func(*db.RegisterActorParams) {
+	return func(in *db.RegisterActorParams) { in.PasswordHash = &hash }
 }
 
 // Verified gives an actor a proven email.
-func Verified(in *sqlc.RegisterActorParams) { in.VerifiedAt = new(time.Now()) }
+func Verified(in *db.RegisterActorParams) { in.VerifiedAt = new(time.Now()) }
 
 // OfType makes an actor something other than a human.
-func OfType(typ models.ActorType) func(*sqlc.RegisterActorParams) {
-	return func(in *sqlc.RegisterActorParams) { in.Type = typ }
+func OfType(typ models.ActorType) func(*db.RegisterActorParams) {
+	return func(in *db.RegisterActorParams) { in.Type = typ }
 }
 
 // Org creates an organization owned by owner, who is a member of it.
 func (w *World) Org(owner *models.Actor, slug string) *models.Organization {
 	w.tb.Helper()
-	org := must(w.DB.CreateOrganization(context.Background(), sqlc.CreateOrganizationParams{
+	org := must(w.DB.CreateOrganization(context.Background(), db.CreateOrganizationParams{
 		OwnerID: &owner.ID, Name: slug, Slug: slug, Visibility: models.ProfileVisibilityPublic,
 	}))(w.tb, "create organization "+slug)
 	w.OrgMember(org, owner, models.OrganizationRoleOwner)
@@ -142,9 +142,9 @@ func (w *World) Org(owner *models.Actor, slug string) *models.Organization {
 
 // APIKey stores a key that generated is the secret of, in its subject's
 // project. Each edit changes what is stored.
-func (w *World) APIKey(subject *models.Actor, generated *apikeys.GeneratedAPIKey, edits ...func(*sqlc.CreateApiKeyParams)) *models.APIKey {
+func (w *World) APIKey(subject *models.Actor, generated *apikeys.GeneratedAPIKey, edits ...func(*db.CreateApiKeyParams)) *models.APIKey {
 	w.tb.Helper()
-	in := sqlc.CreateApiKeyParams{
+	in := db.CreateApiKeyParams{
 		SubjectID: subject.ID, ProjectID: subject.ProjectID, Name: "key", DisplayPrefix: generated.DisplayPrefix, KeyHash: generated.Hash, CreatedBy: &subject.ID,
 	}
 	for _, edit := range edits {
@@ -176,7 +176,7 @@ var Vault = func() *crypto.Vault {
 func (w *World) SigningKey(projectID *uuid.UUID) *models.CryptoKey {
 	w.tb.Helper()
 	pair := must(Vault.GenerateKeyPair(string(models.SigningCryptoKeyType)))(w.tb, "generate key pair")
-	return must(w.DB.CreateCryptoKey(context.Background(), sqlc.CreateCryptoKeyParams{
+	return must(w.DB.CreateCryptoKey(context.Background(), db.CreateCryptoKeyParams{
 		ProjectID: projectID, Type: models.SigningCryptoKeyType, PublicKey: pair.Public, EncryptedPrivateKey: pair.EncryptedPrivate,
 		Algorithm: pair.Algorithm, ExpiresAt: new(time.Now().Add(168 * time.Hour)),
 	}))(w.tb, "create signing key")
@@ -185,7 +185,7 @@ func (w *World) SigningKey(projectID *uuid.UUID) *models.CryptoKey {
 // OrgMember adds actor to org.
 func (w *World) OrgMember(org *models.Organization, actor *models.Actor, role models.OrganizationRole) {
 	w.tb.Helper()
-	w.ok(w.DB.AddOrganizationMember(context.Background(), sqlc.AddOrganizationMemberParams{
+	w.ok(w.DB.AddOrganizationMember(context.Background(), db.AddOrganizationMemberParams{
 		OrganizationID: org.ID, ActorID: actor.ID, Role: role,
 	}), "add organization member")
 }
@@ -193,7 +193,7 @@ func (w *World) OrgMember(org *models.Organization, actor *models.Actor, role mo
 // Project creates a project owned by owner, or by org when there is one.
 func (w *World) Project(owner *models.Actor, org *models.Organization, slug string) *models.Project {
 	w.tb.Helper()
-	in := sqlc.CreateProjectParams{OwnerID: &owner.ID, BrandSlug: slug, Name: slug, Metadata: json.RawMessage(`{}`)}
+	in := db.CreateProjectParams{OwnerID: &owner.ID, BrandSlug: slug, Name: slug, Metadata: json.RawMessage(`{}`)}
 	if org != nil {
 		in.OrganizationID = &org.ID
 	}
@@ -209,7 +209,7 @@ func (w *World) AProject(slug string) *models.Project {
 // ProjectMember adds actor to project.
 func (w *World) ProjectMember(project *models.Project, actor *models.Actor, role models.ProjectRole) {
 	w.tb.Helper()
-	w.ok(w.DB.AddProjectMember(context.Background(), sqlc.AddProjectMemberParams{
+	w.ok(w.DB.AddProjectMember(context.Background(), db.AddProjectMemberParams{
 		ProjectID: project.ID, ActorID: actor.ID, Role: role, Metadata: json.RawMessage(`{}`),
 	}), "add project member")
 }
@@ -217,7 +217,7 @@ func (w *World) ProjectMember(project *models.Project, actor *models.Actor, role
 // PlatformRole gives actor a role on the platform.
 func (w *World) PlatformRole(actor *models.Actor, role models.PlatformRole) {
 	w.tb.Helper()
-	must(w.DB.GivePlatformRole(context.Background(), sqlc.GivePlatformRoleParams{ActorID: actor.ID, Role: role}))(w.tb, "give platform role")
+	must(w.DB.GivePlatformRole(context.Background(), db.GivePlatformRoleParams{ActorID: actor.ID, Role: role}))(w.tb, "give platform role")
 }
 
 // Reload is actor as the database has it now.

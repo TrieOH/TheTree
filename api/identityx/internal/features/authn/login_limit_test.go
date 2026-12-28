@@ -10,7 +10,7 @@ import (
 
 	"github.com/TrieOH/ts/kit/values"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"

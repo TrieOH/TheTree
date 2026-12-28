@@ -5,9 +5,9 @@ import (
 	"errors"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -28,7 +28,7 @@ func (o Org) check(ctx context.Context, actorID uuid.UUID, atLeast role) error {
 }
 
 func (o Org) role(ctx context.Context, actorID uuid.UUID) (*role, error) {
-	member, err := o.s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: o.id})
+	member, err := o.s.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: o.id})
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, nil //nolint:nilnil // nil is no role
 	}
@@ -51,14 +51,14 @@ func (o Org) mainOwner(ctx context.Context) (uuid.UUID, error) {
 }
 
 func (o Org) drop(ctx context.Context, actorID uuid.UUID) error {
-	return o.s.db.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{ActorID: actorID, OrganizationID: o.id})
+	return o.s.db.RemoveOrganizationMember(ctx, db.RemoveOrganizationMemberParams{ActorID: actorID, OrganizationID: o.id})
 }
 
 //nolint:unparam // a project says the other one
 func (o Org) where() (project, org *uuid.UUID) { return nil, &o.id }
 
 func (o Org) setRole(ctx context.Context, actorID uuid.UUID, to role) (*models.OrganizationMember, error) {
-	return o.s.db.UpdateOrganizationMemberRole(ctx, sqlc.UpdateOrganizationMemberRoleParams{Role: models.OrganizationRole(to), OrganizationID: o.id, ActorID: actorID})
+	return o.s.db.UpdateOrganizationMemberRole(ctx, db.UpdateOrganizationMemberRoleParams{Role: models.OrganizationRole(to), OrganizationID: o.id, ActorID: actorID})
 }
 
 func (o Org) event(what change, actorID uuid.UUID) audit.Event {
@@ -87,5 +87,5 @@ func (o Org) CheckOutside(ctx context.Context, actorID uuid.UUID) error {
 
 // Add makes somebody a member, in the caller's transaction.
 func (o Org) Add(ctx context.Context, actorID uuid.UUID, as models.InvitationRole) error {
-	return o.s.db.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{OrganizationID: o.id, ActorID: actorID, Role: models.OrganizationRole(as)})
+	return o.s.db.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{OrganizationID: o.id, ActorID: actorID, Role: models.OrganizationRole(as)})
 }

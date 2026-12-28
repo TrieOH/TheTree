@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 
 	"golang.org/x/net/idna"

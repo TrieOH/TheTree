@@ -8,7 +8,8 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/authn"
@@ -16,7 +17,6 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -26,9 +26,9 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 )
 
-func seedTestActor(t *testing.T, db *sqlc.DB, email string) *models.Actor {
+func seedTestActor(t *testing.T, queries *db.DB, email string) *models.Actor {
 	t.Helper()
-	a, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
+	a, err := queries.RegisterActor(context.Background(), db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register %s: %v", email, err)
 	}
@@ -44,7 +44,7 @@ func testActorCtx(a *models.Actor) context.Context {
 type projMemberMgmtFixture struct {
 	ctx context.Context
 
-	db          *sqlc.DB
+	db          *db.DB
 	authzSvc    *authz.Service
 	orgOps      *organizations.Operations
 	projOps     *projects.Operations
@@ -94,13 +94,13 @@ func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 	aliceCtx, bobCtx, carolCtx := testActorCtx(alice), testActorCtx(bob), testActorCtx(carol)
 
 	aliceHandle, alicePfp := "alice-p", "https://cdn.example.com/alice.png"
-	_, err := w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err := w.DB.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &alice.ID, Handle: &aliceHandle, PfpUrl: &alicePfp, Profile: json.RawMessage(`{}`), SchemaVersion: 1})
 	if err != nil {
 		t.Fatalf("upsert alice profile: %v", err)
 	}
 	bobHandle := "bob-p"
-	_, err = w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err = w.DB.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &bob.ID, Handle: &bobHandle, Profile: json.RawMessage(`{}`), SchemaVersion: 1})
 	if err != nil {
 		t.Fatalf("upsert bob profile: %v", err)
@@ -113,7 +113,7 @@ func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	for _, m := range []uuid.UUID{bob.ID, carol.ID} {
-		err = w.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+		err = w.DB.AddProjectMember(ctx, db.AddProjectMemberParams{
 			ProjectID: proj.ID,
 			ActorID:   m,
 			Role:      models.ProjectRoleMember,
@@ -174,7 +174,7 @@ func (f *projMemberMgmtFixture) testTransferToOrgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create orgA: %v", err)
 	}
-	err = f.db.AddOrganizationMember(f.ctx, sqlc.AddOrganizationMemberParams{
+	err = f.db.AddOrganizationMember(f.ctx, db.AddOrganizationMemberParams{
 		ActorID:        f.bob.ID,
 		OrganizationID: orgA.ID,
 		Role:           models.OrganizationRoleMember,
@@ -194,7 +194,7 @@ func (f *projMemberMgmtFixture) testTransferToOrgs(t *testing.T) {
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("transfer to non-member orgB: want 404, got %v", err)
 	}
-	err = f.db.AddOrganizationMember(f.ctx, sqlc.AddOrganizationMemberParams{
+	err = f.db.AddOrganizationMember(f.ctx, db.AddOrganizationMemberParams{
 		ActorID:        f.alice.ID,
 		OrganizationID: orgB.ID,
 		Role:           models.OrganizationRoleMember,
@@ -223,7 +223,7 @@ func (f *projMemberMgmtFixture) testTransferToOrgs(t *testing.T) {
 	f.assertBobInheritedMember(t)
 
 	// (2) orgA -> orgB.
-	_, err = f.db.UpdateOrganizationMemberRole(f.ctx, sqlc.UpdateOrganizationMemberRoleParams{
+	_, err = f.db.UpdateOrganizationMemberRole(f.ctx, db.UpdateOrganizationMemberRoleParams{
 		Role:           models.OrganizationRoleAdmin,
 		OrganizationID: orgB.ID,
 		ActorID:        f.alice.ID,
@@ -261,7 +261,7 @@ func (f *projMemberMgmtFixture) testTransferToPersonal(t *testing.T) {
 	if err != nil || p3.OrganizationID != nil || p3.OwnerID != f.alice.ID {
 		t.Fatalf("orgB->personal: got (%+v, %v)", p3, err)
 	}
-	aliceDirect, err := f.db.GetProjectMemberByID(f.ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.alice.ID, ProjectID: f.proj.ID})
+	aliceDirect, err := f.db.GetProjectMemberByID(f.ctx, db.GetProjectMemberByIDParams{ActorID: f.alice.ID, ProjectID: f.proj.ID})
 	if err != nil || aliceDirect.Role != models.ProjectRoleOwner {
 		t.Fatalf("alice direct row after org->personal: (%+v, %v)", aliceDirect, err)
 	}
@@ -273,11 +273,11 @@ func (f *projMemberMgmtFixture) testTransferToPersonal(t *testing.T) {
 	if err != nil || p4.OrganizationID != nil || p4.OwnerID != f.bob.ID {
 		t.Fatalf("personal->personal: got (%+v, %v)", p4, err)
 	}
-	bobDirect, err := f.db.GetProjectMemberByID(f.ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.bob.ID, ProjectID: f.proj.ID})
+	bobDirect, err := f.db.GetProjectMemberByID(f.ctx, db.GetProjectMemberByIDParams{ActorID: f.bob.ID, ProjectID: f.proj.ID})
 	if err != nil || bobDirect.Role != models.ProjectRoleOwner {
 		t.Fatalf("bob direct row after personal->personal: (%+v, %v)", bobDirect, err)
 	}
-	aliceAfter, err := f.db.GetProjectMemberByID(f.ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.alice.ID, ProjectID: f.proj.ID})
+	aliceAfter, err := f.db.GetProjectMemberByID(f.ctx, db.GetProjectMemberByIDParams{ActorID: f.alice.ID, ProjectID: f.proj.ID})
 	if err != nil || aliceAfter != nil {
 		t.Fatalf("alice direct row after personal->personal: (%+v, %v), want none", aliceAfter, err)
 	}
@@ -286,16 +286,16 @@ func (f *projMemberMgmtFixture) testTransferToPersonal(t *testing.T) {
 func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	domain := new("reusable.example.com")
 	tok := new("tok-1")
-	_, err := f.db.SetProjectDomain(f.ctx, sqlc.SetProjectDomainParams{ID: f.proj.ID, Domain: domain, DomainToken: tok})
+	_, err := f.db.SetProjectDomain(f.ctx, db.SetProjectDomainParams{ID: f.proj.ID, Domain: domain, DomainToken: tok})
 	if err != nil {
 		t.Fatalf("SetDomain: %v", err)
 	}
-	_, err = f.db.MarkProjectDomainVerified(f.ctx, sqlc.MarkProjectDomainVerifiedParams{ID: f.proj.ID, Domain: domain, Now: new(time.Now())})
+	_, err = f.db.MarkProjectDomainVerified(f.ctx, db.MarkProjectDomainVerifiedParams{ID: f.proj.ID, Domain: domain, Now: new(time.Now())})
 	if err != nil {
 		t.Fatalf("MarkDomainVerified: %v", err)
 	}
 
-	service, err := f.db.RegisterActor(f.ctx, sqlc.RegisterActorParams{ProjectID: &f.proj.ID, AuthMethod: models.APIKeyAuthMethod, Type: models.ServiceActorType})
+	service, err := f.db.RegisterActor(f.ctx, db.RegisterActorParams{ProjectID: &f.proj.ID, AuthMethod: models.APIKeyAuthMethod, Type: models.ServiceActorType})
 	if err != nil {
 		t.Fatalf("RegisterActor: %v", err)
 	}
@@ -303,7 +303,7 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAPIKey: %v", err)
 	}
-	inv, err := f.db.CreateInvitation(f.ctx, sqlc.CreateInvitationParams{
+	inv, err := f.db.CreateInvitation(f.ctx, db.CreateInvitationParams{
 		TargetKind: "project",
 		ProjectID:  &f.proj.ID,
 		Email:      "proj-invitee@trieoh.com",
@@ -356,11 +356,11 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 		t.Fatalf("CreateProject 2: %v", err)
 	}
 	tok2 := new("tok-2")
-	_, err = f.db.SetProjectDomain(f.ctx, sqlc.SetProjectDomainParams{ID: proj2.ID, Domain: domain, DomainToken: tok2})
+	_, err = f.db.SetProjectDomain(f.ctx, db.SetProjectDomainParams{ID: proj2.ID, Domain: domain, DomainToken: tok2})
 	if err != nil {
 		t.Fatalf("SetDomain on proj2: %v", err)
 	}
-	_, err = f.db.MarkProjectDomainVerified(f.ctx, sqlc.MarkProjectDomainVerifiedParams{ID: proj2.ID, Domain: domain, Now: new(time.Now())})
+	_, err = f.db.MarkProjectDomainVerified(f.ctx, db.MarkProjectDomainVerifiedParams{ID: proj2.ID, Domain: domain, Now: new(time.Now())})
 	if err != nil {
 		t.Fatalf("MarkDomainVerified on proj2: %v", err)
 	}

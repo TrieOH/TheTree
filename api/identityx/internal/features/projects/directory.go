@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 )
 
@@ -40,7 +40,7 @@ func (o *Operations) ListListedProjects(ctx context.Context, q *string, cursor *
 		return nil, errs.ErrDirectorySearchTooLong
 	}
 	// One more than asked says whether there is a next page.
-	items, err := o.DB.ListListedProjects(ctx, sqlc.ListListedProjectsParams{Pattern: "%" + likeEscaper.Replace(search) + "%", Before: cursor, Lim: size + 1})
+	items, err := o.DB.ListListedProjects(ctx, db.ListListedProjectsParams{Pattern: "%" + likeEscaper.Replace(search) + "%", Before: cursor, Lim: size + 1})
 	if err != nil {
 		return nil, err
 	}

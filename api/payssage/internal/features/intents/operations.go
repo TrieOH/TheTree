@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
 	"payssage/internal/seal"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"time"
 	"uuid"
@@ -23,7 +23,7 @@ import (
 )
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Authz    *authz.Service
 	Audit    *audit.Log
 	Apps     *apps.Apps
@@ -193,7 +193,7 @@ func metadataOf(metadata *map[string]any) (*json.RawMessage, error) {
 
 // sellerFor is a wallet's seller, when they can take a new payment.
 func (o *Operations) sellerFor(ctx context.Context, wallet *models.Wallet, app models.ProviderApp, sellerID uuid.UUID, method models.PaymentMethod) (*models.Seller, error) {
-	seller, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
+	seller, err := o.DB.GetSeller(ctx, db.GetSellerParams{ID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +278,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 			return nil, err
 		}
 		if group != nil {
-			err = o.DB.SaveGroup(ctx, sqlc.SaveGroupParams{WalletID: wallet.ID, ID: group.ID, Label: group.Label})
+			err = o.DB.SaveGroup(ctx, db.SaveGroupParams{WalletID: wallet.ID, ID: group.ID, Label: group.Label})
 			if err != nil {
 				return nil, err
 			}
@@ -297,7 +297,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 		if deleted {
 			return nil, errs.ErrWalletDeleted
 		}
-		err = o.DB.SaveCardAttempt(ctx, sqlc.SaveCardAttemptParams{IntentID: created.ID, Fingerprints: fingerprints})
+		err = o.DB.SaveCardAttempt(ctx, db.SaveCardAttemptParams{IntentID: created.ID, Fingerprints: fingerprints})
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +313,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 		if err != nil {
 			return err
 		}
-		opened, err = o.DB.GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: intent.WalletID, Sandbox: intent.Sandbox, ExternalID: *intent.ExternalID})
+		opened, err = o.DB.GetIntentByExternalID(ctx, db.GetIntentByExternalIDParams{WalletID: intent.WalletID, Sandbox: intent.Sandbox, ExternalID: *intent.ExternalID})
 		switch {
 		case errors.Is(err, database.ErrNotFound):
 		case err != nil:
@@ -335,7 +335,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 
 func (o *Operations) saveItems(ctx context.Context, intentID uuid.UUID, items []models.Item) error {
 	for _, item := range items {
-		err := o.DB.CreateIntentItem(ctx, sqlc.CreateIntentItemParams{
+		err := o.DB.CreateIntentItem(ctx, db.CreateIntentItemParams{
 			IntentID: intentID, ItemID: item.ItemID, Name: item.Name, Quantity: item.Quantity, UnitPriceCents: item.UnitPriceCents,
 		})
 		if err != nil {
@@ -346,7 +346,7 @@ func (o *Operations) saveItems(ctx context.Context, intentID uuid.UUID, items []
 }
 
 func (o *Operations) create(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
-	return o.DB.CreateIntent(ctx, sqlc.CreateIntentParams{
+	return o.DB.CreateIntent(ctx, db.CreateIntentParams{
 		ID: intent.ID, WalletID: intent.WalletID, SellerID: intent.SellerID, CollectorID: intent.CollectorID, AmountCents: intent.AmountCents,
 		Currency: intent.Currency, Sandbox: intent.Sandbox, Provider: intent.Provider, Status: intent.Status, StatusDetail: intent.StatusDetail,
 		ProviderData: intent.ProviderData, Metadata: intent.Metadata, ExternalID: intent.ExternalID, GroupID: intent.GroupID, FeeBps: intent.FeeBps,
@@ -356,7 +356,7 @@ func (o *Operations) create(ctx context.Context, intent *models.Intent) (*models
 
 // save writes what the provider changed on a payment.
 func (o *Operations) save(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
-	return o.DB.UpdateIntent(ctx, sqlc.UpdateIntentParams{
+	return o.DB.UpdateIntent(ctx, db.UpdateIntentParams{
 		ID: intent.ID, Status: intent.Status, StatusDetail: intent.StatusDetail, ProviderData: intent.ProviderData,
 		FeeReceivedCents: intent.FeeReceivedCents, FeeRefundedCents: intent.FeeRefundedCents, PaidAt: intent.PaidAt,
 		Checkout: &models.Checkout{Pix: intent.Pix, NextAction: intent.NextAction},
@@ -436,7 +436,7 @@ func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreate
 		ProviderData: providerData, Metadata: metadata, ExternalID: req.ExternalID,
 	}
 	if req.Group != nil {
-		err = o.DB.SaveGroup(ctx, sqlc.SaveGroupParams{WalletID: req.WalletID, ID: req.Group.ID, Label: req.Group.Label})
+		err = o.DB.SaveGroup(ctx, db.SaveGroupParams{WalletID: req.WalletID, ID: req.Group.ID, Label: req.Group.Label})
 		if err != nil {
 			return nil, err
 		}

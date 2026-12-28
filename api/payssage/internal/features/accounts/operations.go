@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/alerts"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"strings"
 	"time"
@@ -24,7 +24,7 @@ import (
 const keepFor = 30 * 24 * time.Hour // IdentityX's, and that of deleted wallets
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	IDX   *idx.Client
 	Audit *audit.Log
 }
@@ -39,7 +39,7 @@ func (o *Operations) PreviewClosing(ctx context.Context, caller *idx.Identity) (
 
 func (o *Operations) preview(ctx context.Context, actorID uuid.UUID) (*models.Closing, error) {
 	closing := &models.Closing{Organizations: []string{}, WalletsInProgress: []string{}, Wallets: []string{}, ErasedAt: time.Now().Add(keepFor)}
-	orgs, err := o.DB.ListOwnedOrganizations(ctx, sqlc.ListOwnedOrganizationsParams{OwnerID: actorID})
+	orgs, err := o.DB.ListOwnedOrganizations(ctx, db.ListOwnedOrganizationsParams{OwnerID: actorID})
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (o *Operations) CloseAccount(ctx context.Context, caller *idx.Identity) err
 		if len(reasons) > 0 {
 			return &errs.AccountInUseError{Reasons: strings.Join(reasons, "; ")}
 		}
-		return o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: me, ClosedAt: time.Now()})
+		return o.DB.CloseAccount(ctx, db.CloseAccountParams{ActorID: me, ClosedAt: time.Now()})
 	})
 	if err != nil {
 		return err
@@ -182,7 +182,7 @@ func (o *Operations) check(ctx context.Context, actorID uuid.UUID, at *time.Time
 
 // gone stops the wallets of someone who closed their account in IdentityX.
 func (o *Operations) gone(ctx context.Context, actorID uuid.UUID, at time.Time) error {
-	orgs, err := o.DB.ListOwnedOrganizations(ctx, sqlc.ListOwnedOrganizationsParams{OwnerID: actorID})
+	orgs, err := o.DB.ListOwnedOrganizations(ctx, db.ListOwnedOrganizationsParams{OwnerID: actorID})
 	if err != nil {
 		return err
 	}
@@ -192,6 +192,6 @@ func (o *Operations) gone(ctx context.Context, actorID uuid.UUID, at time.Time) 
 	}
 	event := audit.Event{Action: models.AuditAccountClosed, Target: &actorID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		return o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: actorID, ClosedAt: at})
+		return o.DB.CloseAccount(ctx, db.CloseAccountParams{ActorID: actorID, ClosedAt: at})
 	})
 }

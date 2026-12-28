@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 )
 
 func TestNormalize(t *testing.T) {

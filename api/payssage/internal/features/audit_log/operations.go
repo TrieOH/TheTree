@@ -2,8 +2,8 @@ package audit_log
 
 import (
 	"context"
+	"payssage/gen/db"
 	"payssage/internal/authz"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 
@@ -11,7 +11,7 @@ import (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -21,7 +21,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) list(ctx context.Context, scope models.AuditScope, f models.AuditFilter) (*models.AuditEntryList, error) {
 	return models.NewPage(f.Limit, func(e *models.AuditEntry) uuid.UUID { return e.ID }, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListAuditEntries(ctx, sqlc.ListAuditEntriesParams{
+		return o.DB.ListAuditEntries(ctx, db.ListAuditEntriesParams{
 			WalletID: scope.WalletID, OrganizationID: scope.OrganizationID, ActorID: scope.ActorID,
 			Action: f.Action, TargetID: f.TargetID, Since: f.Since, Until: f.Until, Cursor: f.Cursor, MaxRows: limit,
 		})

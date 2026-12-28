@@ -5,7 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/internal/apps"
 	"payssage/models"
 
@@ -85,7 +85,7 @@ func ignorable(err error) bool {
 	var unhandled *errs.UnhandledWebhookEventError
 	var noIntent *errs.WebhookIntentNotFoundError
 	var gone *errs.WebhookSellerTokenMissingError // the seller left: nobody can read it
-	var perr *errs.ProviderError
+	var perr *models.ProviderError
 	return errors.As(err, &unhandled) ||
 		errors.As(err, &noIntent) ||
 		errors.As(err, &gone) ||

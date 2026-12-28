@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/accounts"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -53,7 +53,7 @@ func (o *Operations) GetIdentityLinkConnect(ctx context.Context, caller *models.
 	resolved, err := o.resolveLoginProvider(ctx, provider, actor.ProjectID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			return "", &errs.ProviderNotConfiguredError{Provider: provider, ForProject: true}
+			return "", &models.ProviderNotConfiguredError{Provider: provider, ForProject: true}
 		}
 		return "", err
 	}
@@ -104,7 +104,7 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *model
 		return nil, err
 	}
 
-	existing, err := o.DB.GetExternalIdentityByProviderAndSubject(ctx, sqlc.GetExternalIdentityByProviderAndSubjectParams{
+	existing, err := o.DB.GetExternalIdentityByProviderAndSubject(ctx, db.GetExternalIdentityByProviderAndSubjectParams{
 		Provider:  models.OAuthProvider(provider),
 		Subject:   account.info.SubString(),
 		ProjectID: actor.ProjectID,
@@ -167,7 +167,7 @@ func (o *Operations) UnlinkIdentity(ctx context.Context, caller *models.Identity
 		if actor.PasswordHash == nil && others == 0 {
 			return errs.ErrLastSignInMethod
 		}
-		return o.DB.DeleteExternalIdentityByActorAndProvider(ctx, sqlc.DeleteExternalIdentityByActorAndProviderParams{ActorID: actor.ID, Provider: models.OAuthProvider(provider)})
+		return o.DB.DeleteExternalIdentityByActorAndProvider(ctx, db.DeleteExternalIdentityByActorAndProviderParams{ActorID: actor.ID, Provider: models.OAuthProvider(provider)})
 	})
 	if err != nil {
 		return err

@@ -7,9 +7,9 @@ import (
 
 	"github.com/TrieOH/ts/kit/values"
 
+	"payssage/gen/db"
 	"payssage/internal/authz"
 	"payssage/internal/features/webhook_endpoints"
-	"payssage/internal/sqlc"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -38,8 +38,8 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	db := sqlc.NewDB(pool)
-	ops := webhook_endpoints.New(webhook_endpoints.Deps{DB: db, Authz: authz.New(db)})
+	queries := db.NewDB(pool)
+	ops := webhook_endpoints.New(webhook_endpoints.Deps{DB: queries, Authz: authz.New(queries)})
 
 	for name, caller := range map[string]struct {
 		id      uuid.UUID
@@ -51,7 +51,7 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := idx.WithIdentity(ctx, &idx.Identity{Sub: idx.Subject{ID: caller.id}})
-			existing, err := db.CreateWebhookEndpoint(ctx, sqlc.CreateWebhookEndpointParams{
+			existing, err := queries.CreateWebhookEndpoint(ctx, db.CreateWebhookEndpointParams{
 				WalletID: walletID, Name: name, Url: "https://example.com/" + name, Secret: "s", EventTypes: []string{},
 			})
 			if err != nil {

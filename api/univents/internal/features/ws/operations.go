@@ -11,9 +11,9 @@ import (
 	"net/http"
 	"sync"
 	"time"
+	"univents/gen/db"
 	"univents/internal/notify"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -33,7 +33,7 @@ type Notifier interface {
 }
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Intents  purchasing.IntentClient
 	Notifier Notifier
 }
@@ -55,7 +55,7 @@ func New(d Deps) *Operations {
 // IssueToken creates a one-time WS handshake token for the purchase owner,
 // storing only its SHA-256 hash.
 func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUID) (string, time.Time, error) {
-	_, err := o.DB.GetPurchaseByIDForOwner(ctx, sqlc.GetPurchaseByIDForOwnerParams{ID: purchaseID, PurchaserID: userID})
+	_, err := o.DB.GetPurchaseByIDForOwner(ctx, db.GetPurchaseByIDForOwnerParams{ID: purchaseID, PurchaserID: userID})
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -65,7 +65,7 @@ func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUI
 		return "", time.Time{}, err
 	}
 	expires := time.Now().UTC().Add(tokenTTL)
-	_, err = o.DB.CreateWsToken(ctx, sqlc.CreateWsTokenParams{
+	_, err = o.DB.CreateWsToken(ctx, db.CreateWsTokenParams{
 		PurchaseID: purchaseID,
 		UserID:     userID,
 		TokenHash:  hashToken(raw),
@@ -162,7 +162,7 @@ const (
 // Hub fans out purchase notifications to connected WebSockets and closes
 // sockets after delivering a terminal event (confirmed, expired, cancelled, failed, or rejected).
 type Hub struct {
-	db      *sqlc.DB
+	db      *db.DB
 	intents purchasing.IntentClient
 
 	mu         sync.Mutex
@@ -171,9 +171,9 @@ type Hub struct {
 	lastStatus map[uuid.UUID]string
 }
 
-func newHub(db *sqlc.DB, intents purchasing.IntentClient) *Hub {
+func newHub(queries *db.DB, intents purchasing.IntentClient) *Hub {
 	return &Hub{
-		db:         db,
+		db:         queries,
 		intents:    intents,
 		clients:    make(map[uuid.UUID]map[*client]struct{}),
 		intentIDs:  make(map[uuid.UUID]*uuid.UUID),

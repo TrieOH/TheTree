@@ -4,18 +4,18 @@ import (
 	"context"
 	"uuid"
 
-	"wspr/errs"
+	"wspr/gen/db"
+	"wspr/gen/errs"
 	"wspr/internal/authz"
 	"wspr/internal/envwrite"
 	"wspr/internal/seal"
-	"wspr/internal/sqlc"
 	"wspr/models"
 
 	"trieoh.com/wspr/servicekey"
 )
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	Authz  *authz.Authz
 	Writer envwrite.Writer
 	Vault  *seal.Vault
@@ -46,7 +46,7 @@ func (o *Operations) CreateServiceKey(ctx context.Context, caller authz.Caller, 
 	created := &models.CreatedServiceKey{Key: raw}
 	err = o.Writer.Locked(ctx, env.ID, func(ctx context.Context, _ int64) error {
 		bundleKey := o.Vault.SealBundleKey(id, derived.BundleKey)
-		key, err := o.DB.CreateServiceKey(ctx, sqlc.CreateServiceKeyParams{
+		key, err := o.DB.CreateServiceKey(ctx, db.CreateServiceKeyParams{
 			ID:            id,
 			EnvironmentID: env.ID,
 			Name:          body.Name,
@@ -72,7 +72,7 @@ func (o *Operations) RevokeServiceKey(ctx context.Context, caller authz.Caller, 
 		return err
 	}
 	return o.Writer.Locked(ctx, env.ID, func(ctx context.Context, _ int64) error {
-		return o.DB.RevokeServiceKey(ctx, sqlc.RevokeServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
+		return o.DB.RevokeServiceKey(ctx, db.RevokeServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
 	})
 }
 
@@ -83,7 +83,7 @@ func (o *Operations) DeleteRevokedKey(ctx context.Context, caller authz.Caller, 
 	if err != nil {
 		return err
 	}
-	return o.DB.DeleteRevokedServiceKey(ctx, sqlc.DeleteRevokedServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
+	return o.DB.DeleteRevokedServiceKey(ctx, db.DeleteRevokedServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
 }
 
 func (o *Operations) managed(ctx context.Context, caller authz.Caller, owner, project, environment string) (*models.Environment, error) {

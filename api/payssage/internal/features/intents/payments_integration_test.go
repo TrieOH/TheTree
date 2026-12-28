@@ -9,12 +9,12 @@ import (
 	"time"
 	"uuid"
 
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/apps"
 	"payssage/internal/authz"
 	"payssage/internal/features/intents"
 	"payssage/internal/seal"
-	"payssage/internal/sqlc"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -41,7 +41,7 @@ func (p *scriptedProvider) Refresh(context.Context, *models.Intent) error {
 // wallet and its seller. ctx carries the wallet's owner.
 type payments struct {
 	ops      *intents.Operations
-	db       *sqlc.DB
+	db       *db.DB
 	provider *scriptedProvider
 	ctx      context.Context //nolint:containedctx // the test's signed-in caller
 	walletID uuid.UUID
@@ -53,7 +53,7 @@ func newPayments(t *testing.T) *payments {
 	pool := testdb.Postgres(t, "../../../db/migrations")
 	ownerID := uuid.NewV7()
 	p := &payments{
-		db:       sqlc.NewDB(pool),
+		db:       db.NewDB(pool),
 		provider: &scriptedProvider{},
 		ctx:      idx.WithIdentity(context.Background(), &idx.Identity{Sub: idx.Subject{ID: ownerID}}),
 	}
@@ -96,7 +96,7 @@ func (noJobs) EnqueueAfter(context.Context, libjobs.Job, time.Duration) error { 
 
 func (p *payments) saved(t *testing.T, status models.IntentStatus, providerData string) *models.Intent {
 	t.Helper()
-	intent, err := p.db.CreateIntent(p.ctx, sqlc.CreateIntentParams{
+	intent, err := p.db.CreateIntent(p.ctx, db.CreateIntentParams{
 		ID: uuid.NewV7(), WalletID: p.walletID, SellerID: p.sellerID, AmountCents: 1000, Currency: "BRL",
 		Provider: "mercadopago", Status: status, ProviderData: json.RawMessage(providerData),
 	})
@@ -152,11 +152,11 @@ func TestCheckout_MarksARefusedIntentFailed(t *testing.T) {
 	var id uuid.UUID
 	p.provider.checkout = func(_ context.Context, intent *models.Intent) error {
 		id = intent.ID
-		return &errs.ProviderError{Provider: "mercadopago", Status: 400, Message: "bad token"}
+		return &models.ProviderError{Provider: "mercadopago", Status: 400, Message: "bad token"}
 	}
 
 	_, err := p.ops.Checkout(p.ctx, p.request())
-	if !errors.As(err, new(*errs.ProviderError)) {
+	if !errors.As(err, new(*models.ProviderError)) {
 		t.Fatalf("err = %v, want the provider's", err)
 	}
 	got, err := p.db.GetIntentByID(p.ctx, id)
@@ -232,7 +232,7 @@ func TestCheckout_NewAttemptAfterAFinishedOne(t *testing.T) {
 func TestCheckout_RetryAfterALostAnswerSendsTheSameIntent(t *testing.T) {
 	p := newPayments(t)
 	var sent []uuid.UUID
-	answers := []error{errs.ErrProviderRequestFailed, &errs.ProviderError{Status: 400}, nil}
+	answers := []error{errs.ErrProviderRequestFailed, &models.ProviderError{Status: 400}, nil}
 	p.provider.checkout = func(ctx context.Context, intent *models.Intent) error {
 		answer := answers[len(sent)]
 		sent = append(sent, intent.ID)
@@ -305,7 +305,7 @@ func TestCheckout_WaitsForASimultaneousOne(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		first, err = p.db.CreateIntent(ctx, sqlc.CreateIntentParams{
+		first, err = p.db.CreateIntent(ctx, db.CreateIntentParams{
 			ID: uuid.NewV7(), WalletID: p.walletID, SellerID: p.sellerID, AmountCents: req.AmountCents, Currency: req.Currency,
 			Provider: "mercadopago", Status: models.IntentStatusPending, ProviderData: json.RawMessage(`{}`), ExternalID: req.ExternalID,
 		})

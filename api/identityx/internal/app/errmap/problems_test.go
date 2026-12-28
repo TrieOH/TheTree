@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"IdentityX/errs"
-	"IdentityX/internal/problems"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/problems"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"

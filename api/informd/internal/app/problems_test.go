@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"Informd/internal/problems"
+	"Informd/gen/problems"
 
 	kit "github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/database"

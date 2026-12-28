@@ -16,13 +16,13 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/plaintext"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 
@@ -34,7 +34,7 @@ import (
 )
 
 type Deps struct {
-	DB           *sqlc.DB
+	DB           *db.DB
 	ActionTokens *tokens.ActionTokenManager
 	Authz        *authz.Service
 	Audit        *audit.Log
@@ -80,7 +80,7 @@ func (o *Operations) GetProjectVerification(ctx context.Context, projectID uuid.
 	if err != nil {
 		return nil, err
 	}
-	people, err := o.DB.CountProjectHumans(ctx, sqlc.CountProjectHumansParams{ProjectID: &projectID, Lim: math.MaxInt32})
+	people, err := o.DB.CountProjectHumans(ctx, db.CountProjectHumansParams{ProjectID: &projectID, Lim: math.MaxInt32})
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func (o *Operations) TakePlace(ctx context.Context, projectID uuid.UUID) (warn b
 		return false, err
 	}
 	// Counted after the lock, so it sees whoever had it before.
-	people, err := o.DB.CountProjectHumans(ctx, sqlc.CountProjectHumansParams{ProjectID: &projectID, Lim: models.UserLimit})
+	people, err := o.DB.CountProjectHumans(ctx, db.CountProjectHumansParams{ProjectID: &projectID, Lim: models.UserLimit})
 	if err != nil {
 		return false, err
 	}
@@ -252,7 +252,7 @@ func (o *Operations) RefreshIn(ctx context.Context, projectID uuid.UUID, since *
 		// about it. The daily run goes on once it's open.
 		return false, err
 	}
-	people, err := o.DB.CountProjectHumans(ctx, sqlc.CountProjectHumansParams{ProjectID: &projectID, Lim: models.UserLimit})
+	people, err := o.DB.CountProjectHumans(ctx, db.CountProjectHumansParams{ProjectID: &projectID, Lim: models.UserLimit})
 	if err != nil {
 		return false, err
 	}
@@ -262,7 +262,7 @@ func (o *Operations) RefreshIn(ctx context.Context, projectID uuid.UUID, since *
 	if *state == before {
 		return false, nil
 	}
-	err = o.DB.SaveProjectVerification(ctx, sqlc.SaveProjectVerificationParams{
+	err = o.DB.SaveProjectVerification(ctx, db.SaveProjectVerificationParams{
 		ProjectID:       projectID,
 		Verified:        state.Verified,
 		VerifiedSince:   state.VerifiedSince,
@@ -335,7 +335,7 @@ func (o *Operations) tell(ctx context.Context, notice models.VerificationNotice,
 	if err != nil {
 		return err
 	}
-	_, err = o.DB.NotifyActiveHuman(ctx, sqlc.NotifyActiveHumanParams{
+	_, err = o.DB.NotifyActiveHuman(ctx, db.NotifyActiveHumanParams{
 		ActorID: standing.OwnerID, Kind: inApp[notice], Category: string(models.NotificationCategoryAlert), Payload: payload, ReferenceID: standing.ProjectID,
 	})
 	if err != nil {
@@ -400,7 +400,7 @@ func (o *Operations) ConfirmSupportEmail(ctx context.Context, token string) erro
 		if err != nil {
 			return err
 		}
-		err = o.DB.ConfirmSupportEmail(ctx, sqlc.ConfirmSupportEmailParams{ProjectID: projectID, Email: email})
+		err = o.DB.ConfirmSupportEmail(ctx, db.ConfirmSupportEmailParams{ProjectID: projectID, Email: email})
 		if err != nil {
 			return err
 		}
@@ -456,7 +456,7 @@ func (o *Operations) RemoveDataProtectionContact(ctx context.Context, projectID 
 
 func (o *Operations) changeContact(ctx context.Context, projectID uuid.UUID, contact *models.DataProtectionContact) (*models.Project, error) {
 	event := audit.Event{Action: models.AuditProjectDataProtectionContactRemoved, Target: &projectID}
-	in := sqlc.SetDataProtectionContactParams{ProjectID: projectID}
+	in := db.SetDataProtectionContactParams{ProjectID: projectID}
 	if contact != nil {
 		event.Action = models.AuditProjectDataProtectionContactSet
 		in.Name, in.Email = &contact.Name, &contact.Email

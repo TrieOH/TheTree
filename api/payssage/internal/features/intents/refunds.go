@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/alerts"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"slices"
 	"time"
@@ -62,7 +62,7 @@ func (o *Operations) refunds(ctx context.Context, intentID uuid.UUID) ([]models.
 
 // saveRefund saves a refund and its items. It needs a transaction.
 func (o *Operations) saveRefund(ctx context.Context, refund models.Refund) (*models.Refund, error) {
-	saved, err := o.DB.CreateRefund(ctx, sqlc.CreateRefundParams{
+	saved, err := o.DB.CreateRefund(ctx, db.CreateRefundParams{
 		IntentID: refund.IntentID, AmountCents: refund.AmountCents, FeeCents: refund.FeeCents, Status: refund.Status,
 		Reason: refund.Reason, RequestedByKind: refund.RequestedByKind, RequestedByID: refund.RequestedByID,
 		IdempotencyKey: refund.IdempotencyKey, ProviderRefundID: refund.ProviderRefundID,
@@ -72,7 +72,7 @@ func (o *Operations) saveRefund(ctx context.Context, refund models.Refund) (*mod
 	}
 	saved.Items = refund.Items
 	for _, item := range refund.Items {
-		err = o.DB.CreateRefundItem(ctx, sqlc.CreateRefundItemParams{RefundID: saved.ID, ItemID: item.ItemID, Quantity: item.Quantity})
+		err = o.DB.CreateRefundItem(ctx, db.CreateRefundItemParams{RefundID: saved.ID, ItemID: item.ItemID, Quantity: item.Quantity})
 		if err != nil {
 			return nil, err
 		}
@@ -225,7 +225,7 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 	case refund.Status == models.RefundStatusSucceeded:
 		return refund, nil
 	case unknownOutcome(cause):
-		if !errors.Is(cause, errs.ErrRefundNotDone) {
+		if !errors.Is(cause, models.ErrRefundNotDone) {
 			alerts.Raise(ctx, alerts.ProviderDown, slog.String("provider", intent.Provider), telemetry.Err(cause))
 		}
 		enqueued := o.Jobs.EnqueueAfter(ctx, CheckRefundArgs{RefundID: refund.ID}, settledCheck)
@@ -237,7 +237,7 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 	o.Audit.FailedIf(ctx, cause, refunded(intent, refund))
 	telemetry.Log().ErrorContext(ctx, "refund failed", slog.String("refund_id", refund.ID.String()), telemetry.Err(cause))
 	err = o.Events.Emit(ctx, func(ctx context.Context) (models.WebhookEvent, error) {
-		refund, err = o.DB.FailRefund(ctx, sqlc.FailRefundParams{ID: refund.ID, Failure: failureText(cause)})
+		refund, err = o.DB.FailRefund(ctx, db.FailRefundParams{ID: refund.ID, Failure: failureText(cause)})
 		if err != nil {
 			return models.WebhookEvent{}, err
 		}
@@ -251,7 +251,7 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 
 // failureText is why a refund failed, in words an app can show the organizer.
 func failureText(cause error) string {
-	var perr *errs.ProviderError
+	var perr *models.ProviderError
 	if errors.As(cause, &perr) && perr.Reason != "" {
 		return perr.Reason
 	}
@@ -263,7 +263,7 @@ func (o *Operations) confirmRefund(ctx context.Context, intent *models.Intent, r
 	err := o.Events.Emit(ctx, func(ctx context.Context) (models.WebhookEvent, error) {
 		_, err := o.DB.LockIntent(ctx, intent.ID)
 		if err == nil {
-			done, err = o.DB.SucceedRefund(ctx, sqlc.SucceedRefundParams{ID: refund.ID, ProviderRefundID: &confirmed.ID, FeeCents: confirmed.FeeCents})
+			done, err = o.DB.SucceedRefund(ctx, db.SucceedRefundParams{ID: refund.ID, ProviderRefundID: &confirmed.ID, FeeCents: confirmed.FeeCents})
 		}
 		if err == nil {
 			_, err = o.DB.SumIntentRefunds(ctx, intent.ID)
@@ -325,7 +325,7 @@ func (o *Operations) recordRefunds(ctx context.Context, intent *models.Intent, o
 		if known >= 0 {
 			if ours[known].FeeCents != theirs.FeeCents {
 				// Now it's known how much of our cut went back.
-				_, err = o.DB.SucceedRefund(ctx, sqlc.SucceedRefundParams{ID: ours[known].ID, ProviderRefundID: &theirs.ID, FeeCents: theirs.FeeCents})
+				_, err = o.DB.SucceedRefund(ctx, db.SucceedRefundParams{ID: ours[known].ID, ProviderRefundID: &theirs.ID, FeeCents: theirs.FeeCents})
 				if err != nil {
 					return err
 				}
@@ -337,7 +337,7 @@ func (o *Operations) recordRefunds(ctx context.Context, intent *models.Intent, o
 			return r.Status != models.RefundStatusFailed && r.ProviderRefundID == nil && r.AmountCents == theirs.AmountCents
 		})
 		if waiting >= 0 {
-			recorded, err = o.DB.SucceedRefund(ctx, sqlc.SucceedRefundParams{ID: ours[waiting].ID, ProviderRefundID: &theirs.ID, FeeCents: theirs.FeeCents})
+			recorded, err = o.DB.SucceedRefund(ctx, db.SucceedRefundParams{ID: ours[waiting].ID, ProviderRefundID: &theirs.ID, FeeCents: theirs.FeeCents})
 			ours[waiting].ProviderRefundID = &theirs.ID
 		} else {
 			recorded, err = o.saveRefund(ctx, models.Refund{
@@ -383,7 +383,7 @@ func (o *Operations) CheckRefund(ctx context.Context, args CheckRefundArgs) erro
 
 // sweepRefunds queues the refunds whose check got lost.
 func (o *Operations) sweepRefunds(ctx context.Context) error {
-	stale, err := o.DB.ListStalePendingRefunds(ctx, sqlc.ListStalePendingRefundsParams{Before: time.Now().Add(-time.Hour), MaxRows: sweepBatch})
+	stale, err := o.DB.ListStalePendingRefunds(ctx, db.ListStalePendingRefundsParams{Before: time.Now().Add(-time.Hour), MaxRows: sweepBatch})
 	for _, id := range stale {
 		err = errors.Join(err, o.Jobs.Enqueue(ctx, CheckRefundArgs{RefundID: id}))
 	}

@@ -2,16 +2,16 @@ package webhook_deliveries
 
 import (
 	"context"
+	"payssage/gen/db"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 )
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	Authz  *authz.Service
 	Events *events.Emitter
 	Audit  *audit.Log
@@ -50,7 +50,7 @@ func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.
 	}
 
 	return models.NewPage(limit, func(d *models.WebhookDelivery) uuid.UUID { return d.ID }, func(limit int) ([]models.WebhookDelivery, error) {
-		return o.DB.ListWebhookDeliveriesByEndpoint(ctx, sqlc.ListWebhookDeliveriesByEndpointParams{
+		return o.DB.ListWebhookDeliveriesByEndpoint(ctx, db.ListWebhookDeliveriesByEndpointParams{
 			EndpointID: endpointID, Status: status, Cursor: cursor, MaxRows: limit,
 		})
 	})

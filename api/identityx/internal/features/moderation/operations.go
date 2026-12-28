@@ -15,7 +15,8 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
@@ -26,7 +27,6 @@ import (
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/members"
 	"IdentityX/internal/plaintext"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -37,7 +37,7 @@ import (
 )
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	Authz  *authz.Service
 	Hasher *keyedhash.Hasher
 	// Transfers and Invitations take back what a banned person offered.
@@ -114,7 +114,7 @@ func (o *Operations) BanProjectUser(ctx context.Context, caller *models.Identity
 	if err != nil {
 		return nil, err
 	}
-	actor, err := o.DB.GetProjectActor(ctx, sqlc.GetProjectActorParams{ID: actorID, ProjectID: &projectID})
+	actor, err := o.DB.GetProjectActor(ctx, db.GetProjectActorParams{ID: actorID, ProjectID: &projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +163,7 @@ func (o *Operations) banUser(ctx context.Context, caller *models.Identity, actor
 	if err != nil {
 		return nil, err
 	}
-	id, err := o.DB.CreateBan(ctx, sqlc.CreateBanParams{
+	id, err := o.DB.CreateBan(ctx, db.CreateBanParams{
 		Kind:      models.BanOfUser,
 		ProjectID: actor.ProjectID,
 		ActorID:   &actor.ID,
@@ -177,7 +177,7 @@ func (o *Operations) banUser(ctx context.Context, caller *models.Identity, actor
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ProjectID: actor.ProjectID, ActorID: &actor.ID})
+	return o.DB.GetActiveUserBan(ctx, db.GetActiveUserBanParams{ProjectID: actor.ProjectID, ActorID: &actor.ID})
 }
 
 func userEvent(action models.AuditAction, ban *models.Ban) audit.Event {
@@ -199,7 +199,7 @@ func (o *Operations) UnbanPlatformUser(ctx context.Context, caller *models.Ident
 	if err != nil {
 		return err
 	}
-	ban, err := o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ActorID: &actorID})
+	ban, err := o.DB.GetActiveUserBan(ctx, db.GetActiveUserBanParams{ActorID: &actorID})
 	if err != nil {
 		return err
 	}
@@ -213,7 +213,7 @@ func (o *Operations) UnbanProjectUser(ctx context.Context, caller *models.Identi
 	if err != nil {
 		return err
 	}
-	ban, err := o.DB.GetActiveUserBan(ctx, sqlc.GetActiveUserBanParams{ProjectID: &projectID, ActorID: &actorID})
+	ban, err := o.DB.GetActiveUserBan(ctx, db.GetActiveUserBanParams{ProjectID: &projectID, ActorID: &actorID})
 	if err != nil {
 		return err
 	}
@@ -243,7 +243,7 @@ func (o *Operations) unbanUser(ctx context.Context, caller *models.Identity, ban
 // lift ends the ban, by the caller. Its hashes go with it, and sessions from
 // before stay ended, since the ban keeps when it was lifted.
 func (o *Operations) lift(ctx context.Context, caller *models.Identity, ban *models.Ban) error {
-	err := o.DB.LiftBan(ctx, sqlc.LiftBanParams{ID: ban.ID, LiftedBy: &caller.Sub.ID})
+	err := o.DB.LiftBan(ctx, db.LiftBanParams{ID: ban.ID, LiftedBy: &caller.Sub.ID})
 	if err != nil {
 		return err
 	}
@@ -257,7 +257,7 @@ func (o *Operations) ListBans(ctx context.Context, email *string) ([]models.Ban,
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListActiveBans(ctx, sqlc.ListActiveBansParams{Hash: o.hashOf(email)})
+	return o.DB.ListActiveBans(ctx, db.ListActiveBansParams{Hash: o.hashOf(email)})
 }
 
 // ListProjectUserBans lists a project's banned users, for its owner and
@@ -267,7 +267,7 @@ func (o *Operations) ListProjectUserBans(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListActiveBans(ctx, sqlc.ListActiveBansParams{ProjectID: &projectID, Hash: o.hashOf(email)})
+	return o.DB.ListActiveBans(ctx, db.ListActiveBansParams{ProjectID: &projectID, Hash: o.hashOf(email)})
 }
 
 func (o *Operations) hashOf(email *string) *string {
@@ -292,7 +292,7 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 	event := audit.Event{Action: models.AuditProjectBanned, Target: &projectID}
 	var ban *models.Ban
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		id, err := o.DB.CreateBan(ctx, sqlc.CreateBanParams{
+		id, err := o.DB.CreateBan(ctx, db.CreateBanParams{
 			Kind:      models.BanOfProject,
 			ProjectID: &projectID,
 			Reason:    reason,
@@ -387,7 +387,7 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 	var warning *models.ProjectWarning
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
-		warning, err = o.DB.CreateProjectWarning(ctx, sqlc.CreateProjectWarningParams{
+		warning, err = o.DB.CreateProjectWarning(ctx, db.CreateProjectWarningParams{
 			ProjectID: projectID,
 			Reason:    reason,
 			Deadline:  deadline,
@@ -464,7 +464,7 @@ func (o *Operations) notifyOwner(ctx context.Context, project *models.Project, k
 	if err != nil {
 		return err
 	}
-	_, err = o.DB.NotifyActiveHuman(ctx, sqlc.NotifyActiveHumanParams{
+	_, err = o.DB.NotifyActiveHuman(ctx, db.NotifyActiveHumanParams{
 		ActorID:     project.OwnerID,
 		Kind:        kind,
 		Category:    string(category),

@@ -3,7 +3,7 @@ package app_test
 import (
 	"context"
 	"testing"
-	"wspr/internal/problems"
+	"wspr/gen/problems"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"

@@ -9,8 +9,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/values"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 )
@@ -61,7 +61,7 @@ func TestPostDeactivatePersonalProjectsConfirmation(t *testing.T) {
 			f := newFixture(t)
 			actor := f.Actor("actor@trieoh.com")
 			for slug, name := range map[string]string{"alpha": "Alpha", "beta": "Beta"} {
-				_, err := f.DB.CreateProject(context.Background(), sqlc.CreateProjectParams{
+				_, err := f.DB.CreateProject(context.Background(), db.CreateProjectParams{
 					OwnerID: &actor.ID, BrandSlug: slug, Name: name, Metadata: json.RawMessage(`{}`),
 				})
 				if err != nil {

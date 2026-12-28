@@ -55,7 +55,7 @@ import (
 	"strings"
 	"testing"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 
 	"pgregory.net/rapid"
 )

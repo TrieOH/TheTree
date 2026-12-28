@@ -15,7 +15,10 @@ import (
 	"uuid"
 
 	spec "IdentityX"
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/openapi"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/emails"
@@ -35,11 +38,8 @@ import (
 	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keys"
-	"IdentityX/internal/openapi"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sessiongate"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -232,7 +232,7 @@ func (f *unifiedFixture) seedProject(t *testing.T) *models.Project {
 	proj := f.Project(owner, f.Org(owner, "org"), "app")
 	secret, err := testseed.Vault.EncryptPrivateKey([]byte("proj-secret"))
 	mustNoErrApp(t, "seal", err)
-	_, err = f.DB.CreateProjectOAuthProvider(ctx, sqlc.CreateProjectOAuthProviderParams{
+	_, err = f.DB.CreateProjectOAuthProvider(ctx, db.CreateProjectOAuthProviderParams{
 		ProjectID:             proj.ID,
 		Provider:              models.GoogleIdentityProvider,
 		ClientID:              "proj-google",
@@ -304,7 +304,7 @@ func (f *unifiedFixture) login(t *testing.T, email, password string, projectID *
 
 func (f *unifiedFixture) actorByEmail(t *testing.T, email string, projectID *uuid.UUID) *models.Actor {
 	t.Helper()
-	a, err := f.DB.GetActorByEmail(context.Background(), sqlc.GetActorByEmailParams{Email: email, ProjectID: projectID})
+	a, err := f.DB.GetActorByEmail(context.Background(), db.GetActorByEmailParams{Email: email, ProjectID: projectID})
 	mustNoErrApp(t, "actor by email "+email, err)
 	return a
 }
@@ -427,7 +427,7 @@ func TestOAuthAutoLinksVerifiedPasswordAccount(t *testing.T) {
 			f.invite(email)
 			f.register(t, email, "S3curePassw0rd!", sc.id)
 			actor := f.actorByEmail(t, email, sc.id)
-			mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(context.Background(), sqlc.UpdateActorVerifiedAtParams{ActorID: actor.ID, VerifiedAt: new(time.Now())}))
+			mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(context.Background(), db.UpdateActorVerifiedAtParams{ActorID: actor.ID, VerifiedAt: new(time.Now())}))
 
 			login := decodeTokens(t, f.login(t, email, "S3curePassw0rd!", sc.id), http.StatusOK)
 			if !login.HasPassword {
@@ -569,7 +569,7 @@ func TestOAuthAutoLinkDeactivatedAccount(t *testing.T) {
 	email := "paused@example.com"
 	f.register(t, email, "S3curePassw0rd!", nil)
 	actor := f.actorByEmail(t, email, nil)
-	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(ctx, sqlc.UpdateActorVerifiedAtParams{ActorID: actor.ID, VerifiedAt: new(time.Now())}))
+	mustNoErrApp(t, "verify", f.DB.UpdateActorVerifiedAt(ctx, db.UpdateActorVerifiedAtParams{ActorID: actor.ID, VerifiedAt: new(time.Now())}))
 	mustNoErrApp(t, "deactivate", f.DB.DeactivateActor(ctx, actor.ID))
 	f.provider.as("google-paused", email)
 	decodeTokens(t, f.oauthSignIn(t, nil), http.StatusCreated)
@@ -695,7 +695,7 @@ func TestExplicitIdentityLinking(t *testing.T) {
 		Sub:  models.Subject{ID: carolID, Type: models.HumanActorType},
 		Cred: models.Credential{Type: models.TokenCredentialType},
 	})
-	_, err := f.DB.CreateExternalIdentity(ctx, sqlc.CreateExternalIdentityParams{
+	_, err := f.DB.CreateExternalIdentity(ctx, db.CreateExternalIdentityParams{
 		ActorID:  carolID,
 		Provider: models.GithubIdentityProvider,
 		Subject:  "github-carol",

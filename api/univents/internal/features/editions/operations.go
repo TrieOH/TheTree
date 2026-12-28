@@ -3,11 +3,11 @@ package editions
 import (
 	"context"
 	"log/slog"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
 	"univents/internal/features/badges"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -18,7 +18,7 @@ import (
 )
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	Badges *badges.Operations
 	Authz  *authz.Service
 }
@@ -36,7 +36,7 @@ func (o *Operations) CreateEdition(ctx context.Context, caller *idx.Identity, pa
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateEdition(ctx, sqlc.CreateEditionParams{
+	return o.DB.CreateEdition(ctx, db.CreateEditionParams{
 		EventID:     payload.EventID,
 		EditionName: payload.Name,
 		Slug:        string(payload.Slug),
@@ -55,7 +55,7 @@ func (o *Operations) GetEditionBySlug(ctx context.Context, eventSlug, editionSlu
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.GetEditionBySlug(ctx, sqlc.GetEditionBySlugParams{Slug: editionSlug, EventID: event.ID})
+	return o.DB.GetEditionBySlug(ctx, db.GetEditionBySlugParams{Slug: editionSlug, EventID: event.ID})
 }
 
 func (o *Operations) ListPastEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
@@ -93,7 +93,7 @@ func (o *Operations) PatchEdition(ctx context.Context, payload models.PatchEditi
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.PatchEdition(ctx, sqlc.PatchEditionParams{
+	return o.DB.PatchEdition(ctx, db.PatchEditionParams{
 		ID:          payload.EditionID,
 		EditionName: payload.Name, Slug: (*string)(payload.Slug), StartsAt: payload.StartsAt, EndsAt: payload.EndsAt,
 		SetTagline: payload.Tagline.Set, Tagline: payload.Tagline.Value,

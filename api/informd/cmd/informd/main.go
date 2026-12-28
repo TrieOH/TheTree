@@ -2,9 +2,9 @@ package main
 
 import (
 	spec "Informd"
+	"Informd/gen/problems"
 	"Informd/internal/app"
 	"Informd/internal/config"
-	"Informd/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/identityx"

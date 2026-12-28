@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/models"
 	"time"
 
@@ -18,7 +18,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, charge *
 		return fmt.Errorf("resolve seller: %w", err)
 	}
 	if seller.RevokedAt != nil {
-		return &errs.SellerRevokedError{SellerID: seller.ID, Op: "checkout"}
+		return &models.SellerRevokedError{SellerID: seller.ID, Op: "checkout"}
 	}
 	if seller.Provider != "mercadopago" {
 		return &errs.SellerProviderMismatchError{SellerID: seller.ID, Provider: seller.Provider}

@@ -6,10 +6,10 @@ import (
 	"context"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 )
 
@@ -19,7 +19,7 @@ const (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -70,7 +70,7 @@ func (o *Operations) ListPlatformAuditLog(ctx context.Context, in models.ListPla
 		return nil, err
 	}
 	return page(models.AuditFilter{Action: in.Action, Limit: in.Limit}, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListPlatformAuditEntries(ctx, sqlc.ListPlatformAuditEntriesParams{
+		return o.DB.ListPlatformAuditEntries(ctx, db.ListPlatformAuditEntriesParams{
 			IncludeRoutine: in.Action != nil || in.IncludeRoutine != nil && *in.IncludeRoutine,
 			ProjectID:      in.ProjectID,
 			OrganizationID: in.OrganizationID,
@@ -94,7 +94,7 @@ func (o *Operations) ListOrganizationAuditLog(ctx context.Context, organizationI
 		return nil, err
 	}
 	return withoutAdmins(f)(page(f, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListOrganizationAuditEntries(ctx, sqlc.ListOrganizationAuditEntriesParams{
+		return o.DB.ListOrganizationAuditEntries(ctx, db.ListOrganizationAuditEntriesParams{
 			OrganizationID: organizationID,
 			Cursor:         f.Cursor,
 			Action:         (*string)(f.Action),
@@ -117,7 +117,7 @@ func (o *Operations) ListProjectAuditLog(ctx context.Context, projectID uuid.UUI
 		return nil, err
 	}
 	return withoutAdmins(f)(page(f, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListProjectAuditEntries(ctx, sqlc.ListProjectAuditEntriesParams{
+		return o.DB.ListProjectAuditEntries(ctx, db.ListProjectAuditEntriesParams{
 			ProjectID: projectID,
 			Cursor:    f.Cursor,
 			Action:    (*string)(f.Action),
@@ -133,7 +133,7 @@ func (o *Operations) ListProjectAuditLog(ctx context.Context, projectID uuid.UUI
 // ListMyAuditLog is the caller's own view.
 func (o *Operations) ListMyAuditLog(ctx context.Context, caller *models.Identity, f models.AuditFilter) (*models.AuditEntryList, error) {
 	return page(f, func(limit int) ([]models.AuditEntry, error) {
-		return o.DB.ListUserAuditEntries(ctx, sqlc.ListUserAuditEntriesParams{
+		return o.DB.ListUserAuditEntries(ctx, db.ListUserAuditEntriesParams{
 			UserID:   caller.Sub.ID,
 			Cursor:   f.Cursor,
 			Action:   (*string)(f.Action),

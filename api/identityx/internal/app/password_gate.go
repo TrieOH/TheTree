@@ -3,8 +3,8 @@ package app
 import (
 	"net/http"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -16,7 +16,7 @@ import (
 // re-reads the actor, which lets a password set since (on another device,
 // before this token is refreshed) through at once. Service and machine
 // actors, and API keys, are never flagged.
-func passwordSetupGate(db *sqlc.DB) func(http.Handler) http.Handler {
+func passwordSetupGate(queries *db.DB) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ident, err := models.RequireIdentity(r.Context())
@@ -24,7 +24,7 @@ func passwordSetupGate(db *sqlc.DB) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			actor, err := db.GetActorByID(r.Context(), ident.Sub.ID)
+			actor, err := queries.GetActorByID(r.Context(), ident.Sub.ID)
 			if err != nil {
 				httpserver.WriteError(w, r, err)
 				return

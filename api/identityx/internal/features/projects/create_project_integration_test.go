@@ -7,9 +7,9 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -40,18 +40,18 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 
 	// org owner (platform actor) with a member row, so CheckOrg admits them
 	email := new("owner@trieoh.com")
-	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: email, Type: models.HumanActorType})
+	actor, err := w.DB.RegisterActor(ctx, db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register owner: %v", err)
 	}
-	org, err := w.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
+	org, err := w.DB.CreateOrganization(ctx, db.CreateOrganizationParams{
 		OwnerID: &actor.ID,
 		Name:    "Test Org",
 		Slug:    "testorg", Visibility: models.ProfileVisibilityPrivate})
 	if err != nil {
 		t.Fatalf("create org: %v", err)
 	}
-	err = w.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+	err = w.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 		ActorID:        actor.ID,
 		OrganizationID: org.ID,
 		Role:           models.OrganizationRoleOwner,
@@ -74,7 +74,7 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
-	key, err := w.DB.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: &created.ID})
+	key, err := w.DB.GetActiveCryptoKey(ctx, db.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: &created.ID})
 	if err != nil {
 		t.Fatalf("project %s has no active signing key after org creation: %v", created.ID, err)
 	}

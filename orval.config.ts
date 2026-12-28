@@ -17,7 +17,7 @@ export default defineConfig(
       svc,
       {
         // the bundled spec (ts gen --spec-only), so the problem types come along
-        input: { target: `api/${svc}/api-spec.gen.yml` },
+        input: { target: `api/${svc}/gen/api-spec.yml` },
         output: {
           target: `lib/ts/${svc}/client/endpoints.ts`,
           schemas: `lib/ts/${svc}/client/schemas`,

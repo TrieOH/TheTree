@@ -7,8 +7,8 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 	"lib/crypto"
 
@@ -35,15 +35,15 @@ func WithActionTokenClock(now func() time.Time) ActionTokenOption {
 // + persist anti-replay record), redeeming (purpose scope + consume), and
 // sweeping expired records.
 type ActionTokenManager struct {
-	db         *sqlc.DB
+	db         *db.DB
 	hmacSecret []byte
 	cfg        ActionTokenConfig
 	now        func() time.Time
 }
 
-func NewActionTokenManager(db *sqlc.DB, hmacSecret []byte, cfg ActionTokenConfig, opts ...ActionTokenOption) *ActionTokenManager {
+func NewActionTokenManager(queries *db.DB, hmacSecret []byte, cfg ActionTokenConfig, opts ...ActionTokenOption) *ActionTokenManager {
 	m := &ActionTokenManager{
-		db:         db,
+		db:         queries,
 		hmacSecret: hmacSecret,
 		cfg:        cfg,
 		now:        time.Now,
@@ -94,7 +94,7 @@ func (m *ActionTokenManager) mint(ctx context.Context, purpose models.ActionToke
 		return "", 0, err
 	}
 
-	_, err = m.db.InsertActionToken(ctx, sqlc.InsertActionTokenParams{Jti: jti, Purpose: purpose, ActorID: actorID, ExpiresAt: expiresAt})
+	_, err = m.db.InsertActionToken(ctx, db.InsertActionTokenParams{Jti: jti, Purpose: purpose, ActorID: actorID, ExpiresAt: expiresAt})
 	if err != nil {
 		return "", 0, err
 	}

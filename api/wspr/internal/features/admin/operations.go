@@ -13,10 +13,10 @@ import (
 	"github.com/TrieOH/ts/kit/values"
 
 	"lib/crypto"
-	"wspr/errs"
+	"wspr/gen/db"
+	"wspr/gen/errs"
 	"wspr/internal/authz"
 	"wspr/internal/names"
-	"wspr/internal/sqlc"
 	"wspr/models"
 )
 
@@ -27,7 +27,7 @@ const (
 )
 
 type Deps struct {
-	DB *sqlc.DB
+	DB *db.DB
 }
 
 type Operations struct {
@@ -61,7 +61,7 @@ func (o *Operations) Create(ctx context.Context, handle, email, password string)
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateAdmin(ctx, sqlc.CreateAdminParams{Handle: handle, Email: string(address), PasswordHash: hash})
+	return o.DB.CreateAdmin(ctx, db.CreateAdminParams{Handle: handle, Email: string(address), PasswordHash: hash})
 }
 
 func (o *Operations) ResetPassword(ctx context.Context, password string) error {
@@ -105,7 +105,7 @@ func (o *Operations) Login(ctx context.Context, body models.LoginInput) (*models
 
 	token := newToken()
 	expiresAt := time.Now().Add(sessionLifetime)
-	err = o.DB.CreateAdminSession(ctx, sqlc.CreateAdminSessionParams{TokenHash: hashToken(token), ExpiresAt: expiresAt})
+	err = o.DB.CreateAdminSession(ctx, db.CreateAdminSessionParams{TokenHash: hashToken(token), ExpiresAt: expiresAt})
 	if err != nil {
 		return nil, err
 	}

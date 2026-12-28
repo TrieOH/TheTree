@@ -15,8 +15,8 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 	"lib/crypto"
 
@@ -39,7 +39,7 @@ type Config struct {
 
 // Manager owns key provisioning and rotation for every scope.
 type Manager struct {
-	db       *sqlc.DB
+	db       *db.DB
 	cfg      Config
 	gen      func() (*crypto.KeyPair, error)
 	now      func() time.Time
@@ -68,9 +68,9 @@ func WithKeyGen(gen func() (*crypto.KeyPair, error)) Option {
 	return func(m *Manager) { m.gen = gen }
 }
 
-func NewManager(db *sqlc.DB, cfg Config, opts ...Option) *Manager {
+func NewManager(queries *db.DB, cfg Config, opts ...Option) *Manager {
 	m := &Manager{
-		db:  db,
+		db:  queries,
 		cfg: cfg,
 		gen: func() (*crypto.KeyPair, error) { return cfg.Vault.GenerateKeyPair(string(models.SigningCryptoKeyType)) },
 		now: time.Now,
@@ -91,7 +91,7 @@ func (m *Manager) Ensure(ctx context.Context, scope *uuid.UUID) error {
 	defer span.End()
 
 	now := m.now()
-	active, err := m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
+	active, err := m.db.GetActiveCryptoKey(ctx, db.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
@@ -99,7 +99,7 @@ func (m *Manager) Ensure(ctx context.Context, scope *uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	swept, err := m.db.SweepRetiringCryptoKeys(ctx, sqlc.SweepRetiringCryptoKeysParams{ProjectID: scope, Before: new(now.Add(-m.cfg.RefreshTTL))})
+	swept, err := m.db.SweepRetiringCryptoKeys(ctx, db.SweepRetiringCryptoKeysParams{ProjectID: scope, Before: new(now.Add(-m.cfg.RefreshTTL))})
 	if err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func (m *Manager) provision(ctx context.Context, projects []models.Project, acti
 // and nothing else opens a private key until the first login; checking at
 // boot turns that first failed login into a failed boot.
 func (m *Manager) CheckMasterKey(ctx context.Context) error {
-	key, err := m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType})
+	key, err := m.db.GetActiveCryptoKey(ctx, db.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType})
 	if err != nil {
 		return err
 	}
@@ -253,7 +253,7 @@ func (m *Manager) ensureKey(ctx context.Context, scope *uuid.UUID, active *model
 	// retired the key makes it a no-op, and we skip creation.
 	created := false
 	err = m.inTx(ctx, func(ctx context.Context) error {
-		rotated, err := m.db.RetireCryptoKey(ctx, sqlc.RetireCryptoKeyParams{ID: active.ID, RotatedAt: &now})
+		rotated, err := m.db.RetireCryptoKey(ctx, db.RetireCryptoKeyParams{ID: active.ID, RotatedAt: &now})
 		if err != nil || rotated == 0 {
 			return err
 		}
@@ -306,7 +306,7 @@ func (m *Manager) needsRotation(key *models.CryptoKey, now time.Time) bool {
 }
 
 func (m *Manager) create(ctx context.Context, scope *uuid.UUID, pair *crypto.KeyPair, now time.Time) error {
-	_, err := m.db.CreateCryptoKey(ctx, sqlc.CreateCryptoKeyParams{
+	_, err := m.db.CreateCryptoKey(ctx, db.CreateCryptoKeyParams{
 		ProjectID:           scope,
 		Type:                models.SigningCryptoKeyType,
 		PublicKey:           pair.Public,

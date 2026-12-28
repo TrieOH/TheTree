@@ -4,7 +4,7 @@ import (
 	"context"
 	"uuid"
 
-	"Informd/internal/sqlc"
+	"Informd/gen/db"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 
@@ -12,11 +12,11 @@ import (
 )
 
 type Service struct {
-	db *sqlc.DB
+	db *db.DB
 }
 
-func New(db *sqlc.DB) *Service {
-	return &Service{db: db}
+func New(queries *db.DB) *Service {
+	return &Service{db: queries}
 }
 
 // Form verifies the caller holds at least minRole on formID, directly or via
@@ -43,7 +43,7 @@ func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minR
 		return err
 	}
 
-	member, err := s.db.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: actorID, FormID: formID})
+	member, err := s.db.GetFormMember(ctx, db.GetFormMemberParams{UserID: actorID, FormID: formID})
 	if err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minR
 }
 
 func (s *Service) checkNamespace(ctx context.Context, actorID, namespaceID uuid.UUID, minRole libauthz.Role) error {
-	member, err := s.db.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: actorID, NamespaceID: namespaceID})
+	member, err := s.db.GetNamespaceMember(ctx, db.GetNamespaceMemberParams{UserID: actorID, NamespaceID: namespaceID})
 	if err != nil {
 		return err
 	}

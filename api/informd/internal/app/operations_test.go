@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	spec "Informd"
-	"Informd/internal/problems"
+	"Informd/gen/problems"
 
 	"github.com/TrieOH/ts/kit/openapispec"
 )

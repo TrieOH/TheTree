@@ -1,9 +1,9 @@
 package legal_documents
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"bytes"
 	"context"
@@ -21,7 +21,7 @@ func (o *Operations) standing(ctx context.Context, actor *models.Actor) ([]model
 	if actor.Type != models.HumanActorType {
 		return nil, nil
 	}
-	list, err := o.DB.ListLegalStatus(ctx, sqlc.ListLegalStatusParams{ActorID: actor.ID, ProjectID: actor.ProjectID, Kinds: kindNames(models.UserLegalDocuments)})
+	list, err := o.DB.ListLegalStatus(ctx, db.ListLegalStatusParams{ActorID: actor.ID, ProjectID: actor.ProjectID, Kinds: kindNames(models.UserLegalDocuments)})
 	if err != nil || firstDue(list) == nil {
 		return list, err
 	}
@@ -181,7 +181,7 @@ func (o *Operations) countAcceptances(ctx context.Context, kind models.LegalDocu
 	if err != nil {
 		return 0, nil, err
 	}
-	list, err := o.DB.ListLegalVersionStats(ctx, sqlc.ListLegalVersionStatsParams{Kind: kind, ProjectID: projectID})
+	list, err := o.DB.ListLegalVersionStats(ctx, db.ListLegalVersionStatsParams{Kind: kind, ProjectID: projectID})
 	return active, list, err
 }
 

@@ -11,7 +11,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/values"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/authn"
@@ -22,7 +23,6 @@ import (
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -37,7 +37,7 @@ const testLGPDPassword = "S3curePassw0rd!"
 
 type lgpdFixture struct {
 	pool      *pgxpool.Pool
-	db        *sqlc.DB
+	db        *db.DB
 	audit     *audit.Log
 	noQueue   libjobs.DelayedEnqueuer
 	tokensMgr *tokens.Manager
@@ -103,14 +103,14 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 	}
 }
 
-func seedHumanActor(t *testing.T, db *sqlc.DB, email string, projectID *uuid.UUID) *models.Actor {
+func seedHumanActor(t *testing.T, queries *db.DB, email string, projectID *uuid.UUID) *models.Actor {
 	t.Helper()
 	hash, err := crypto.Hash(testLGPDPassword, crypto.Default)
 	if err != nil {
 		t.Fatalf("Hash: %v", err)
 	}
 	now := new(time.Now())
-	actor, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{
+	actor, err := queries.RegisterActor(context.Background(), db.RegisterActorParams{
 		ProjectID:    projectID,
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: &hash,
@@ -164,13 +164,13 @@ func assertDeactivatedHidden(t *testing.T, f *lgpdFixture, ownerID, personalProj
 
 	mustErrIs(t, "Verify after deactivate", f.tokensMgr.Verify(ctx, accessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 
-	_, err := f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: &handle})
+	_, err := f.db.GetProfileByHandle(ctx, db.GetProfileByHandleParams{Handle: &handle})
 	mustErrIs(t, "GetByHandle while deactivated", err, errs.ErrProfileNotFound)
 
-	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ActorID: &ownerID})
+	_, err = f.db.GetVisibleActorProfile(ctx, db.GetVisibleActorProfileParams{ActorID: &ownerID})
 	mustErrIs(t, "GetPlatform while deactivated", err, errs.ErrProfileNotFound)
 
-	batch, err := f.db.ListVisibleActorProfiles(ctx, sqlc.ListVisibleActorProfilesParams{ActorIds: []uuid.UUID{ownerID}})
+	batch, err := f.db.ListVisibleActorProfiles(ctx, db.ListVisibleActorProfilesParams{ActorIds: []uuid.UUID{ownerID}})
 	mustNoErr(t, "ListPlatformByActorIDs", err)
 	if len(batch) != 0 {
 		t.Fatalf("ListPlatformByActorIDs while deactivated: len=%d, want 0", len(batch))
@@ -223,7 +223,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	ownerCtx := callerCtx(owner)
 
 	handle := "alice-lgpd"
-	_, err := f.db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err := f.db.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &owner.ID, Handle: &handle, Visibility: new(string(models.ProfileVisibilityPublic)),
 		Profile: json.RawMessage(`{"bio":"hi"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert profile", err)
@@ -262,7 +262,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	}
 	_, err = f.db.GetProjectByID(ctx, personalProj.ID)
 	mustNoErr(t, "personal project restored", err)
-	_, err = f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: &handle})
+	_, err = f.db.GetProfileByHandle(ctx, db.GetProfileByHandleParams{Handle: &handle})
 	mustNoErr(t, "profile visible after reactivation", err)
 
 	// Deactivate again and backdate deactivated_at to 31 days ago.
@@ -308,7 +308,7 @@ func TestPlatformActorLGPDDataExportRealDB(t *testing.T) {
 	platformCtx := callerCtx(platformUser)
 
 	pHandle := "export-platform"
-	_, err := f.db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err := f.db.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &platformUser.ID, Handle: &pHandle, Visibility: new(string(models.ProfileVisibilityPublic)),
 		Profile: json.RawMessage(`{"name":"Platform User"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert platform profile", err)
@@ -325,7 +325,7 @@ func TestPlatformActorLGPDDataExportRealDB(t *testing.T) {
 
 	secretAccess := "SUPER_SECRET_ACCESS_TOKEN"
 	secretRefresh := "SUPER_SECRET_REFRESH_TOKEN"
-	_, err = f.db.CreateExternalIdentity(ctx, sqlc.CreateExternalIdentityParams{
+	_, err = f.db.CreateExternalIdentity(ctx, db.CreateExternalIdentityParams{
 		ActorID:               platformUser.ID,
 		Provider:              models.GoogleIdentityProvider,
 		Subject:               "google-sub-export",
@@ -335,7 +335,7 @@ func TestPlatformActorLGPDDataExportRealDB(t *testing.T) {
 	})
 	mustNoErr(t, "CreateExternalIdentity", err)
 
-	_, err = f.db.CreateNotification(ctx, sqlc.CreateNotificationParams{
+	_, err = f.db.CreateNotification(ctx, db.CreateNotificationParams{
 		ActorID:  platformUser.ID,
 		Kind:     "welcome",
 		Category: models.NotificationCategoryInfo,
@@ -377,17 +377,17 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	projUser := seedHumanActor(t, f.db, "proj-user@trieoh.com", &proj.ID)
 	projUserCtx := callerCtx(projUser)
 	puHandle := new("proj-user-lgpd")
-	_, err = f.db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err = f.db.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &projUser.ID, Handle: puHandle, Visibility: new(string(models.ProfileVisibilityPublic)),
 		Profile: json.RawMessage(`{"nick":"pu"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert project user profile", err)
 
-	terms, err := f.db.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
+	terms, err := f.db.InsertLegalDocument(ctx, db.InsertLegalDocumentParams{
 		ProjectID: &proj.ID, Kind: models.LegalTerms, Major: 1, Change: models.LegalMajor,
 		Summary: "First version.", Content: "Terms", ContentHash: "abc", EffectiveAt: time.Now(),
 	})
 	mustNoErr(t, "Publish", err)
-	_, err = f.db.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{
+	_, err = f.db.InsertLegalAcceptance(ctx, db.InsertLegalAcceptanceParams{
 		Language: models.LegalPortuguese,
 		ActorID:  projUser.ID, DocumentID: terms.ID, ContentHash: terms.ContentHash, Source: models.LegalAcceptedAtSignUp,
 	})
@@ -425,9 +425,9 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	mustNoErr(t, "project actor PostDeactivate", f.authnOps.PostDeactivate(projUserCtx, testseed.Caller(projUserCtx), nil))
 	mustErrIs(t, "project actor token after deactivate", f.tokensMgr.Verify(ctx, projToks.AccessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 
-	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ProjectID: &proj.ID, ActorID: &projUser.ID})
+	_, err = f.db.GetVisibleActorProfile(ctx, db.GetVisibleActorProfileParams{ProjectID: &proj.ID, ActorID: &projUser.ID})
 	mustErrIs(t, "GetProject while deactivated", err, errs.ErrProfileNotFound)
 
-	_, err = f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: puHandle})
+	_, err = f.db.GetProfileByHandle(ctx, db.GetProfileByHandleParams{Handle: puHandle})
 	mustErrIs(t, "GetByHandle (project user) while deactivated", err, errs.ErrProfileNotFound)
 }

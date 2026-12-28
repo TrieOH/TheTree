@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"slices"
 
-	"wspr/errs"
+	"wspr/gen/errs"
 )
 
 // The same format as IdentityX's handles (ADR-0026). Nothing in it needs

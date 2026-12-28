@@ -1,5 +1,5 @@
 # The service keys feature's operations, and the components only they use. ts
-# gen bundles them into api-spec.gen.yml.
+# gen bundles them into gen/api-spec.yml.
 paths:
   /projects/{owner}/{project}/environments/{environment}/keys:
     get:

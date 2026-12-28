@@ -18,10 +18,10 @@ import (
 	"errors"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -29,13 +29,13 @@ import (
 )
 
 type Service struct {
-	db    *sqlc.DB
+	db    *db.DB
 	authz *authz.Service
 	audit *audit.Log
 }
 
-func New(db *sqlc.DB, authz *authz.Service, log *audit.Log) *Service {
-	return &Service{db: db, authz: authz, audit: log}
+func New(queries *db.DB, authz *authz.Service, log *audit.Log) *Service {
+	return &Service{db: queries, authz: authz, audit: log}
 }
 
 // role is a role in either: an organization's counts the same in its projects.
@@ -79,7 +79,7 @@ func Remove[P place](ctx context.Context, s *Service, caller *models.Identity, p
 	if err != nil {
 		return err
 	}
-	actor, err := s.db.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: email})
+	actor, err := s.db.GetActorByEmail(ctx, db.GetActorByEmailParams{Email: email})
 	if errors.Is(err, database.ErrNotFound) {
 		// An email without an account is one of nobody here, and answers the
 		// same.
@@ -114,7 +114,7 @@ func Remove[P place](ctx context.Context, s *Service, caller *models.Identity, p
 	return s.audit.Change(ctx, s.db, &event, func(ctx context.Context) error {
 		if revokeKeys {
 			project, org := p.where()
-			n, err := s.db.RevokeApiKeysMadeBy(ctx, sqlc.RevokeApiKeysMadeByParams{CreatedBy: &actor.ID, ProjectID: project, OrganizationID: org})
+			n, err := s.db.RevokeApiKeysMadeBy(ctx, db.RevokeApiKeysMadeByParams{CreatedBy: &actor.ID, ProjectID: project, OrganizationID: org})
 			if err != nil {
 				return err
 			}
@@ -161,8 +161,8 @@ func Leave[P place](ctx context.Context, s *Service, caller *models.Identity, p 
 // for services and machines that these still work: in one project, in an
 // organization's, or in every one when both are nil. It's for whoever goes
 // without somebody removing them.
-func TellOfKeysLeft(ctx context.Context, db *sqlc.DB, actorID uuid.UUID, projectID, orgID *uuid.UUID) error {
-	_, err := db.NotifyApiKeysLeft(ctx, sqlc.NotifyApiKeysLeftParams{
+func TellOfKeysLeft(ctx context.Context, queries *db.DB, actorID uuid.UUID, projectID, orgID *uuid.UUID) error {
+	_, err := queries.NotifyApiKeysLeft(ctx, db.NotifyApiKeysLeftParams{
 		CreatedBy: actorID, ProjectID: projectID, OrganizationID: orgID,
 		Kind: models.NotificationAPIKeysLeft, Category: string(models.NotificationCategoryAlert),
 	})

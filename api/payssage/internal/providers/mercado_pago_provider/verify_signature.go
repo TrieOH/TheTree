@@ -7,9 +7,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"payssage/models"
 	"strings"
 
-	"payssage/errs"
+	"payssage/gen/errs"
 )
 
 // VerifySignature checks MercadoPago's HMAC-SHA256 x-signature header
@@ -19,15 +20,15 @@ import (
 func (p *Provider) VerifySignature(_ context.Context, r *http.Request, _ []byte) error {
 	signatureHeader := r.Header.Get("x-signature")
 	if signatureHeader == "" {
-		return &errs.MissingParamError{In: "header", Name: "x-signature"}
+		return &models.MissingParamError{In: "header", Name: "x-signature"}
 	}
 	requestID := r.Header.Get("x-request-id")
 	if requestID == "" {
-		return &errs.MissingParamError{In: "header", Name: "x-request-id"}
+		return &models.MissingParamError{In: "header", Name: "x-request-id"}
 	}
 	dataID := r.URL.Query().Get("data.id")
 	if dataID == "" {
-		return &errs.MissingParamError{In: "query", Name: "data.id"}
+		return &models.MissingParamError{In: "query", Name: "data.id"}
 	}
 
 	var signatureTimestamp, providedSignature string

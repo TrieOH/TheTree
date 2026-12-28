@@ -1,6 +1,7 @@
 package app
 
 import (
+	"Informd/gen/server"
 	"bytes"
 	"context"
 	"net/http"
@@ -9,15 +10,15 @@ import (
 	"testing"
 	"uuid"
 
+	"Informd/gen/db"
+	"Informd/gen/openapi"
+	"Informd/gen/problems"
 	"Informd/internal/authz"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/responses"
 	"Informd/internal/features/steps"
-	"Informd/internal/openapi"
-	"Informd/internal/problems"
-	"Informd/internal/sqlc"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
@@ -45,14 +46,14 @@ func newRequests(t *testing.T, owner uuid.UUID) request {
 	mux, handler := httpserver.NewRouter(httpserver.Config{
 		AppName: "informd", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
 	})
-	db := sqlc.NewDB(pool)
-	az := authz.New(db)
-	openapi.Mount(mux, newServer(
-		fields.NewHandlers(fields.New(fields.Deps{DB: db, Authz: az})),
-		forms.NewHandlers(forms.New(forms.Deps{DB: db, Authz: az})),
-		namespaces.NewHandlers(namespaces.New(namespaces.Deps{DB: db, Authz: az})),
-		responses.NewHandlers(responses.New(responses.Deps{DB: db})),
-		steps.NewHandlers(steps.New(steps.Deps{DB: db, Authz: az})),
+	queries := db.NewDB(pool)
+	az := authz.New(queries)
+	openapi.Mount(mux, server.New(
+		fields.New(fields.Deps{DB: queries, Authz: az}),
+		forms.New(forms.Deps{DB: queries, Authz: az}),
+		namespaces.New(namespaces.Deps{DB: queries, Authz: az}),
+		responses.New(responses.Deps{DB: queries}),
+		steps.New(steps.Deps{DB: queries, Authz: az}),
 	), chains)
 
 	return func(method, path, body string, status int, contains string) string {

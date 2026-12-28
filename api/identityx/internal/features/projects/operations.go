@@ -1,7 +1,8 @@
 package projects
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/domains"
@@ -11,7 +12,6 @@ import (
 	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/members"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	"encoding/json"
@@ -23,7 +23,7 @@ import (
 
 type Deps struct {
 	Keys  *keys.Manager
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Audit *audit.Log
 	// Legal says whether a project's owner has accepted the project
@@ -100,7 +100,7 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 	event := audit.Event{Action: models.AuditProjectCreated}
 	var created *models.Project
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		created, err = o.DB.CreateProject(ctx, sqlc.CreateProjectParams{
+		created, err = o.DB.CreateProject(ctx, db.CreateProjectParams{
 			OrganizationID: project.OrganizationID,
 			OwnerID:        &project.OwnerID,
 			Name:           project.Name,
@@ -138,7 +138,7 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 		if created.OrganizationID != nil {
 			return nil
 		}
-		return o.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+		return o.DB.AddProjectMember(ctx, db.AddProjectMemberParams{
 			ProjectID: created.ID,
 			ActorID:   caller.Sub.ID,
 			Role:      models.ProjectRoleOwner,
@@ -174,7 +174,7 @@ func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectI
 	if err != nil {
 		return nil, err
 	}
-	updated, err := o.DB.UpdateProject(ctx, sqlc.UpdateProjectParams{
+	updated, err := o.DB.UpdateProject(ctx, db.UpdateProjectParams{
 		ID:            in.ProjectID,
 		Name:          in.Name,
 		LogoUrl:       (*string)(in.LogoURL),

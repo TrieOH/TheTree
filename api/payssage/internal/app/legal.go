@@ -2,7 +2,7 @@ package app
 
 import (
 	"net/http"
-	"payssage/errs"
+	"payssage/gen/errs"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/httpserver"

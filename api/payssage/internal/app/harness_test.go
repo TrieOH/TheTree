@@ -16,12 +16,12 @@ import (
 	"uuid"
 
 	spec "payssage"
+	"payssage/gen/problems"
 	"payssage/internal/app/errmap"
 	"payssage/internal/config"
 	"payssage/internal/fakes/mercadopago"
 	"payssage/internal/fakes/script"
 	"payssage/internal/fakes/stripe"
-	"payssage/internal/problems"
 	"payssage/internal/seal"
 	"payssage/models"
 

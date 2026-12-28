@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"payssage/errs"
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -102,7 +102,7 @@ func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old
 		return fresh, err
 	}
 	for stored := seller; ; {
-		swapped, err := p.db.ReplaceSellerCredentials(ctx, sqlc.ReplaceSellerCredentialsParams{
+		swapped, err := p.db.ReplaceSellerCredentials(ctx, db.ReplaceSellerCredentialsParams{
 			SellerID: seller.ID, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID, OldCredentials: stored.Credentials, Credentials: sealed,
 		})
 		if err != nil || swapped == 1 {

@@ -6,13 +6,14 @@ import (
 	"reflect"
 	"testing"
 	"time"
+	"univents/gen/server"
 
+	"univents/gen/openapi"
 	"univents/internal/features/editions"
 	"univents/internal/features/events"
 	"univents/internal/features/products"
 	"univents/internal/features/programs"
 	"univents/internal/features/ticket_types"
-	"univents/internal/openapi"
 	"univents/internal/testseed"
 	"univents/models"
 )
@@ -52,11 +53,17 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 	occurrence := w.Occurrence(program, nil)
 	ctx := testseed.As(event.OwnerID)
 
-	eventsH := events.NewHandlers(events.New(events.Deps{DB: w.DB, Authz: w.Authz}))
-	editionsH := editions.NewHandlers(editions.New(editions.Deps{DB: w.DB, Authz: w.Authz}))
-	ticketsH := ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{DB: w.DB, Authz: w.Authz}))
-	productsH := products.NewHandlers(products.New(products.Deps{DB: w.DB, Authz: w.Authz}))
-	programsH := programs.NewHandlers(programs.New(programs.Deps{DB: w.DB, Authz: w.Authz}))
+	srv := server.New(
+		nil, nil, nil,
+		editions.New(editions.Deps{DB: w.DB, Authz: w.Authz}),
+		events.New(events.Deps{DB: w.DB, Authz: w.Authz}),
+		nil,
+		products.New(products.Deps{DB: w.DB, Authz: w.Authz}),
+		programs.New(programs.Deps{DB: w.DB, Authz: w.Authz}),
+		nil, nil, nil,
+		ticket_types.New(ticket_types.Deps{DB: w.DB, Authz: w.Authz}),
+		nil, nil,
+	)
 
 	for name, c := range map[string]struct {
 		patch    func(body string) (any, error)
@@ -66,7 +73,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 	}{
 		"event": {
 			patch: func(body string) (any, error) {
-				return eventsH.PatchEvent(ctx, openapi.PatchEventRequestObject{EventId: event.ID, Body: decode[openapi.PatchEventJSONRequestBody](t, body)})
+				return srv.PatchEvent(ctx, openapi.PatchEventRequestObject{EventId: event.ID, Body: decode[openapi.PatchEventJSONRequestBody](t, body)})
 			},
 			required: `"full_name":"Event","slug":"event"`,
 			optional: `"acronym":"EV","description":"About","logo_url":"https://x.test/l","banner_url":"https://x.test/b","contact_email":"a@x.test"`,
@@ -74,7 +81,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 		},
 		"edition": {
 			patch: func(body string) (any, error) {
-				return editionsH.PatchEdition(ctx, openapi.PatchEditionRequestObject{EditionId: edition.ID, Body: decode[openapi.PatchEditionJSONRequestBody](t, body)})
+				return srv.PatchEdition(ctx, openapi.PatchEditionRequestObject{EditionId: edition.ID, Body: decode[openapi.PatchEditionJSONRequestBody](t, body)})
 			},
 			required: `"name":"Edition","slug":"edition","starts_at":"2027-03-01T12:00:00Z","ends_at":"2027-03-02T12:00:00Z"`,
 			optional: `"tagline":"Go","description":"About","location_name":"Hall","location_description":"Street 1","logo_url":"https://x.test/l",
@@ -83,7 +90,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 		},
 		"ticket type": {
 			patch: func(body string) (any, error) {
-				return ticketsH.PatchTicketType(ctx, openapi.PatchTicketTypeRequestObject{TicketTypeId: ticket.ID, Body: decode[openapi.PatchTicketTypeJSONRequestBody](t, body)})
+				return srv.PatchTicketType(ctx, openapi.PatchTicketTypeRequestObject{TicketTypeId: ticket.ID, Body: decode[openapi.PatchTicketTypeJSONRequestBody](t, body)})
 			},
 			required: `"name":"Ticket","access_level":1,"price_cents":100`,
 			optional: `"description":"About","max_quantity":50`,
@@ -91,7 +98,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 		},
 		"product variant": {
 			patch: func(body string) (any, error) {
-				return productsH.PatchProductVariant(ctx, openapi.PatchProductVariantRequestObject{VariantId: variant.ID, Body: decode[openapi.PatchProductVariantJSONRequestBody](t, body)})
+				return srv.PatchProductVariant(ctx, openapi.PatchProductVariantRequestObject{VariantId: variant.ID, Body: decode[openapi.PatchProductVariantJSONRequestBody](t, body)})
 			},
 			required: `"vendor_code":"V1","name":"Variant","price":100`,
 			optional: `"description":"About","stock":0,"gallery_urls":["https://x.test/1"]`,
@@ -99,7 +106,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 		},
 		"product": {
 			patch: func(body string) (any, error) {
-				return productsH.PatchProduct(ctx, openapi.PatchProductRequestObject{ProductId: variant.ProductID, Body: decode[openapi.PatchProductJSONRequestBody](t, body)})
+				return srv.PatchProduct(ctx, openapi.PatchProductRequestObject{ProductId: variant.ProductID, Body: decode[openapi.PatchProductJSONRequestBody](t, body)})
 			},
 			required: `"vendor_code":"P1"`,
 			optional: `"requires_registration":true`,
@@ -107,7 +114,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 		},
 		"occurrence": {
 			patch: func(body string) (any, error) {
-				return programsH.PatchOccurrence(ctx, openapi.PatchOccurrenceRequestObject{OccurrenceId: occurrence.ID, Body: decode[openapi.PatchOccurrenceJSONRequestBody](t, body)})
+				return srv.PatchOccurrence(ctx, openapi.PatchOccurrenceRequestObject{OccurrenceId: occurrence.ID, Body: decode[openapi.PatchOccurrenceJSONRequestBody](t, body)})
 			},
 			required: `"starts_at":"2027-03-01T13:00:00Z","ends_at":"2027-03-01T14:00:00Z"`,
 			optional: `"max_capacity":30`,
@@ -115,7 +122,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 		},
 		"program": {
 			patch: func(body string) (any, error) {
-				return programsH.PatchProgram(ctx, openapi.PatchProgramRequestObject{ProgramId: program.ID, Body: decode[openapi.PatchProgramJSONRequestBody](t, body)})
+				return srv.PatchProgram(ctx, openapi.PatchProgramRequestObject{ProgramId: program.ID, Body: decode[openapi.PatchProgramJSONRequestBody](t, body)})
 			},
 			required: `"kind":"activity","name":"Program"`,
 			optional: `"description":"About","min_access_level":2,"staff_only":true,"banner_url":"https://x.test/b"`,
@@ -178,7 +185,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 			want  *time.Time
 		}{{`,"registration_opens_at":"2027-01-01T12:00:00Z"`, opens}, {``, opens}, {`,"registration_opens_at":null`, nil}} {
 			body := `{"name":"Edition","slug":"edition","starts_at":"2027-03-01T12:00:00Z","ends_at":"2027-03-02T12:00:00Z"` + step.field + `}`
-			_, err := editionsH.PatchEdition(ctx, openapi.PatchEditionRequestObject{EditionId: edition.ID, Body: decode[openapi.PatchEditionJSONRequestBody](t, body)})
+			_, err := srv.PatchEdition(ctx, openapi.PatchEditionRequestObject{EditionId: edition.ID, Body: decode[openapi.PatchEditionJSONRequestBody](t, body)})
 			if err != nil {
 				t.Fatal(err)
 			}

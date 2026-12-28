@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"wspr/gen/server"
 
+	"wspr/gen/db"
+	"wspr/gen/openapi"
 	"wspr/internal/authz"
 	"wspr/internal/config"
 	"wspr/internal/envwrite"
@@ -14,9 +17,7 @@ import (
 	"wspr/internal/features/keys"
 	"wspr/internal/features/projects"
 	"wspr/internal/features/secrets"
-	"wspr/internal/openapi"
 	"wspr/internal/seal"
-	"wspr/internal/sqlc"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -29,7 +30,7 @@ type chains = map[string][]func(http.Handler) http.Handler
 func Build(cfg config.Config) backend.BuildFunc {
 	return func(ctx context.Context, d *backend.Deps, r chi.Router) error {
 		vault := seal.NewVault(cfg.RootKey)
-		err := checkRootKey(ctx, sqlc.NewDB(d.DB), vault)
+		err := checkRootKey(ctx, db.NewDB(d.DB), vault)
 		if err != nil {
 			return err
 		}
@@ -39,8 +40,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 // checkRootKey stops the boot when something stored needs another root key.
 // Without it, a wrong key would only show when a service can't start.
-func checkRootKey(ctx context.Context, db *sqlc.DB, vault *seal.Vault) error {
-	others, err := db.ListOtherRootKeyIDs(ctx, vault.RootKeyID())
+func checkRootKey(ctx context.Context, queries *db.DB, vault *seal.Vault) error {
+	others, err := queries.ListOtherRootKeyIDs(ctx, vault.RootKeyID())
 	if err != nil {
 		return err
 	}
@@ -53,17 +54,17 @@ func checkRootKey(ctx context.Context, db *sqlc.DB, vault *seal.Vault) error {
 // mount serves every route on r. It takes only what it needs of the kit's
 // Deps, so tests can serve the same routes.
 func mount(r chi.Router, pool *pgxpool.Pool, vault *seal.Vault, resolve func(httpserver.Primitives) (chains, error)) error {
-	db := sqlc.NewDB(pool)
-	az := authz.New(db)
-	writer := envwrite.Writer{DB: db}
-	admins := admin.New(admin.Deps{DB: db})
-	serviceKeys := keys.New(keys.Deps{DB: db, Authz: az, Writer: writer, Vault: vault})
+	queries := db.NewDB(pool)
+	az := authz.New(queries)
+	writer := envwrite.Writer{DB: queries}
+	admins := admin.New(admin.Deps{DB: queries})
+	serviceKeys := keys.New(keys.Deps{DB: queries, Authz: az, Writer: writer, Vault: vault})
 
-	srv := newServer(
-		admin.NewHandlers(admins),
-		keys.NewHandlers(serviceKeys),
-		projects.NewHandlers(projects.New(projects.Deps{DB: db, Authz: az})),
-		secrets.NewHandlers(secrets.New(secrets.Deps{DB: db, Authz: az, Writer: writer, Vault: vault})),
+	srv := server.New(
+		admins,
+		serviceKeys,
+		projects.New(projects.Deps{DB: queries, Authz: az}),
+		secrets.New(secrets.Deps{DB: queries, Authz: az, Writer: writer, Vault: vault}),
 	)
 
 	auth, err := resolve(authenticators(admins, serviceKeys).Primitives())

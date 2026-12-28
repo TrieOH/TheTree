@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
@@ -19,7 +20,6 @@ import (
 	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 
@@ -59,7 +59,7 @@ const (
 )
 
 type Deps struct {
-	DB           *sqlc.DB
+	DB           *db.DB
 	ActionTokens *tokens.ActionTokenManager
 	Keys         *keys.Manager
 	Email        email.Sender
@@ -207,7 +207,7 @@ func (d Deps) cleanupInvitations(ctx context.Context, _ none) error {
 		return err
 	}
 	for _, inv := range expired {
-		err = d.DB.ResolveNotificationsByReference(ctx, sqlc.ResolveNotificationsByReferenceParams{
+		err = d.DB.ResolveNotificationsByReference(ctx, db.ResolveNotificationsByReferenceParams{
 			Status:      string(models.InvitationStatusExpired),
 			Kind:        inv.TargetKind.NotificationKind(),
 			ReferenceID: &inv.ID,
@@ -228,9 +228,9 @@ func (d Deps) cleanupInvitations(ctx context.Context, _ none) error {
 
 // cleanupAuditLog removes the audit entries past their retention: the only
 // thing that ever deletes one.
-func cleanupAuditLog(ctx context.Context, db *sqlc.DB, now time.Time) error {
+func cleanupAuditLog(ctx context.Context, queries *db.DB, now time.Time) error {
 	routineBefore, importantBefore := audit.Cutoffs(now)
-	n, err := db.DeleteExpiredAuditEntries(ctx, sqlc.DeleteExpiredAuditEntriesParams{
+	n, err := queries.DeleteExpiredAuditEntries(ctx, db.DeleteExpiredAuditEntriesParams{
 		RoutineBefore: routineBefore, ImportantBefore: importantBefore,
 	})
 	if err != nil {
@@ -244,13 +244,13 @@ func cleanupAuditLog(ctx context.Context, db *sqlc.DB, now time.Time) error {
 
 // cleanupLegalAcceptances applies the retention of deleted accounts'
 // acceptances: the IP and user agent go first, the record later.
-func cleanupLegalAcceptances(ctx context.Context, db *sqlc.DB, now time.Time) error {
+func cleanupLegalAcceptances(ctx context.Context, queries *db.DB, now time.Time) error {
 	clientInfoBefore, recordBefore := legal_documents.RetentionCutoffs(now)
-	deleted, err := db.DeleteExpiredLegalAcceptances(ctx, &recordBefore)
+	deleted, err := queries.DeleteExpiredLegalAcceptances(ctx, &recordBefore)
 	if err != nil {
 		return err
 	}
-	cleared, err := db.ForgetLegalAcceptanceClients(ctx, &clientInfoBefore)
+	cleared, err := queries.ForgetLegalAcceptanceClients(ctx, &clientInfoBefore)
 	if err != nil {
 		return err
 	}
@@ -263,20 +263,20 @@ func cleanupLegalAcceptances(ctx context.Context, db *sqlc.DB, now time.Time) er
 
 // cleanupModeration applies the retention of reports, lifted bans and
 // warnings. A ban in effect stays for as long as it stands.
-func cleanupModeration(ctx context.Context, db *sqlc.DB, now time.Time) error {
-	reported, err := db.DeleteOldProjectReports(ctx, reports.RetentionCutoff(now))
+func cleanupModeration(ctx context.Context, queries *db.DB, now time.Time) error {
+	reported, err := queries.DeleteOldProjectReports(ctx, reports.RetentionCutoff(now))
 	if err != nil {
 		return err
 	}
-	_, err = db.ForgetIdentitiesOfDeletedProjects(ctx)
+	_, err = queries.ForgetIdentitiesOfDeletedProjects(ctx)
 	if err != nil {
 		return err
 	}
-	bans, err := db.DeleteOldLiftedBans(ctx, moderation.RetentionCutoff(now))
+	bans, err := queries.DeleteOldLiftedBans(ctx, moderation.RetentionCutoff(now))
 	if err != nil {
 		return err
 	}
-	warnings, err := db.DeleteOldProjectWarnings(ctx, moderation.RetentionCutoff(now))
+	warnings, err := queries.DeleteOldProjectWarnings(ctx, moderation.RetentionCutoff(now))
 	if err != nil {
 		return err
 	}

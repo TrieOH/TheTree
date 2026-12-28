@@ -7,9 +7,9 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/features/notifications"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 )
@@ -20,9 +20,9 @@ func actorCtx(a *models.Actor) context.Context {
 	})
 }
 
-func mustCreateNotification(t *testing.T, db *sqlc.DB, n sqlc.CreateNotificationParams) *models.Notification {
+func mustCreateNotification(t *testing.T, queries *db.DB, n db.CreateNotificationParams) *models.Notification {
 	t.Helper()
-	created, err := db.CreateNotification(context.Background(), n)
+	created, err := queries.CreateNotification(context.Background(), n)
 	if err != nil {
 		t.Fatalf("create notification: %v", err)
 	}
@@ -35,26 +35,26 @@ func TestNotificationsCRUDAndFiltersRealDB(t *testing.T) {
 	ops := notifications.New(notifications.Deps{DB: w.DB})
 
 	emailA, emailB := new("notif-a@trieoh.com"), new("notif-b@trieoh.com")
-	actorA, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: emailA, Type: models.HumanActorType})
+	actorA, err := w.DB.RegisterActor(ctx, db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: emailA, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register actorA: %v", err)
 	}
-	actorB, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: emailB, Type: models.HumanActorType})
+	actorB, err := w.DB.RegisterActor(ctx, db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: emailB, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register actorB: %v", err)
 	}
 	ctxA, ctxB := actorCtx(actorA), actorCtx(actorB)
 
-	n1 := mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
+	n1 := mustCreateNotification(t, w.DB, db.CreateNotificationParams{
 		ActorID: actorA.ID, Kind: "org_invitation", Category: models.NotificationCategoryAction, Payload: json.RawMessage(`{"status":"pending"}`),
 	})
-	n2 := mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
+	n2 := mustCreateNotification(t, w.DB, db.CreateNotificationParams{
 		ActorID: actorA.ID, Kind: "invitation_accepted", Category: models.NotificationCategoryInfo, Payload: json.RawMessage(`{"ok":true}`),
 	})
-	_ = mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
+	_ = mustCreateNotification(t, w.DB, db.CreateNotificationParams{
 		ActorID: actorA.ID, Kind: "org_invitation", Category: models.NotificationCategoryAction, Payload: json.RawMessage(`{"status":"pending"}`),
 	})
-	_ = mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
+	_ = mustCreateNotification(t, w.DB, db.CreateNotificationParams{
 		ActorID: actorB.ID, Kind: "org_invitation", Category: models.NotificationCategoryAction, Payload: json.RawMessage(`{"status":"pending"}`),
 	})
 

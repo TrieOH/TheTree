@@ -9,7 +9,8 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/audit_log"
@@ -18,7 +19,6 @@ import (
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -71,7 +71,7 @@ func must(t *testing.T, label string, err error) {
 }
 
 func (f *fixture) user(name string, projectID *uuid.UUID) *models.Actor {
-	return f.Actor(name+"@example.com", func(in *sqlc.RegisterActorParams) { in.ProjectID = projectID })
+	return f.Actor(name+"@example.com", func(in *db.RegisterActorParams) { in.ProjectID = projectID })
 }
 
 func (f *fixture) org(t *testing.T, owner *models.Actor, slug string) *models.Organization {

@@ -1,9 +1,9 @@
 package forms
 
 import (
-	"Informd/errs"
+	"Informd/gen/db"
+	"Informd/gen/errs"
 	"Informd/internal/authz"
-	"Informd/internal/sqlc"
 	"Informd/models"
 	"context"
 	"time"
@@ -15,7 +15,7 @@ import (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -45,7 +45,7 @@ func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, pa
 		return err
 	}
 
-	member, err := o.DB.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
+	member, err := o.DB.GetFormMember(ctx, db.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
 	if err != nil {
 		return err
 	}
@@ -53,7 +53,7 @@ func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, pa
 		return errs.ErrAlreadyFormMember
 	}
 
-	return o.DB.AddFormMember(ctx, sqlc.AddFormMemberParams{
+	return o.DB.AddFormMember(ctx, db.AddFormMemberParams{
 		UserID:  payload.UserID,
 		FormID:  payload.FormID,
 		Role:    payload.Role,
@@ -110,7 +110,7 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 	}
 
 	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Form, error) {
-		created, err := o.DB.CreateForm(ctx, sqlc.CreateFormParams{
+		created, err := o.DB.CreateForm(ctx, db.CreateFormParams{
 			NamespaceID: form.NamespaceID,
 			CreatedBy:   form.CreatedBy,
 			OwnerID:     form.OwnerID,
@@ -121,7 +121,7 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 			return nil, err
 		}
 
-		return created, o.DB.AddFormMember(ctx, sqlc.AddFormMemberParams{
+		return created, o.DB.AddFormMember(ctx, db.AddFormMemberParams{
 			UserID:  caller.Sub.ID,
 			FormID:  created.ID,
 			Role:    models.FormMemberRoleOwner,
@@ -157,7 +157,7 @@ func (o *Operations) createNamespaceForm(ctx context.Context, title string, name
 		return nil, err
 	}
 
-	return o.DB.CreateForm(ctx, sqlc.CreateFormParams{
+	return o.DB.CreateForm(ctx, db.CreateFormParams{
 		NamespaceID: form.NamespaceID,
 		CreatedBy:   form.CreatedBy,
 		OwnerID:     form.OwnerID,
@@ -415,7 +415,7 @@ func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity,
 		return err
 	}
 
-	member, err := o.DB.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
+	member, err := o.DB.GetFormMember(ctx, db.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
 	if err != nil {
 		return err
 	}
@@ -430,5 +430,5 @@ func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity,
 		}
 	}
 
-	return o.DB.RemoveFormMember(ctx, sqlc.RemoveFormMemberParams{UserID: payload.UserID, FormID: payload.FormID})
+	return o.DB.RemoveFormMember(ctx, db.RemoveFormMemberParams{UserID: payload.UserID, FormID: payload.FormID})
 }

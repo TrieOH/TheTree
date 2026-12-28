@@ -7,15 +7,15 @@ import (
 	"encoding/json"
 	"time"
 
+	"payssage/gen/db"
 	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/sqlc"
 )
 
 // keepFor is how long sandbox data stays after it was last used.
 const keepFor = 90 * 24 * time.Hour
 
 type Store struct {
-	DB *sqlc.DB
+	DB *db.DB
 }
 
 var _ mercadopago.Store = (*Store)(nil)
@@ -39,7 +39,7 @@ func (s *Store) Update(ctx context.Context, seller int64, fn func(*mercadopago.A
 		if err != nil {
 			return err
 		}
-		return s.DB.SaveSandboxAccount(ctx, sqlc.SaveSandboxAccountParams{Seller: seller, Data: data})
+		return s.DB.SaveSandboxAccount(ctx, db.SaveSandboxAccountParams{Seller: seller, Data: data})
 	})
 }
 

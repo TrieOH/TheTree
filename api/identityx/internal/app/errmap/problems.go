@@ -4,10 +4,10 @@
 package errmap
 
 import (
+	"IdentityX/models"
 	"errors"
 
-	"IdentityX/errs"
-	"IdentityX/internal/problems"
+	"IdentityX/gen/problems"
 
 	fp "github.com/MintzyG/problematic"
 )
@@ -23,9 +23,9 @@ import (
 // the chain's.
 func Problem(err error) *fp.Problem {
 	var (
-		notConfigured *errs.ProviderNotConfiguredError
-		render        *errs.TemplateRenderError
-		violation     *errs.ProfileSchemaViolationError
+		notConfigured *models.ProviderNotConfiguredError
+		render        *models.TemplateRenderError
+		violation     *models.ProfileSchemaViolationError
 	)
 	switch {
 	case errors.As(err, &notConfigured):

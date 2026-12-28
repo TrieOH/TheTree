@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/apps"
 	"payssage/internal/seal"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 
@@ -30,7 +30,7 @@ type Provider struct {
 	Settings
 
 	app        models.ProviderApp
-	db         *sqlc.DB
+	db         *db.DB
 	httpClient *resty.Client
 	vault      *seal.Vault
 }
@@ -38,14 +38,14 @@ type Provider struct {
 func NewProvider(
 	settings Settings,
 	app models.ProviderApp,
-	db *sqlc.DB,
+	queries *db.DB,
 	httpClient *resty.Client,
 	vault *seal.Vault,
 ) *Provider {
 	return &Provider{
 		Settings:   settings,
 		app:        app,
-		db:         db,
+		db:         queries,
 		httpClient: httpClient,
 		vault:      vault,
 	}
@@ -98,5 +98,5 @@ func (p *Provider) Disconnect(ctx context.Context, seller *models.Seller) error 
 
 // seller is the one a payment goes to, as this app sees them.
 func (p *Provider) seller(ctx context.Context, id uuid.UUID) (*models.Seller, error) {
-	return p.db.GetSeller(ctx, sqlc.GetSellerParams{ID: id, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID})
+	return p.db.GetSeller(ctx, db.GetSellerParams{ID: id, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID})
 }

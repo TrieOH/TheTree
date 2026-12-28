@@ -3,18 +3,18 @@ package collectors
 import (
 	"context"
 	"encoding/json"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/seal"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Apps  *apps.Apps
 	Vault *seal.Vault
@@ -54,7 +54,7 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 		if err != nil {
 			return err
 		}
-		saved, err = o.DB.CreateCollector(ctx, sqlc.CreateCollectorParams{
+		saved, err = o.DB.CreateCollector(ctx, db.CreateCollectorParams{
 			WalletID: collector.WalletID, Provider: collector.Provider, Name: collector.Name, ClientID: collector.ClientID,
 			Secrets: collector.Secrets, PublicKey: collector.PublicKey,
 			SandboxClientID: collector.SandboxClientID, SandboxPublicKey: collector.SandboxPublicKey, SandboxSecrets: collector.SandboxSecrets,
@@ -159,7 +159,7 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 	}
 	var saved *models.Collector
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		saved, err = o.DB.UpdateCollector(ctx, sqlc.UpdateCollectorParams{
+		saved, err = o.DB.UpdateCollector(ctx, db.UpdateCollectorParams{
 			ID: collector.ID, Name: collector.Name, Secrets: collector.Secrets, PublicKey: collector.PublicKey,
 			SandboxClientID: collector.SandboxClientID, SandboxPublicKey: collector.SandboxPublicKey, SandboxSecrets: collector.SandboxSecrets,
 		})
@@ -182,7 +182,7 @@ func (o *Operations) PreviewCollector(ctx context.Context, collectorID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	sellers, err := o.DB.ListSellersByWallet(ctx, sqlc.ListSellersByWalletParams{WalletID: collector.WalletID, CollectorID: &collector.ID})
+	sellers, err := o.DB.ListSellersByWallet(ctx, db.ListSellersByWalletParams{WalletID: collector.WalletID, CollectorID: &collector.ID})
 	if err != nil {
 		return nil, err
 	}

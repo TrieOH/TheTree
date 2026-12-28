@@ -2,14 +2,14 @@ package webhook_events
 
 import (
 	"context"
+	"payssage/gen/db"
 	"payssage/internal/authz"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -37,6 +37,6 @@ func (o *Operations) ListWebhookEvents(ctx context.Context, walletID uuid.UUID, 
 	}
 
 	return models.NewPage(limit, func(e *models.WebhookEvent) uuid.UUID { return e.ID }, func(limit int) ([]models.WebhookEvent, error) {
-		return o.DB.ListWebhookEventsByWallet(ctx, sqlc.ListWebhookEventsByWalletParams{WalletID: walletID, EventType: eventType, Cursor: cursor, MaxRows: limit})
+		return o.DB.ListWebhookEventsByWallet(ctx, db.ListWebhookEventsByWalletParams{WalletID: walletID, EventType: eventType, Cursor: cursor, MaxRows: limit})
 	})
 }

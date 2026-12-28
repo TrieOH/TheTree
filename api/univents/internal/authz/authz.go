@@ -4,7 +4,7 @@ import (
 	"context"
 	"uuid"
 
-	"univents/internal/sqlc"
+	"univents/gen/db"
 	"univents/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -13,10 +13,10 @@ import (
 )
 
 type Service struct {
-	db *sqlc.DB
+	db *db.DB
 }
 
-func New(db *sqlc.DB) *Service { return &Service{db: db} }
+func New(queries *db.DB) *Service { return &Service{db: queries} }
 
 // Event resolves the caller from the identity the auth middleware wrote and
 // checks they hold at least minRole on the event.
@@ -41,7 +41,7 @@ func (s *Service) Edition(ctx context.Context, editionID uuid.UUID, minRole liba
 // EventFor checks a given actor instead of the caller: an attendee being
 // admitted to a staff-only program.
 func (s *Service) EventFor(ctx context.Context, actorID, eventID uuid.UUID, minRole libauthz.Role) error {
-	member, err := s.db.GetEventMember(ctx, sqlc.GetEventMemberParams{EventID: eventID, UserID: actorID})
+	member, err := s.db.GetEventMember(ctx, db.GetEventMemberParams{EventID: eventID, UserID: actorID})
 	if err != nil {
 		return err
 	}

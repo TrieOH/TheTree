@@ -1,25 +1,24 @@
 # Features
 
 - **Order:** 5
-- **Summary:** A feature is one folder: its spec, operations and handlers. How it gets its dependencies, shares data and runs transactions.
+- **Summary:** A feature is one folder: its spec and operations. How it gets its dependencies, shares data and runs transactions.
 
-A backend's code is split by feature, not by layer. Everything about Informd's steps is in `internal/features/steps`, in one Go package (ADR-0015, ADR-0051):
+A backend's code is split by feature, not by layer. Everything about Informd's steps is in `internal/features/steps`, in one Go package (ADR-0015, ADR-0054):
 
 ```
 internal/features/steps/
   spec.yml        the routes this feature serves, and its own schemas and problems
-  handlers.gen.go Handlers, NewHandlers: HTTP in and out, written by gluegen
   operations.go   Deps, Operations, New, and every operation
 ```
 
-Its SQL is in `db/queries/steps.sql`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
+Its SQL is in `db/queries/steps.sql`, and its handlers are generated into `gen/server`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
 
 ## Operations take a Deps struct
 
 ```go
 // api/informd/internal/features/steps/operations.go
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -35,15 +34,17 @@ When an operation needs state it works out for itself, like a retry budget or a 
 ## Handlers only translate
 
 ```go
-// api/informd/internal/features/steps/handlers.gen.go
-type Handlers struct {
-	ops *Operations
+// api/informd/gen/server/handlers_steps.gen.go
+func (h *stepsHandlers) ListSteps(ctx context.Context, req openapi.ListStepsRequestObject) (openapi.ListStepsResponseObject, error) {
+	res, err := h.ops.ListSteps(ctx, req.FormId)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ListSteps200JSONResponse{Items: res}, nil
 }
-
-func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 ```
 
-A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `handlers.gen.go`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`. If you find a rule in a handler, it belongs in the operation.
+A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `gen/server`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`, as a method of a `Handlers` type with a `NewHandlers(ops *Operations)`. The generated server picks it up. If you find a rule in a handler, it belongs in the operation.
 
 An operation has the name of its `operationId`, and there's one for each: the handler for `createStep` calls `CreateStep`. An operation that needs to know who is calling takes a `caller`, and the generated handler passes it the identity the auth step stored:
 
@@ -54,7 +55,7 @@ func (o *Operations) ListMyPurchases(ctx context.Context, caller *idx.Identity) 
 
 ## Queries are called directly
 
-There is no layer between an operation and its queries. `just gen` turns `db/queries/steps.sql` into methods of `sqlc.DB`, and the operation calls them:
+There is no layer between an operation and its queries. `just gen` turns `db/queries/steps.sql` into methods of `db.DB`, and the operation calls them:
 
 ```go
 // api/informd/internal/features/steps/operations.go
@@ -92,12 +93,12 @@ An operation that has to write several things together runs them in `InTx`, a me
 ```go
 // api/informd/internal/features/namespaces/operations.go
 return o.DB.InTx(ctx, func(ctx context.Context) (*models.Namespace, error) {
-	created, err := o.DB.CreateNamespace(ctx, sqlc.CreateNamespaceParams{ /* ... */ })
+	created, err := o.DB.CreateNamespace(ctx, db.CreateNamespaceParams{ /* ... */ })
 	if err != nil {
 		return nil, err
 	}
 
-	return created, o.DB.AddNamespaceMember(ctx, sqlc.AddNamespaceMemberParams{ /* ... */ })
+	return created, o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{ /* ... */ })
 })
 ```
 
@@ -111,7 +112,7 @@ A change that goes in the audit log uses `Audit.Change` instead. It opens the tr
 // api/payssage/internal/features/sellers/operations.go
 event := audit.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit.Fields{"paused": paused}}
 return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-	return o.DB.PauseSeller(ctx, sqlc.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
+	return o.DB.PauseSeller(ctx, db.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
 })
 ```
 

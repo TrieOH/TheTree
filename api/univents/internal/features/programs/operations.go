@@ -2,10 +2,10 @@ package programs
 
 import (
 	"context"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/authz"
 	"univents/internal/notify"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -13,7 +13,7 @@ import (
 )
 
 type Deps struct {
-	DB      *sqlc.DB
+	DB      *db.DB
 	Authz   *authz.Service
 	Changes notify.Publisher
 }
@@ -37,7 +37,7 @@ func (o *Operations) CreateProgram(ctx context.Context, payload models.CreatePro
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateProgram(ctx, sqlc.CreateProgramParams{
+	return o.DB.CreateProgram(ctx, db.CreateProgramParams{
 		EditionID:      payload.EditionID,
 		Kind:           payload.Kind,
 		Name:           payload.Name,
@@ -64,7 +64,7 @@ func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgr
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.PatchProgram(ctx, sqlc.PatchProgramParams{
+	return o.DB.PatchProgram(ctx, db.PatchProgramParams{
 		ID:   payload.ProgramID,
 		Kind: (*string)(payload.Kind), Name: payload.Name, StaffOnly: payload.StaffOnly,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
@@ -100,7 +100,7 @@ func (o *Operations) CreateProgramOccurrence(ctx context.Context, payload models
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateProgramOccurrence(ctx, sqlc.CreateProgramOccurrenceParams{
+	return o.DB.CreateProgramOccurrence(ctx, db.CreateProgramOccurrenceParams{
 		ProgramID:   payload.ProgramID,
 		EditionID:   program.EditionID,
 		StartsAt:    payload.StartsAt,
@@ -124,7 +124,7 @@ func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchPr
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.PatchProgramOccurrence(ctx, sqlc.PatchProgramOccurrenceParams{
+	return o.DB.PatchProgramOccurrence(ctx, db.PatchProgramOccurrenceParams{
 		ID:       payload.OccurrenceID,
 		StartsAt: payload.StartsAt, EndsAt: payload.EndsAt,
 		SetMaxCapacity: payload.MaxCapacity.Set, MaxCapacity: payload.MaxCapacity.Value,
@@ -158,7 +158,7 @@ func (o *Operations) CheckInOccurrence(ctx context.Context, occurrenceID, attend
 		return nil, errs.ErrCheckInNotCheckpoint
 	}
 
-	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &attendeeID})
+	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, db.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &attendeeID})
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (o *Operations) CheckInOccurrence(ctx context.Context, occurrenceID, attend
 		return nil, err
 	}
 
-	return o.DB.UpsertParticipationAttended(ctx, sqlc.UpsertParticipationAttendedParams{
+	return o.DB.UpsertParticipationAttended(ctx, db.UpsertParticipationAttendedParams{
 		EditionID:      occ.EditionID,
 		OccurrenceID:   occurrenceID,
 		RegistrationID: reg.ID,
@@ -203,7 +203,7 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 			return nil, err
 		}
 
-		registered, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
+		registered, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, db.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
 			OccurrenceID:   occurrenceID,
 			RegistrationID: reg.ID,
 		})
@@ -222,7 +222,7 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 			return nil, errs.ErrOccurrenceFull
 		}
 
-		return o.DB.CreateProgramParticipation(ctx, sqlc.CreateProgramParticipationParams{
+		return o.DB.CreateProgramParticipation(ctx, db.CreateProgramParticipationParams{
 			EditionID:      occ.EditionID,
 			OccurrenceID:   occurrenceID,
 			RegistrationID: reg.ID,
@@ -240,7 +240,7 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 // checkEligible is the ticket that lets a user into an activity's occurrence,
 // and the activity.
 func (o *Operations) checkEligible(ctx context.Context, occ *models.ProgramOccurrence, userID uuid.UUID) (*models.Registration, *models.Program, error) {
-	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &userID})
+	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, db.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &userID})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -295,14 +295,14 @@ func (o *Operations) DeregisterOccurrence(ctx context.Context, caller *idx.Ident
 		return nil, err
 	}
 
-	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &caller.Sub.ID})
+	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, db.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &caller.Sub.ID})
 	if err != nil {
 		return nil, err
 	}
 	if reg == nil {
 		return nil, errs.ErrNotRegistered
 	}
-	part, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
+	part, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, db.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
 		OccurrenceID:   occurrenceID,
 		RegistrationID: reg.ID,
 	})
@@ -313,7 +313,7 @@ func (o *Operations) DeregisterOccurrence(ctx context.Context, caller *idx.Ident
 		return nil, errs.ErrNotRegistered
 	}
 
-	updated, err := o.DB.UpdateProgramParticipationStatusIfRegistered(ctx, sqlc.UpdateProgramParticipationStatusIfRegisteredParams{
+	updated, err := o.DB.UpdateProgramParticipationStatusIfRegistered(ctx, db.UpdateProgramParticipationStatusIfRegisteredParams{
 		ID: part.ID, Status: models.ProgramParticipationStatusCancelled,
 	})
 	if err != nil {
@@ -340,7 +340,7 @@ func (o *Operations) MarkParticipationAttended(ctx context.Context, participatio
 		return nil, err
 	}
 
-	updated, err := o.DB.UpdateProgramParticipationStatusIfNotCancelled(ctx, sqlc.UpdateProgramParticipationStatusIfNotCancelledParams{
+	updated, err := o.DB.UpdateProgramParticipationStatusIfNotCancelled(ctx, db.UpdateProgramParticipationStatusIfNotCancelledParams{
 		ID: participationID, Status: models.ProgramParticipationStatusAttended,
 	})
 	if err != nil {
@@ -360,14 +360,14 @@ func (o *Operations) ListMyParticipations(ctx context.Context, caller *idx.Ident
 		return nil, err
 	}
 
-	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: editionID, AttendeeUserID: &caller.Sub.ID})
+	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, db.GetActiveByEditionAndAttendeeParams{EditionID: editionID, AttendeeUserID: &caller.Sub.ID})
 	if err != nil {
 		return nil, err
 	}
 	if reg == nil {
 		return nil, nil
 	}
-	return o.DB.ListActiveProgramParticipationsByEditionAndRegistration(ctx, sqlc.ListActiveProgramParticipationsByEditionAndRegistrationParams{
+	return o.DB.ListActiveProgramParticipationsByEditionAndRegistration(ctx, db.ListActiveProgramParticipationsByEditionAndRegistrationParams{
 		EditionID:      editionID,
 		RegistrationID: reg.ID,
 	})

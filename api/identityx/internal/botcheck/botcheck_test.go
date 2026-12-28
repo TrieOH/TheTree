@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 )
 
 func TestCheck(t *testing.T) {

@@ -1,7 +1,7 @@
 # The reports feature's operations, and the components and problems only they
 # use: what the public reports about a project (ADR-0033). api-spec.yml
 # imports the paths; tools/problemgen bundles everything into
-# api-spec.gen.yml.
+# gen/api-spec.yml.
 paths:
   /reports:
     post:

@@ -2,8 +2,8 @@ package intents
 
 import (
 	"context"
+	"payssage/gen/db"
 	"payssage/internal/events"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 )
@@ -24,7 +24,7 @@ func (o *Operations) recordDispute(ctx context.Context, intent *models.Intent, o
 	}
 	theirs := *intent.ProviderDispute
 	theirs.IntentID = intent.ID
-	dispute, err := o.DB.SaveDispute(ctx, sqlc.SaveDisputeParams{
+	dispute, err := o.DB.SaveDispute(ctx, db.SaveDisputeParams{
 		IntentID: theirs.IntentID, ProviderDisputeID: theirs.ProviderDisputeID, AmountCents: theirs.AmountCents,
 		Status: theirs.Status, Reason: theirs.Reason, RespondBy: theirs.RespondBy,
 	})

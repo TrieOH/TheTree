@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"uuid"
 
+	"payssage/gen/db"
 	"payssage/internal/notify"
-	"payssage/internal/sqlc"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -44,7 +44,7 @@ func (d Deps) Fail(ctx context.Context, args FailWebhookDeliveryArgs) error {
 		slog.String("delivery_id", delivery.ID.String()),
 		slog.Int("attempts", delivery.Attempts),
 	)
-	_, err = d.DB.UpdateWebhookDelivery(ctx, sqlc.UpdateWebhookDeliveryParams{
+	_, err = d.DB.UpdateWebhookDelivery(ctx, db.UpdateWebhookDeliveryParams{
 		ID:              delivery.ID,
 		Status:          models.WebhookDeliveryStatusFailed,
 		Attempts:        delivery.Attempts,

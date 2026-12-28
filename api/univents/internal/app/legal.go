@@ -2,7 +2,7 @@ package app
 
 import (
 	"net/http"
-	"univents/errs"
+	"univents/gen/errs"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/httpserver"

@@ -8,11 +8,10 @@ import (
 
 	"github.com/TrieOH/ts/kit/values"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -57,7 +56,7 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
-	err = w.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+	err = w.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 		ActorID:        member.ID,
 		OrganizationID: created.ID,
 		Role:           models.OrganizationRoleMember,
@@ -71,9 +70,9 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	}
 }
 
-func seedActor(t *testing.T, db *sqlc.DB, email string) *models.Actor {
+func seedActor(t *testing.T, queries *db.DB, email string) *models.Actor {
 	t.Helper()
-	a, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
+	a, err := queries.RegisterActor(context.Background(), db.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register %s: %v", email, err)
 	}
@@ -139,7 +138,7 @@ func (f *orgCRUDFixture) testUpsertProfile(t *testing.T) {
 	_, err := f.ops.UpsertOrganizationProfile(f.ownerCtx, models.UpsertOrganizationProfileInput{
 		OrganizationID: f.org.ID, Profile: json.RawMessage(`{"unknown_field": true}`),
 	})
-	if _, ok := errors.AsType[*errs.ProfileSchemaViolationError](err); !ok {
+	if _, ok := errors.AsType[*models.ProfileSchemaViolationError](err); !ok {
 		t.Fatalf("expected ProfileSchemaViolationError, got %v", err)
 	}
 

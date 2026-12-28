@@ -3,11 +3,11 @@ package certifications
 import (
 	"context"
 	"encoding/json"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
 	"univents/internal/jobs"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -18,7 +18,7 @@ import (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Jobs  libjobs.Enqueuer
 	Authz *authz.Service
 }
@@ -36,7 +36,7 @@ func (o *Operations) CreateCertificationTemplate(ctx context.Context, payload mo
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateCertificationTemplate(ctx, sqlc.CreateCertificationTemplateParams{
+	return o.DB.CreateCertificationTemplate(ctx, db.CreateCertificationTemplateParams{
 		EditionID:   payload.EditionID,
 		Kind:        payload.Kind,
 		Name:        payload.Name,
@@ -58,7 +58,7 @@ func (o *Operations) UpdateCertificationTemplate(ctx context.Context, payload mo
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.UpdateCertificationTemplate(ctx, sqlc.UpdateCertificationTemplateParams{
+	return o.DB.UpdateCertificationTemplate(ctx, db.UpdateCertificationTemplateParams{
 		ID:          payload.TemplateID,
 		Kind:        payload.Kind,
 		Name:        payload.Name,
@@ -142,7 +142,7 @@ func (o *Operations) InvalidateCertification(ctx context.Context, certID uuid.UU
 		return err
 	}
 
-	return o.DB.InvalidateCertification(ctx, sqlc.InvalidateCertificationParams{ID: certID, InvalidReason: reason})
+	return o.DB.InvalidateCertification(ctx, db.InvalidateCertificationParams{ID: certID, InvalidReason: reason})
 }
 
 func (o *Operations) LinkCertificationTemplate(ctx context.Context, templateID, programID uuid.UUID) error {
@@ -156,7 +156,7 @@ func (o *Operations) LinkCertificationTemplate(ctx context.Context, templateID, 
 		return err
 	}
 
-	return o.DB.CreateCertificationTemplateProgram(ctx, sqlc.CreateCertificationTemplateProgramParams{TemplateID: templateID, ProgramID: programID})
+	return o.DB.CreateCertificationTemplateProgram(ctx, db.CreateCertificationTemplateProgramParams{TemplateID: templateID, ProgramID: programID})
 }
 
 func (o *Operations) ListCertificationTemplateLinks(ctx context.Context, templateID uuid.UUID) ([]models.CertificationTemplateProgram, error) {
@@ -206,7 +206,7 @@ func (o *Operations) UnlinkCertificationTemplate(ctx context.Context, templateID
 		return err
 	}
 
-	return o.DB.DeleteCertificationTemplatePrograms(ctx, sqlc.DeleteCertificationTemplateProgramsParams{TemplateID: templateID, ProgramID: programID})
+	return o.DB.DeleteCertificationTemplatePrograms(ctx, db.DeleteCertificationTemplateProgramsParams{TemplateID: templateID, ProgramID: programID})
 }
 
 func (o *Operations) ListMyCertifications(ctx context.Context, caller *idx.Identity) ([]models.Certification, error) {

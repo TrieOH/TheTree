@@ -1,7 +1,7 @@
 package profiles
 
 import (
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/models"
 	"context"
 	_ "embed"
@@ -13,8 +13,8 @@ import (
 var embeddedPlatformProfileSchema json.RawMessage
 
 // PlatformSchema is the platform actor profile schema, as startup writes it.
-func PlatformSchema() sqlc.UpsertProfileSchemaParams {
-	return sqlc.UpsertProfileSchemaParams{Scope: models.ProfileSchemaScopeActor, Schema: embeddedPlatformProfileSchema, Active: true}
+func PlatformSchema() db.UpsertProfileSchemaParams {
+	return db.UpsertProfileSchemaParams{Scope: models.ProfileSchemaScopeActor, Schema: embeddedPlatformProfileSchema, Active: true}
 }
 
 // MigratePlatformProfiles brings the platform actor profiles behind the active

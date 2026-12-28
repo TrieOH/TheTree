@@ -4,18 +4,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
 	"payssage/internal/netguard"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 )
 
 type Deps struct {
-	DB      *sqlc.DB
+	DB      *db.DB
 	Authz   *authz.Service
 	Trusted netguard.Trusted
 	Events  *events.Emitter
@@ -76,11 +76,11 @@ func (o *Operations) save(ctx context.Context, action models.AuditAction, endpoi
 func (o *Operations) write(ctx context.Context, e models.WebhookEndpoint) (*models.WebhookEndpoint, error) {
 	types := append([]string{}, e.EventTypes...) // never null
 	if e.ID == uuid.Nil() {
-		return o.DB.CreateWebhookEndpoint(ctx, sqlc.CreateWebhookEndpointParams{
+		return o.DB.CreateWebhookEndpoint(ctx, db.CreateWebhookEndpointParams{
 			WalletID: e.WalletID, Name: e.Name, Url: e.URL, Secret: e.Secret, EventTypes: types,
 		})
 	}
-	return o.DB.UpdateWebhookEndpoint(ctx, sqlc.UpdateWebhookEndpointParams{
+	return o.DB.UpdateWebhookEndpoint(ctx, db.UpdateWebhookEndpointParams{
 		ID: e.ID, Name: e.Name, Url: e.URL, Secret: e.Secret, Paused: e.Paused, EventTypes: types,
 	})
 }

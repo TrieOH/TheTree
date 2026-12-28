@@ -10,12 +10,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"wspr/errs"
+	"wspr/gen/db"
+	"wspr/gen/errs"
+	"wspr/gen/problems"
 	"wspr/internal/config"
 	"wspr/internal/features/admin"
 	"wspr/internal/names"
-	"wspr/internal/problems"
-	"wspr/internal/sqlc"
 
 	libconfig "github.com/TrieOH/ts/kit/config"
 	"github.com/TrieOH/ts/kit/database"
@@ -39,8 +39,8 @@ func runAdmin(ctx context.Context, args []string) error {
 		return err
 	}
 	defer database.CloseDB(pool)
-	db := sqlc.NewDB(pool)
-	ops := admin.New(admin.Deps{DB: db})
+	queries := db.NewDB(pool)
+	ops := admin.New(admin.Deps{DB: queries})
 
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"
 	in := prompter{
@@ -64,7 +64,7 @@ func runAdmin(ctx context.Context, args []string) error {
 	}
 
 	// Refuse before prompting when an admin already exists.
-	_, err = db.GetAdmin(ctx)
+	_, err = queries.GetAdmin(ctx)
 	if err == nil {
 		return errs.ErrAdminExists
 	}

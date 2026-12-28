@@ -1,10 +1,10 @@
 package legal_documents
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/clientinfo"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	"slices"
@@ -78,7 +78,7 @@ func (o *Operations) unaccepted(ctx context.Context, projectID *uuid.UUID, actor
 			continue
 		}
 		if actor != nil {
-			done, err := o.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: actor.ID, Kind: string(kind), ProjectID: projectID, Major: current.Version.Major})
+			done, err := o.DB.HasAcceptedLegalMajor(ctx, db.HasAcceptedLegalMajorParams{ActorID: actor.ID, Kind: string(kind), ProjectID: projectID, Major: current.Version.Major})
 			if err != nil {
 				return nil, err
 			}
@@ -111,7 +111,7 @@ func (o *Operations) acceptable(ctx context.Context, kind models.LegalDocumentKi
 	if err != nil {
 		return nil, err
 	}
-	current, err := o.DB.GetCurrentLegalDocument(ctx, sqlc.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID})
+	current, err := o.DB.GetCurrentLegalDocument(ctx, db.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID})
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func (o *Operations) RecordAcceptances(ctx context.Context, actor *models.Actor,
 	}
 	recorded := make([]models.ReadLegalDocument, 0, len(docs))
 	for _, doc := range docs {
-		n, err := o.DB.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{
+		n, err := o.DB.InsertLegalAcceptance(ctx, db.InsertLegalAcceptanceParams{
 			ActorID:     actor.ID,
 			DocumentID:  doc.ID,
 			Language:    doc.Read.Language,
@@ -211,7 +211,7 @@ func (o *Operations) accept(ctx context.Context, caller *models.Identity, kind m
 	if kind == models.LegalProjectAgreement {
 		o.Verification.RefreshOwned(ctx, actor.ID)
 	}
-	return o.DB.GetLegalAcceptance(ctx, sqlc.GetLegalAcceptanceParams{ActorID: actor.ID, DocumentID: doc.ID})
+	return o.DB.GetLegalAcceptance(ctx, db.GetLegalAcceptanceParams{ActorID: actor.ID, DocumentID: doc.ID})
 }
 
 func sameScope(a, b *uuid.UUID) bool {
@@ -232,7 +232,7 @@ func (o *Operations) ListPlatformLegalAcceptances(ctx context.Context, kind mode
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListLegalAcceptances(ctx, sqlc.ListLegalAcceptancesParams{Kind: kind})
+	return o.DB.ListLegalAcceptances(ctx, db.ListLegalAcceptancesParams{Kind: kind})
 }
 
 // ListProjectLegalAcceptances lists who accepted the project's document, for
@@ -246,5 +246,5 @@ func (o *Operations) ListProjectLegalAcceptances(ctx context.Context, projectID 
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListLegalAcceptances(ctx, sqlc.ListLegalAcceptancesParams{Kind: kind, ProjectID: &projectID})
+	return o.DB.ListLegalAcceptances(ctx, db.ListLegalAcceptancesParams{Kind: kind, ProjectID: &projectID})
 }

@@ -10,9 +10,9 @@ import (
 	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 
+	"univents/gen/db"
 	"univents/internal/jobs"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/internal/testseed"
 	"univents/models"
 )
@@ -124,7 +124,7 @@ func TestExpire_DoubleRunIsIdempotent(t *testing.T) {
 
 // seedGift gives a confirmed ticket to an address without an account.
 func seedGift(w *testseed.World) (*models.Event, *models.Registration) {
-	event := w.Event(func(in *sqlc.CreateEventParams) { in.FullName = "Gift Email Test Event" })
+	event := w.Event(func(in *db.CreateEventParams) { in.FullName = "Gift Email Test Event" })
 	return event, w.Gift(w.Ticket(w.Edition(event), 1000, new(10)), "friend@example.com", models.RegistrationStatusConfirmed)
 }
 

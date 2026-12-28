@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"Informd/internal/problems"
+	"Informd/gen/problems"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/httpserver"

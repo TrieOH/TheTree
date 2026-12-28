@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	"payssage/gen/db"
 	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/sqlc"
 	"payssage/models"
 )
 
@@ -67,7 +67,7 @@ func TestStaleAnswerDoesNotUndoAFinishedPayment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := sqlc.NewDB(w.pool).UpdateIntent(t.Context(), sqlc.UpdateIntentParams{
+		got, err := db.NewDB(w.pool).UpdateIntent(t.Context(), db.UpdateIntentParams{
 			ID: intent.ID, Status: c.answer, ProviderData: json.RawMessage(`{}`), Checkout: &models.Checkout{},
 		})
 		if err != nil || got.Status != c.want {

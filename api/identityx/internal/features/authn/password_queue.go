@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"lib/crypto"
 )
 

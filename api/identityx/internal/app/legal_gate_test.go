@@ -13,7 +13,7 @@ import (
 	"uuid"
 
 	spec "IdentityX"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -24,7 +24,7 @@ import (
 // publishLegalAt publishes version 1.0 of the terms, which takes effect at the given time.
 func (f *unifiedFixture) publishLegalAt(t *testing.T, projectID *uuid.UUID, at time.Time) {
 	t.Helper()
-	_, err := f.DB.InsertLegalDocument(context.Background(), sqlc.InsertLegalDocumentParams{
+	_, err := f.DB.InsertLegalDocument(context.Background(), db.InsertLegalDocumentParams{
 		Kind:        models.LegalTerms,
 		ProjectID:   projectID,
 		Major:       1,
@@ -208,7 +208,7 @@ func TestLegalPublishingRoutesRealDB(t *testing.T) {
 	boss := f.actorByEmail(t, "boss@example.com", nil)
 	_, err := f.Pool.Exec(context.Background(), `UPDATE projects SET organization_id = NULL, owner_id = $1 WHERE id = $2`, boss.ID, project)
 	mustNoErrApp(t, "take the project", err)
-	mustNoErrApp(t, "role", f.DB.AddProjectMember(context.Background(), sqlc.AddProjectMemberParams{
+	mustNoErrApp(t, "role", f.DB.AddProjectMember(context.Background(), db.AddProjectMemberParams{
 		ProjectID: *project,
 		ActorID:   boss.ID,
 		Role:      models.ProjectRoleOwner,

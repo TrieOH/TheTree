@@ -11,10 +11,10 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/jobs"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -97,7 +97,7 @@ func (f *fixture) count(t *testing.T, sql string, args ...any) int {
 
 func (f *fixture) notifications(t *testing.T, actor *models.Actor, kind string) []models.Notification {
 	t.Helper()
-	list, err := f.DB.ListNotificationsForActor(t.Context(), sqlc.ListNotificationsForActorParams{ActorID: actor.ID, UnreadOnly: false, Kind: &kind, Lim: 100, Off: 0})
+	list, err := f.DB.ListNotificationsForActor(t.Context(), db.ListNotificationsForActorParams{ActorID: actor.ID, UnreadOnly: false, Kind: &kind, Lim: 100, Off: 0})
 	must(t, "notifications", err)
 	return list
 }
@@ -106,7 +106,7 @@ func (f *fixture) notifications(t *testing.T, actor *models.Actor, kind string) 
 // refuse for being too soon.
 func (f *fixture) inEffectIn(t *testing.T, projectID *uuid.UUID, major int, d time.Duration) *models.LegalDocument {
 	t.Helper()
-	doc, err := f.DB.InsertLegalDocument(t.Context(), sqlc.InsertLegalDocumentParams{
+	doc, err := f.DB.InsertLegalDocument(t.Context(), db.InsertLegalDocumentParams{
 		Kind:        models.LegalTerms,
 		ProjectID:   projectID,
 		Major:       major,
@@ -126,7 +126,7 @@ func TestOnlyTheOwnerPublishesAMajorRealDB(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	admin := f.Actor("admin@example.com")
-	must(t, "add admin", f.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+	must(t, "add admin", f.DB.AddProjectMember(ctx, db.AddProjectMemberParams{
 		ProjectID: f.project.ID,
 		ActorID:   admin.ID,
 		Role:      models.ProjectRoleAdmin,
@@ -193,7 +193,7 @@ func TestAnnouncementRealDB(t *testing.T) {
 	deleted := f.human("deleted@example.com")
 	f.Exec(`UPDATE actors SET deleted_at = NOW() WHERE id = $1`, deleted.ID)
 	robot := new("robot@example.com")
-	_, err := f.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+	_, err := f.DB.RegisterActor(ctx, db.RegisterActorParams{
 		ProjectID:  &f.project.ID,
 		AuthMethod: models.APIKeyAuthMethod,
 		Email:      robot,
@@ -307,7 +307,7 @@ func TestPlatformNoticesRealDB(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	admin := f.Actor("super@example.com")
-	_, err := f.DB.GivePlatformRole(ctx, sqlc.GivePlatformRoleParams{ActorID: admin.ID, Role: models.PlatformRoleSuperAdmin})
+	_, err := f.DB.GivePlatformRole(ctx, db.GivePlatformRoleParams{ActorID: admin.ID, Role: models.PlatformRoleSuperAdmin})
 	must(t, "super admin", err)
 	in := newInbox(t)
 	m := f.mailer(in)
@@ -460,7 +460,7 @@ func TestDraftsRealDB(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	admin := f.Actor("admin@example.com")
-	must(t, "add admin", f.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+	must(t, "add admin", f.DB.AddProjectMember(ctx, db.AddProjectMemberParams{
 		ProjectID: f.project.ID,
 		ActorID:   admin.ID,
 		Role:      models.ProjectRoleAdmin,
@@ -575,7 +575,7 @@ func TestScheduledDraftIsRefusedRealDB(t *testing.T) {
 
 	_, err = f.ops.GetProjectLegalDocument(ctx, f.project.ID, models.LegalTerms)
 	wantErr(t, "published for a former owner", err, database.ErrNotFound)
-	kept, err := f.DB.GetLegalDraft(ctx, sqlc.GetLegalDraftParams{ProjectID: f.project.ID, Kind: models.LegalTerms})
+	kept, err := f.DB.GetLegalDraft(ctx, db.GetLegalDraftParams{ProjectID: f.project.ID, Kind: models.LegalTerms})
 	if err != nil || kept.PublishOn != nil {
 		t.Errorf("the draft stays, unscheduled: %+v, %v", kept, err)
 	}
@@ -608,7 +608,7 @@ func TestStandingRealDB(t *testing.T) {
 	}
 	// Only 1.0 accepted, in time: the next deadline is 2.0's.
 	covered := f.human("covered@example.com")
-	_, err := f.DB.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{Language: models.LegalPortuguese, ActorID: covered.ID, DocumentID: late.ID, ContentHash: "hash", Source: models.LegalAcceptedAtSignUp})
+	_, err := f.DB.InsertLegalAcceptance(ctx, db.InsertLegalAcceptanceParams{Language: models.LegalPortuguese, ActorID: covered.ID, DocumentID: late.ID, ContentHash: "hash", Source: models.LegalAcceptedAtSignUp})
 	must(t, "accept 1.0", err)
 	if at := due(covered); at == nil || !at.Equal(next.EffectiveAt) {
 		t.Errorf("got %v, want 2.0's date", at)
@@ -634,7 +634,7 @@ func TestStandingRealDB(t *testing.T) {
 	if due(f.owner) == nil {
 		t.Error("a platform account accepts the platform's")
 	}
-	_, err = f.DB.GivePlatformRole(ctx, sqlc.GivePlatformRoleParams{ActorID: f.owner.ID, Role: models.PlatformRoleSuperAdmin})
+	_, err = f.DB.GivePlatformRole(ctx, db.GivePlatformRoleParams{ActorID: f.owner.ID, Role: models.PlatformRoleSuperAdmin})
 	must(t, "super admin", err)
 	if at := due(f.owner); at != nil {
 		t.Errorf("a super admin has nothing to accept: %v", at)

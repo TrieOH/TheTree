@@ -7,10 +7,10 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/moderation"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -143,7 +143,7 @@ func (r *erasure) deleted() {
 func (r *erasure) account(id uuid.UUID) error {
 	var erased int
 	err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
-		account, err := r.DB.LockAccountToErase(ctx, sqlc.LockAccountToEraseParams{ID: id, Before: r.before})
+		account, err := r.DB.LockAccountToErase(ctx, db.LockAccountToEraseParams{ID: id, Before: r.before})
 		if err != nil {
 			return err
 		}
@@ -154,7 +154,7 @@ func (r *erasure) account(id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		projects, err := r.DB.DeletePausedProjectsOf(ctx, sqlc.DeletePausedProjectsOfParams{OwnerID: &id, DeletedAt: *account.DeactivatedAt})
+		projects, err := r.DB.DeletePausedProjectsOf(ctx, db.DeletePausedProjectsOfParams{OwnerID: &id, DeletedAt: *account.DeactivatedAt})
 		if err != nil {
 			return err
 		}
@@ -172,7 +172,7 @@ func (r *erasure) account(id uuid.UUID) error {
 				return err
 			}
 		}
-		err = r.DB.DeleteNotificationsOfInvitations(ctx, sqlc.DeleteNotificationsOfInvitationsParams{InvitedBy: &id})
+		err = r.DB.DeleteNotificationsOfInvitations(ctx, db.DeleteNotificationsOfInvitationsParams{InvitedBy: &id})
 		if err != nil {
 			return err
 		}
@@ -219,7 +219,7 @@ func (r *erasure) deleteUsers(ctx context.Context, users []user) error {
 		if u.email != nil {
 			hash = new(r.Hasher.Email(*u.email))
 		}
-		err := r.DB.CloseLegalAcceptances(ctx, sqlc.CloseLegalAcceptancesParams{ActorID: u.id, LastEmailHash: hash})
+		err := r.DB.CloseLegalAcceptances(ctx, db.CloseLegalAcceptancesParams{ActorID: u.id, LastEmailHash: hash})
 		if err != nil {
 			return err
 		}
@@ -246,14 +246,14 @@ func (r *erasure) project(id uuid.UUID) error {
 		var batch int
 		var erased bool
 		err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
-			project, err := r.DB.LockProjectToErase(ctx, sqlc.LockProjectToEraseParams{ID: id, Before: r.before})
+			project, err := r.DB.LockProjectToErase(ctx, db.LockProjectToEraseParams{ID: id, Before: r.before})
 			if err != nil {
 				return err
 			}
 			if project == nil {
 				return nil // it was restored, or another run has it
 			}
-			rows, err := r.DB.ListProjectActorsToErase(ctx, sqlc.ListProjectActorsToEraseParams{ProjectID: &id, Lim: r.batch})
+			rows, err := r.DB.ListProjectActorsToErase(ctx, db.ListProjectActorsToEraseParams{ProjectID: &id, Lim: r.batch})
 			if err != nil {
 				return err
 			}
@@ -283,12 +283,12 @@ func (r *erasure) project(id uuid.UUID) error {
 	return nil
 }
 
-func (r *erasure) deleteProject(ctx context.Context, project *sqlc.LockProjectToEraseRow) error {
+func (r *erasure) deleteProject(ctx context.Context, project *db.LockProjectToEraseRow) error {
 	err := r.DB.DeleteProjectLegalNotices(ctx, project.ID)
 	if err != nil {
 		return err
 	}
-	err = r.DB.DeleteNotificationsOfInvitations(ctx, sqlc.DeleteNotificationsOfInvitationsParams{ProjectID: &project.ID})
+	err = r.DB.DeleteNotificationsOfInvitations(ctx, db.DeleteNotificationsOfInvitationsParams{ProjectID: &project.ID})
 	if err != nil {
 		return err
 	}
@@ -331,14 +331,14 @@ func (r *erasure) orphans() error {
 func (r *erasure) organization(id uuid.UUID) error {
 	var erased bool
 	err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
-		org, err := r.DB.LockOrganizationToErase(ctx, sqlc.LockOrganizationToEraseParams{ID: id, Before: r.before})
+		org, err := r.DB.LockOrganizationToErase(ctx, db.LockOrganizationToEraseParams{ID: id, Before: r.before})
 		if err != nil {
 			return err
 		}
 		if org == nil {
 			return nil
 		}
-		err = r.DB.DeleteNotificationsOfInvitations(ctx, sqlc.DeleteNotificationsOfInvitationsParams{OrganizationID: &id})
+		err = r.DB.DeleteNotificationsOfInvitations(ctx, db.DeleteNotificationsOfInvitationsParams{OrganizationID: &id})
 		if err != nil {
 			return err
 		}

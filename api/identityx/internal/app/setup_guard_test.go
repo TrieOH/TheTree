@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"IdentityX/internal/problems"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/setup"
 
 	"github.com/TrieOH/ts/kit/httpserver"

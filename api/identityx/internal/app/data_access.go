@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 
@@ -27,7 +27,7 @@ type dataAccessAuthenticator func(ctx context.Context, token string) (context.Co
 // dataAccessOpener checks the token as a session is checked: not for an
 // account that was deactivated or banned, nor one whose sessions were ended
 // since (a new password, say).
-func dataAccessOpener(actionTokens *tokens.ActionTokenManager, sessions *tokens.Manager, db *sqlc.DB) dataAccessAuthenticator {
+func dataAccessOpener(actionTokens *tokens.ActionTokenManager, sessions *tokens.Manager, queries *db.DB) dataAccessAuthenticator {
 	return func(ctx context.Context, token string) (context.Context, error) {
 		actorID, provenAt, err := actionTokens.OpenDataAccess(token)
 		if err != nil {
@@ -37,7 +37,7 @@ func dataAccessOpener(actionTokens *tokens.ActionTokenManager, sessions *tokens.
 		if err != nil {
 			return nil, err
 		}
-		actor, err := db.GetActorByID(ctx, actorID)
+		actor, err := queries.GetActorByID(ctx, actorID)
 		if err != nil {
 			return nil, err
 		}
