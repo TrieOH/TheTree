@@ -1,8 +1,8 @@
 -- @not_found ErrFormNotFound
 
 -- name: CreateForm :one
-INSERT INTO forms (namespace_id, group_id, created_by, owner_id, name, status, draft)
-VALUES (@namespace_id, @group_id, @created_by, @owner_id, @name, @status, @draft)
+INSERT INTO forms (namespace_id, group_id, created_by, owner_id, name, status, draft, settings)
+VALUES (@namespace_id, @group_id, @created_by, @owner_id, @name, @status, @draft, @settings)
 RETURNING *;
 
 -- name: GetFormByID :one
@@ -73,6 +73,13 @@ SET draft          = @draft,
 WHERE id = @id
   AND draft_revision = @revision
 RETURNING draft_revision;
+
+-- name: SetFormSettings :one
+UPDATE forms
+SET settings   = @settings,
+    updated_at = now()
+WHERE id = @id
+RETURNING *;
 
 -- name: LockForm :one
 -- So two people can't publish at once.

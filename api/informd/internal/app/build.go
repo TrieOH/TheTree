@@ -18,6 +18,7 @@ import (
 	"Informd/internal/features/responses"
 	"Informd/internal/features/tags"
 	"Informd/internal/rules/authz"
+	"Informd/internal/rules/respondents"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/identityx"
@@ -28,11 +29,12 @@ import (
 func Build(cfg Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
 		queries := db.NewDB(d.DB)
+		people := &respondents.Service{Secret: []byte(cfg.EncryptionKey)}
 		az, audit := authz.New(queries), audit_log.NewLog(queries, d.Jobs)
 
 		srv := server.New(
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
-			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit}),
+			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{
 				DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors),
@@ -41,7 +43,7 @@ func Build(cfg Config) backend.BuildFunc {
 			members.New(members.Deps{DB: queries, Authz: az, Audit: audit}),
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
-			responses.New(responses.Deps{DB: queries, Authz: az}),
+			responses.New(responses.Deps{DB: queries, Authz: az, People: people}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),
 		)
 
@@ -60,6 +62,10 @@ func Build(cfg Config) backend.BuildFunc {
 			if err != nil {
 				return err
 			}
+		}
+		err = httpserver.AddGuards(chains, respondents.Guard(d.IDX.Auth.JWT))
+		if err != nil {
+			return err
 		}
 		openapi.Mount(r, srv, chains)
 		return nil

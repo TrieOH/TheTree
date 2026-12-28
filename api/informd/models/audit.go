@@ -18,6 +18,7 @@ const (
 	AuditFormArchived        AuditAction = "form.archived"
 	AuditFormUnarchived      AuditAction = "form.unarchived"
 	AuditFormRenamed         AuditAction = "form.renamed"
+	AuditFormSettings        AuditAction = "form.settings_changed"
 	AuditFormPublished       AuditAction = "form.published"
 	AuditNamespaceCreated    AuditAction = "namespace.created"
 	AuditNamespaceChanged    AuditAction = "namespace.changed"

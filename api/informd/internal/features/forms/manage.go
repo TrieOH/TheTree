@@ -126,7 +126,7 @@ func (o *Operations) duplicate(ctx context.Context, caller *idx.Identity, form *
 	}
 	copied, err := o.DB.CreateForm(ctx, db.CreateFormParams{
 		NamespaceID: form.NamespaceID, GroupID: form.GroupID, OwnerID: form.OwnerID, CreatedBy: caller.Sub.ID,
-		Name: form.Title, Status: models.FormStatusDraft, Draft: draft.Draft,
+		Name: form.Title, Status: models.FormStatusDraft, Draft: draft.Draft, Settings: form.Settings,
 	})
 	if err != nil {
 		return nil, err

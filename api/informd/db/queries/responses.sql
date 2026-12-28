@@ -3,12 +3,13 @@
 -- name: CreateResponse :one
 -- @optional
 -- Nothing comes back when the key was used already.
-INSERT INTO responses (form_id, version, email, answers, idempotency_key, finished_at)
-VALUES (@form_id, @version, @email, @answers, @idempotency_key, now())
+INSERT INTO responses (id, form_id, version, email, respondent, person, once, answers, idempotency_key, started_at, finished_at)
+VALUES (@id, @form_id, @version, @email, @respondent, @person, @once, @answers, @idempotency_key, @at, @at)
 ON CONFLICT (form_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
 RETURNING *;
 
 -- name: GetResponseByKey :one
+-- @optional
 SELECT * FROM responses
 WHERE form_id = @form_id
   AND idempotency_key = @idempotency_key;
@@ -20,3 +21,6 @@ WHERE form_id = @form_id
   AND (sqlc.narg(cursor)::uuid IS NULL OR id < sqlc.narg(cursor)::uuid)
 ORDER BY id DESC
 LIMIT sqlc.arg(max_rows)::int;
+
+-- name: HasAnswered :one
+SELECT EXISTS (SELECT 1 FROM responses WHERE form_id = @form_id AND person = @person);

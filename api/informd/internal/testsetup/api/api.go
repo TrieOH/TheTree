@@ -53,6 +53,7 @@ func New(t *testing.T, settings ...func(*app.Config)) *API {
 	w.mail = mailbox
 	cfg := app.Config{}
 	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "informd", url, "none", true, true
+	cfg.EncryptionKey = strings.Repeat("ab", 32)
 	cfg.AppURL = "https://app.informd.test"
 	for _, set := range settings {
 		set(&cfg)
@@ -83,7 +84,7 @@ func actor(ctx context.Context, token string) (context.Context, error) {
 		return ctx, &idx.InvalidTokenError{Cause: err}
 	}
 	return idx.WithIdentity(ctx, &idx.Identity{
-		Sub: idx.Subject{ID: id, Type: idx.HumanActorType}, Cred: idx.Credential{Type: idx.TokenCredentialType},
+		Sub: idx.Subject{ID: id, Type: idx.HumanActorType, Email: new(AddressOf(id)), VerifiedAt: new(time.Now())}, Cred: idx.Credential{Type: idx.TokenCredentialType},
 	}), nil
 }
 

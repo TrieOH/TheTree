@@ -88,6 +88,21 @@ paths:
       responses:
         200: !json Form
 
+  /forms/{form_id}/settings:
+    put:
+      tags: [forms]
+      operationId: setFormSettings
+      summary: Change how a form is answered
+      description: |
+        Send all the settings. They count at once, without publishing. If a
+        form is anonymous can't change after its first response. For the
+        form's admins.
+      parameters: !path
+      requestBody: !body FormSettings
+      x-problems: [insufficient-role, not-found, anonymity-is-settled, form-reveals]
+      responses:
+        200: !json Form
+
   /forms/{form_id}/duplicate:
     post:
       tags: [forms]
@@ -225,10 +240,12 @@ paths:
       tags: [forms]
       operationId: getAnswerableForm
       summary: Get a form to answer it
-      description: The version people answer now. Public.
+      description: |
+        The version people answer now. Send a token to answer as someone.
+        Public.
       security: []
       parameters: !path
-      x-problems: [form-not-open, not-found]
+      x-problems: [form-not-open, not-found, sign-in-to-answer]
       responses:
         200: !json AnswerableForm
 
@@ -312,6 +329,20 @@ components:
     FormVersion: { x-go-type: models.FormVersion }
     FormVersionSummary: { x-go-type: models.FormVersionSummary }
     AnswerableForm: { x-go-type: models.AnswerableForm }
+
+    FormSettings: { x-go-type: models.FormSettings }
+
+    AnonymityIsSettled:
+      x-problem:
+        status: 409
+        description: "Someone answered already, so if the form is anonymous can't change."
+        detail: "someone answered this form already, so whether it's anonymous can't change; duplicate the form instead"
+
+    FormReveals:
+      x-problem:
+        status: 409
+        description: "The form asks who people are, so it can't be anonymous."
+        detail: "this form asks for an email, a CPF or a phone number; publish a version without them first"
 
     # form lifecycle
     WrongFormStatus:

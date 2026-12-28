@@ -256,6 +256,15 @@ func (p *problems) options(at string, s *Select) {
 	}
 }
 
+// each goes through the questions in order, saying where each one is.
+func (d *Definition) each(do func(at string, q *Question)) {
+	for i := range d.Pages {
+		for j := range d.Pages[i].Questions {
+			do(fmt.Sprintf("pages[%d].questions[%d]", i, j), &d.Pages[i].Questions[j])
+		}
+	}
+}
+
 // Questions are all of them, by ID.
 func (d *Definition) Questions() map[uuid.UUID]*Question {
 	out := map[uuid.UUID]*Question{}

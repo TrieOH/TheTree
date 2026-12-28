@@ -21,11 +21,12 @@ paths:
       description: |
         Sends the answers to an open form. Send the version you showed, so
         whoever started before a new one can finish. Answers to questions
-        their way didn't go through are left out. Public.
+        their way didn't go through are left out. Send a token to answer as
+        someone. Public.
       security: []
       parameters: !path
       requestBody: !body SubmitRequest
-      x-problems: [form-not-open, not-found, idempotency-key-used, rate-limited]
+      x-problems: [form-not-open, not-found, sign-in-to-answer, already-answered, idempotency-key-used, rate-limited]
       responses:
         201: !json Response
 
@@ -41,7 +42,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body CheckAnswersRequest
-      x-problems: [form-not-open, not-found]
+      x-problems: [form-not-open, not-found, sign-in-to-answer]
       responses:
         200: !json AnswerCheck
 
@@ -60,3 +61,10 @@ components:
         description: "The idempotency key was used for other answers."
         detail: "that idempotency_key was already used for other answers; use a new one for each response"
         constraints: [uniq_responses_idempotency_key]
+
+    AlreadyAnswered:
+      x-problem:
+        status: 409
+        description: "This person answered already."
+        detail: "you already answered this form, and it takes one response from each person"
+        constraints: [uniq_responses_once]

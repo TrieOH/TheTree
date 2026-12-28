@@ -9,15 +9,17 @@ import (
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/tags"
 	"Informd/internal/rules/authz"
+	"Informd/internal/rules/respondents"
 	"Informd/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
-	DB    *db.DB
-	Authz *authz.Service
-	Audit *audit_log.Log
+	DB     *db.DB
+	Authz  *authz.Service
+	Audit  *audit_log.Log
+	People *respondents.Service
 }
 
 type Operations struct{ Deps }
@@ -34,7 +36,7 @@ func (o *Operations) GetForm(ctx context.Context, formID uuid.UUID) (*models.For
 }
 
 func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body models.CreateFormInput) (*models.Form, error) {
-	form := db.CreateFormParams{CreatedBy: caller.Sub.ID, NamespaceID: body.NamespaceID, GroupID: body.GroupID, Name: body.Title, Status: models.FormStatusDraft, Draft: models.Definition{Pages: []models.FormPage{}}}
+	form := db.CreateFormParams{CreatedBy: caller.Sub.ID, NamespaceID: body.NamespaceID, GroupID: body.GroupID, Name: body.Title, Status: models.FormStatusDraft, Draft: models.Definition{Pages: []models.FormPage{}}, Settings: models.FormSettings{Audience: models.AudienceAnyone}}
 	if body.GroupID != nil {
 		group, err := o.DB.GetGroupByID(ctx, *body.GroupID)
 		if err != nil {

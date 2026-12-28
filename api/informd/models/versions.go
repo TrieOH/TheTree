@@ -48,5 +48,8 @@ type AnswerableForm struct {
 	ID    uuid.UUID `json:"id"`
 	Title string    `json:"title"`
 	// @ Send it back with the answers.
-	Version int `json:"version"`
+	Version  int          `json:"version"`
+	Settings FormSettings `json:"settings"`
+	// @ If whoever is asking answered already, and can't again.
+	AlreadyAnswered bool `json:"already_answered"`
 }

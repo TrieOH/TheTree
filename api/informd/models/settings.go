@@ -1,0 +1,49 @@
+package models
+
+import (
+	"github.com/TrieOH/ts/kit/fielderr"
+)
+
+// @ How a form is answered. It isn't part of a version: a change counts at
+// @ once.
+type FormSettings struct {
+	// @ Who may answer. `anyone` proves nothing about who they are.
+	// @ `signed_in` needs an Informd account.
+	Audience Audience `json:"audience" validate:"required,oneof=anyone signed_in" example:"anyone"`
+	// @ If each person answers only once. Not for `anyone`, because nothing
+	// @ tells them apart.
+	Once bool `json:"once"`
+	// @ If nobody is told who answered. It can't change once there are
+	// @ responses.
+	Anonymous bool `json:"anonymous"`
+}
+
+type Audience string
+
+const (
+	AudienceAnyone   Audience = "anyone"
+	AudienceSignedIn Audience = "signed_in"
+)
+
+// Problems are what doesn't go together in the settings.
+func (s *FormSettings) Problems() []fielderr.Field {
+	var out []fielderr.Field
+	if s.Once && s.Audience == AudienceAnyone {
+		out = append(out, fielderr.Field{Field: "once", Message: "nothing tells people apart when anyone may answer; choose another audience"})
+	}
+	return out
+}
+
+// identifying are the questions that say who someone is.
+var identifying = map[QuestionType]bool{QuestionEmail: true, QuestionCPF: true, QuestionPhone: true}
+
+// Reveals are the questions that don't belong in an anonymous form.
+func (d *Definition) Reveals() []fielderr.Field {
+	var out []fielderr.Field
+	d.each(func(at string, q *Question) {
+		if identifying[q.Type] {
+			out = append(out, fielderr.Field{Field: at + ".type", Message: "an anonymous form can't ask for an email, a CPF or a phone number"})
+		}
+	})
+	return out
+}

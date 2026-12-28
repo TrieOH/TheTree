@@ -32,6 +32,12 @@ components:
         constraints: [uniq_members]
         detail: "that person is already a member here; change their role instead"
 
+    SignInToAnswer:
+      x-problem:
+        status: 401
+        description: "Only people with an Informd account can answer this form."
+        detail: "sign in to answer this form"
+
     ExternalIdTaken:
       x-problem:
         status: 409

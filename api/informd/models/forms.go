@@ -29,13 +29,14 @@ type Form struct {
 	// @ The version people answer. Null until the first is published.
 	Version *int `json:"version"`
 	// @ Goes up with every save of the draft.
-	DraftRevision int        `json:"draft_revision"`
-	Tags          []Tag      `db:",optional"        json:"tags"`
-	OpenedAt      *time.Time `json:"opened_at"`
-	ClosedAt      *time.Time `json:"closed_at"`
-	ArchivedAt    *time.Time `json:"archived_at"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	DraftRevision int          `json:"draft_revision"`
+	Settings      FormSettings `json:"settings"`
+	Tags          []Tag        `db:",optional"        json:"tags"`
+	OpenedAt      *time.Time   `json:"opened_at"`
+	ClosedAt      *time.Time   `json:"closed_at"`
+	ArchivedAt    *time.Time   `json:"archived_at"`
+	CreatedAt     time.Time    `json:"created_at"`
+	UpdatedAt     time.Time    `json:"updated_at"`
 }
 
 // @ The body of createForm.

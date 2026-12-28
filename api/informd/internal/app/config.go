@@ -18,6 +18,10 @@ type Config struct {
 	SMTP     libconfig.SMTP
 	Jobs     libconfig.Jobs
 
+	// EncryptionKey makes the codes that stand for people and seals what must
+	// not be read in the database.
+	EncryptionKey string `env:"ENCRYPTION_KEY,required"`
+
 	// AppURL is the website, where emails point to.
 	AppURL string `env:"APP_URL,required"`
 }

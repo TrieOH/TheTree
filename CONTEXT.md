@@ -303,6 +303,12 @@ _Avoid_: step, field
 **Path**:
 A way out of a page that depends on an answer. It only goes forward.
 
+**Respondent**:
+Who answers a form. They need no role in it, and may be nobody we know. Not the same as a member.
+
+**Anonymous form**:
+A form that never says who answered, not even to its owner. It still tells if someone answered already.
+
 **Response**:
 One person's answers to one version of a form.
 

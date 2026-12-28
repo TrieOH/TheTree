@@ -76,7 +76,7 @@ func (o *Operations) PublishForm(ctx context.Context, caller *idx.Identity, form
 		if err != nil {
 			return err
 		}
-		err = publishable(&draft.Draft, versions)
+		err = publishable(&draft.Draft, form.Settings, versions)
 		if err != nil {
 			return err
 		}
@@ -93,7 +93,7 @@ func (o *Operations) PublishForm(ctx context.Context, caller *idx.Identity, form
 }
 
 // publishable checks a draft against the versions before it, the newest first.
-func publishable(draft *models.Definition, versions []models.FormVersion) error {
+func publishable(draft *models.Definition, settings models.FormSettings, versions []models.FormVersion) error {
 	if len(draft.Questions()) == 0 {
 		return errs.ErrNothingToAsk
 	}
@@ -101,6 +101,9 @@ func publishable(draft *models.Definition, versions []models.FormVersion) error 
 		return errs.ErrNothingChanged
 	}
 	problems := draft.PublishProblems()
+	if settings.Anonymous {
+		problems = append(problems, draft.Reveals()...)
+	}
 	if len(problems) > 0 {
 		return &validator.Error{Fields: problems}
 	}
@@ -158,9 +161,17 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 	if form.Status != models.FormStatusOpen || form.Version == nil {
 		return nil, errs.ErrFormNotOpen
 	}
+	who, err := o.People.Allowed(ctx, form)
+	if err != nil {
+		return nil, err
+	}
 	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *form.Version})
 	if err != nil {
 		return nil, err
 	}
-	return &models.AnswerableForm{ID: form.ID, Title: form.Title, Version: version.Number, Definition: version.Definition}, nil
+	shown := &models.AnswerableForm{Definition: version.Definition, ID: form.ID, Title: form.Title, Version: version.Number, Settings: form.Settings}
+	if form.Settings.Once {
+		shown.AlreadyAnswered, err = o.DB.HasAnswered(ctx, db.HasAnsweredParams{FormID: formID, Person: o.People.Person(formID, who)})
+	}
+	return shown, err
 }
