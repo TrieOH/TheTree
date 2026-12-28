@@ -62,12 +62,20 @@ type Question struct {
 	Type        QuestionType `json:"type"                  validate:"required,oneof=text email phone url integer number boolean date time datetime select file" example:"text"`
 	Required    bool         `json:"required"`
 	Placeholder *string      `json:"placeholder,omitempty" validate:"omitempty,max=255"`
+	Limits      *Limits      `json:"limits,omitempty"`
 	// @ The answer that is there to begin with.
 	Default *json.RawMessage `json:"default,omitempty"`
 	// @ Needed when `type` is `select`, and only then.
 	Select *Select `json:"select,omitempty" validate:"omitempty,structonly"`
 	// @ When to ask it. Left out, always.
 	ShowIf *ShowIf `json:"show_if,omitempty" validate:"omitempty,structonly"`
+}
+
+// @ How long a text can be, how large a number, or how many options can be
+// @ chosen when a select takes several.
+type Limits struct {
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
 }
 
 // @ How a select question looks and what it offers.
@@ -179,6 +187,9 @@ func (d *Definition) Problems() []fielderr.Field {
 			if (q.Type == QuestionSelect) != (q.Select != nil) {
 				bad(at+".select", "a select question needs it, and no other has it")
 			}
+			if problem := q.limitProblem(); problem != "" {
+				bad(at+".limits", "%s", problem)
+			}
 			if q.Select == nil {
 				continue
 			}
@@ -213,6 +224,3 @@ func (d *Definition) Questions() map[uuid.UUID]*Question {
 func (q *Question) SameKind(other *Question) bool {
 	return q.Type == other.Type && (q.Select == nil || q.Select.Multiple == other.Select.Multiple)
 }
-
-// Answers are what someone answered, by the question's ID.
-type Answers map[uuid.UUID]json.RawMessage

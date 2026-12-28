@@ -20,16 +20,43 @@ paths:
       summary: Answer a form
       description: |
         Sends the answers to an open form. Send the version you showed, so
-        whoever started before a new one can finish. Public.
+        whoever started before a new one can finish. Answers to questions
+        their way didn't go through are left out. Public.
       security: []
       parameters: !path
       requestBody: !body SubmitRequest
-      x-problems: [form-not-open, not-found]
+      x-problems: [form-not-open, not-found, idempotency-key-used, rate-limited]
       responses:
         201: !json Response
 
+  /forms/{form_id}/check:
+    post:
+      tags: [responses]
+      operationId: checkAnswers
+      summary: Check answers before sending them
+      description: |
+        For a form with your own design. Call it when someone leaves a page:
+        it says what is wrong so far, which questions show and which page
+        comes next. Nothing is saved. Public.
+      security: []
+      parameters: !path
+      requestBody: !body CheckAnswersRequest
+      x-problems: [form-not-open, not-found]
+      responses:
+        200: !json AnswerCheck
+
 components:
   schemas:
+    CheckAnswersRequest: { x-go-type: models.CheckAnswersInput }
+    AnswerCheck: { x-go-type: models.AnswerCheck }
+    AnswerProblem: { x-go-type: models.AnswerProblem }
     Response: { x-go-type: models.Response }
     ResponsePage: { x-go-type: models.ResponsePage }
     SubmitRequest: { x-go-type: models.SubmitResponseInput }
+
+    IdempotencyKeyUsed:
+      x-problem:
+        status: 409
+        description: "The idempotency key was used for other answers."
+        detail: "that idempotency_key was already used for other answers; use a new one for each response"
+        constraints: [uniq_responses_idempotency_key]

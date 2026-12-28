@@ -100,7 +100,7 @@ func publishable(draft *models.Definition, versions []models.FormVersion) error 
 	if len(versions) > 0 && reflect.DeepEqual(*draft, versions[0].Definition) {
 		return errs.ErrNothingChanged
 	}
-	problems := draft.PathProblems()
+	problems := draft.PublishProblems()
 	if len(problems) > 0 {
 		return &validator.Error{Fields: problems}
 	}
@@ -139,6 +139,15 @@ func (o *Operations) GetFormVersion(ctx context.Context, formID uuid.UUID, numbe
 		return nil, err
 	}
 	return o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: number})
+}
+
+// CheckDraft tries the draft out: nothing is saved.
+func (o *Operations) CheckDraft(ctx context.Context, formID uuid.UUID, body models.CheckAnswersInput) (*models.AnswerCheck, error) {
+	draft, err := o.GetDraft(ctx, formID)
+	if err != nil {
+		return nil, err
+	}
+	return new(draft.Check(body.Answers, body.PageID)), nil
 }
 
 func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*models.AnswerableForm, error) {

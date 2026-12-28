@@ -232,10 +232,10 @@ func (d *Definition) Follow(answers Answers) Way {
 	return way
 }
 
-// PathProblems are the ones that keep a draft from being published: ways that
+// PublishProblems are the ones that keep a draft from being published: ways that
 // lead nowhere or back, pages nobody can reach, and questions that depend on
-// something that comes later.
-func (d *Definition) PathProblems() []fielderr.Field {
+// something that comes later or start with an answer they wouldn't take.
+func (d *Definition) PublishProblems() []fielderr.Field {
 	var out []fielderr.Field
 	bad := func(field, message string) { out = append(out, fielderr.Field{Field: field, Message: message}) }
 	reached := map[int]bool{0: true}
@@ -255,6 +255,12 @@ func (d *Definition) PathProblems() []fielderr.Field {
 			if q.ShowIf != nil {
 				for k := range q.ShowIf.Conditions {
 					about(fmt.Sprintf("%s.questions[%d].show_if.conditions[%d]", at, j, k), &q.ShowIf.Conditions[k], "it has to be an earlier question")
+				}
+			}
+			if q.Default != nil {
+				_, err := q.check(*q.Default)
+				if err != nil {
+					bad(fmt.Sprintf("%s.questions[%d].default", at, j), err.Error())
 				}
 			}
 			seen[q.ID] = q

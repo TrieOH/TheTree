@@ -154,6 +154,30 @@ paths:
       responses:
         200: !json Draft
 
+  /forms/{form_id}/draft/check:
+    post:
+      tags: [forms]
+      operationId: checkDraft
+      summary: Try a draft out
+      description: |
+        The same as checking answers to a published form, but with the draft.
+        Nothing is saved. For the form's members.
+      parameters: !path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../responses/spec.yml#/components/schemas/CheckAnswersRequest'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: How the answers are doing.
+          content:
+            application/json:
+              schema:
+                $ref: '../responses/spec.yml#/components/schemas/AnswerCheck'
+
   /forms/{form_id}/publish:
     post:
       tags: [forms]

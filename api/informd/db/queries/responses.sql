@@ -1,9 +1,17 @@
 -- @not_found ErrResponseNotFound
 
 -- name: CreateResponse :one
-INSERT INTO responses (form_id, version, email, answers, finished_at)
-VALUES (@form_id, @version, @email, @answers, now())
+-- @optional
+-- Nothing comes back when the key was used already.
+INSERT INTO responses (form_id, version, email, answers, idempotency_key, finished_at)
+VALUES (@form_id, @version, @email, @answers, @idempotency_key, now())
+ON CONFLICT (form_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
 RETURNING *;
+
+-- name: GetResponseByKey :one
+SELECT * FROM responses
+WHERE form_id = @form_id
+  AND idempotency_key = @idempotency_key;
 
 -- name: ListResponsesByForm :many
 SELECT * FROM responses

@@ -49,7 +49,7 @@ func titles(pages []*models.FormPage) (out string) {
 
 func TestFollow(t *testing.T) {
 	d, q := student()
-	if problems := d.PathProblems(); len(problems) > 0 {
+	if problems := d.PublishProblems(); len(problems) > 0 {
 		t.Fatalf("problems = %+v", problems)
 	}
 	for _, c := range []struct {
@@ -126,7 +126,7 @@ func TestPathProblems(t *testing.T) {
 	} {
 		d, q := student()
 		c.change(d, q)
-		problems := d.PathProblems()
+		problems := d.PublishProblems()
 		if !slices.ContainsFunc(problems, func(p fielderr.Field) bool { return p.Field == c.field }) {
 			t.Errorf("%s: problems = %+v, want one at %s", name, problems, c.field)
 		}
@@ -142,7 +142,7 @@ func TestShowing(t *testing.T) {
 		Match: models.MatchAny, Conditions: []models.Condition{when(course, models.OpAnswered), when(student, models.OpIs, false)},
 	}}
 	d.Pages[0].Questions = append(d.Pages[0].Questions, course, either)
-	if problems := d.PathProblems(); len(problems) > 0 {
+	if problems := d.PublishProblems(); len(problems) > 0 {
 		t.Fatalf("problems = %+v", problems)
 	}
 	for name, c := range map[string]struct {
@@ -164,5 +164,13 @@ func TestShowing(t *testing.T) {
 				t.Errorf("%s: a question that should show doesn't", name)
 			}
 		}
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	d, q := student()
+	d.Pages[0].Questions[0].Default = new(raw("yes"))
+	if problems := d.PublishProblems(); len(problems) != 1 || problems[0].Field != "pages[0].questions[0].default" {
+		t.Errorf("problems = %+v, want the default of %s", problems, q.Key)
 	}
 }

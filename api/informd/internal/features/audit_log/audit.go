@@ -6,7 +6,6 @@ package audit_log
 
 import (
 	"context"
-	"net/netip"
 	"slices"
 	"time"
 	"uuid"
@@ -79,22 +78,6 @@ func entryOf(ctx context.Context, event Event, failed bool) (models.AuditEntry, 
 		return entry, nil //nolint:nilerr // nobody's address belongs on what Informd does itself
 	}
 	entry.ActorKind, entry.ActorID = models.AuditActorPerson, &ident.Sub.ID
-	entry.IP = address(httpserver.ClientFrom(ctx).Peer)
+	entry.IP = httpserver.ClientFrom(ctx).Address("")
 	return entry, nil
-}
-
-// workerEgress is what Cloudflare reports when one of our own websites calls:
-// it says nothing about who is behind it.
-var workerEgress = netip.MustParseAddr("2a06:98c0:3600::103")
-
-func address(raw string) string {
-	ip, err := netip.ParseAddr(raw)
-	if err != nil {
-		withPort, _ := netip.ParseAddrPort(raw)
-		ip = withPort.Addr()
-	}
-	if !ip.IsValid() || ip == workerEgress {
-		return ""
-	}
-	return ip.Unmap().String()
 }
