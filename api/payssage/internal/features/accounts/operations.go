@@ -24,6 +24,14 @@ import (
 
 const keepFor = 30 * 24 * time.Hour // IdentityX's, and that of deleted wallets
 
+// OpenPastDeadline is what people who missed a legal deadline may still use.
+// They can take their data and leave, and nobody leaves while they own an
+// organization, so handing it over or deleting it stays open too.
+var OpenPastDeadline = []string{
+	"previewClosing", "closeAccount", "exportPayments", "exportSellers",
+	"listOrganizations", "offerOrganization", "previewOrganizationDeletion", "deleteOrganization",
+}
+
 type Deps struct {
 	DB    *db.DB
 	IDX   *idx.Client
