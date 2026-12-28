@@ -64,9 +64,9 @@ This part is the feature's own code. Each layer has one job:
 
 | Layer | File | Its job |
 | --- | --- | --- |
-| Handler | `handlers.gen.go` | Turn the generated request into the operation's input, and the result into a generated response. No rules. |
+| Handler | `gen/server` | Turn the generated request into the operation's input, and the result into a generated response. No rules. |
 | Operation | `operations.go` | The rules: validation, the access check, transactions, calls to the queries and to other features |
-| Query | `db/queries/*.sql`, `internal/sqlc` | The SQL, and the generated DB that maps rows to domain types and turns driver errors into named errors |
+| Query | `db/queries/*.sql`, `gen/db` | The SQL, and the generated DB that maps rows to domain types and turns driver errors into named errors |
 
 The handler is the only layer that knows about HTTP types. The operation takes and returns `models`, so you can test it without HTTP. [Features](/docs/backend/features) has more on all three.
 

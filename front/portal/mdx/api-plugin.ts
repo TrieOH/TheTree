@@ -10,7 +10,7 @@ import { unified } from "unified";
 import type { Plugin } from "vite";
 import { parse } from "yaml";
 
-// `virtual:api/<svc>`: one service's API, read from api/<svc>/api-spec.gen.yml
+// `virtual:api/<svc>`: one service's API, read from api/<svc>/gen/api-spec.yml
 // (tools/problemgen's output, generated before every front build) and turned
 // into a small model at build time: operations by tag, schemas by name,
 // descriptions as HTML, sample bodies. The page ships JSON, not a YAML parser
@@ -19,7 +19,7 @@ import { parse } from "yaml";
 const SERVICES = ["identityx", "payssage", "univents", "informd", "wspr"] as const;
 const PREFIX = "virtual:api/";
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
-const spec = (svc: string) => fileURLToPath(new URL(`../../../api/${svc}/api-spec.gen.yml`, import.meta.url));
+const spec = (svc: string) => fileURLToPath(new URL(`../../../api/${svc}/gen/api-spec.yml`, import.meta.url));
 
 /** A schema with component references kept as names, so it stays small and acyclic. */
 export type SchemaNode =
@@ -299,7 +299,7 @@ export function apiModels(): Plugin {
       }
       const doc = parse(text) as Json;
       const { valid, errors } = await validate(doc);
-      if (!valid) this.warn(`api-spec.gen.yml for ${svc} has ${errors?.length ?? 0} validation errors`);
+      if (!valid) this.warn(`gen/api-spec.yml for ${svc} has ${errors?.length ?? 0} validation errors`);
       return `export default ${JSON.stringify(buildModel(doc))};`;
     },
   };

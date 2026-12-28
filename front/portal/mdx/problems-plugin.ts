@@ -67,14 +67,14 @@ const schemasIn = (file: string) =>
     (parse(readFileSync(file, "utf8")) as { components?: { schemas?: Record<string, Schema> } }).components?.schemas ?? {},
   );
 
-const bundleOf = (svc: (typeof SERVICES)[number]) => api(`${svc}/api-spec.gen.yml`);
+const bundleOf = (svc: (typeof SERVICES)[number]) => api(`${svc}/gen/api-spec.yml`);
 
 type Names = ReadonlyMap<string, { slug: string; title: string }>;
 
 /** The slug and title of each problem in a service's bundled spec, by its name. */
 function namesOf(svc: (typeof SERVICES)[number]): Names {
   const file = bundleOf(svc);
-  if (!existsSync(file)) throw new Error(`${svc} has no api-spec.gen.yml: run \`just gen-ts\``);
+  if (!existsSync(file)) throw new Error(`${svc} has no gen/api-spec.yml: run \`just gen-ts\``);
   return new Map(
     schemasIn(file).flatMap(([name, schema]) => {
       const { slug, title } = schema["x-problem"] ?? {};

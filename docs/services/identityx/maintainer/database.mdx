@@ -70,7 +70,7 @@ x-shared-errors:
       constraints: [chk_actors_type]
 ```
 
-`just gen` writes them all into `Constraints()` in `internal/problems/problems.gen.go`.
+`just gen` writes them all into `Constraints()` in `gen/problems/problems.gen.go`.
 
 ### Migrate production
 
@@ -85,7 +85,7 @@ Every constraint and unique index in the schema needs to be named in the spec, s
 ## From the code to the database
 
 1. SQL queries live in `db/queries/*.sql`, one file per feature, each query with a `-- name: <Name> :one|:many|:exec` line. Annotations under it, or at the top of the file, name its errors and its model (`-- @not_found ErrActorNotFound`).
-2. `just gen` runs sqlc, which writes typed Go functions into `internal/sqlc`, and the `DB` over them that returns `models` types and named errors. That folder is generated and not committed.
+2. `just gen` runs sqlc, which writes typed Go functions into `gen/db`, and the `DB` over them that returns `models` types and named errors. That folder is generated and not committed.
 3. The operations call that `DB`, which they get in their `Deps`.
 
 The `DB` uses the transaction in `ctx` when there is one, and the pool otherwise. To run several writes as one, wrap them in `o.DB.WithTx(ctx, func(ctx context.Context) error { ... })`. Every query run with that inner `ctx` joins the transaction. Creating a project with its keys, and resetting a password, both work this way.

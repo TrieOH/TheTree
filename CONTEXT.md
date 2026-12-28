@@ -334,7 +334,7 @@ Work a backend does outside a request, because code queued it or because it's on
 _Avoid_: task
 
 **Generated DB**:
-`sqlc.DB`, a backend's queries as Go methods, which `just gen` writes from `db/queries`. It joins the context's transaction and returns models and named errors.
+`db.DB`, a backend's queries as Go methods, which `just gen` writes from `db/queries`. It joins the context's transaction and returns models and named errors.
 _Avoid_: repo, repository
 
 **Named error**:

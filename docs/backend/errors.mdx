@@ -23,7 +23,7 @@ The name says the rest: the slug `invalid-select-options`, the title `Invalid Se
 `just gen` turns it into a Go error, with the `detail` as its message:
 
 ```go
-// api/informd/errs/errs.gen.go
+// api/informd/gen/errs/errs.gen.go
 // ErrInvalidSelectOptions is answered as invalid-select-options (400 Invalid Select Options).
 ErrInvalidSelectOptions = errors.New("the select options couldn't be read; send options as a list of objects shaped like the field's select config")
 ```
@@ -96,7 +96,7 @@ UnsupportedProvider:
 ```
 
 ```go
-// api/payssage/errs/errs.gen.go
+// api/payssage/gen/errs/errs.gen.go
 type UnsupportedProviderError struct {
 	Provider string
 }
@@ -115,7 +115,7 @@ The mapper answers generated typed errors on its own. Only an error the spec can
 
 ## Database errors
 
-Operations don't build these errors themselves. The SQL file says what a missing row means, and the generated `sqlc.DB` returns it:
+Operations don't build these errors themselves. The SQL file says what a missing row means, and the generated `db.DB` returns it:
 
 ```sql
 -- api/informd/db/queries/steps.sql
@@ -163,7 +163,7 @@ x-shared-errors:
 `main` passes `problems.Mapper(...)` as `backend.App.Errors`. It's generated, and it tries the cases in this order:
 
 ```go
-// api/informd/internal/problems/problems.gen.go
+// api/informd/gen/problems/problems.gen.go
 func Mapper(app fp.ErrorMapper) fp.ErrorMapper {
 	var m fp.ErrorMapper
 	m = func(err error) *fp.Problem {
