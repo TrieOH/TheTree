@@ -19,6 +19,7 @@ import (
 	"Informd/internal/features/organizations"
 	"Informd/internal/features/reports"
 	"Informd/internal/features/responses"
+	"Informd/internal/features/results"
 	"Informd/internal/features/tags"
 	"Informd/internal/features/unfinished"
 	"Informd/internal/rules/authz"
@@ -41,6 +42,11 @@ func Build(cfg Config) backend.BuildFunc {
 			DB: queries, Authz: az, People: people, Bucket: storage.New(cfg.Storage), Limit: respondents.NewLimit(),
 		})
 
+		responseOps := responses.New(responses.Deps{
+			DB: queries, Authz: az, Audit: audit, People: people, Limit: respondents.NewLimit(), Files: fileOps,
+			Queue: queued.NewQueue(d.Jobs), Email: d.Email, Copies: respondents.NewCopyLimit(),
+		})
+
 		srv := server.New(
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
 			fileOps,
@@ -60,10 +66,8 @@ func Build(cfg Config) backend.BuildFunc {
 				DB: queries, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors), Queue: queued.NewQueue(d.Jobs), Email: d.Email,
 				Limit: respondents.NewReportLimit(), AppURL: cfg.AppURL, Staff: cfg.StaffIDs, StaffEmail: cfg.StaffEmail,
 			}),
-			responses.New(responses.Deps{
-				DB: queries, Authz: az, Audit: audit, People: people, Limit: respondents.NewLimit(), Files: fileOps,
-				Queue: queued.NewQueue(d.Jobs), Email: d.Email, Copies: respondents.NewCopyLimit(),
-			}),
+			responseOps,
+			results.New(results.Deps{DB: queries, Authz: az, Audit: audit, Responses: responseOps}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),
 			unfinished.New(unfinished.Deps{DB: queries, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
 		)

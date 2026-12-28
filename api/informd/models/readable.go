@@ -60,3 +60,8 @@ func (q *Question) label(v string, names map[uuid.UUID]string) string {
 	}
 	return v
 }
+
+// IsNumber says if its answers are numbers.
+func (q *Question) IsNumber() bool {
+	return q.Type == QuestionInteger || q.Type == QuestionNumber || q.Scale != nil
+}

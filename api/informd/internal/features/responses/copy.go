@@ -55,7 +55,7 @@ func (o *Operations) SendCopy(ctx context.Context, args models.ResponseCopy) err
 	if err != nil {
 		return err
 	}
-	names, err := o.fileNames(ctx, response.ID)
+	names, err := o.FileNames(ctx, response.ID)
 	if err != nil {
 		return err
 	}
@@ -76,8 +76,8 @@ func (o *Operations) SendCopy(ctx context.Context, args models.ResponseCopy) err
 	return o.Email.Send(ctx, email.Message{To: []string{args.To}, Subject: "Your answers to " + title, Body: body, HTML: true})
 }
 
-// fileNames are the names of the files of some responses.
-func (o *Operations) fileNames(ctx context.Context, responseIDs ...uuid.UUID) (map[uuid.UUID]string, error) {
+// FileNames are the names of the files of some responses.
+func (o *Operations) FileNames(ctx context.Context, responseIDs ...uuid.UUID) (map[uuid.UUID]string, error) {
 	files, err := o.DB.ListFilesOfResponses(ctx, responseIDs)
 	if err != nil {
 		return nil, err

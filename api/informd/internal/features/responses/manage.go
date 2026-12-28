@@ -53,7 +53,7 @@ func (o *Operations) ListResponses(ctx context.Context, formID uuid.UUID, f mode
 		return nil, err
 	}
 	page, err := models.NewPage(f.Limit, func(r *models.Response) uuid.UUID { return r.ID }, func(limit int) ([]models.Response, error) {
-		return o.find(ctx, formID, f, limit)
+		return o.Find(ctx, formID, f, limit)
 	})
 	if err != nil {
 		return nil, err
@@ -62,8 +62,8 @@ func (o *Operations) ListResponses(ctx context.Context, formID uuid.UUID, f mode
 	return &models.ResponsePage{Items: received, NextCursor: page.NextCursor}, err
 }
 
-// find are the newest responses that match, up to limit.
-func (o *Operations) find(ctx context.Context, formID uuid.UUID, f models.ResponseFilter, limit int) ([]models.Response, error) {
+// Find are the newest responses that match, up to limit.
+func (o *Operations) Find(ctx context.Context, formID uuid.UUID, f models.ResponseFilter, limit int) ([]models.Response, error) {
 	if f.Answer != nil && f.QuestionID == nil {
 		return nil, &validator.Error{Fields: []fielderr.Field{{Field: "question_id", Message: "say which question has this answer"}}}
 	}

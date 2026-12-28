@@ -1,0 +1,56 @@
+# What a form's responses say together, and all of them as a file.
+paths:
+  /forms/{form_id}/results:
+    get:
+      tags: [responses]
+      operationId: getResults
+      summary: See a form's results
+      description: |
+        How many responses there are, and the answers to each question put
+        together. It takes the same filters as the list. For the form's
+        members.
+      parameters:
+        - !path
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseTagID'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseExternalTagID'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseSince'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseUntil'
+        - $ref: '../responses/spec.yml#/components/parameters/RespondentID'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseEmail'
+        - $ref: '../responses/spec.yml#/components/parameters/AnsweredQuestionID'
+        - $ref: '../responses/spec.yml#/components/parameters/AnswerGiven'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json FormResults
+
+  /forms/{form_id}/responses.csv:
+    get:
+      tags: [responses]
+      operationId: exportResponses
+      summary: Download a form's responses
+      description: |
+        A CSV file with a row for each response, the newest first, and a
+        column for each question that any version asked. It takes the same
+        filters as the list. For the form's members.
+      parameters:
+        - !path
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseTagID'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseExternalTagID'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseSince'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseUntil'
+        - $ref: '../responses/spec.yml#/components/parameters/RespondentID'
+        - $ref: '../responses/spec.yml#/components/parameters/ResponseEmail'
+        - $ref: '../responses/spec.yml#/components/parameters/AnsweredQuestionID'
+        - $ref: '../responses/spec.yml#/components/parameters/AnswerGiven'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The responses
+          content:
+            text/csv:
+              schema:
+                type: string
+
+components:
+  schemas:
+    FormResults: { x-go-type: models.FormResults }

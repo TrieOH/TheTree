@@ -26,6 +26,7 @@ const (
 	AuditResponseTagged      AuditAction = "response.tagged"
 	AuditResponseCorrected   AuditAction = "response.corrected"
 	AuditResponseDeleted     AuditAction = "response.deleted"
+	AuditResponsesExported   AuditAction = "responses.exported"
 	AuditFormPublished       AuditAction = "form.published"
 	AuditNamespaceCreated    AuditAction = "namespace.created"
 	AuditNamespaceChanged    AuditAction = "namespace.changed"

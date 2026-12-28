@@ -17,6 +17,7 @@ Sign in as a user of the Informd project in IdentityX, and send the token as `Au
 2. `GET /forms/{form_id}/draft`, then `PUT` it back with the pages, their questions and the same `revision`.
 3. `POST /forms/{form_id}/publish` makes version 1 and opens the form.
 4. `GET /forms/{form_id}/answerable` shows it, and `POST /forms/{form_id}/responses` sends the answers. Both are public.
+5. For the form's people: `GET /forms/{form_id}/responses` lists them, `/results` puts them together and `/responses.csv` downloads them. All three take the same filters.
 
 ## Easy to get wrong
 
