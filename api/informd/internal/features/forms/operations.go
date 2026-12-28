@@ -129,27 +129,43 @@ func (o *Operations) MoveForm(ctx context.Context, formID uuid.UUID, body models
 		Before: audit_log.Fields{"namespace_id": before.NamespaceID, "group_id": before.GroupID},
 		After:  audit_log.Fields{"namespace_id": namespaceID, "group_id": body.GroupID},
 	}
-	of, err := tags.Of(ctx, o.DB, formID)
+	var moved *models.Form
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
+		moved, err = Rehome(ctx, o.DB, before, models.Place{NamespaceID: body.NamespaceID, GroupID: body.GroupID})
+		return err
+	})
+	return moved, err
+}
+
+// Rehome puts a form in another namespace or group, in the transaction of
+// whoever calls it, who checked that it may. Whoever owned it stays as an admin.
+func Rehome(ctx context.Context, queries *db.DB, before *models.Form, to models.Place) (*models.Form, error) {
+	namespaceID := to.NamespaceID
+	if to.GroupID != nil {
+		group, err := queries.GetGroupByID(ctx, *to.GroupID)
+		if err != nil {
+			return nil, err
+		}
+		namespaceID = &group.NamespaceID
+	}
+	of, err := tags.Of(ctx, queries, before.ID)
 	if err != nil {
 		return nil, err
 	}
-	var moved *models.Form
-	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
-		moved, err = o.DB.UpdateFormPlace(ctx, db.UpdateFormPlaceParams{ID: formID, NamespaceID: namespaceID, GroupID: body.GroupID})
-		if err != nil {
-			return err
-		}
-		// Tags belong to the place, so the form gets the same ones there.
-		moved.Tags, err = tags.Put(ctx, o.DB, moved, tags.Refs(of[formID]))
-		if err == nil {
-			err = tags.Move(ctx, o.DB, moved)
-		}
-		if err != nil || before.OwnerID == nil {
-			return err
-		}
-		_, err = o.DB.UpdateMemberRole(ctx, db.UpdateMemberRoleParams{FormID: &formID, UserID: *before.OwnerID, Role: models.RoleAdmin})
-		return err
-	})
+	moved, err := queries.UpdateFormPlace(ctx, db.UpdateFormPlaceParams{ID: before.ID, NamespaceID: namespaceID, GroupID: to.GroupID})
+	if err != nil {
+		return nil, err
+	}
+	// Tags belong to the place, so the form gets the same ones there.
+	moved.Tags, err = tags.Put(ctx, queries, moved, tags.Refs(of[before.ID]))
+	if err != nil {
+		return nil, err
+	}
+	err = tags.Move(ctx, queries, moved)
+	if err != nil || before.OwnerID == nil {
+		return moved, err
+	}
+	_, err = queries.UpdateMemberRole(ctx, db.UpdateMemberRoleParams{FormID: &before.ID, UserID: *before.OwnerID, Role: models.RoleAdmin})
 	return moved, err
 }
 

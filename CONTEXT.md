@@ -316,6 +316,9 @@ Who answers a form. They need no role in it, and may be nobody we know. Not the 
 What an app's server uses Informd with. It belongs to an organization, a namespace or a group, reaches only what is inside of it, and acts for no person.
 _Avoid_: API key, token
 
+**Transfer**:
+An offer to hand an organization, a namespace, a group or a form over. Whoever gets it has to accept. Moving is not the same: it's for who manages both places.
+
 **Webhook**:
 Where an app hears of what happens to the forms of an organization, a namespace or a group. It gets IDs, and never an answer.
 

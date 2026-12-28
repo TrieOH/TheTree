@@ -26,6 +26,7 @@ import (
 	"Informd/internal/features/responses"
 	"Informd/internal/features/results"
 	"Informd/internal/features/tags"
+	"Informd/internal/features/transfers"
 	"Informd/internal/features/unfinished"
 	"Informd/internal/features/webhooks"
 	"Informd/internal/rules/authz"
@@ -91,6 +92,9 @@ func Build(cfg Config) backend.BuildFunc {
 			responseOps,
 			results.New(results.Deps{DB: queries, Authz: az, Audit: audit, Responses: responseOps}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),
+			transfers.New(transfers.Deps{
+				DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors), Queue: queued.NewQueue(d.Jobs),
+			}),
 			unfinished.New(unfinished.Deps{DB: queries, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
 			webhooks.New(webhooks.Deps{
 				DB: queries, Authz: az, Audit: audit, Events: events, Trusted: trusted, Client: trusted.NewClient(webhookTimeout), Secret: []byte(cfg.EncryptionKey),

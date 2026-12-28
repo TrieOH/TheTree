@@ -30,6 +30,8 @@ const (
 	AuditKeyCreated          AuditAction = "key.created"
 	AuditKeyChanged          AuditAction = "key.changed"
 	AuditKeyRevoked          AuditAction = "key.revoked"
+	AuditTransferOffered     AuditAction = "transfer.offered"
+	AuditTransferAccepted    AuditAction = "transfer.accepted"
 	AuditWebhookCreated      AuditAction = "webhook.created"
 	AuditWebhookChanged      AuditAction = "webhook.changed"
 	AuditWebhookDeleted      AuditAction = "webhook.deleted"

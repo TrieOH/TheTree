@@ -32,6 +32,7 @@ func (o *Operations) Jobs() jobs.List {
 	return jobs.List{
 		jobs.On("notification.place", o.TellPlace),
 		jobs.On("notification.person", o.TellPerson),
+		jobs.On("notification.address", o.TellAddress),
 		jobs.On("notification.email", o.SendEmail),
 		jobs.Daily("notifications.responses", o.TellFollowers),
 		jobs.Daily("notifications.cleanup", o.DeleteOld),
@@ -54,6 +55,7 @@ func (o *Operations) TellPlace(ctx context.Context, args models.PlaceNotice) err
 // invitation already has an email of its own.
 var byEmail = map[models.NotificationKind]bool{
 	models.NotificationFormBlocked: true, models.NotificationWebhookFailing: true,
+	models.NotificationTransferOffered: true, models.NotificationReplaceKeys: true,
 }
 
 // TellPerson saves a notification, and queues its email if it has one. Told
@@ -66,6 +68,19 @@ func (o *Operations) TellPerson(ctx context.Context, args models.PersonNotice) e
 		return err
 	}
 	return o.Queue.NotificationEmail(ctx, models.NotificationEmail{NotificationID: created.ID})
+}
+
+// TellAddress tells whoever has an address, in the app too when they have an
+// account.
+func (o *Operations) TellAddress(ctx context.Context, args models.AddressNotice) error {
+	actor, err := o.Accounts.GetByEmail(ctx, args.Email)
+	if err != nil && !errors.Is(err, identityx.ErrNoAccount) {
+		return err
+	}
+	if err == nil && identityx.VerifiedEmail(actor) != "" {
+		return o.TellPerson(ctx, models.PersonNotice{UserID: actor.ID, Notice: args.Notice})
+	}
+	return o.send(ctx, args.Email, &models.Notification{Kind: args.Kind, ReferenceID: args.ReferenceID, Details: args.Details})
 }
 
 // TellFollowers tells everyone who follows a form how many responses it got
@@ -111,6 +126,10 @@ func (o *Operations) SendEmail(ctx context.Context, args models.NotificationEmai
 	if address == "" {
 		return nil
 	}
+	return o.send(ctx, address, notification)
+}
+
+func (o *Operations) send(ctx context.Context, address string, notification *models.Notification) error {
 	notice := o.words(notification)
 	body, err := assets.Emails.Render("notice.html", notice)
 	if err != nil {
@@ -126,6 +145,17 @@ func (o *Operations) words(n *models.Notification) assets.NoticeEmail {
 		return assets.NoticeEmail{
 			Title: "Your form was blocked: " + name, Text: "Nobody can answer it for now. The reason: " + n.Details.Reason,
 			Link: o.AppURL + "/forms/" + n.ReferenceID.String(), Button: "See the form", Small: "If you think this is wrong, write to " + o.StaffEmail + ".",
+		}
+	case models.NotificationTransferOffered:
+		return assets.NoticeEmail{
+			Title: "You were offered " + name, Text: "Its owner wants to hand it over to you. Nothing changes until you accept. The offer is good for 7 days.",
+			Link: o.AppURL + "/transfers/" + n.ReferenceID.String(), Button: "See the offer", Small: "No account yet? Create one with this address first.",
+		}
+	case models.NotificationReplaceKeys:
+		return assets.NoticeEmail{
+			Title: "Replace the app keys of " + name,
+			Text:  "It's yours now. Its app keys and webhooks still work, so nothing stops, but its old owner may have them. Make new keys, put them in your app, and then revoke the old ones.",
+			Link:  o.AppURL, Button: "Open Informd",
 		}
 	case models.NotificationWebhookFailing:
 		return assets.NoticeEmail{
