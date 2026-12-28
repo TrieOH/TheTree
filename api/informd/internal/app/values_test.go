@@ -27,6 +27,8 @@ func TestValuesOverHTTP(t *testing.T) {
 		"pages[0].questions[0].select":            question(api.Object{"type": "select"}),
 		"pages[0].questions[0].select.options":    question(api.Object{"type": "select", "select": api.Object{"display": "list", "options": []any{}}}),
 		"pages[0].questions[0].select.options[1]": question(api.Object{"type": "select", "select": api.Object{"display": "list", "options": []api.Object{{"id": "a", "label": "A"}, {"id": "a", "label": "B"}}}}),
+		"pages[0].questions[0].scale":             question(api.Object{"type": "rating"}),
+		"pages[0].questions[0].scale.min":         question(api.Object{"type": "rating", "scale": api.Object{"min": 0, "max": 5}}),
 	} {
 		answer := w.Call("PUT", form+"/draft", api.Object{"revision": 1, "pages": []api.Object{page}})
 		answer.Problem(http.StatusBadRequest, "validation")

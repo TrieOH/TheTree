@@ -23,6 +23,8 @@ import (
 const (
 	// maxText is the longest answer, when the question doesn't say.
 	maxText = 10_000
+	// maxOther is the longest option of someone's own.
+	maxOther = 500
 	// maxExact is the largest whole number JSON keeps exact everywhere.
 	maxExact = 1 << 53
 )
@@ -110,6 +112,8 @@ var (
 	errNotTime     = errors.New("the answer has to be a time, like 14:30")
 	errNotDatetime = errors.New("the answer has to be a date and time with its zone, like 2026-12-28T14:30:00-03:00")
 	errNotOption   = errors.New("choose one of the options")
+	errNotCPF      = errors.New("that isn't a CPF")
+	errOffScale    = errors.New("choose a number on the scale")
 	errTwice       = errors.New("the same option was chosen twice")
 	errNoFiles     = errors.New("files can't be sent yet")
 )
@@ -124,6 +128,13 @@ func (q *Question) check(raw json.RawMessage) (json.RawMessage, error) {
 	case QuestionBoolean:
 		var v bool
 		return parsed(raw, &v, errNotBoolean)
+	case QuestionRating, QuestionScale:
+		var number int
+		value, err := parsed(raw, &number, errOffScale)
+		if err == nil && (number < q.Scale.Min || number > q.Scale.Max) {
+			err = errOffScale
+		}
+		return value, err
 	case QuestionSelect:
 		return q.checkSelect(raw)
 	case QuestionFile:
@@ -155,6 +166,10 @@ func (q *Question) checkText(raw json.RawMessage) (json.RawMessage, error) {
 		var email types.Email
 		email, ok = types.ParseEmail(text)
 		text, otherwise = string(email), errNotEmail
+	case QuestionCPF:
+		id, err := types.ParseTaxID(text)
+		ok, otherwise = err == nil && id.Type() == types.CPF, errNotCPF
+		text = id.Reveal()
 	case QuestionPhone:
 		ok, otherwise = phone.MatchString(text), errNotPhone
 	case QuestionURL:
@@ -169,7 +184,7 @@ func (q *Question) checkText(raw json.RawMessage) (json.RawMessage, error) {
 	case QuestionDatetime:
 		_, err = time.Parse(time.RFC3339, text)
 		ok, otherwise = err == nil, errNotDatetime
-	case QuestionText:
+	case QuestionText, QuestionLongText:
 		err = q.inLimits(float64(utf8.RuneCountInString(text)), maxText, "characters")
 		ok, otherwise = err == nil, err
 	}
@@ -196,35 +211,49 @@ func (q *Question) checkNumber(raw json.RawMessage) (json.RawMessage, error) {
 }
 
 func (q *Question) checkSelect(raw json.RawMessage) (json.RawMessage, error) {
-	offered := func(id string) bool {
-		return slices.ContainsFunc(q.Select.Options, func(o Option) bool { return o.ID == id })
-	}
 	if !q.Select.Multiple {
-		var id string
-		err := json.Unmarshal(raw, &id)
-		if err != nil || !offered(id) {
+		return q.checkOption(raw)
+	}
+	var chosen []json.RawMessage
+	err := json.Unmarshal(raw, &chosen)
+	if err != nil {
+		return nil, errNotOption
+	}
+	for i := range chosen {
+		chosen[i], err = q.checkOption(chosen[i])
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(chosen[:i], func(before json.RawMessage) bool { return bytes.Equal(before, chosen[i]) }) {
+			return nil, errTwice
+		}
+	}
+	err = q.inLimits(float64(len(chosen)), math.Inf(1), "options")
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(chosen)
+}
+
+// checkOption is one option's ID, or what someone wrote themselves.
+func (q *Question) checkOption(raw json.RawMessage) (json.RawMessage, error) {
+	var id string
+	err := json.Unmarshal(raw, &id)
+	if err == nil {
+		if !slices.ContainsFunc(q.Select.Options, func(o Option) bool { return o.ID == id }) {
 			return nil, errNotOption
 		}
 		return json.Marshal(id)
 	}
-	var ids []string
-	err := json.Unmarshal(raw, &ids)
-	if err != nil {
+	var own struct {
+		Other string `json:"other"`
+	}
+	err = json.Unmarshal(raw, &own)
+	own.Other = types.Clean(own.Other)
+	if err != nil || !q.Select.AllowOther || own.Other == "" || utf8.RuneCountInString(own.Other) > maxOther {
 		return nil, errNotOption
 	}
-	for i, id := range ids {
-		if !offered(id) {
-			return nil, errNotOption
-		}
-		if slices.Contains(ids[:i], id) {
-			return nil, errTwice
-		}
-	}
-	err = q.inLimits(float64(len(ids)), math.Inf(1), "options")
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(ids)
+	return json.Marshal(own)
 }
 
 // inLimits holds a size to the question's limits, and to most when it has none.
@@ -261,7 +290,7 @@ func (q *Question) limitProblem() string {
 		if low != nil && *low > float64(len(q.Select.Options)) {
 			return "there aren't that many options"
 		}
-	case q.Type == QuestionText:
+	case q.Type == QuestionText || q.Type == QuestionLongText:
 		if high != nil && *high > maxText {
 			return fmt.Sprintf("a text can have up to %d characters", maxText)
 		}

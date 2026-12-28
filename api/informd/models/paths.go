@@ -128,7 +128,7 @@ func (c *Condition) problem(on *Question) string {
 			return "this kind of condition has no values"
 		}
 	case OpAtLeast, OpAtMost:
-		if on.Type != QuestionInteger && on.Type != QuestionNumber {
+		if !slices.Contains(numbers, on.Type) {
 			return "only a number can be at least or at most something"
 		}
 		if _, ok := decodedOne(c.Values).(float64); !ok {
@@ -147,6 +147,9 @@ func (c *Condition) problem(on *Question) string {
 	return ""
 }
 
+// numbers are the types that are answered with one.
+var numbers = []QuestionType{QuestionInteger, QuestionNumber, QuestionRating, QuestionScale}
+
 func decodedOne(values []json.RawMessage) any {
 	if len(values) != 1 {
 		return nil
@@ -157,7 +160,7 @@ func decodedOne(values []json.RawMessage) any {
 // couldBe says if a single value has the shape of an answer to the question.
 func (q *Question) couldBe(value any) bool {
 	switch q.Type {
-	case QuestionInteger, QuestionNumber:
+	case QuestionInteger, QuestionNumber, QuestionRating, QuestionScale:
 		_, ok := value.(float64)
 		return ok
 	case QuestionBoolean:

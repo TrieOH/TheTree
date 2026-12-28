@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"uuid"
 
@@ -36,7 +37,9 @@ type QuestionType string
 
 const (
 	QuestionText     QuestionType = "text"
+	QuestionLongText QuestionType = "long_text"
 	QuestionEmail    QuestionType = "email"
+	QuestionCPF      QuestionType = "cpf"
 	QuestionPhone    QuestionType = "phone"
 	QuestionURL      QuestionType = "url"
 	QuestionInteger  QuestionType = "integer"
@@ -46,6 +49,8 @@ const (
 	QuestionTime     QuestionType = "time"
 	QuestionDatetime QuestionType = "datetime"
 	QuestionSelect   QuestionType = "select"
+	QuestionRating   QuestionType = "rating"
+	QuestionScale    QuestionType = "scale"
 	QuestionFile     QuestionType = "file"
 )
 
@@ -56,10 +61,10 @@ type Question struct {
 	ID uuid.UUID `json:"id"`
 	// @ A name for apps to know the question by, unique in the form: small
 	// @ letters, digits and underscores.
-	Key         string       `json:"key"                   validate:"required,max=64"                                                                           example:"full_name"`
-	Title       string       `json:"title"                 validate:"required,max=1000"                                                                         example:"What is your name?"`
+	Key         string       `json:"key"                   validate:"required,max=64"                                                                                                      example:"full_name"`
+	Title       string       `json:"title"                 validate:"required,max=1000"                                                                                                    example:"What is your name?"`
 	Description *string      `json:"description,omitempty" validate:"omitempty,max=5000"`
-	Type        QuestionType `json:"type"                  validate:"required,oneof=text email phone url integer number boolean date time datetime select file" example:"text"`
+	Type        QuestionType `json:"type"                  validate:"required,oneof=text long_text email cpf phone url integer number boolean date time datetime select rating scale file" example:"text"`
 	Required    bool         `json:"required"`
 	Placeholder *string      `json:"placeholder,omitempty" validate:"omitempty,max=255"`
 	Limits      *Limits      `json:"limits,omitempty"`
@@ -67,6 +72,8 @@ type Question struct {
 	Default *json.RawMessage `json:"default,omitempty"`
 	// @ Needed when `type` is `select`, and only then.
 	Select *Select `json:"select,omitempty" validate:"omitempty,structonly"`
+	// @ Needed when `type` is `rating` or `scale`, and only then.
+	Scale *Scale `json:"scale,omitempty" validate:"omitempty,structonly"`
 	// @ When to ask it. Left out, always.
 	ShowIf *ShowIf `json:"show_if,omitempty" validate:"omitempty,structonly"`
 }
@@ -84,6 +91,21 @@ type Select struct {
 	Multiple bool          `json:"multiple"`
 	Display  SelectDisplay `json:"display"  validate:"required,oneof=list dropdown" example:"list"`
 	Options  []Option      `json:"options"  validate:"min=1,max=500"`
+	// @ If people can write an option of their own. It's answered as
+	// @ `{"other": "what they wrote"}`, in the place of an option's ID.
+	AllowOther bool `json:"allow_other,omitempty"`
+}
+
+// @ The numbers of a rating, which goes from 1 and is shown as stars, or of a
+// @ scale, like 0 to 10.
+type Scale struct {
+	// @ 0 or 1, and 1 for a rating.
+	Min int `json:"min" validate:"min=0,max=1"  example:"1"`
+	Max int `json:"max" validate:"min=2,max=10" example:"5"`
+	// @ What the lowest number means.
+	MinLabel *string `json:"min_label,omitempty" validate:"omitempty,max=100" example:"Not at all"`
+	// @ What the highest number means.
+	MaxLabel *string `json:"max_label,omitempty" validate:"omitempty,max=100" example:"Very much"`
 }
 
 type SelectDisplay string
@@ -137,75 +159,101 @@ func (q *Question) fill() {
 
 var keyFormat = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
-// Problems are what is wrong with it. The names of the fields lead to the
-// exact one, like pages[0].questions[2].key: that is why each part is checked
-// here, and none of the tags dives into the next.
+// problems collects what is wrong with a definition. The names of the fields
+// lead to the exact one, like pages[0].questions[2].key: that is why each part
+// is checked on its own, and none of the tags dives into the next.
+type problems struct {
+	list []fielderr.Field
+	ids  map[uuid.UUID]bool
+	keys map[string]bool
+}
+
+func (p *problems) bad(field, format string, args ...any) {
+	p.list = append(p.list, fielderr.Field{Field: field, Message: fmt.Sprintf(format, args...)})
+}
+
+// tags checks the validate tags of one part.
+func (p *problems) tags(at string, part any) {
+	failed, _ := errors.AsType[*validator.Error](validator.Validate(part))
+	for _, f := range failed.FieldList() {
+		p.bad(at+"."+f.Field, "%s", f.Message)
+	}
+}
+
+func (p *problems) id(at string, id uuid.UUID) {
+	if p.ids[id] {
+		p.bad(at+".id", "another page or question has this id")
+	}
+	p.ids[id] = true
+}
+
+// Problems are what is wrong with it.
 func (d *Definition) Problems() []fielderr.Field {
-	var out []fielderr.Field
-	bad := func(field, format string, args ...any) {
-		out = append(out, fielderr.Field{Field: field, Message: fmt.Sprintf(format, args...)})
-	}
-	check := func(at string, part any) {
-		failed, _ := errors.AsType[*validator.Error](validator.Validate(part))
-		for _, f := range failed.FieldList() {
-			bad(at+"."+f.Field, "%s", f.Message)
-		}
-	}
-	ids, keys := map[uuid.UUID]bool{}, map[string]bool{}
+	p := &problems{ids: map[uuid.UUID]bool{}, keys: map[string]bool{}}
 	for i := range d.Pages {
 		page := &d.Pages[i]
 		at := fmt.Sprintf("pages[%d]", i)
-		check(at, page)
-		if ids[page.ID] {
-			bad(at+".id", "another page or question has this id")
-		}
-		ids[page.ID] = true
+		p.tags(at, page)
+		p.id(at, page.ID)
 		for j := range page.Paths {
-			check(fmt.Sprintf("%s.paths[%d].when", at, j), &page.Paths[j].When)
+			p.tags(fmt.Sprintf("%s.paths[%d].when", at, j), &page.Paths[j].When)
 		}
 		for j := range page.Questions {
-			q := &page.Questions[j]
-			at := fmt.Sprintf("%s.questions[%d]", at, j)
-			check(at, q)
-			if q.ShowIf != nil {
-				check(at+".show_if", q.ShowIf)
-				for k := range q.ShowIf.Conditions {
-					check(fmt.Sprintf("%s.show_if.conditions[%d]", at, k), &q.ShowIf.Conditions[k])
-				}
-			}
-			if ids[q.ID] {
-				bad(at+".id", "another page or question has this id")
-			}
-			ids[q.ID] = true
-			if q.Key != "" && !keyFormat.MatchString(q.Key) {
-				bad(at+".key", "use small letters, digits and underscores, and don't start with a digit")
-			}
-			if keys[q.Key] {
-				bad(at+".key", "another question has the key %s", q.Key)
-			}
-			keys[q.Key] = true
-			if (q.Type == QuestionSelect) != (q.Select != nil) {
-				bad(at+".select", "a select question needs it, and no other has it")
-			}
-			if problem := q.limitProblem(); problem != "" {
-				bad(at+".limits", "%s", problem)
-			}
-			if q.Select == nil {
-				continue
-			}
-			check(at+".select", q.Select)
-			options := map[string]bool{}
-			for k := range q.Select.Options {
-				option := &q.Select.Options[k]
-				check(fmt.Sprintf("%s.select.options[%d]", at, k), option)
-				if options[option.ID] {
-					bad(fmt.Sprintf("%s.select.options[%d].id", at, k), "another option has the id %s", option.ID)
-				}
-				options[option.ID] = true
-			}
+			p.question(fmt.Sprintf("%s.questions[%d]", at, j), &page.Questions[j])
 		}
 	}
-	return out
+	return p.list
+}
+
+func (p *problems) question(at string, q *Question) {
+	p.tags(at, q)
+	p.id(at, q.ID)
+	if q.Key != "" && !keyFormat.MatchString(q.Key) {
+		p.bad(at+".key", "use small letters, digits and underscores, and don't start with a digit")
+	}
+	if p.keys[q.Key] {
+		p.bad(at+".key", "another question has the key %s", q.Key)
+	}
+	p.keys[q.Key] = true
+	if q.ShowIf != nil {
+		p.tags(at+".show_if", q.ShowIf)
+		for k := range q.ShowIf.Conditions {
+			p.tags(fmt.Sprintf("%s.show_if.conditions[%d]", at, k), &q.ShowIf.Conditions[k])
+		}
+	}
+	ranked := q.Type == QuestionRating || q.Type == QuestionScale
+	if ranked != (q.Scale != nil) {
+		p.bad(at+".scale", "a rating or a scale needs it, and no other question has it")
+	}
+	if q.Scale != nil {
+		p.tags(at+".scale", q.Scale)
+		if q.Type == QuestionRating && q.Scale.Min != 1 {
+			p.bad(at+".scale.min", "a rating starts at 1")
+		}
+	}
+	if problem := q.limitProblem(); problem != "" {
+		p.bad(at+".limits", "%s", problem)
+	}
+	if (q.Type == QuestionSelect) != (q.Select != nil) {
+		p.bad(at+".select", "a select question needs it, and no other has it")
+	}
+	if q.Select != nil {
+		p.options(at+".select", q.Select)
+	}
+}
+
+func (p *problems) options(at string, s *Select) {
+	p.tags(at, s)
+	ids := map[string]bool{}
+	for k := range s.Options {
+		option := &s.Options[k]
+		at := fmt.Sprintf("%s.options[%d]", at, k)
+		p.tags(at, option)
+		if ids[option.ID] {
+			p.bad(at+".id", "another option has the id %s", option.ID)
+		}
+		ids[option.ID] = true
+	}
 }
 
 // Questions are all of them, by ID.
@@ -222,5 +270,16 @@ func (d *Definition) Questions() map[uuid.UUID]*Question {
 
 // SameKind says if answers to both can be put together.
 func (q *Question) SameKind(other *Question) bool {
-	return q.Type == other.Type && (q.Select == nil || q.Select.Multiple == other.Select.Multiple)
+	texts := []QuestionType{QuestionText, QuestionLongText}
+	switch {
+	case slices.Contains(texts, q.Type) && slices.Contains(texts, other.Type):
+		return true
+	case q.Type != other.Type:
+		return false
+	case q.Select != nil:
+		return q.Select.Multiple == other.Select.Multiple
+	case q.Scale != nil:
+		return q.Scale.Min == other.Scale.Min && q.Scale.Max == other.Scale.Max
+	}
+	return true
 }

@@ -12,6 +12,8 @@ import (
 func TestCheckingEachType(t *testing.T) {
 	options := &models.Select{Options: []models.Option{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"}}}
 	several := &models.Select{Multiple: true, Options: options.Options}
+	open := &models.Select{Multiple: true, AllowOther: true, Options: options.Options}
+	stars := &models.Scale{Min: 1, Max: 5}
 	limits := func(low, high float64) *models.Limits { return &models.Limits{Min: &low, Max: &high} }
 	for _, c := range []struct {
 		q    models.Question
@@ -31,6 +33,12 @@ func TestCheckingEachType(t *testing.T) {
 		{models.Question{Type: models.QuestionDatetime}, map[any]string{"2026-12-28T14:30:00-03:00": `"2026-12-28T14:30:00-03:00"`}, []any{"2026-12-28 14:30"}},
 		{models.Question{Type: models.QuestionSelect, Select: options}, map[any]string{"a": `"a"`}, []any{"d", []string{"a"}}},
 		{models.Question{Type: models.QuestionSelect, Select: several, Limits: limits(1, 2)}, nil, []any{"a", []string{"a", "a"}, []string{"a", "d"}, []string{"a", "b", "c"}}},
+		{models.Question{Type: models.QuestionLongText}, map[any]string{"a\n\nb": `"a\n\nb"`}, []any{7}},
+		{models.Question{Type: models.QuestionCPF}, map[any]string{"529.982.247-25": `"52998224725"`}, []any{"529.982.247-24", "111.111.111-11", "11.222.333/0001-81"}},
+		{models.Question{Type: models.QuestionRating, Scale: stars}, map[any]string{5: "5"}, []any{0, 6, 4.5, "5"}},
+		{models.Question{Type: models.QuestionScale, Scale: &models.Scale{Min: 0, Max: 10}}, map[any]string{0: "0"}, []any{11}},
+		{models.Question{Type: models.QuestionSelect, Select: options}, nil, []any{map[string]string{"other": "mine"}}},
+		{models.Question{Type: models.QuestionSelect, Select: open}, nil, []any{[]any{map[string]string{"other": " "}}, []any{"a", map[string]string{"mine": "x"}}}},
 	} {
 		c.q.ID = uuid.NewV7()
 		d := &models.Definition{Pages: []models.FormPage{{ID: uuid.NewV7(), Questions: []models.Question{c.q}}}}
@@ -122,5 +130,29 @@ func TestCheckingAgainChangesNothing(t *testing.T) {
 		if len(problems) > 0 || !again.Answers.Same(way.Answers) || titles(again.Pages) != titles(way.Pages) {
 			t.Fatalf("checking what was kept: %+v, %v and then %v", problems, way.Answers, again.Answers)
 		}
+	}
+}
+
+func TestAnOptionOfTheirOwn(t *testing.T) {
+	q := models.Question{ID: uuid.NewV7(), Type: models.QuestionSelect, Select: &models.Select{
+		Multiple: true, AllowOther: true, Options: []models.Option{{ID: "a", Label: "A"}},
+	}}
+	d := &models.Definition{Pages: []models.FormPage{{ID: uuid.NewV7(), Questions: []models.Question{q}}}}
+	way, problems := d.CheckAnswers(models.Answers{q.ID: raw([]any{"a", map[string]string{"other": " Rust "}})})
+	if want := `["a",{"other":"Rust"}]`; len(problems) > 0 || string(way.Answers[q.ID]) != want {
+		t.Errorf("kept as %s, want %s (%+v)", way.Answers[q.ID], want, problems)
+	}
+}
+
+func TestSameKind(t *testing.T) {
+	stars := func(most int) *models.Question {
+		return &models.Question{Type: models.QuestionRating, Scale: &models.Scale{Min: 1, Max: most}}
+	}
+	text, long := &models.Question{Type: models.QuestionText}, &models.Question{Type: models.QuestionLongText}
+	if !text.SameKind(long) || !stars(5).SameKind(stars(5)) {
+		t.Error("answers that fit together are refused")
+	}
+	if stars(5).SameKind(stars(10)) || text.SameKind(stars(5)) {
+		t.Error("answers that don't fit together are put together")
 	}
 }
