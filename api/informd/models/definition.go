@@ -25,6 +25,11 @@ type FormPage struct {
 	Description *string   `json:"description,omitempty" validate:"omitempty,max=5000"`
 	// @ In order.
 	Questions []Question `json:"questions" validate:"max=200"`
+	// @ Ways out that depend on an answer. The first one that is true counts.
+	Paths []Path `json:"paths,omitempty" validate:"max=50"`
+	// @ Where to go when no path is true. Left out, it's the page after this
+	// @ one, or the end.
+	Next *Destination `json:"next,omitempty"`
 }
 
 type QuestionType string
@@ -145,6 +150,9 @@ func (d *Definition) Problems() []fielderr.Field {
 			bad(at+".id", "another page or question has this id")
 		}
 		ids[page.ID] = true
+		for j := range page.Paths {
+			check(fmt.Sprintf("%s.paths[%d].when", at, j), &page.Paths[j].When)
+		}
 		for j := range page.Questions {
 			q := &page.Questions[j]
 			at := fmt.Sprintf("%s.questions[%d]", at, j)

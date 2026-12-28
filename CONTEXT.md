@@ -300,6 +300,9 @@ _Avoid_: revision, which is the number that goes up with every save of the draft
 The parts of a form. Each keeps its ID from one version to the next, and that keeps its answers together.
 _Avoid_: step, field
 
+**Path**:
+A way out of a page that depends on an answer. It only goes forward.
+
 **Response**:
 One person's answers to one version of a form.
 

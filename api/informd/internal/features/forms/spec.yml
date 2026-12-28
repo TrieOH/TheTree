@@ -161,8 +161,9 @@ paths:
       summary: Publish a form's draft
       description: |
         Makes the draft the version people answer from now on. The first one
-        opens the form. Answers to older versions stay as they were. For the
-        form's admins.
+        opens the form. Answers to older versions stay as they were. Paths
+        only go forward, and every page has to be reachable. For the form's
+        admins.
       parameters: !path
       x-problems: [insufficient-role, not-found, nothing-changed, nothing-to-ask, wrong-form-status]
       responses:

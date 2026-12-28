@@ -100,8 +100,11 @@ func publishable(draft *models.Definition, versions []models.FormVersion) error 
 	if len(versions) > 0 && reflect.DeepEqual(*draft, versions[0].Definition) {
 		return errs.ErrNothingChanged
 	}
+	problems := draft.PathProblems()
+	if len(problems) > 0 {
+		return &validator.Error{Fields: problems}
+	}
 	// A question that kept its ID keeps its answers, so they must still fit.
-	var problems []fielderr.Field
 	for _, version := range versions {
 		before := version.Definition.Questions()
 		for i, page := range draft.Pages {
