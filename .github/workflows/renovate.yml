@@ -42,6 +42,7 @@ jobs:
           - { dir: cli/go/wspr, service: false }
           - { dir: lib/go, service: false }
           - { dir: sdk/go/IdentityX, service: false }
+          - { dir: sdk/go/Informd, service: false }
           - { dir: sdk/go/Payssage, service: false }
           - { dir: tools/go, service: false }
     name: go (${{ matrix.dir }})
