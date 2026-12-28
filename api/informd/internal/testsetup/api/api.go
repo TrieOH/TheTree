@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -44,6 +45,11 @@ type API struct {
 	Unverified uuid.UUID
 	// Staff works at Informd.
 	Staff uuid.UUID
+
+	// Closed has when each person closed their account in IdentityX. Closing
+	// answers instead of it when someone closes theirs.
+	Closed  sync.Map
+	Closing func(rw http.ResponseWriter, who uuid.UUID)
 
 	mail *mailbox
 	// Storage is where files go.
@@ -103,7 +109,21 @@ func AddressOf(who uuid.UUID) string { return who.String() + "@people.test" }
 func (w *API) people() *idx.Client {
 	w.T.Helper()
 	mux := http.NewServeMux()
-	person := func(rw http.ResponseWriter, r *http.Request) {
+	reply := func(rw http.ResponseWriter, body any) {
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(body)
+	}
+	person := func(who uuid.UUID) Object {
+		actor := Object{"id": who, "email": AddressOf(who)}
+		if who != w.Unverified {
+			actor["verified_at"] = time.Now()
+		}
+		if at, closed := w.Closed.Load(who); closed {
+			actor["deactivated_at"] = at
+		}
+		return actor
+	}
+	mux.HandleFunc("GET /projects/{project}/actors/{actor}", func(rw http.ResponseWriter, r *http.Request) {
 		// By ID, or by the address AddressOf makes.
 		id, _, _ := strings.Cut(r.PathValue("actor"), "@")
 		who, err := uuid.Parse(id)
@@ -111,14 +131,32 @@ func (w *API) people() *idx.Client {
 			rw.WriteHeader(http.StatusNotFound)
 			return
 		}
-		actor := Object{"id": who, "email": AddressOf(who)}
-		if who != w.Unverified {
-			actor["verified_at"] = time.Now()
+		reply(rw, person(who))
+	})
+	mux.HandleFunc("POST /projects/{project}/actors:batch", func(rw http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ActorIDs []uuid.UUID `json:"actor_ids"`
 		}
-		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(actor)
-	}
-	mux.HandleFunc("GET /projects/{project}/actors/{actor}", person)
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		items := make([]Object, 0, len(body.ActorIDs))
+		for _, who := range body.ActorIDs {
+			items = append(items, person(who))
+		}
+		reply(rw, Object{"items": items})
+	})
+	mux.HandleFunc("POST /auth/deactivate", func(rw http.ResponseWriter, r *http.Request) {
+		who, err := uuid.Parse(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if err != nil {
+			rw.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if w.Closing != nil {
+			w.Closing(rw, who)
+			return
+		}
+		w.Closed.Store(who, time.Now())
+		rw.WriteHeader(http.StatusNoContent)
+	})
 	srv := httptest.NewServer(mux)
 	w.T.Cleanup(srv.Close)
 	client, err := idx.NewClient(idx.Config{BaseURL: srv.URL, APIKey: "key", ProjectID: uuid.NewV7()})

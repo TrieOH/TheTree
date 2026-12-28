@@ -9,7 +9,19 @@ import (
 type (
 	keyCtx         struct{}
 	claimedUserCtx struct{}
+	sessionCtx     struct{}
 )
+
+// WithSession keeps the caller's own token, for what they ask of IdentityX
+// through Informd.
+func WithSession(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, sessionCtx{}, token)
+}
+
+func Session(ctx context.Context) string {
+	token, _ := ctx.Value(sessionCtx{}).(string)
+	return token
+}
 
 // WithKey makes an app key the caller. It has no identity on purpose: every
 // check that asks for a person refuses it.

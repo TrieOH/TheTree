@@ -15,6 +15,10 @@ type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
 	Audit *audit_log.Log
+	// Accounts gives someone back what went with their closed account.
+	Accounts interface {
+		Returned(ctx context.Context, userID uuid.UUID) error
+	}
 }
 
 type Operations struct{ Deps }
@@ -25,6 +29,12 @@ func (o *Operations) ListNamespaces(ctx context.Context, organizationID *uuid.UU
 	caller, err := o.Authz.Caller(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if caller.Key == nil {
+		err = o.Accounts.Returned(ctx, caller.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return o.DB.ListNamespacesOf(ctx, db.ListNamespacesOfParams{CallerID: caller.ID, OrganizationID: organizationID, ExternalID: externalID})
 }

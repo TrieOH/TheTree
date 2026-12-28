@@ -24,7 +24,7 @@ paths:
           description: Only the one with your app's own ID.
           schema:
             type: string
-      x-problems: []
+      x-problems: [identity-unavailable]
       responses:
         200: !list Namespace
     post:

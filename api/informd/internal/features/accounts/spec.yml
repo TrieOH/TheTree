@@ -1,0 +1,48 @@
+# Closing one's account.
+paths:
+  /me/closing:
+    get:
+      tags: [accounts]
+      operationId: previewClosing
+      summary: See what closing your account does
+      description: What keeps you from closing it, and what goes with it.
+      x-problems: []
+      responses:
+        200: !json Closing
+    post:
+      tags: [accounts]
+      operationId: closeAccount
+      summary: Close your account
+      description: |
+        Turns your own namespaces and forms off, and closes your account in
+        IdentityX, in this one call. Signing in again within 30 days brings
+        both back, and after that both are erased. It's refused while you own
+        an organization. What you answered in other people's forms is theirs to
+        erase.
+      x-problems: [account-in-use, account-not-closed, identity-unavailable]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    Closing: { x-go-type: models.Closing }
+
+    AccountInUse:
+      x-problem:
+        status: 409
+        description: "Someone who owns an organization can't close their account."
+        detail: "hand over or delete the organizations you own first: {organizations}"
+      type: object
+      required: [organizations]
+      properties:
+        organizations: { type: string, description: "Their names, separated by commas." }
+
+    AccountNotClosed:
+      x-problem:
+        status: 409
+        description: "IdentityX refused to close the account. Nothing changed."
+        detail: "IdentityX didn't close your account, and nothing changed: {reason}"
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, description: "What IdentityX answered." }

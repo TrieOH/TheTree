@@ -18,7 +18,7 @@ paths:
         - $ref: '#/components/parameters/GroupIDQuery'
         - $ref: '#/components/parameters/TagIDQuery'
         - $ref: '#/components/parameters/ExternalTagIDQuery'
-      x-problems: [insufficient-role, not-found, deleted]
+      x-problems: [insufficient-role, not-found, deleted, identity-unavailable]
       responses:
         200: !list Form
     post:
@@ -50,7 +50,7 @@ paths:
         - $ref: '#/components/parameters/GroupIDQuery'
         - $ref: '#/components/parameters/TagIDQuery'
         - $ref: '#/components/parameters/ExternalTagIDQuery'
-      x-problems: [insufficient-role, not-found, deleted]
+      x-problems: [insufficient-role, not-found, deleted, identity-unavailable]
       responses:
         200: !list Form
 

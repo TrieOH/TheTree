@@ -23,6 +23,10 @@ type Deps struct {
 	Files  *files.Operations
 	Events *webhooks.Emitter
 	AppURL string
+	// Accounts gives someone back what went with their closed account.
+	Accounts interface {
+		Returned(ctx context.Context, userID uuid.UUID) error
+	}
 }
 
 type Operations struct{ Deps }
@@ -209,6 +213,10 @@ func (o *Operations) list(ctx context.Context, f models.FormFilter, archived boo
 		}
 		if caller.Key != nil {
 			return nil, errs.ErrKeyNeedsPlace
+		}
+		err = o.Accounts.Returned(ctx, caller.ID)
+		if err != nil {
+			return nil, err
 		}
 		forms.OwnerID = &caller.ID
 	}

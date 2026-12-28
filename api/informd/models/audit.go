@@ -32,6 +32,8 @@ const (
 	AuditKeyRevoked          AuditAction = "key.revoked"
 	AuditTransferOffered     AuditAction = "transfer.offered"
 	AuditTransferAccepted    AuditAction = "transfer.accepted"
+	AuditAccountClosed       AuditAction = "account.closed"
+	AuditAccountReopened     AuditAction = "account.reopened"
 	AuditPersonErased        AuditAction = "person.erased"
 	AuditDeleted             AuditAction = "deleted"
 	AuditRestored            AuditAction = "restored"

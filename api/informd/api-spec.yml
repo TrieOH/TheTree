@@ -164,6 +164,9 @@ tags:
   - name: transfers
     description: Handing things over
 
+  - name: accounts
+    description: Closing your account
+
   - name: deletion
     description: Deleting and restoring things
 

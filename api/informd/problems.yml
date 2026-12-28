@@ -119,6 +119,8 @@ components:
 # with its text as the detail. tools/problemgen generates them into
 # gen/errs/errs.gen.go, and Mapper answers them.
 x-shared-errors:
+  identity-unavailable:
+    ErrIdentityXUnavailable: "IdentityX can't be reached now; try again in a few minutes"
   not-found:
     ErrUnfinishedNotFound: "nothing was saved to go on with"
     ErrReportNotFound: "report not found"

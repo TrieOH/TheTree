@@ -2,6 +2,7 @@ package app_keys
 
 import (
 	"net/http"
+	"strings"
 	"sync"
 	"uuid"
 
@@ -44,7 +45,13 @@ func (o *Operations) Primitives(idx httpserver.Primitives) httpserver.Primitives
 		})
 	}
 	return httpserver.Primitives{
-		JWT:    idx.JWT,
+		JWT: func(next http.Handler) http.Handler {
+			signedIn := idx.JWT(next)
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				signedIn.ServeHTTP(w, r.WithContext(authz.WithSession(r.Context(), token)))
+			})
+		},
 		APIKey: apiKey,
 		Any: func(next http.Handler) http.Handler {
 			viaKey, viaToken := apiKey(next), idx.JWT(next)

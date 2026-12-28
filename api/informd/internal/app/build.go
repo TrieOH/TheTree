@@ -10,6 +10,7 @@ import (
 	queued "Informd/gen/jobs"
 	"Informd/gen/openapi"
 	"Informd/gen/server"
+	"Informd/internal/features/accounts"
 	"Informd/internal/features/app_keys"
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/deletion"
@@ -67,7 +68,9 @@ func Build(cfg Config) backend.BuildFunc {
 			return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
 		}
 
+		accountOps := accounts.New(accounts.Deps{DB: queries, IDX: d.IDX.Client, Audit: audit})
 		srv := server.New(
+			accountOps,
 			keys,
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
 			deletion.New(deletion.Deps{DB: queries, Authz: az, Audit: audit, Queue: queued.NewQueue(d.Jobs), Events: events}),
@@ -77,14 +80,14 @@ func Build(cfg Config) backend.BuildFunc {
 				DB: queries, Authz: az, Audit: audit, People: people, Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,
 			}),
 			form_sessions.New(form_sessions.Deps{DB: queries, Authz: az, People: people}),
-			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps, Events: events, AppURL: cfg.AppURL}),
+			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps, Events: events, AppURL: cfg.AppURL, Accounts: accountOps}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{
 				DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors),
 				Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,
 			}),
 			members.New(members.Deps{DB: queries, Authz: az, Audit: audit}),
-			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
+			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit, Accounts: accountOps}),
 			notifications.New(notifications.Deps{
 				DB: queries, Authz: az, Accounts: identityx.NewAccounts(d.IDX.Client.Actors), Email: d.Email, Queue: queued.NewQueue(d.Jobs), AppURL: cfg.AppURL, StaffEmail: cfg.StaffEmail,
 			}),
@@ -114,9 +117,7 @@ func Build(cfg Config) backend.BuildFunc {
 			return err
 		}
 		if cfg.LegalAcceptanceRequired {
-			// No route stays open: people take their data and close their account in
-			// IdentityX.
-			err = httpserver.AddGuards(chains, identityx.LegalGuard(errs.ErrLegalAcceptanceOverdue))
+			err = httpserver.AddGuards(chains, identityx.LegalGuard(errs.ErrLegalAcceptanceOverdue, accounts.OpenPastDeadline...))
 			if err != nil {
 				return err
 			}
