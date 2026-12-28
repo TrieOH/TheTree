@@ -6,6 +6,7 @@ paths:
     get:
       tags: [forms]
       operationId: listMyForms
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List forms
       description: |
         Lists forms, excluding archived ones. Without `namespace_id`,
@@ -23,6 +24,7 @@ paths:
     post:
       tags: [forms]
       operationId: createForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Create a form
       description: |
         Creates a draft form of your own. With `namespace_id` or
@@ -37,6 +39,7 @@ paths:
     get:
       tags: [forms]
       operationId: listMyArchivedForms
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List archived forms
       description: |
         Without `namespace_id`, lists the archived forms owned by the
@@ -55,6 +58,7 @@ paths:
     get:
       tags: [forms]
       operationId: getForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Get a form
       description: The form itself. What it asks is in its draft and its versions. For its members.
       parameters: !path
@@ -65,6 +69,7 @@ paths:
     patch:
       tags: [forms]
       operationId: renameForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Rename a form
       description: Takes effect at once, also for who is answering it. For its admins.
       parameters: !path
@@ -77,6 +82,7 @@ paths:
     put:
       tags: [forms]
       operationId: setFormTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Set a form's tags
       description: |
         The form has these tags and no others. The ones that don't exist yet
@@ -92,6 +98,7 @@ paths:
     put:
       tags: [forms]
       operationId: setFormSettings
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Change how a form is answered
       description: |
         Send all the settings. They count at once, without publishing. If a
@@ -107,6 +114,7 @@ paths:
     post:
       tags: [forms]
       operationId: prefillForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Make a link with answers in it
       description: |
         A link to the form's page that starts with some answers. Whoever
@@ -121,6 +129,7 @@ paths:
     post:
       tags: [forms]
       operationId: duplicateForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Duplicate a form
       description: |
         Copies its draft and its tags into a new form next to it, not
@@ -136,6 +145,7 @@ paths:
     post:
       tags: [forms]
       operationId: duplicateGroupForms
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Duplicate a group's forms by tag
       description: |
         Copies every form with a tag, except archived ones, and gives the
@@ -151,6 +161,7 @@ paths:
     post:
       tags: [forms]
       operationId: unarchiveForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Take a form out of the archive
       description: It comes back closed. For its admins.
       parameters: !path
@@ -162,6 +173,7 @@ paths:
     get:
       tags: [forms]
       operationId: getDraft
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Get a form's draft
       description: What the form's people are working on. For its members.
       parameters: !path
@@ -171,6 +183,7 @@ paths:
     put:
       tags: [forms]
       operationId: saveDraft
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Save a form's draft
       description: |
         Send the whole form: what isn't in it is removed. Keep the IDs of the
@@ -187,6 +200,7 @@ paths:
     post:
       tags: [forms]
       operationId: checkDraft
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Try a draft out
       description: |
         The same as checking answers to a published form, but with the draft.
@@ -211,6 +225,7 @@ paths:
     post:
       tags: [forms]
       operationId: publishForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Publish a form's draft
       description: |
         Makes the draft the version people answer from now on. The first one
@@ -226,6 +241,7 @@ paths:
     get:
       tags: [forms]
       operationId: listFormVersions
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List a form's versions
       description: The newest first. For its members.
       parameters: !path
@@ -237,6 +253,7 @@ paths:
     get:
       tags: [forms]
       operationId: getFormVersion
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Get a version of a form
       description: What it asked. For the form's members.
       parameters:
@@ -267,6 +284,7 @@ paths:
     post:
       tags: [forms]
       operationId: openForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Open a form again
       description: For a closed form. Publishing opens it the first time. For its admins.
       parameters: !path
@@ -278,6 +296,7 @@ paths:
     post:
       tags: [forms]
       operationId: closeForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Close a form
       description: Nobody can answer it until it's opened again. For its admins.
       parameters: !path
@@ -289,6 +308,7 @@ paths:
     post:
       tags: [forms]
       operationId: archiveForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Archive a closed form
       description: Takes it out of the lists. For its admins.
       parameters: !path
@@ -315,6 +335,7 @@ paths:
     get:
       tags: [forms]
       operationId: getFormResponseCount
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Count a form's responses
       description: |
         Returns the number of responses submitted to the form. The actor

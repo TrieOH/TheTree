@@ -42,7 +42,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 // invite answers the same whether the address has an account or not.
 func (o *Operations) invite(ctx context.Context, at models.Place, body models.InviteInput) (*models.Invitation, error) {
-	ident, err := o.Authz.At(ctx, at, models.RoleAdmin)
+	caller, err := o.Authz.At(ctx, at, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (o *Operations) invite(ctx context.Context, at models.Place, body models.In
 	event := new(audit_log.At(at, audit_log.Event{Action: models.AuditMemberInvited, After: audit_log.Fields{"role": body.Role}}))
 	var id uuid.UUID
 	err = o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
-		today, err := o.DB.CountInvitationsToday(ctx, ident.Sub.ID)
+		today, err := o.DB.CountInvitationsToday(ctx, caller.ID)
 		if err != nil {
 			return err
 		}
@@ -63,7 +63,7 @@ func (o *Operations) invite(ctx context.Context, at models.Place, body models.In
 		}
 		id, err = o.DB.CreateInvitation(ctx, db.CreateInvitationParams{
 			OrganizationID: at.OrganizationID, NamespaceID: at.NamespaceID, GroupID: at.GroupID, FormID: at.FormID,
-			Email: address, Role: body.Role, InvitedBy: ident.Sub.ID, ExpiresAt: time.Now().AddDate(0, 0, daysOpen),
+			Email: address, Role: body.Role, InvitedBy: caller.ID, ExpiresAt: time.Now().AddDate(0, 0, daysOpen),
 		})
 		if err != nil {
 			return err

@@ -27,6 +27,8 @@ const (
 	AuditResponseCorrected   AuditAction = "response.corrected"
 	AuditResponseDeleted     AuditAction = "response.deleted"
 	AuditResponsesExported   AuditAction = "responses.exported"
+	AuditKeyCreated          AuditAction = "key.created"
+	AuditKeyRevoked          AuditAction = "key.revoked"
 	AuditFormPublished       AuditAction = "form.published"
 	AuditNamespaceCreated    AuditAction = "namespace.created"
 	AuditNamespaceChanged    AuditAction = "namespace.changed"
@@ -47,6 +49,7 @@ type AuditActorKind string
 
 const (
 	AuditActorPerson  AuditActorKind = "person"
+	AuditActorKey     AuditActorKind = "key"
 	AuditActorInformd AuditActorKind = "informd"
 )
 
@@ -59,8 +62,12 @@ type AuditEntry struct {
 	Important bool           `json:"important"`
 	Failed    bool           `json:"failed"`
 	ActorKind AuditActorKind `json:"actor_kind"`
-	// @ The person who did it. Null when Informd did it itself.
+	// @ The person or the app key that did it. Null when Informd did it itself.
 	ActorID *uuid.UUID `json:"actor_id"`
+	// @ The key's name at the time.
+	KeyName string `json:"key_name"`
+	// @ Who the app said it acted for, in `X-Acting-User`. Nothing proves it.
+	ClaimedUser string `json:"claimed_user"`
 	// @ Where the call came from. Empty when nobody knows.
 	IP string `json:"ip"`
 	// @ What it was done to. The action says what kind of thing it is.

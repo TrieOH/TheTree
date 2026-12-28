@@ -5,6 +5,7 @@ paths:
     get:
       tags: [responses]
       operationId: listResponses
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List a form's responses
       description: |
         The newest first. With several filters, all of them have to match.
@@ -87,6 +88,7 @@ paths:
     put:
       tags: [responses]
       operationId: setResponseTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Set a response's tags
       description: |
         The response has these tags and no others. The ones that don't exist
@@ -101,6 +103,7 @@ paths:
     get:
       tags: [responses]
       operationId: getResponse
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Get a response
       description: With what the version they answered asks. For the form's members.
       parameters: !path
@@ -110,6 +113,7 @@ paths:
     delete:
       tags: [responses]
       operationId: deleteResponse
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Delete a response
       description: |
         Erases it at once, with its files and corrections, and can't be undone.
@@ -123,6 +127,7 @@ paths:
     put:
       tags: [responses]
       operationId: correctResponse
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Correct a response
       description: |
         Send all the answers, to the version that was answered. The answers
@@ -139,6 +144,7 @@ paths:
     get:
       tags: [responses]
       operationId: listCorrections
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List a response's corrections
       description: |
         Who changed it and what it said before, the newest first. For the

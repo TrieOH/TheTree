@@ -14,6 +14,7 @@ paths:
     get:
       tags: [tags]
       operationId: listNamespaceTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List a namespace's tags
       description: The ones on its forms outside of any group. For its members.
       parameters: !path
@@ -25,6 +26,7 @@ paths:
     get:
       tags: [tags]
       operationId: listGroupTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List a group's tags
       description: For its members.
       parameters: !path
@@ -36,6 +38,7 @@ paths:
     patch:
       tags: [tags]
       operationId: renameTag
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Rename a tag
       description: On everything that has it. For the admins of where it is.
       parameters: !path
@@ -46,6 +49,7 @@ paths:
     delete:
       tags: [tags]
       operationId: deleteTag
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Delete a tag
       description: Takes it off everything that has it. For the admins of where it is.
       parameters: !path

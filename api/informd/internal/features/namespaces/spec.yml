@@ -6,6 +6,7 @@ paths:
     get:
       tags: [namespaces]
       operationId: listNamespaces
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List your namespaces
       description: |
         The namespaces you are in, and those of the organizations you
@@ -29,6 +30,7 @@ paths:
     post:
       tags: [namespaces]
       operationId: createNamespace
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Create a namespace
       description: |
         Creates a namespace of your own, or of an organization you manage.
@@ -42,6 +44,7 @@ paths:
     get:
       tags: [namespaces]
       operationId: getNamespace
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Get a namespace
       description: |
         For its members.
@@ -52,6 +55,7 @@ paths:
     patch:
       tags: [namespaces]
       operationId: updateNamespace
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Change a namespace
       description: |
         Its name, or your app's own ID for it. For its admins.

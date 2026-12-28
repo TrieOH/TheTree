@@ -33,7 +33,7 @@ type Response struct {
 type Correction struct {
 	ID         uuid.UUID `json:"id"`
 	ResponseID uuid.UUID `json:"response_id"`
-	// @ The account that changed it.
+	// @ The account or the app key that changed it.
 	CorrectedBy uuid.UUID `json:"corrected_by"`
 	// @ All the answers, as they were.
 	Before    Answers   `json:"before"`

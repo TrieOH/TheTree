@@ -312,6 +312,10 @@ A way out of a page that depends on an answer. It only goes forward.
 **Respondent**:
 Who answers a form. They need no role in it, and may be nobody we know. Not the same as a member.
 
+**App key**:
+What an app's server uses Informd with. It belongs to an organization, a namespace or a group, reaches only what is inside of it, and acts for no person.
+_Avoid_: API key, token
+
 **Private link**:
 A link to answer a form. With an address it's one person's, and without one anybody who has it can use it.
 _Avoid_: invitation, which is to join a form's people

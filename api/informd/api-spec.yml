@@ -4,21 +4,28 @@ info:
   title: Informd API
   summary: Multi-tenant forms service for TrieOH
   description: |
-    Informd is TrieOH's forms service: namespaces (tenant grouping),
-    forms, steps (sections), fields (question definitions), and
-    responses (submissions).
+    Informd is TrieOH's forms service. Forms live in groups, groups in
+    namespaces, and namespaces belong to an organization or to a person. A
+    person can also have forms of their own.
 
     ## Authentication
 
-    | Scheme | Header | Notes |
+    | Scheme | Header | Who |
     |---|---|---|
-    | Bearer JWT | `Authorization: Bearer <token>` | IdentityX access token. |
-    | API key | `X-API-KEY: <key>` | IdentityX API key. |
+    | Token | `Authorization: Bearer <token>` | A person, with an IdentityX token. |
+    | App key | `X-API-KEY: <key>` | An app's server. |
 
-    `anyAuth` endpoints accept either. Namespace routes (`/namespaces...`)
-    require a JWT (`jwt` only). The following routes are public:
-    `GET /forms/{form_id}/answerable` (public answer view) and
-    `POST /forms/{form_id}/responses` (public submission).
+    An app key belongs to an organization, a namespace or a group, and
+    reaches only what is inside of it. There it builds and publishes forms,
+    makes namespaces and groups, and reads, corrects and deletes responses.
+    It can't touch people, invitations, other keys or the audit log. Keep it
+    on your server: whoever has it can read every answer.
+
+    If a user of yours is behind a call, send `X-Acting-User: <your user's
+    ID>`. The audit log keeps it, as what the app said.
+
+    Each operation says who can call it. The ones to answer a form are
+    public.
 
     ## Answering
 
@@ -105,6 +112,9 @@ tags:
   - name: invitations
     description: How people join them
 
+  - name: keys
+    description: What an app uses Informd with
+
   - name: forms
     description: Form lifecycle, members, and public views
 
@@ -137,7 +147,7 @@ externalDocs:
 x-before-handler:
   schemes:
     bearerAuth: [unauthenticated, invalid-token, token-expired, legal-acceptance-overdue]
-    apiKeyAuth: [unauthenticated, api-keys-not-accepted]
+    apiKeyAuth: [unauthenticated, invalid-app-key, rate-limited]
 
 security:
   - bearerAuth: []
@@ -199,7 +209,7 @@ components:
       type: apiKey
       in: header
       name: X-API-KEY
-      description: Static IdentityX API key
+      description: An app key of an organization, a namespace or a group, for server-to-server calls.
 
   schemas:
     UUID:

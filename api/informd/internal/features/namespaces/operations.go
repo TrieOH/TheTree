@@ -5,11 +5,10 @@ import (
 	"uuid"
 
 	"Informd/gen/db"
+	"Informd/gen/errs"
 	"Informd/internal/features/audit_log"
 	"Informd/internal/rules/authz"
 	"Informd/models"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
@@ -22,15 +21,26 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) ListNamespaces(ctx context.Context, caller *idx.Identity, organizationID *uuid.UUID, externalID *string) ([]models.Namespace, error) {
-	return o.DB.ListNamespacesOf(ctx, db.ListNamespacesOfParams{UserID: caller.Sub.ID, OrganizationID: organizationID, ExternalID: externalID})
+func (o *Operations) ListNamespaces(ctx context.Context, organizationID *uuid.UUID, externalID *string) ([]models.Namespace, error) {
+	caller, err := o.Authz.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.DB.ListNamespacesOf(ctx, db.ListNamespacesOfParams{CallerID: caller.ID, OrganizationID: organizationID, ExternalID: externalID})
 }
 
-func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, body models.CreateNamespaceInput) (*models.Namespace, error) {
+func (o *Operations) CreateNamespace(ctx context.Context, body models.CreateNamespaceInput) (*models.Namespace, error) {
+	caller, err := o.Authz.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
 	namespace := db.CreateNamespaceParams{OrganizationID: body.OrganizationID, ExternalID: body.ExternalID, Name: body.Name}
-	if body.OrganizationID == nil {
-		namespace.OwnerID = &caller.Sub.ID
-	} else {
+	switch {
+	case body.OrganizationID == nil && caller.Key != nil:
+		return nil, errs.ErrKeyNeedsPlace
+	case body.OrganizationID == nil:
+		namespace.OwnerID = &caller.ID
+	default:
 		_, err := o.Authz.Organization(ctx, *body.OrganizationID, models.RoleAdmin)
 		if err != nil {
 			return nil, err
@@ -38,7 +48,7 @@ func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, 
 	}
 	event := audit_log.Event{Action: models.AuditNamespaceCreated, OrganizationID: body.OrganizationID, After: audit_log.Fields{"name": body.Name}}
 	var created *models.Namespace
-	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateNamespace(ctx, namespace)
 		if err != nil {
 			return err
@@ -47,7 +57,7 @@ func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, 
 		if body.OrganizationID != nil {
 			return nil // its admins reach it through the organization
 		}
-		return o.DB.AddMember(ctx, db.AddMemberParams{NamespaceID: &created.ID, UserID: caller.Sub.ID, Role: models.RoleOwner})
+		return o.DB.AddMember(ctx, db.AddMemberParams{NamespaceID: &created.ID, UserID: caller.ID, Role: models.RoleOwner})
 
 	})
 	return created, err

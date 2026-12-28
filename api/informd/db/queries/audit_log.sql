@@ -2,8 +2,8 @@
 -- An entry carries everything it is inside of now: a form's group, namespace
 -- and organization. The same
 -- entry again does nothing, so a job can repeat a write that did land.
-INSERT INTO audit_log (id, occurred_at, action, important, failed, actor_kind, actor_id, ip, target_id, form_id, group_id, namespace_id, organization_id, before, after)
-VALUES (@id, @occurred_at, @action, @important, @failed, @actor_kind, @actor_id, @ip, @target_id, sqlc.narg(form_id)::uuid,
+INSERT INTO audit_log (id, occurred_at, action, important, failed, actor_kind, actor_id, key_name, claimed_user, ip, target_id, form_id, group_id, namespace_id, organization_id, before, after)
+VALUES (@id, @occurred_at, @action, @important, @failed, @actor_kind, @actor_id, @key_name, @claimed_user, @ip, @target_id, sqlc.narg(form_id)::uuid,
     COALESCE(sqlc.narg(group_id)::uuid, (SELECT f.group_id FROM forms f WHERE f.id = sqlc.narg(form_id)::uuid)),
     COALESCE(sqlc.narg(namespace_id)::uuid, (SELECT f.namespace_id FROM forms f WHERE f.id = sqlc.narg(form_id)::uuid)),
     COALESCE(sqlc.narg(organization_id)::uuid, (SELECT n.organization_id FROM namespaces n

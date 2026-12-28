@@ -8,9 +8,8 @@ import (
 	"Informd/gen/errs"
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/tags"
+	"Informd/internal/rules/authz"
 	"Informd/models"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // tagged fills in the tags of some forms.
@@ -92,14 +91,18 @@ func (o *Operations) edited(ctx context.Context, formID uuid.UUID, err error) {
 
 // DuplicateForm copies what a form asks into a new one next to it. The copy
 // has its tags, and none of its responses, versions or people.
-func (o *Operations) DuplicateForm(ctx context.Context, caller *idx.Identity, formID uuid.UUID, body models.DuplicateFormInput) (*models.Form, error) {
+func (o *Operations) DuplicateForm(ctx context.Context, formID uuid.UUID, body models.DuplicateFormInput) (*models.Form, error) {
+	caller, err := o.Authz.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
 	form, err := o.GetForm(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
 	if form.NamespaceID == nil {
 		// A copy of someone's own form is the caller's.
-		form.OwnerID = &caller.Sub.ID
+		form.OwnerID = &caller.ID
 	} else {
 		_, err = o.Authz.At(ctx, destination(form.NamespaceID, form.GroupID), models.RoleAdmin)
 		if err != nil {
@@ -119,13 +122,13 @@ func (o *Operations) DuplicateForm(ctx context.Context, caller *idx.Identity, fo
 
 // duplicate makes the copy, in a transaction. form says where it goes and
 // what it's called.
-func (o *Operations) duplicate(ctx context.Context, caller *idx.Identity, form *models.Form, refs []models.TagRef) (*models.Form, error) {
+func (o *Operations) duplicate(ctx context.Context, caller *authz.Caller, form *models.Form, refs []models.TagRef) (*models.Form, error) {
 	draft, err := o.DB.GetDraft(ctx, form.ID)
 	if err != nil {
 		return nil, err
 	}
 	copied, err := o.DB.CreateForm(ctx, db.CreateFormParams{
-		NamespaceID: form.NamespaceID, GroupID: form.GroupID, OwnerID: form.OwnerID, CreatedBy: caller.Sub.ID,
+		NamespaceID: form.NamespaceID, GroupID: form.GroupID, OwnerID: form.OwnerID, CreatedBy: caller.ID,
 		Name: form.Title, Status: models.FormStatusDraft, Draft: draft.Draft, Settings: form.Settings,
 	})
 	if err != nil {
@@ -151,8 +154,8 @@ const maxCopies = 200
 
 // DuplicateGroupForms copies every form of a group with one tag, and gives the
 // copies another in its place: last year's forms, for this year.
-func (o *Operations) DuplicateGroupForms(ctx context.Context, caller *idx.Identity, groupID uuid.UUID, body models.DuplicateFormsInput) ([]models.Form, error) {
-	_, err := o.Authz.Group(ctx, groupID, models.RoleAdmin)
+func (o *Operations) DuplicateGroupForms(ctx context.Context, groupID uuid.UUID, body models.DuplicateFormsInput) ([]models.Form, error) {
+	caller, err := o.Authz.Group(ctx, groupID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}

@@ -12,8 +12,6 @@ import (
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
@@ -38,8 +36,12 @@ func (o *Operations) GetForm(ctx context.Context, formID uuid.UUID) (*models.For
 	return o.one(ctx, form, err)
 }
 
-func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body models.CreateFormInput) (*models.Form, error) {
-	form := db.CreateFormParams{CreatedBy: caller.Sub.ID, NamespaceID: body.NamespaceID, GroupID: body.GroupID, Name: body.Title, Status: models.FormStatusDraft, Draft: models.Definition{Pages: []models.FormPage{}}, Settings: models.FormSettings{Audience: models.AudienceAnyone}}
+func (o *Operations) CreateForm(ctx context.Context, body models.CreateFormInput) (*models.Form, error) {
+	caller, err := o.Authz.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	form := db.CreateFormParams{CreatedBy: caller.ID, NamespaceID: body.NamespaceID, GroupID: body.GroupID, Name: body.Title, Status: models.FormStatusDraft, Draft: models.Definition{Pages: []models.FormPage{}}, Settings: models.FormSettings{Audience: models.AudienceAnyone}}
 	if body.GroupID != nil {
 		group, err := o.DB.GetGroupByID(ctx, *body.GroupID)
 		if err != nil {
@@ -50,9 +52,12 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body 
 		}
 		form.NamespaceID = &group.NamespaceID
 	}
-	if form.NamespaceID == nil {
-		form.OwnerID = &caller.Sub.ID
-	} else {
+	switch {
+	case form.NamespaceID == nil && caller.Key != nil:
+		return nil, errs.ErrKeyNeedsPlace
+	case form.NamespaceID == nil:
+		form.OwnerID = &caller.ID
+	default:
 		_, err := o.Authz.At(ctx, destination(form.NamespaceID, form.GroupID), models.RoleAdmin)
 		if err != nil {
 			return nil, err
@@ -61,7 +66,7 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body 
 
 	event := audit_log.Event{Action: models.AuditFormCreated, NamespaceID: form.NamespaceID, GroupID: form.GroupID, After: audit_log.Fields{"name": body.Title}}
 	var created *models.Form
-	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateForm(ctx, form)
 		if err != nil {
 			return err
@@ -70,7 +75,7 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body 
 		if form.NamespaceID != nil {
 			return nil // its members reach the form through their namespace role
 		}
-		return o.DB.AddMember(ctx, db.AddMemberParams{FormID: &created.ID, UserID: caller.Sub.ID, Role: models.RoleOwner})
+		return o.DB.AddMember(ctx, db.AddMemberParams{FormID: &created.ID, UserID: caller.ID, Role: models.RoleOwner})
 
 	})
 	return created, err
@@ -156,15 +161,15 @@ func (o *Operations) GetFormResponseCount(ctx context.Context, formID uuid.UUID)
 	return int(n), err
 }
 
-func (o *Operations) ListMyForms(ctx context.Context, caller *idx.Identity, f models.FormFilter) ([]models.Form, error) {
-	return o.list(ctx, caller, f, false)
+func (o *Operations) ListMyForms(ctx context.Context, f models.FormFilter) ([]models.Form, error) {
+	return o.list(ctx, f, false)
 }
 
-func (o *Operations) ListMyArchivedForms(ctx context.Context, caller *idx.Identity, f models.FormFilter) ([]models.Form, error) {
-	return o.list(ctx, caller, f, true)
+func (o *Operations) ListMyArchivedForms(ctx context.Context, f models.FormFilter) ([]models.Form, error) {
+	return o.list(ctx, f, true)
 }
 
-func (o *Operations) list(ctx context.Context, caller *idx.Identity, f models.FormFilter, archived bool) ([]models.Form, error) {
+func (o *Operations) list(ctx context.Context, f models.FormFilter, archived bool) ([]models.Form, error) {
 	forms := db.ListFormsParams{Archived: archived, TagID: f.TagID, ExternalTagID: f.ExternalTagID}
 	switch {
 	case f.GroupID != nil:
@@ -180,7 +185,14 @@ func (o *Operations) list(ctx context.Context, caller *idx.Identity, f models.Fo
 		}
 		forms.NamespaceID = f.NamespaceID
 	default:
-		forms.OwnerID = &caller.Sub.ID
+		caller, err := o.Authz.Caller(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if caller.Key != nil {
+			return nil, errs.ErrKeyNeedsPlace
+		}
+		forms.OwnerID = &caller.ID
 	}
 	list, err := o.DB.ListForms(ctx, forms)
 	if err != nil {

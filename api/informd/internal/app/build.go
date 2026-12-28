@@ -8,6 +8,7 @@ import (
 	queued "Informd/gen/jobs"
 	"Informd/gen/openapi"
 	"Informd/gen/server"
+	"Informd/internal/features/app_keys"
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/files"
 	"Informd/internal/features/form_links"
@@ -38,6 +39,7 @@ func Build(cfg Config) backend.BuildFunc {
 		people := &respondents.Service{DB: queries, Secret: []byte(cfg.EncryptionKey)}
 		az, audit := authz.New(queries), audit_log.NewLog(queries, d.Jobs)
 
+		keys := app_keys.New(app_keys.Deps{DB: queries, Authz: az, Audit: audit, Secret: []byte(cfg.EncryptionKey)})
 		fileOps := files.New(files.Deps{
 			DB: queries, Authz: az, People: people, Bucket: storage.New(cfg.Storage), Limit: respondents.NewLimit(),
 		})
@@ -48,6 +50,7 @@ func Build(cfg Config) backend.BuildFunc {
 		})
 
 		srv := server.New(
+			keys,
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
 			fileOps,
 			form_links.New(form_links.Deps{
@@ -76,7 +79,7 @@ func Build(cfg Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		chains, err := d.Chains(d.IDX.Auth)
+		chains, err := d.Chains(keys.Primitives(d.IDX.Auth))
 		if err != nil {
 			return err
 		}

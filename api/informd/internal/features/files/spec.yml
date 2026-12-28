@@ -22,6 +22,7 @@ paths:
     get:
       tags: [files]
       operationId: downloadFile
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Read a file someone answered with
       description: |
         Gives an address that works for 10 minutes. For the form's members.
@@ -34,6 +35,7 @@ paths:
     post:
       tags: [files]
       operationId: uploadImage
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Send a picture for a form
       description: |
         Says where to send one picture. `PUT` it there within 10 minutes, and

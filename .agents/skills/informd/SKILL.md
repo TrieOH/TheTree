@@ -19,6 +19,8 @@ Sign in as a user of the Informd project in IdentityX, and send the token as `Au
 4. `GET /forms/{form_id}/answerable` shows it, and `POST /forms/{form_id}/responses` sends the answers. Both are public.
 5. For the form's people: `GET /forms/{form_id}/responses` lists them, `/results` puts them together and `/responses.csv` downloads them. All three take the same filters.
 
+An app uses an app key instead, as `X-API-KEY`: `POST /organizations/{organization_id}/keys`, or the same for a namespace or a group. It reaches only what is inside of it. Operations that take one say so under `security`.
+
 ## Easy to get wrong
 
 - `PUT /draft` takes the whole form: what you leave out is removed. Keep the `id` of what was there, or its answers are no longer put together.

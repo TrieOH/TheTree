@@ -6,6 +6,7 @@ paths:
     post:
       tags: [groups]
       operationId: createGroup
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Create a group
       description: |
         For the namespace's admins. Names can repeat.
@@ -17,6 +18,7 @@ paths:
     get:
       tags: [groups]
       operationId: listGroups
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List a namespace's groups
       description: |
         By name. An app finds one by its own ID with `external_id`.
@@ -35,6 +37,7 @@ paths:
     get:
       tags: [groups]
       operationId: getGroup
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Get a group
       description: |
         For the namespace's members.
@@ -45,6 +48,7 @@ paths:
     patch:
       tags: [groups]
       operationId: updateGroup
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Change a group
       description: |
         Its name, or your app's own ID for it. For the namespace's admins.

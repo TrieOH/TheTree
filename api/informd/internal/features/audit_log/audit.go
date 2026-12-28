@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"Informd/gen/db"
+	"Informd/internal/rules/authz"
 	"Informd/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -49,7 +50,7 @@ func NewLog(queries *db.DB, jobs libjobs.Enqueuer) *Log {
 	return &Log{Queue: jobs, Entry: entryOf, Insert: func(ctx context.Context, e models.AuditEntry) error {
 		return queries.AppendAuditEntry(ctx, db.AppendAuditEntryParams{
 			ID: e.ID, OccurredAt: e.OccurredAt, Action: e.Action, Important: e.Important, Failed: e.Failed,
-			ActorKind: e.ActorKind, ActorID: e.ActorID, Ip: e.IP, TargetID: e.TargetID,
+			ActorKind: e.ActorKind, ActorID: e.ActorID, KeyName: e.KeyName, ClaimedUser: e.ClaimedUser, Ip: e.IP, TargetID: e.TargetID,
 			FormID: e.FormID, GroupID: e.GroupID, NamespaceID: e.NamespaceID, OrganizationID: e.OrganizationID, Before: e.Before, After: e.After,
 		})
 	}}
@@ -73,11 +74,16 @@ func entryOf(ctx context.Context, event Event, failed bool) (models.AuditEntry, 
 		ActorKind: models.AuditActorInformd, TargetID: event.Target, FormID: event.FormID, GroupID: event.GroupID, NamespaceID: event.NamespaceID, OrganizationID: event.OrganizationID,
 		Before: before, After: after,
 	}
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return entry, nil //nolint:nilerr // nobody's address belongs on what Informd does itself
+	if key := authz.Key(ctx); key != nil {
+		entry.ActorKind, entry.ActorID, entry.KeyName = models.AuditActorKey, &key.ID, kitaudit.Clean(key.Name)
+		entry.ClaimedUser = kitaudit.Clean(authz.ClaimedUser(ctx))
+	} else {
+		ident, err := idx.RequireIdentity(ctx)
+		if err != nil {
+			return entry, nil //nolint:nilerr // nobody's address belongs on what Informd does itself
+		}
+		entry.ActorKind, entry.ActorID = models.AuditActorPerson, &ident.Sub.ID
 	}
-	entry.ActorKind, entry.ActorID = models.AuditActorPerson, &ident.Sub.ID
 	entry.IP = httpserver.ClientFrom(ctx).Address("")
 	return entry, nil
 }

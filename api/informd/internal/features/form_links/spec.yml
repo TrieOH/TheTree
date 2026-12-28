@@ -4,6 +4,7 @@ paths:
     get:
       tags: [links]
       operationId: listFormLinks
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List a form's private links
       description: The newest first. For the form's admins.
       parameters:
@@ -16,6 +17,7 @@ paths:
     post:
       tags: [links]
       operationId: createFormLinks
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Make private links to a form
       description: |
         One for each address, which answers as that person, or one that
@@ -32,6 +34,7 @@ paths:
     delete:
       tags: [links]
       operationId: deleteFormLink
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Delete a private link
       description: It stops working. What was answered with it stays. For the form's admins.
       parameters: !path

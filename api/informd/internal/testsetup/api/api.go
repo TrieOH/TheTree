@@ -149,6 +149,19 @@ func (w *API) Anyone(method, path string, body any) Answer {
 	return w.Send(method, path, body, http.Header{})
 }
 
+// CallKey sends a request as an app, with its key.
+func (w *API) CallKey(key, method, path string, body any) Answer {
+	w.T.Helper()
+	return w.Send(method, path, body, http.Header{"X-Api-Key": {key}})
+}
+
+// Key makes an app key for a place, given by its path.
+func (w *API) Key(place string) (key models.CreatedAppKey) {
+	w.T.Helper()
+	w.Call("POST", place+"/keys", Object{"name": "app"}).Into(http.StatusCreated, &key)
+	return key
+}
+
 func (w *API) Send(method, path string, body any, header http.Header) Answer {
 	w.T.Helper()
 	var raw []byte

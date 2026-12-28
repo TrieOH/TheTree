@@ -12,7 +12,6 @@ import (
 	"Informd/internal/rules/respondents"
 	"Informd/models"
 
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/fielderr"
 	"github.com/TrieOH/ts/kit/validator"
 )
@@ -60,8 +59,8 @@ func (o *Operations) SaveDraft(ctx context.Context, formID uuid.UUID, body model
 
 // PublishForm makes the draft the version people answer. The first one opens
 // the form.
-func (o *Operations) PublishForm(ctx context.Context, caller *idx.Identity, formID uuid.UUID) (*models.Form, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
+func (o *Operations) PublishForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
+	caller, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +87,7 @@ func (o *Operations) PublishForm(ctx context.Context, caller *idx.Identity, form
 			return err
 		}
 		number := len(versions) + 1
-		err = o.DB.CreateFormVersion(ctx, db.CreateFormVersionParams{FormID: formID, Number: number, Definition: draft.Draft, PublishedBy: &caller.Sub.ID})
+		err = o.DB.CreateFormVersion(ctx, db.CreateFormVersionParams{FormID: formID, Number: number, Definition: draft.Draft, PublishedBy: &caller.ID})
 		if err != nil {
 			return err
 		}

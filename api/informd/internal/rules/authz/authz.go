@@ -21,31 +21,53 @@ func New(queries *db.DB) *Service {
 	return &Service{db: queries}
 }
 
-func (s *Service) Organization(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+// Caller is who is asking: a person, or an app with its key.
+type Caller struct {
+	// ID is the person's, or the key's.
+	ID  uuid.UUID
+	Key *models.AppKey
+}
+
+// Caller is who is asking, and an error when nobody signed in.
+func (*Service) Caller(ctx context.Context) (*Caller, error) {
+	if key := Key(ctx); key != nil {
+		return &Caller{ID: key.ID, Key: key}, nil
+	}
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Caller{ID: ident.Sub.ID}, nil
+}
+
+func (s *Service) Organization(ctx context.Context, id uuid.UUID, minRole models.Role) (*Caller, error) {
 	return s.At(ctx, models.AtOrganization(id), minRole)
 }
 
-func (s *Service) Namespace(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+func (s *Service) Namespace(ctx context.Context, id uuid.UUID, minRole models.Role) (*Caller, error) {
 	return s.At(ctx, models.AtNamespace(id), minRole)
 }
 
-func (s *Service) Group(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+func (s *Service) Group(ctx context.Context, id uuid.UUID, minRole models.Role) (*Caller, error) {
 	return s.At(ctx, models.AtGroup(id), minRole)
 }
 
-func (s *Service) Form(ctx context.Context, id uuid.UUID, minRole models.Role) (*idx.Identity, error) {
+func (s *Service) Form(ctx context.Context, id uuid.UUID, minRole models.Role) (*Caller, error) {
 	return s.At(ctx, models.AtForm(id), minRole)
 }
 
 // At verifies the caller holds at least minRole in a place, there or in
 // anything around it. For who has no role at all, the place doesn't exist.
-func (s *Service) At(ctx context.Context, place models.Place, minRole models.Role) (*idx.Identity, error) {
-	ident, err := idx.RequireIdentity(ctx)
+func (s *Service) At(ctx context.Context, place models.Place, minRole models.Role) (*Caller, error) {
+	caller, err := s.Caller(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if caller.Key != nil {
+		return caller, s.keyAt(ctx, caller.Key, place, minRole)
+	}
 	roles, err := s.db.ListRolesAt(ctx, db.ListRolesAtParams{
-		OrganizationID: place.OrganizationID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, FormID: place.FormID, UserID: ident.Sub.ID,
+		OrganizationID: place.OrganizationID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, FormID: place.FormID, UserID: caller.ID,
 	})
 	if err != nil {
 		return nil, err
@@ -59,7 +81,22 @@ func (s *Service) At(ctx context.Context, place models.Place, minRole models.Rol
 	if best == "" {
 		return nil, notFound(place)
 	}
-	return ident, libauthz.AtLeast(best, minRole)
+	return caller, libauthz.AtLeast(best, minRole)
+}
+
+// keyAt lets a key do what an admin does, in its own place and in what is
+// inside of it. Which operations take a key at all is in the spec.
+func (s *Service) keyAt(ctx context.Context, key *models.AppKey, place models.Place, minRole models.Role) error {
+	reaches, err := s.db.KeyReaches(ctx, db.KeyReachesParams{
+		KeyID: key.ID, OrganizationID: place.OrganizationID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, FormID: place.FormID,
+	})
+	if err != nil {
+		return err
+	}
+	if !reaches {
+		return notFound(place)
+	}
+	return libauthz.AtLeast(models.RoleAdmin, minRole)
 }
 
 func notFound(place models.Place) error {

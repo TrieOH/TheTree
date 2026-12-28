@@ -45,13 +45,17 @@ func (o *Operations) ListMyTags(ctx context.Context, caller *idx.Identity) ([]mo
 
 // changeable is a tag the caller manages: their own, or that of a place they
 // are an admin of.
-func (o *Operations) changeable(ctx context.Context, caller *idx.Identity, tagID uuid.UUID) error {
+func (o *Operations) changeable(ctx context.Context, tagID uuid.UUID) error {
 	tag, err := o.DB.GetTag(ctx, tagID)
 	if err != nil {
 		return err
 	}
 	if tag.OwnerID != nil {
-		if *tag.OwnerID != caller.Sub.ID {
+		caller, err := o.Authz.Caller(ctx)
+		if err != nil {
+			return err
+		}
+		if *tag.OwnerID != caller.ID {
 			return errs.ErrTagNotFound
 		}
 		return nil
@@ -60,16 +64,16 @@ func (o *Operations) changeable(ctx context.Context, caller *idx.Identity, tagID
 	return err
 }
 
-func (o *Operations) RenameTag(ctx context.Context, caller *idx.Identity, tagID uuid.UUID, body models.RenameTagInput) (*models.Tag, error) {
-	err := o.changeable(ctx, caller, tagID)
+func (o *Operations) RenameTag(ctx context.Context, tagID uuid.UUID, body models.RenameTagInput) (*models.Tag, error) {
+	err := o.changeable(ctx, tagID)
 	if err != nil {
 		return nil, err
 	}
 	return o.DB.UpdateTagName(ctx, db.UpdateTagNameParams{ID: tagID, Name: body.Name})
 }
 
-func (o *Operations) DeleteTag(ctx context.Context, caller *idx.Identity, tagID uuid.UUID) error {
-	err := o.changeable(ctx, caller, tagID)
+func (o *Operations) DeleteTag(ctx context.Context, tagID uuid.UUID) error {
+	err := o.changeable(ctx, tagID)
 	if err != nil {
 		return err
 	}

@@ -19,7 +19,6 @@ import (
 	"Informd/internal/rules/respondents"
 	"Informd/models"
 
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/fielderr"
 	kitjobs "github.com/TrieOH/ts/kit/jobs"
@@ -54,8 +53,8 @@ func (o *Operations) shown(link models.FormLink) models.FormLink {
 	return link
 }
 
-func (o *Operations) CreateFormLinks(ctx context.Context, caller *idx.Identity, formID uuid.UUID, body models.CreateFormLinksInput) ([]models.FormLink, error) {
-	_, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
+func (o *Operations) CreateFormLinks(ctx context.Context, formID uuid.UUID, body models.CreateFormLinksInput) ([]models.FormLink, error) {
+	caller, err := o.Authz.Form(ctx, formID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +80,7 @@ func (o *Operations) CreateFormLinks(ctx context.Context, caller *idx.Identity, 
 	var links []models.FormLink
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		if len(emails) == 0 {
-			link, err := o.DB.CreateOpenFormLink(ctx, db.CreateOpenFormLinkParams{FormID: formID, ExpiresAt: body.ExpiresAt, CreatedBy: caller.Sub.ID})
+			link, err := o.DB.CreateOpenFormLink(ctx, db.CreateOpenFormLinkParams{FormID: formID, ExpiresAt: body.ExpiresAt, CreatedBy: caller.ID})
 			if err != nil {
 				return err
 			}
@@ -89,7 +88,7 @@ func (o *Operations) CreateFormLinks(ctx context.Context, caller *idx.Identity, 
 			return nil
 		}
 		if body.SendEmails {
-			today, err := o.DB.CountLinksEmailedToday(ctx, caller.Sub.ID)
+			today, err := o.DB.CountLinksEmailedToday(ctx, caller.ID)
 			if err != nil {
 				return err
 			}
@@ -98,7 +97,7 @@ func (o *Operations) CreateFormLinks(ctx context.Context, caller *idx.Identity, 
 			}
 		}
 		links, err = o.DB.CreateFormLinks(ctx, db.CreateFormLinksParams{
-			FormID: formID, Emails: emails, ExpiresAt: body.ExpiresAt, CreatedBy: caller.Sub.ID, Emailed: body.SendEmails,
+			FormID: formID, Emails: emails, ExpiresAt: body.ExpiresAt, CreatedBy: caller.ID, Emailed: body.SendEmails,
 		})
 		if err != nil || !body.SendEmails {
 			return err

@@ -45,6 +45,12 @@ components:
         description: "The form isn't open."
         detail: "this form isn't open, so it can't be answered; ask its owner to open it"
 
+    InvalidAppKey:
+      x-problem:
+        status: 401
+        description: "Informd doesn't know the key, or it was revoked."
+        detail: "that key doesn't work; make a new one for your organization, namespace or group"
+
     # constraints
     TagTaken:
       x-problem:
@@ -103,7 +109,9 @@ x-shared-errors:
     ErrTagNotFound: "tag not found"
     ErrFileNotFound: "file not found"
     ErrFormLinkNotFound: "form link not found"
+    ErrAppKeyNotFound: "app key not found"
   validation:
+    ErrKeyNeedsPlace: "an app key has nothing of its own: say where, with organization_id, namespace_id or group_id"
     ErrOneOwner:
       detail: "it belongs to a person or to what it's in, and never to both"
       constraints: [chk_namespaces_one_owner, chk_forms_one_owner]
@@ -115,7 +123,7 @@ x-shared-errors:
       constraints: [chk_invitations_status]
     ErrOnePlace:
       detail: "it's about one organization, namespace, group or form"
-      constraints: [chk_members_one_place, chk_invitations_one_place, chk_tags_one_place]
+      constraints: [chk_members_one_place, chk_invitations_one_place, chk_tags_one_place, chk_app_keys_one_place]
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
       constraints: [chk_forms_valid_status]

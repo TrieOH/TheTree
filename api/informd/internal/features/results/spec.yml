@@ -4,6 +4,7 @@ paths:
     get:
       tags: [responses]
       operationId: getResults
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: See a form's results
       description: |
         How many responses there are, and the answers to each question put
@@ -27,6 +28,7 @@ paths:
     get:
       tags: [responses]
       operationId: exportResponses
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Download a form's responses
       description: |
         A CSV file with a row for each response, the newest first, and a

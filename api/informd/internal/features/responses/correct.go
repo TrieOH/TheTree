@@ -8,14 +8,17 @@ import (
 	"Informd/internal/features/audit_log"
 	"Informd/models"
 
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/validator"
 )
 
 // CorrectResponse changes what someone answered. What was there before stays
 // next to it, for the form's people, and whoever answered sees that it was
 // changed.
-func (o *Operations) CorrectResponse(ctx context.Context, caller *idx.Identity, formID, responseID uuid.UUID, body models.CorrectResponseInput) (*models.ReceivedResponse, error) {
+func (o *Operations) CorrectResponse(ctx context.Context, formID, responseID uuid.UUID, body models.CorrectResponseInput) (*models.ReceivedResponse, error) {
+	caller, err := o.Authz.Caller(ctx)
+	if err != nil {
+		return nil, err
+	}
 	response, err := o.response(ctx, formID, responseID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
@@ -29,7 +32,7 @@ func (o *Operations) CorrectResponse(ctx context.Context, caller *idx.Identity, 
 		return nil, &validator.Error{Fields: problems}
 	}
 	if !way.Answers.Same(response.Answers) {
-		response, err = o.correct(ctx, caller, response, way)
+		response, err = o.correct(ctx, caller.ID, response, way)
 		if err != nil {
 			return nil, err
 		}
@@ -41,7 +44,7 @@ func (o *Operations) CorrectResponse(ctx context.Context, caller *idx.Identity, 
 	return &received[0], nil
 }
 
-func (o *Operations) correct(ctx context.Context, caller *idx.Identity, response *models.Response, way models.Way) (corrected *models.Response, err error) {
+func (o *Operations) correct(ctx context.Context, by uuid.UUID, response *models.Response, way models.Way) (corrected *models.Response, err error) {
 	files, err := o.newFiles(ctx, response, way)
 	if err != nil {
 		return nil, err
@@ -52,7 +55,7 @@ func (o *Operations) correct(ctx context.Context, caller *idx.Identity, response
 		if err != nil {
 			return err
 		}
-		err = o.DB.AddCorrection(ctx, db.AddCorrectionParams{ResponseID: response.ID, CorrectedBy: caller.Sub.ID, Before: before.Answers})
+		err = o.DB.AddCorrection(ctx, db.AddCorrectionParams{ResponseID: response.ID, CorrectedBy: by, Before: before.Answers})
 		if err != nil {
 			return err
 		}
