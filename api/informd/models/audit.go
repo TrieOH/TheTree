@@ -11,17 +11,21 @@ import (
 type AuditAction string
 
 const (
-	AuditFormCreated            AuditAction = "form.created"
-	AuditFormEdited             AuditAction = "form.edited"
-	AuditFormOpened             AuditAction = "form.opened"
-	AuditFormClosed             AuditAction = "form.closed"
-	AuditFormArchived           AuditAction = "form.archived"
-	AuditFormRedrafted          AuditAction = "form.redrafted"
-	AuditFormMemberAdded        AuditAction = "form_member.added"
-	AuditFormMemberRemoved      AuditAction = "form_member.removed"
-	AuditNamespaceCreated       AuditAction = "namespace.created"
-	AuditNamespaceMemberAdded   AuditAction = "namespace_member.added"
-	AuditNamespaceMemberRemoved AuditAction = "namespace_member.removed"
+	AuditFormCreated               AuditAction = "form.created"
+	AuditFormEdited                AuditAction = "form.edited"
+	AuditFormOpened                AuditAction = "form.opened"
+	AuditFormClosed                AuditAction = "form.closed"
+	AuditFormArchived              AuditAction = "form.archived"
+	AuditFormRedrafted             AuditAction = "form.redrafted"
+	AuditFormMemberAdded           AuditAction = "form_member.added"
+	AuditFormMemberRemoved         AuditAction = "form_member.removed"
+	AuditNamespaceCreated          AuditAction = "namespace.created"
+	AuditNamespaceMemberAdded      AuditAction = "namespace_member.added"
+	AuditNamespaceMemberRemoved    AuditAction = "namespace_member.removed"
+	AuditOrganizationCreated       AuditAction = "organization.created"
+	AuditOrganizationRenamed       AuditAction = "organization.renamed"
+	AuditOrganizationMemberRole    AuditAction = "organization_member.role_changed"
+	AuditOrganizationMemberRemoved AuditAction = "organization_member.removed"
 )
 
 type AuditActorKind string
@@ -45,9 +49,10 @@ type AuditEntry struct {
 	// @ Where the call came from. Empty when nobody knows.
 	IP string `json:"ip"`
 	// @ What it was done to. The action says what kind of thing it is.
-	TargetID    *uuid.UUID `json:"target_id"`
-	FormID      *uuid.UUID `json:"form_id"`
-	NamespaceID *uuid.UUID `json:"namespace_id"`
+	TargetID       *uuid.UUID `json:"target_id"`
+	FormID         *uuid.UUID `json:"form_id"`
+	NamespaceID    *uuid.UUID `json:"namespace_id"`
+	OrganizationID *uuid.UUID `json:"organization_id"`
 	// @ What changed, as it was.
 	Before *json.RawMessage `json:"before"`
 	// @ What changed, as it is now. A value that is never saved shows as `[redacted]`.
@@ -70,7 +75,7 @@ type AuditFilter struct {
 
 // AuditScope is whose entries to list: only one of them is set.
 type AuditScope struct {
-	FormID, NamespaceID, ActorID *uuid.UUID
+	FormID, NamespaceID, OrganizationID, ActorID *uuid.UUID
 }
 
 type AuditEntryList = Page[AuditEntry]

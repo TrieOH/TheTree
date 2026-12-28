@@ -24,6 +24,7 @@ overrides:
       - { column: "namespace_members.role", go_type: { import: "Informd/models", type: "NamespaceMemberRole" } }
       - { column: "audit_log.action", go_type: { import: "Informd/models", type: "AuditAction" } }
       - { column: "audit_log.actor_kind", go_type: { import: "Informd/models", type: "AuditActorKind" } }
+      - { column: "organization_members.role", go_type: { import: "Informd/models", type: "OrganizationRole" } }
 
 sql:
   - engine: "postgresql"

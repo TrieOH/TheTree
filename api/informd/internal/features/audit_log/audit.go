@@ -26,10 +26,11 @@ type Fields = kitaudit.Fields
 
 // Event is what happened. Who did it, and from where, come from the context.
 type Event struct {
-	Action      models.AuditAction
-	Target      *uuid.UUID
-	FormID      *uuid.UUID
-	NamespaceID *uuid.UUID
+	Action         models.AuditAction
+	Target         *uuid.UUID
+	FormID         *uuid.UUID
+	NamespaceID    *uuid.UUID
+	OrganizationID *uuid.UUID
 	// Before and After are the two sides of a change. With both, only what
 	// differs is kept.
 	Before, After Fields
@@ -43,7 +44,7 @@ func NewLog(queries *db.DB, jobs libjobs.Enqueuer) *Log {
 		return queries.AppendAuditEntry(ctx, db.AppendAuditEntryParams{
 			ID: e.ID, OccurredAt: e.OccurredAt, Action: e.Action, Important: e.Important, Failed: e.Failed,
 			ActorKind: e.ActorKind, ActorID: e.ActorID, Ip: e.IP, TargetID: e.TargetID,
-			FormID: e.FormID, NamespaceID: e.NamespaceID, Before: e.Before, After: e.After,
+			FormID: e.FormID, NamespaceID: e.NamespaceID, OrganizationID: e.OrganizationID, Before: e.Before, After: e.After,
 		})
 	}}
 }
@@ -63,7 +64,7 @@ func entryOf(ctx context.Context, event Event, failed bool) (models.AuditEntry, 
 	}
 	entry := models.AuditEntry{
 		ID: uuid.NewV7(), OccurredAt: time.Now(), Action: event.Action, Important: !slices.Contains(routine, event.Action), Failed: failed,
-		ActorKind: models.AuditActorInformd, TargetID: event.Target, FormID: event.FormID, NamespaceID: event.NamespaceID,
+		ActorKind: models.AuditActorInformd, TargetID: event.Target, FormID: event.FormID, NamespaceID: event.NamespaceID, OrganizationID: event.OrganizationID,
 		Before: before, After: after,
 	}
 	ident, err := idx.RequireIdentity(ctx)

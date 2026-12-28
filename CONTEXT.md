@@ -273,6 +273,9 @@ _Avoid_: mock
 
 ## Informd
 
+**Organization**:
+Who owns namespaces together. Its members are a member, an admin or an owner, and it doesn't exist for anyone else.
+
 **Form**:
 A survey made of steps, each with fields.
 

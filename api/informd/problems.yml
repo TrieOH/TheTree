@@ -89,6 +89,7 @@ x-shared-errors:
     ErrAnswerNotFound: "answer not found"
     ErrResponseNotFound: "response not found"
     ErrResponderNotFound: "responder not found"
+    ErrOrganizationNotFound: "organization not found"
   validation:
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
@@ -117,3 +118,6 @@ x-shared-errors:
     ErrInvalidFormMemberRole:
       detail: "form member role must be one of: owner, admin, member"
       constraints: [chk_valid_form_member_role]
+    ErrInvalidOrganizationMemberRole:
+      detail: "organization member role must be one of: owner, admin, member"
+      constraints: [chk_valid_organization_member_role]

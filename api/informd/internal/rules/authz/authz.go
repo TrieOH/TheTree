@@ -5,6 +5,7 @@ import (
 	"uuid"
 
 	"Informd/gen/db"
+	"Informd/gen/errs"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -34,6 +35,23 @@ func (s *Service) Namespace(ctx context.Context, namespaceID uuid.UUID, minRole 
 		return nil, err
 	}
 	return ident, s.checkNamespace(ctx, ident.Sub.ID, namespaceID, minRole)
+}
+
+// Organization verifies the caller holds at least minRole on an organization.
+// For who isn't in it, it doesn't exist.
+func (s *Service) Organization(ctx context.Context, organizationID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	member, err := s.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{OrganizationID: organizationID, UserID: ident.Sub.ID})
+	if err != nil {
+		return nil, err
+	}
+	if member == nil {
+		return nil, errs.ErrOrganizationNotFound
+	}
+	return ident, libauthz.AtLeast(member.Role, minRole)
 }
 
 func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minRole libauthz.Role) error {

@@ -1,0 +1,119 @@
+# The organizations feature's operations, and the components and problems only
+# they use. ts gen bundles them into gen/api-spec.yml; ts add route adds an
+# operation.
+paths:
+  /organizations:
+    get:
+      tags: [organizations]
+      operationId: listOrganizations
+      summary: List your organizations
+      description: |
+        The organizations you are in, by name.
+      responses:
+        200: !list Organization
+    post:
+      tags: [organizations]
+      operationId: createOrganization
+      summary: Create an organization
+      description: |
+        You become its owner.
+      requestBody: !body OrganizationInput
+      x-problems: [not-found]
+      responses:
+        201: !json Organization
+
+  /organizations/{organization_id}:
+    get:
+      tags: [organizations]
+      operationId: getOrganization
+      summary: Get an organization
+      description: |
+        For its members. For anyone else it doesn't exist.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Organization
+    patch:
+      tags: [organizations]
+      operationId: renameOrganization
+      summary: Rename an organization
+      description: |
+        For the owner and admins. Names can repeat.
+      parameters: !path
+      requestBody: !body OrganizationInput
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Organization
+
+  /organizations/{organization_id}/members:
+    get:
+      tags: [organizations]
+      operationId: listOrganizationMembers
+      summary: List an organization's members
+      description: |
+        For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list OrganizationMember
+
+  /organizations/{organization_id}/members/{user_id}:
+    patch:
+      tags: [organizations]
+      operationId: setOrganizationMemberRole
+      summary: Change a member's role
+      description: |
+        For admins, and only the owner changes another admin. The owner's own
+        role changes when the organization is handed over.
+      parameters: !path
+      requestBody: !body SetOrganizationMemberRoleInput
+      x-problems: [insufficient-role, not-an-organization-member, not-found, organization-owner-stays, own-membership]
+      responses:
+        200: !json OrganizationMember
+    delete:
+      tags: [organizations]
+      operationId: removeOrganizationMember
+      summary: Remove a member
+      description: |
+        For admins, and only the owner removes another admin.
+      parameters: !path
+      x-problems: [insufficient-role, not-an-organization-member, not-found, organization-owner-stays, own-membership]
+      responses:
+        204: !empty
+
+  /organizations/{organization_id}/leave:
+    post:
+      tags: [organizations]
+      operationId: leaveOrganization
+      summary: Leave an organization
+      description: |
+        The owner has to hand it over first.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, organization-owner-stays]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    Organization: { x-go-type: models.Organization }
+    OrganizationInput: { x-go-type: models.OrganizationInput }
+    OrganizationMember: { x-go-type: models.OrganizationMember }
+    SetOrganizationMemberRoleInput: { x-go-type: models.SetOrganizationMemberRoleInput }
+
+    NotAnOrganizationMember:
+      x-problem:
+        status: 404
+        description: "Not an organization member."
+        detail: "that person isn't in the organization"
+
+    OrganizationOwnerStays:
+      x-problem:
+        status: 409
+        description: "Organization owner stays."
+        detail: "the owner can't leave, be removed or change role; hand the organization over first"
+
+    OwnMembership:
+      x-problem:
+        status: 409
+        description: "Own membership."
+        detail: "you can't change or remove yourself here; use leave to get out of the organization"

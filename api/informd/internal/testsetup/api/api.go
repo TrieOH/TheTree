@@ -184,3 +184,12 @@ func Entry(t *testing.T, list models.AuditEntryList, action models.AuditAction) 
 	t.Fatalf("no %s in %+v", action, list.Items)
 	return models.AuditEntry{}
 }
+
+// Join puts someone in an organization, without an invitation.
+func (w *API) Join(organizationID string, who uuid.UUID, role models.OrganizationRole) {
+	w.T.Helper()
+	_, err := w.Pool.Exec(w.T.Context(), `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, $3)`, organizationID, who, role)
+	if err != nil {
+		w.T.Fatal(err)
+	}
+}

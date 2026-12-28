@@ -1,19 +1,20 @@
 -- name: AppendAuditEntry :exec
 -- An entry about a form carries the namespace the form is in now. The same
 -- entry again does nothing, so a job can repeat a write that did land.
-INSERT INTO audit_log (id, occurred_at, action, important, failed, actor_kind, actor_id, ip, target_id, form_id, namespace_id, before, after)
+INSERT INTO audit_log (id, occurred_at, action, important, failed, actor_kind, actor_id, ip, target_id, form_id, namespace_id, organization_id, before, after)
 VALUES (@id, @occurred_at, @action, @important, @failed, @actor_kind, @actor_id, @ip, @target_id, sqlc.narg(form_id)::uuid,
     COALESCE(sqlc.narg(namespace_id)::uuid, (SELECT f.namespace_id FROM forms f WHERE f.id = sqlc.narg(form_id)::uuid)),
-    @before, @after)
+    sqlc.narg(organization_id)::uuid, @before, @after)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ListAuditEntries :many
 -- @returns models.AuditEntry
--- Whoever asks names one scope: a form, a namespace with its forms, or what
--- one person did.
+-- Whoever asks names one scope: a form, a namespace with its forms, an
+-- organization, or what one person did.
 SELECT * FROM audit_log
 WHERE (form_id = sqlc.narg(form_id)::uuid
     OR namespace_id = sqlc.narg(namespace_id)::uuid
+    OR organization_id = sqlc.narg(organization_id)::uuid
     OR actor_id = sqlc.narg(actor_id)::uuid)
   AND (sqlc.narg(action)::text IS NULL OR action = sqlc.narg(action)::text)
   AND (sqlc.narg(target_id)::uuid IS NULL OR target_id = sqlc.narg(target_id)::uuid)
