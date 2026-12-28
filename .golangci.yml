@@ -268,7 +268,7 @@ linters:
       # A Backend's problem switch is one flat case per named error
       # (ADR-0019); its length and branch count are its error list.
       - linters: [gocyclo, gocognit, funlen]
-        path: "api/.*/internal/app/(errmap/)?problems\\.go$"
+        path: "api/.*/internal/app/problems\\.go$"
 
 issues:
   max-issues-per-linter: 50

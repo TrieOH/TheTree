@@ -139,4 +139,16 @@ wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 - What is outside the backend, like Payssage or the mail server, is a Mockio mock of its interface. Don't write fakes by hand.
 - These tests live in the external test package (`package webhooks_test`), because `testsetup` imports some of the features.
 
+### Over HTTP
+
+Some things only show in a request: who may call a route, what the edge may cache, or how an error reads. In IdentityX, Payssage and WSPR, `testsetup/api` starts the whole API over a test's database, as production does, and the test sends it requests. It lives next to the feature it's about, like the others:
+
+```go
+// api/payssage/internal/features/intents/donations_test.go
+w := api.New(t)
+s := w.NewShop()
+```
+
+A helper goes in `testsetup/api` once the tests of two features need it. Until then it stays with its test. Nothing about a feature is tested in `internal/app`: that folder only has the tests of the startup, and of a type or a rule that every route shares.
+
 `just test` skips the tests that need a database, and `just test-all` runs them all.
