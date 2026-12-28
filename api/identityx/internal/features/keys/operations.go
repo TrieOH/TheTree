@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
+	queued "IdentityX/gen/jobs"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/jobs"
@@ -39,6 +40,18 @@ func (Changed) Kind() string { return "jwks.changed" }
 
 // ForCarrier says it's for whoever carries the queue (jobs.Signal).
 func (Changed) ForCarrier() {}
+
+// Announce sends Changed, for WithOnChange. If that can't be queued it's a real
+// loss: the Worker can keep the old list for up to a week, and other APIs
+// refuse tokens signed with the new key.
+func Announce(queue *queued.Queue) func(context.Context) {
+	return func(ctx context.Context) {
+		err := queue.Signal(ctx, Changed{})
+		if err != nil {
+			telemetry.Log().ErrorContext(ctx, "could not announce a JWKS change; the Worker's cached JWKS is stale", telemetry.Err(err))
+		}
+	}
+}
 
 // GetJWKS publishes the public signing keys of a scope, the keys of a JWKS
 // document, so clients can verify tokens without holding keys themselves. A missing

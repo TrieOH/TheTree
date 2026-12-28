@@ -10,7 +10,6 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/jobs"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/keys"
@@ -23,7 +22,7 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -36,7 +35,7 @@ type invDBFixture struct {
 	notifOps *notifications.Operations
 	orgOps   *organizations.Operations
 	projOps  *projects.Operations
-	enq      libjobs.DelayedEnqueuer
+	jobs     *backendtest.Jobs
 	enqueued []models.InvitationEmail
 	owner    *models.Actor
 	invitee  *models.Actor
@@ -44,22 +43,22 @@ type invDBFixture struct {
 	project  *models.Project
 }
 
+// sent are the invitation emails queued so far.
+func (f *invDBFixture) sent(t *testing.T) []models.InvitationEmail {
+	t.Helper()
+	f.enqueued = append(f.enqueued, backendtest.Args[models.InvitationEmail](t, f.jobs.Take(), "invitation.send")...)
+	return f.enqueued
+}
+
 func newInvDBFixture(t *testing.T) *invDBFixture {
 	t.Helper()
 	w := testsetup.New(t)
 	ctx := context.Background()
 
-	ctrl := mock.NewMockController(t)
-	enq := mock.Mock[libjobs.DelayedEnqueuer](ctrl)
-	f := &invDBFixture{pool: w.Pool, db: w.DB, enq: enq}
-	mock.When(enq.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).
-		ThenAnswer(func(args []any) []any {
-			f.enqueued = append(f.enqueued, testsetup.Args[models.InvitationEmail](t, []libjobs.Job{args[1].(libjobs.Job)}, "invitation.send")...)
-			return []any{nil}
-		})
+	f := &invDBFixture{pool: w.Pool, db: w.DB, jobs: w.Jobs}
 
 	f.invOps = invitations.New(invitations.Deps{
-		Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: jobs.NewQueue(enq),
+		Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: w.Queue,
 		AppURL: "https://app.trieoh.com", AppName: "TrieOH",
 	})
 	f.notifOps = notifications.New(notifications.Deps{DB: w.DB})
@@ -130,10 +129,10 @@ func actorCtx(a *models.Actor) context.Context {
 
 func (f *invDBFixture) lastToken(t *testing.T) string {
 	t.Helper()
-	if len(f.enqueued) == 0 {
+	if len(f.sent(t)) == 0 {
 		t.Fatal("expected at least one enqueued invitation email")
 	}
-	return f.enqueued[len(f.enqueued)-1].Token
+	return f.sent(t)[len(f.sent(t))-1].Token
 }
 
 func assertPayloadStatus(t *testing.T, raw json.RawMessage, want string) {
@@ -185,8 +184,8 @@ func (f *invDBFixture) testCreateAndDuplicate(t *testing.T) (*models.Invitation,
 	if inv.Email != "inv-invitee@trieoh.com" || inv.Status != models.InvitationStatusPending {
 		t.Fatalf("unexpected invitation: %+v", inv)
 	}
-	if len(f.enqueued) != 1 || f.enqueued[0].ToEmail != "inv-invitee@trieoh.com" {
-		t.Fatalf("expected 1 enqueued email, got %+v", f.enqueued)
+	if len(f.sent(t)) != 1 || f.sent(t)[0].ToEmail != "inv-invitee@trieoh.com" {
+		t.Fatalf("expected 1 enqueued email, got %+v", f.sent(t))
 	}
 
 	_, err = f.invOps.CreateOrganizationInvitation(ownerCtx, testsetup.Caller(ownerCtx), models.CreateOrganizationInvitationInput{
@@ -260,12 +259,12 @@ func (f *invDBFixture) testResendRotatesToken(t *testing.T, inv *models.Invitati
 func (f *invDBFixture) testDeclineLifecycle(t *testing.T, inv *models.Invitation) {
 	t.Helper()
 	ctx := context.Background()
-	emailCountBefore := len(f.enqueued)
+	emailCountBefore := len(f.sent(t))
 	declined, err := f.invOps.DeclineInvitation(actorCtx(f.invitee), testsetup.Caller(actorCtx(f.invitee)), inv.ID)
 	if err != nil || declined.Status != models.InvitationStatusDeclined || declined.RespondedAt == nil {
 		t.Fatalf("unexpected decline result: %+v (err=%v)", declined, err)
 	}
-	if len(f.enqueued) != emailCountBefore {
+	if len(f.sent(t)) != emailCountBefore {
 		t.Fatalf("decline must NOT enqueue any email")
 	}
 
@@ -296,13 +295,13 @@ func (f *invDBFixture) testAcceptByTokenLifecycle(t *testing.T) {
 		t.Fatalf("re-invite after decline: %v", err)
 	}
 	acceptToken := f.lastToken(t)
-	emailCountBefore := len(f.enqueued)
+	emailCountBefore := len(f.sent(t))
 
 	accepted, err := f.invOps.AcceptInvitationByToken(actorCtx(f.invitee), testsetup.Caller(actorCtx(f.invitee)), models.AcceptInvitationByTokenInput{Token: acceptToken})
 	if err != nil || accepted.ID != inv2.ID || accepted.Status != models.InvitationStatusAccepted || accepted.AcceptedBy == nil || *accepted.AcceptedBy != f.invitee.ID {
 		t.Fatalf("unexpected accept result: %+v (err=%v)", accepted, err)
 	}
-	if len(f.enqueued) != emailCountBefore {
+	if len(f.sent(t)) != emailCountBefore {
 		t.Fatalf("accept must NOT enqueue any email")
 	}
 
@@ -488,7 +487,7 @@ func (f *invDBFixture) testProjectCreateAndDuplicate(t *testing.T) (*models.Invi
 	if inv.TargetKind != models.InvitationTargetKindProject || inv.ProjectID == nil || *inv.ProjectID != f.project.ID || inv.Email != "inv-invitee@trieoh.com" || inv.Status != models.InvitationStatusPending {
 		t.Fatalf("unexpected project invitation: %+v", inv)
 	}
-	lastEmail := f.enqueued[len(f.enqueued)-1]
+	lastEmail := f.sent(t)[len(f.sent(t))-1]
 	if lastEmail.TargetKind != models.InvitationTargetKindProject || lastEmail.TargetName != f.project.Name || lastEmail.ToEmail != "inv-invitee@trieoh.com" {
 		t.Fatalf("unexpected enqueued project email: %+v", lastEmail)
 	}
@@ -545,8 +544,8 @@ func (f *invDBFixture) testProjectResend(t *testing.T, inv *models.Invitation, o
 	if newToken == oldToken || resent.TokenHash == inv.TokenHash {
 		t.Fatalf("resend must rotate token")
 	}
-	if f.enqueued[len(f.enqueued)-1].TargetKind != models.InvitationTargetKindProject {
-		t.Fatalf("resend must enqueue project_invite email, got %+v", f.enqueued[len(f.enqueued)-1])
+	if f.sent(t)[len(f.sent(t))-1].TargetKind != models.InvitationTargetKindProject {
+		t.Fatalf("resend must enqueue project_invite email, got %+v", f.sent(t)[len(f.sent(t))-1])
 	}
 	_, err = f.invOps.PreviewInvitation(ctx, oldToken)
 	if !errors.Is(err, errs.ErrInvitationNotFound) {
@@ -560,12 +559,12 @@ func (f *invDBFixture) testProjectResend(t *testing.T, inv *models.Invitation, o
 
 func (f *invDBFixture) testProjectDecline(t *testing.T, inv *models.Invitation) {
 	t.Helper()
-	emailCountBefore := len(f.enqueued)
+	emailCountBefore := len(f.sent(t))
 	declined, err := f.invOps.DeclineInvitation(actorCtx(f.invitee), testsetup.Caller(actorCtx(f.invitee)), inv.ID)
 	if err != nil || declined.Status != models.InvitationStatusDeclined || declined.RespondedAt == nil {
 		t.Fatalf("unexpected decline result: %+v (err=%v)", declined, err)
 	}
-	if len(f.enqueued) != emailCountBefore {
+	if len(f.sent(t)) != emailCountBefore {
 		t.Fatalf("decline must NOT enqueue any email")
 	}
 
@@ -590,13 +589,13 @@ func (f *invDBFixture) testProjectAcceptByID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-invite to project after decline: %v", err)
 	}
-	emailCountBefore := len(f.enqueued)
+	emailCountBefore := len(f.sent(t))
 
 	accepted, err := f.invOps.AcceptInvitation(actorCtx(f.invitee), testsetup.Caller(actorCtx(f.invitee)), inv2.ID)
 	if err != nil || accepted.ID != inv2.ID || accepted.Status != models.InvitationStatusAccepted || accepted.AcceptedBy == nil || *accepted.AcceptedBy != f.invitee.ID {
 		t.Fatalf("unexpected accept result: %+v (err=%v)", accepted, err)
 	}
-	if len(f.enqueued) != emailCountBefore {
+	if len(f.sent(t)) != emailCountBefore {
 		t.Fatalf("accept must NOT enqueue any email")
 	}
 
@@ -622,13 +621,13 @@ func (f *invDBFixture) testProjectAcceptByToken(t *testing.T) {
 		t.Fatalf("create project invite for token accept: %v", err)
 	}
 	token := f.lastToken(t)
-	emailCountBefore := len(f.enqueued)
+	emailCountBefore := len(f.sent(t))
 
 	accepted, err := f.invOps.AcceptInvitationByToken(actorCtx(fourth), testsetup.Caller(actorCtx(fourth)), models.AcceptInvitationByTokenInput{Token: token})
 	if err != nil || accepted.ID != inv.ID || accepted.Status != models.InvitationStatusAccepted {
 		t.Fatalf("unexpected accept-token result: %+v (err=%v)", accepted, err)
 	}
-	if len(f.enqueued) != emailCountBefore {
+	if len(f.sent(t)) != emailCountBefore {
 		t.Fatalf("accept-token must NOT enqueue any email")
 	}
 

@@ -23,6 +23,7 @@ import (
 
 	kitaudit "github.com/TrieOH/ts/kit/audit"
 	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/validator"
 )
@@ -330,7 +331,7 @@ func TestAppendOnlyAndIdempotentRealDB(t *testing.T) {
 		ActorKind: models.AuditActorHuman, TargetType: models.AuditTargetUser,
 	}
 	for range 2 {
-		must(t, "append", testsetup.Run(t, f.Audit, kitaudit.AppendJob, entry))
+		must(t, "append", backendtest.Run(t, f.Audit, kitaudit.AppendJob, entry))
 	}
 	var n int
 	must(t, "count", f.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log`).Scan(&n))

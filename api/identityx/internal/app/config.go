@@ -1,11 +1,16 @@
 package app
 
 import (
+	"fmt"
 	"time"
+
+	"IdentityX/internal/features/legal_documents"
 
 	libconfig "github.com/TrieOH/ts/kit/config"
 )
 
+// Config is IdentityX's configuration, read from the environment (.example.env
+// lists every variable).
 type Config struct {
 	libconfig.Server
 	libconfig.CORS
@@ -61,4 +66,21 @@ type Config struct {
 	// Action tokens (email verify / password reset links)
 	EmailVerifyTokenTTL time.Duration `env:"EMAIL_VERIFY_TOKEN_TTL" envDefault:"10m"`
 	EmailResetTokenTTL  time.Duration `env:"EMAIL_RESET_TOKEN_TTL"  envDefault:"10m"`
+}
+
+// check refuses a rotation interval as long as a key's lifetime:
+// rotation starts one interval before a key expires, so every run would
+// rotate every key. It also refuses an access token that outlives a legal
+// notice: one signed before a version was published would carry no deadline
+// for it, and pass the legal gate after the deadline.
+func (cfg Config) check() error {
+	if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
+		return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
+			cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+	}
+	if cfg.AccessTokenLifetime >= legal_documents.NoticePeriod {
+		return fmt.Errorf("ACCESS_TOKEN_LIFETIME (%s) must be shorter than the notice of a legal document (%s)",
+			cfg.AccessTokenLifetime, legal_documents.NoticePeriod)
+	}
+	return nil
 }

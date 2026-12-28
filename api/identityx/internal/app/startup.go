@@ -44,6 +44,22 @@ func (s *startup) setupState(probe func(context.Context) (bool, error)) *authn.S
 	return st
 }
 
+// apply does what the batch found to do: it records the embedded schemas this
+// boot changed, moves the profiles behind them, and publishes the platform's
+// legal documents that left draft.
+func (s *startup) apply(ctx context.Context, log *audit_log.Log, f *Features) error {
+	s.recordSchemas(audit_log.AsSystem(ctx), log)
+	err := f.Profiles.MigrateOrgProfiles(ctx, &s.orgSchema, s.orgProfilesBehind)
+	if err != nil {
+		return err
+	}
+	err = f.Profiles.MigratePlatformProfiles(ctx, &s.platformSchema, s.platformProfilesBehind)
+	if err != nil {
+		return err
+	}
+	return f.LegalDocuments.SyncPlatformDocuments(audit_log.AsSystem(ctx))
+}
+
 // recordSchemas records the embedded schemas this boot changed, if any.
 func (s *startup) recordSchemas(ctx context.Context, log *audit_log.Log) {
 	for _, saved := range []*models.ProjectProfileSchema{&s.orgSchema, &s.platformSchema} {

@@ -3,10 +3,8 @@ package legal_documents_test
 import (
 	"context"
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -20,50 +18,40 @@ import (
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
+	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-// queue is a mocked enqueuer and what went through it, from any goroutine.
+// queue keeps the jobs, or refuses them with err.
 type queue struct {
-	libjobs.DelayedEnqueuer
+	*backendtest.Jobs
 
-	tb    testing.TB
-	mu    sync.Mutex
-	jobs  []libjobs.Job
-	delay time.Duration // of the last delayed job
-	err   error         // answered instead of queueing
+	tb  testing.TB
+	err error
 }
 
 func newQueue(t *testing.T) *queue {
 	t.Helper()
-	q := &queue{tb: t, DelayedEnqueuer: mock.Mock[libjobs.DelayedEnqueuer](mock.NewMockController(t))}
-	answer := func(args []any) []any {
-		q.mu.Lock()
-		defer q.mu.Unlock()
-		if len(args) == 3 {
-			q.delay = args[2].(time.Duration)
-		}
-		if q.err == nil {
-			q.jobs = append(q.jobs, args[1].(libjobs.Job))
-		}
-		return []any{q.err}
+	return &queue{Jobs: &backendtest.Jobs{}, tb: t}
+}
+
+func (q *queue) Enqueue(ctx context.Context, job libjobs.Job) error {
+	return q.EnqueueAfter(ctx, job, 0)
+}
+
+func (q *queue) EnqueueAfter(ctx context.Context, job libjobs.Job, after time.Duration) error {
+	if q.err != nil {
+		return q.err
 	}
-	_ = mock.When(q.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).ThenAnswer(answer)
-	_ = mock.When(q.EnqueueAfter(mock.AnyContext(), mock.Any[libjobs.Job](), mock.Any[time.Duration]())).ThenAnswer(answer)
-	return q
+	return q.Jobs.EnqueueAfter(ctx, job, after)
 }
 
 // take empties the queue and returns the notices that were in it.
 func (q *queue) take() []models.LegalNoticeJob {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	out := testsetup.Args[models.LegalNoticeJob](q.tb, q.jobs, "legal_notice.send")
-	q.jobs = nil
-	return out
+	return backendtest.Args[models.LegalNoticeJob](q.tb, q.Take(), "legal_notice.send")
 }
 
 type fixture struct {
@@ -118,7 +106,7 @@ func (f *fixture) human(address string) *models.Actor {
 // send runs the job of one notice as the queue does.
 func (f *fixture) send(t *testing.T, notice models.LegalNoticeJob) error {
 	t.Helper()
-	return testsetup.Run(t, f.ops, "legal_notice.send", notice)
+	return backendtest.Run(t, f.ops, "legal_notice.send", notice)
 }
 
 // as is ctx with the actor signed in.
@@ -363,7 +351,7 @@ func (f *fixture) purge(t *testing.T, actor *models.Actor) {
 	must(t, "pause projects", f.DB.DeactivatePersonalProjectsByOwner(t.Context(), &actor.ID))
 	_, err := f.Pool.Exec(t.Context(), `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, actor.ID)
 	must(t, "backdate", err)
-	must(t, "purge", testsetup.Run(t, erase.NewEraser(erase.Deps{DB: f.DB, Audit: f.Audit, Hasher: testsetup.Hasher, Queue: f.NoQueue}), "purge_deactivated_actors", nil))
+	must(t, "purge", backendtest.Run(t, erase.NewEraser(erase.Deps{DB: f.DB, Audit: f.Audit, Hasher: testsetup.Hasher, Queue: f.NoQueue}), "purge_deactivated_actors", nil))
 }
 
 type record struct {
@@ -499,8 +487,8 @@ func TestPlatformSyncRealDB(t *testing.T) {
 		_, err := f.ops.GetPlatformLegalDocument(ctx, kind)
 		wantErr(t, "a draft "+string(kind), err, database.ErrNotFound)
 	}
-	if len(f.queue.jobs) != 0 {
-		t.Fatalf("a boot with drafts queued %v", f.queue.jobs)
+	if queued := f.queue.Take(); len(queued) != 0 {
+		t.Fatalf("a boot with drafts queued %v", queued)
 	}
 
 	sync("1.0", "major", false, "one")
@@ -526,16 +514,16 @@ func TestPlatformSyncRealDB(t *testing.T) {
 
 	// The boot purges the edge cache for each version, and emails only about
 	// a major after the first.
-	purges := 0
-	for _, job := range f.queue.jobs {
-		if reflect.DeepEqual(job, httpcache.Purged(cachetags.PlatformLegalDocument(models.LegalTerms))) {
+	purges, queued := 0, f.queue.Take()
+	for _, job := range queued {
+		if job.Kind == httpcache.PurgeKind && strings.Contains(string(job.Args), cachetags.PlatformLegalDocument(models.LegalTerms)) {
 			purges++
 		}
 	}
-	if purges != 3 || len(f.queue.jobs) != 4 {
-		t.Errorf("want 3 purges and a notice, got %+v", f.queue.jobs)
+	if purges != 3 || len(queued) != 4 {
+		t.Errorf("want 3 purges and a notice, got %+v", queued)
 	}
-	if told := f.queue.take(); len(told) != 1 || told[0].DocumentID != v21.ID {
+	if told := backendtest.Args[models.LegalNoticeJob](t, queued, "legal_notice.send"); len(told) != 1 || told[0].DocumentID != v21.ID {
 		t.Errorf("notices went out for %+v", told)
 	}
 	var bySystem int

@@ -2,7 +2,13 @@ package authn
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"sync/atomic"
+
+	"IdentityX/gen/errs"
+
+	"github.com/TrieOH/ts/kit/httpserver"
 )
 
 // State is whether the initial platform setup (/auth/setup) has completed. The
@@ -45,3 +51,21 @@ func (s *State) Check(ctx context.Context) (bool, error) {
 
 // MarkComplete records completion observed by this process.
 func (s *State) MarkComplete() { s.complete.Store(true) }
+
+// Guard refuses every request until setup has completed.
+func (s *State) Guard() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			done, err := s.Check(r.Context())
+			if err != nil {
+				httpserver.WriteError(w, r, fmt.Errorf("%w: %w", errs.ErrSetupCheckFailed, err))
+				return
+			}
+			if !done {
+				httpserver.WriteError(w, r, errs.ErrSetupRequired)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
