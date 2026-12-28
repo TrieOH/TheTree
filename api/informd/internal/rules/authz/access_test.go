@@ -1,4 +1,4 @@
-package app_test
+package authz_test
 
 import (
 	"context"
@@ -30,7 +30,7 @@ type accessEnv struct {
 
 func newAccessEnv(t *testing.T) accessEnv {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../db/migrations")
+	pool := testdb.Postgres(t, "../../../db/migrations")
 	queries := db.NewDB(pool)
 	az := authz.New(queries)
 	return accessEnv{
