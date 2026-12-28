@@ -172,6 +172,8 @@ func (s *Service) link(ctx context.Context, formID uuid.UUID) (*models.FormLink,
 func OnTime(form *models.Form) error {
 	now := time.Now()
 	switch {
+	case form.BlockedAt != nil:
+		return errs.ErrFormBlocked
 	case form.Status != models.FormStatusOpen || form.Version == nil:
 		return errs.ErrFormNotOpen
 	case form.Settings.OpensAt != nil && now.Before(*form.Settings.OpensAt):

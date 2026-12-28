@@ -259,7 +259,7 @@ paths:
         Public.
       security: []
       parameters: !path
-      x-problems: [form-not-open, form-took-all, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
+      x-problems: [form-not-open, form-blocked, form-took-all, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
       responses:
         200: !json AnswerableForm
 

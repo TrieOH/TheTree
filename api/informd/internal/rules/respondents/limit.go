@@ -13,13 +13,17 @@ import (
 // How many responses a form takes. They are high on purpose: a whole room
 // answers at once, all from the same address.
 const (
-	clientBurst = 300
-	clientEvery = time.Second
-	formBurst   = 3000
-	formEvery   = 50 * time.Millisecond
-	sweepEvery  = time.Minute
-	copyBurst   = 100
-	copyEvery   = 15 * time.Minute
+	clientBurst        = 300
+	clientEvery        = time.Second
+	formBurst          = 3000
+	formEvery          = 50 * time.Millisecond
+	sweepEvery         = time.Minute
+	copyBurst          = 100
+	copyEvery          = 15 * time.Minute
+	reportBurst        = 3
+	reportEvery        = 10 * time.Minute
+	reportsOfForm      = 50
+	reportsOfFormEvery = 10 * time.Minute
 )
 
 type clientOfForm struct {
@@ -39,6 +43,14 @@ func NewLimit() *Limit {
 	return &Limit{
 		clients: ratelimit.New[clientOfForm](clientBurst, clientEvery),
 		forms:   ratelimit.New[uuid.UUID](formBurst, formEvery),
+	}
+}
+
+// NewReportLimit is for reports of bad forms.
+func NewReportLimit() *Limit {
+	return &Limit{
+		clients: ratelimit.New[clientOfForm](reportBurst, reportEvery),
+		forms:   ratelimit.New[uuid.UUID](reportsOfForm, reportsOfFormEvery),
 	}
 }
 

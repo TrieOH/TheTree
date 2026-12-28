@@ -1,6 +1,8 @@
 package app
 
 import (
+	"uuid"
+
 	"Informd/internal/storage"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"
@@ -24,6 +26,11 @@ type Config struct {
 	// EncryptionKey makes the codes that stand for people and seals what must
 	// not be read in the database.
 	EncryptionKey string `env:"ENCRYPTION_KEY,required"`
+
+	// StaffIDs are the accounts of Informd's staff, who can block forms, and
+	// StaffEmail is who hears of a reported one.
+	StaffIDs   []uuid.UUID `env:"STAFF_IDS"`
+	StaffEmail string      `env:"STAFF_EMAIL,required"`
 
 	// AppURL is the website, where emails point to.
 	AppURL string `env:"APP_URL,required"`

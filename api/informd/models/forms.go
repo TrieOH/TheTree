@@ -35,8 +35,12 @@ type Form struct {
 	OpenedAt      *time.Time   `json:"opened_at"`
 	ClosedAt      *time.Time   `json:"closed_at"`
 	ArchivedAt    *time.Time   `json:"archived_at"`
-	CreatedAt     time.Time    `json:"created_at"`
-	UpdatedAt     time.Time    `json:"updated_at"`
+	// @ When Informd\'s staff blocked it, so nobody can answer. Null if they
+	// @ didn\'t.
+	BlockedAt     *time.Time `json:"blocked_at"`
+	BlockedReason *string    `json:"blocked_reason"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 // @ The body of createForm.

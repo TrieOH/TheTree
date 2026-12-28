@@ -11,6 +11,12 @@ components:
         description: "The person has not accepted a legal document that is already in effect."
         detail: "accept the current terms and privacy policy to go on (IdentityX's GET /me/legal-documents says which are missing), then refresh your session"
 
+    FormBlocked:
+      x-problem:
+        status: 403
+        description: "Informd's staff blocked the form."
+        detail: "this form was blocked, so it can't be answered"
+
     FormTookAll:
       x-problem:
         status: 409
@@ -85,6 +91,7 @@ components:
 x-shared-errors:
   not-found:
     ErrUnfinishedNotFound: "nothing was saved to go on with"
+    ErrReportNotFound: "report not found"
     ErrFormNotFound: "form not found"
     ErrNamespaceNotFound: "namespace not found"
     ErrVersionNotFound: "this form has no such version"

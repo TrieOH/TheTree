@@ -17,6 +17,7 @@ import (
 	"Informd/internal/features/members"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/organizations"
+	"Informd/internal/features/reports"
 	"Informd/internal/features/responses"
 	"Informd/internal/features/tags"
 	"Informd/internal/features/unfinished"
@@ -55,6 +56,10 @@ func Build(cfg Config) backend.BuildFunc {
 			members.New(members.Deps{DB: queries, Authz: az, Audit: audit}),
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
+			reports.New(reports.Deps{
+				DB: queries, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors), Queue: queued.NewQueue(d.Jobs), Email: d.Email,
+				Limit: respondents.NewReportLimit(), AppURL: cfg.AppURL, Staff: cfg.StaffIDs, StaffEmail: cfg.StaffEmail,
+			}),
 			responses.New(responses.Deps{
 				DB: queries, Authz: az, People: people, Limit: respondents.NewLimit(), Files: fileOps,
 				Queue: queued.NewQueue(d.Jobs), Email: d.Email, Copies: respondents.NewCopyLimit(),

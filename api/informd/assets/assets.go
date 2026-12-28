@@ -29,6 +29,10 @@ type ResponseCopyEmail struct {
 
 type CopiedAnswer struct{ Question, Answer string }
 
+// NoticeEmail is what notice.html shows: one thing that happened, and one
+// button.
+type NoticeEmail struct{ Title, Text, Link, Button, Small string }
+
 // InvitationEmail is what invitation.html shows.
 type InvitationEmail struct {
 	Place string // like "the form Feedback"

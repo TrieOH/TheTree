@@ -41,6 +41,8 @@ type API struct {
 	Owner   uuid.UUID
 	// Unverified has an address nobody checked.
 	Unverified uuid.UUID
+	// Staff works at Informd.
+	Staff uuid.UUID
 
 	mail *mailbox
 	// Storage is where files go.
@@ -51,13 +53,14 @@ type Object = map[string]any
 
 func New(t *testing.T, settings ...func(*app.Config)) *API {
 	t.Helper()
-	w := &API{T: t, Pool: testsetup.New(t).Pool, Jobs: &backendtest.Jobs{}, Owner: uuid.NewV7(), Unverified: uuid.NewV7()}
+	w := &API{T: t, Pool: testsetup.New(t).Pool, Jobs: &backendtest.Jobs{}, Owner: uuid.NewV7(), Unverified: uuid.NewV7(), Staff: uuid.NewV7()}
 	mailbox, sender := newMailbox(t)
 	w.mail, w.Storage = mailbox, newStorage(t)
 	cfg := app.Config{}
 	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "informd", url, "none", true, true
 	cfg.EncryptionKey = strings.Repeat("ab", 32)
 	cfg.Storage = storage.Config{Endpoint: w.Storage.URL, Bucket: "files", AccessKeyID: "id", SecretAccessKey: "secret"}
+	cfg.StaffIDs, cfg.StaffEmail = []uuid.UUID{w.Staff}, "staff@informd.test"
 	cfg.AppURL = "https://app.informd.test"
 	for _, set := range settings {
 		set(&cfg)

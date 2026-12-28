@@ -117,6 +117,9 @@ tags:
   - name: files
     description: Files people answer with
 
+  - name: reports
+    description: Bad forms
+
   - name: responses
     description: Public form submissions
 
