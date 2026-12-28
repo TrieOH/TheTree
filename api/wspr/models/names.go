@@ -1,6 +1,4 @@
-// Package names checks the names people pick: owners' handles, and projects'
-// and environments' slugs.
-package names
+package models
 
 import (
 	"regexp"

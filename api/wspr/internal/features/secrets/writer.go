@@ -1,6 +1,4 @@
-// Package envwrite is the one way to change an environment. Everything that
-// changes what a bundle holds, or who has one, goes through it.
-package envwrite
+package secrets
 
 import (
 	"context"
@@ -9,6 +7,8 @@ import (
 	"wspr/gen/db"
 )
 
+// Writer is the one way to change an environment. Everything that changes what a
+// bundle holds, or who has one, goes through it.
 type Writer struct {
 	DB *db.DB
 }

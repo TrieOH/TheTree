@@ -8,9 +8,7 @@ import (
 
 	"wspr/gen/db"
 	"wspr/gen/errs"
-	"wspr/internal/authz"
-	"wspr/internal/envwrite"
-	"wspr/internal/seal"
+	"wspr/internal/rules/authz"
 	"wspr/models"
 )
 
@@ -23,8 +21,8 @@ var nameFormat = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 type Deps struct {
 	DB     *db.DB
 	Authz  *authz.Authz
-	Writer envwrite.Writer
-	Vault  *seal.Vault
+	Writer Writer
+	Vault  *Vault
 }
 
 type Operations struct{ Deps }
@@ -46,7 +44,7 @@ func (o *Operations) ListSecrets(ctx context.Context, caller authz.Caller, owner
 		if values == nil || !*values {
 			continue
 		}
-		value, err := o.Vault.OpenSecret(env.ID, s.Name, seal.Sealed{RootKeyID: s.RootKeyID, Ciphertext: s.Ciphertext})
+		value, err := o.Vault.OpenSecret(env.ID, s.Name, Sealed{RootKeyID: s.RootKeyID, Ciphertext: s.Ciphertext})
 		if err != nil {
 			return nil, err
 		}

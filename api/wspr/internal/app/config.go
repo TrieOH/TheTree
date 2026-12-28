@@ -1,11 +1,11 @@
-// Package config is WSPR's configuration, read from the environment
-// (.example.env lists every variable).
-package config
+package app
 
 import (
 	libconfig "github.com/TrieOH/ts/kit/config"
 )
 
+// Config is WSPR's configuration, read from the environment (.example.env lists
+// every variable).
 type Config struct {
 	libconfig.Server
 	libconfig.CORS

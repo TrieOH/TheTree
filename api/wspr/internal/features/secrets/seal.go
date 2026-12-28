@@ -1,6 +1,4 @@
-// Package seal is what the root key encrypts: the secrets and the bundle keys
-// WSPR stores. What services see is in trieoh.com/wspr/servicekey.
-package seal
+package secrets
 
 import (
 	"crypto/aes"
@@ -24,6 +22,8 @@ func HashLookup(lookup string) []byte {
 	return sum[:]
 }
 
+// Vault encrypts with the root key: the secrets and the bundle keys WSPR stores.
+// What services see is in trieoh.com/wspr/servicekey.
 type Vault struct {
 	id   string
 	aead cipher.AEAD

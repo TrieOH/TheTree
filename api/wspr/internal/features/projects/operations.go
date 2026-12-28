@@ -4,8 +4,7 @@ import (
 	"context"
 
 	"wspr/gen/db"
-	"wspr/internal/authz"
-	"wspr/internal/names"
+	"wspr/internal/rules/authz"
 	"wspr/models"
 )
 
@@ -23,7 +22,7 @@ func (o *Operations) ListProjects(ctx context.Context, caller authz.Caller) ([]m
 }
 
 func (o *Operations) CreateProject(ctx context.Context, caller authz.Caller, body models.CreateProjectInput) (*models.Project, error) {
-	err := names.CheckSlug(string(body.Slug))
+	err := models.CheckSlug(string(body.Slug))
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +47,7 @@ func (o *Operations) CreateEnvironment(ctx context.Context, caller authz.Caller,
 	if err != nil {
 		return nil, err
 	}
-	err = names.CheckSlug(string(body.Slug))
+	err = models.CheckSlug(string(body.Slug))
 	if err != nil {
 		return nil, err
 	}

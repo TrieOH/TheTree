@@ -7,8 +7,8 @@ import (
 
 	"wspr/gen/db"
 	"wspr/gen/errs"
-	"wspr/internal/authz"
 	"wspr/internal/features/projects"
+	"wspr/internal/rules/authz"
 	"wspr/models"
 
 	"github.com/stretchr/testify/require"
