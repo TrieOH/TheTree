@@ -237,6 +237,7 @@ services:
       - IDENTITY_X_URL
       - IDENTITY_X_API_KEY
       - ENCRYPTION_KEY
+      - WEBHOOK_TRUSTED_HOSTS
       - S3_ENDPOINT
       - S3_PUBLIC_ENDPOINT
       - S3_BUCKET

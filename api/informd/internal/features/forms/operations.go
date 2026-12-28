@@ -9,6 +9,7 @@ import (
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/files"
 	"Informd/internal/features/tags"
+	"Informd/internal/features/webhooks"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
@@ -20,6 +21,7 @@ type Deps struct {
 	Audit  *audit_log.Log
 	People *respondents.Service
 	Files  *files.Operations
+	Events *webhooks.Emitter
 	AppURL string
 }
 

@@ -129,6 +129,8 @@ x-shared-errors:
     ErrFormLinkNotFound: "form link not found"
     ErrAppKeyNotFound: "app key not found"
     ErrFormSessionNotFound: "form session not found"
+    ErrWebhookNotFound: "webhook not found"
+    ErrDeliveryNotFound: "webhook delivery not found, or it was deleted after 30 days"
   validation:
     ErrSessionNeedsUser: "this form takes one response from each person, so the session has to say who the user is"
     ErrKeyNeedsPlace: "an app key has nothing of its own: say where, with organization_id, namespace_id or group_id"
@@ -143,7 +145,10 @@ x-shared-errors:
       constraints: [chk_invitations_status]
     ErrOnePlace:
       detail: "it's about one organization, namespace, group or form"
-      constraints: [chk_members_one_place, chk_invitations_one_place, chk_tags_one_place, chk_app_keys_one_place]
+      constraints: [chk_members_one_place, chk_invitations_one_place, chk_tags_one_place, chk_app_keys_one_place, chk_webhooks_one_place]
+    ErrInvalidDeliveryStatus:
+      detail: "status must be one of: pending, delivered, failed"
+      constraints: [chk_webhook_deliveries_status]
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
       constraints: [chk_forms_valid_status]

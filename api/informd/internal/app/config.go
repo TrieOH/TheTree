@@ -32,6 +32,10 @@ type Config struct {
 	StaffIDs   []uuid.UUID `env:"STAFF_IDS"`
 	StaffEmail string      `env:"STAFF_EMAIL,required"`
 
+	// WebhookTrustedHosts are internal addresses webhooks may go to (names, IPs
+	// and CIDRs, with commas). Without any, they only go to public ones.
+	WebhookTrustedHosts string `env:"WEBHOOK_TRUSTED_HOSTS"`
+
 	// AppURL is the website, where emails point to.
 	AppURL string `env:"APP_URL,required"`
 }

@@ -9,6 +9,7 @@ import (
 	"Informd/gen/db"
 	"Informd/gen/errs"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/webhooks"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
 
@@ -64,6 +65,7 @@ func (o *Operations) PublishForm(ctx context.Context, formID uuid.UUID) (*models
 	if err != nil {
 		return nil, err
 	}
+	var outbox webhooks.Outbox
 	event := audit_log.Event{Action: models.AuditFormPublished, FormID: &formID, Target: &formID}
 	var form *models.Form
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
@@ -93,8 +95,14 @@ func (o *Operations) PublishForm(ctx context.Context, formID uuid.UUID) (*models
 		}
 		event.After = audit_log.Fields{"version": number}
 		form, err = o.DB.SetFormVersion(ctx, db.SetFormVersionParams{ID: formID, Version: &number})
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Events.Save(ctx, &outbox, webhooks.OfForm(models.EventFormPublished, form))
 	})
+	if err == nil {
+		o.Events.Send(ctx, outbox)
+	}
 	return o.one(ctx, form, err)
 }
 

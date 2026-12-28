@@ -6,6 +6,7 @@ import (
 
 	"Informd/gen/db"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/webhooks"
 	"Informd/models"
 
 	"github.com/TrieOH/ts/kit/validator"
@@ -49,6 +50,11 @@ func (o *Operations) correct(ctx context.Context, by uuid.UUID, response *models
 	if err != nil {
 		return nil, err
 	}
+	form, err := o.DB.GetFormByID(ctx, response.FormID)
+	if err != nil {
+		return nil, err
+	}
+	var outbox webhooks.Outbox
 	event := audit_log.Event{Action: models.AuditResponseCorrected, FormID: &response.FormID, Target: &response.ID}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		before, err := o.DB.LockResponse(ctx, response.ID)
@@ -64,9 +70,16 @@ func (o *Operations) correct(ctx context.Context, by uuid.UUID, response *models
 			return err
 		}
 		corrected, err = o.DB.CorrectAnswers(ctx, db.CorrectAnswersParams{ID: response.ID, Answers: way.Answers})
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Events.Save(ctx, &outbox, webhooks.OfResponse(models.EventResponseCorrected, form, response.ID, nil))
 	})
-	return corrected, err
+	if err != nil {
+		return nil, err
+	}
+	o.Events.Send(ctx, outbox)
+	return corrected, nil
 }
 
 func (o *Operations) ListCorrections(ctx context.Context, formID, responseID uuid.UUID) ([]models.Correction, error) {
@@ -84,8 +97,21 @@ func (o *Operations) DeleteResponse(ctx context.Context, formID, responseID uuid
 	if err != nil {
 		return err
 	}
+	form, err := o.DB.GetFormByID(ctx, formID)
+	if err != nil {
+		return err
+	}
+	var outbox webhooks.Outbox
 	event := audit_log.Event{Action: models.AuditResponseDeleted, FormID: &formID, Target: &responseID}
-	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		return o.DB.DeleteResponse(ctx, responseID)
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		err := o.DB.DeleteResponse(ctx, responseID)
+		if err != nil {
+			return err
+		}
+		return o.Events.Save(ctx, &outbox, webhooks.OfResponse(models.EventResponseDeleted, form, responseID, nil))
 	})
+	if err == nil {
+		o.Events.Send(ctx, outbox)
+	}
+	return err
 }

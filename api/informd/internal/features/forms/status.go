@@ -6,8 +6,12 @@ import (
 
 	"Informd/gen/errs"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/webhooks"
 	"Informd/models"
 )
+
+// told are the changes apps hear about.
+var told = map[models.AuditAction]string{models.AuditFormOpened: models.EventFormOpened, models.AuditFormClosed: models.EventFormClosed}
 
 // changeStatus takes a form from one status to another, and records it.
 func (o *Operations) changeStatus(
@@ -19,6 +23,7 @@ func (o *Operations) changeStatus(
 	}
 	event := audit_log.Event{Action: action, FormID: &formID, Target: &formID}
 	var form *models.Form
+	var outbox webhooks.Outbox
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		form, err = o.DB.LockForm(ctx, formID)
 		if err != nil {
@@ -28,8 +33,14 @@ func (o *Operations) changeStatus(
 			return &errs.WrongFormStatusError{FormStatus: string(form.Status)}
 		}
 		form, err = change(ctx, formID)
-		return err
+		if err != nil || told[action] == "" {
+			return err
+		}
+		return o.Events.Save(ctx, &outbox, webhooks.OfForm(told[action], form))
 	})
+	if err == nil {
+		o.Events.Send(ctx, outbox)
+	}
 	return o.one(ctx, form, err)
 }
 

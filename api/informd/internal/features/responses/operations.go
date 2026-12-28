@@ -14,6 +14,7 @@ import (
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/files"
 	"Informd/internal/features/tags"
+	"Informd/internal/features/webhooks"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
@@ -32,6 +33,7 @@ type Deps struct {
 	Limit  *respondents.Limit
 	Files  *files.Operations
 	Queue  *jobs.Queue
+	Events *webhooks.Emitter
 	Email  email.Sender
 	// Copies holds back how many copies a form sends by email.
 	Copies *respondents.Limit
@@ -106,7 +108,8 @@ func (o *Operations) create(ctx context.Context, form *models.Form, response db.
 	if len(problems) > 0 {
 		return nil, &validator.Error{Fields: problems}
 	}
-	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
+	var outbox webhooks.Outbox
+	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
 		err := o.still(ctx, form)
 		if err != nil {
 			return nil, err
@@ -119,11 +122,19 @@ func (o *Operations) create(ctx context.Context, form *models.Form, response db.
 		if err == nil && session != nil {
 			err = o.finish(ctx, form, session, created)
 		}
-		if err != nil || len(files) == 0 {
-			return created, err
+		if err == nil && len(files) > 0 {
+			err = o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: files, ResponseID: &created.ID})
 		}
-		return created, o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: files, ResponseID: &created.ID})
+		if err != nil {
+			return nil, err
+		}
+		return created, o.Events.Save(ctx, &outbox, webhooks.OfResponse(models.EventResponseSent, form, created.ID, session))
 	})
+	if err != nil {
+		return nil, err
+	}
+	o.Events.Send(ctx, outbox)
+	return created, nil
 }
 
 // finish marks an app's session as used, and gives the response its tags. Two

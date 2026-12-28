@@ -26,6 +26,7 @@ overrides:
       - { column: "form_sessions.app_user", go_type: { import: "Informd/models", type: "AppUser", pointer: true } }
       - { column: "form_sessions.hidden", go_type: { type: "map[string]string" } }
       - { column: "form_sessions.tags", go_type: { import: "Informd/models", type: "TagRef", slice: true } }
+      - { column: "webhook_deliveries.status", go_type: { import: "Informd/models", type: "DeliveryStatus" } }
       - { column: "responses.hidden", go_type: { type: "map[string]string" } }
       - { column: "responses.respondent", go_type: { import: "Informd/models", type: "Respondent", pointer: true } }
       - { column: "unfinished.answers", go_type: { import: "Informd/models", type: "Answers" } }

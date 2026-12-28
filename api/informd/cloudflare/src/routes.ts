@@ -15,4 +15,5 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"problems",
 	"staff",
 	"tags",
+	"webhooks",
 ]);

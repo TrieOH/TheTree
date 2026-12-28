@@ -1,0 +1,171 @@
+# Telling apps what happened to their forms. The three kinds work the same.
+paths:
+  /organizations/{organization_id}/webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listOrganizationWebhooks
+      summary: List an organization's webhooks
+      description: For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Webhook
+    post:
+      tags: [webhooks]
+      operationId: createOrganizationWebhook
+      summary: Create a webhook for an organization
+      description: |
+        Your app gets a `POST` with a WebhookEvent for what happens to the
+        forms inside of the organization. Up to 10. For its admins.
+      parameters: !path
+      requestBody: !body CreateWebhookRequest
+      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed]
+      responses:
+        201: !json Webhook
+
+  /namespaces/{namespace_id}/webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listNamespaceWebhooks
+      summary: List a namespace's webhooks
+      description: For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Webhook
+    post:
+      tags: [webhooks]
+      operationId: createNamespaceWebhook
+      summary: Create a webhook for a namespace
+      description: |
+        Your app gets a `POST` with a WebhookEvent for what happens to the
+        forms inside of the namespace. Up to 10. For its admins.
+      parameters: !path
+      requestBody: !body CreateWebhookRequest
+      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed]
+      responses:
+        201: !json Webhook
+
+  /groups/{group_id}/webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listGroupWebhooks
+      summary: List a group's webhooks
+      description: For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Webhook
+    post:
+      tags: [webhooks]
+      operationId: createGroupWebhook
+      summary: Create a webhook for a group
+      description: |
+        Your app gets a `POST` with a WebhookEvent for what happens to the
+        forms inside of the group. Up to 10. For its admins.
+      parameters: !path
+      requestBody: !body CreateWebhookRequest
+      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed]
+      responses:
+        201: !json Webhook
+
+  /webhooks/{webhook_id}:
+    patch:
+      tags: [webhooks]
+      operationId: updateWebhook
+      summary: Change a webhook
+      description: |
+        What waited while it was paused is sent when it goes on. For the
+        admins of what it's for.
+      parameters: !path
+      requestBody: !body UpdateWebhookRequest
+      x-problems: [insufficient-role, not-found, webhook-url-not-allowed]
+      responses:
+        200: !json Webhook
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      description: With its deliveries. For the admins of what it's for.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        204: !empty
+
+  /webhooks/{webhook_id}/rotate-secret:
+    post:
+      tags: [webhooks]
+      operationId: rotateWebhookSecret
+      summary: Change a webhook's secret
+      description: The old one stops at once. For the admins of what it's for.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Webhook
+
+  /webhooks/{webhook_id}/test:
+    post:
+      tags: [webhooks]
+      operationId: testWebhook
+      summary: Send a test event
+      description: |
+        Its type is `test`, and it's about no form. A paused webhook gets it
+        too. For the admins of what it's for.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        201: !json WebhookDelivery
+
+  /webhooks/{webhook_id}/deliveries:
+    get:
+      tags: [webhooks]
+      operationId: listWebhookDeliveries
+      summary: List what a webhook was sent
+      description: The newest first, for 30 days. For the admins of what it's for.
+      parameters:
+        - !path
+        - name: status
+          in: query
+          required: false
+          description: Only `pending`, `delivered` or `failed` ones.
+          schema:
+            type: string
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json WebhookDeliveryPage
+
+  /webhooks/{webhook_id}/deliveries/{delivery_id}/resend:
+    post:
+      tags: [webhooks]
+      operationId: resendWebhookDelivery
+      summary: Send an event again
+      description: |
+        It has the same `event_id`, so your app can tell. For the admins of
+        what it's for.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json WebhookDelivery
+
+components:
+  schemas:
+    Webhook: { x-go-type: models.Webhook }
+    WebhookEvent: { x-go-type: models.WebhookEvent }
+    WebhookDelivery: { x-go-type: models.WebhookDelivery }
+    WebhookDeliveryPage: { x-go-type: models.WebhookDeliveryPage }
+    CreateWebhookRequest: { x-go-type: models.CreateWebhookInput }
+    UpdateWebhookRequest: { x-go-type: models.UpdateWebhookInput }
+
+    TooManyWebhooks:
+      x-problem:
+        status: 409
+        description: "There are too many webhooks here."
+        detail: "10 webhooks are already here; delete one you don't use"
+
+    WebhookURLNotAllowed:
+      x-problem:
+        status: 400
+        description: "Webhooks can't go to that address."
+        detail: "a webhook goes to a public https address"

@@ -7,6 +7,7 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/internal/features/webhooks"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
 
@@ -63,13 +64,21 @@ func (o *Operations) EditMyResponse(ctx context.Context, formID uuid.UUID, body 
 	if err != nil {
 		return nil, err
 	}
+	var outbox webhooks.Outbox
 	edited, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
 		err := o.swapFiles(ctx, response.ID, files)
 		if err != nil {
 			return nil, err
 		}
-		return o.DB.UpdateAnswers(ctx, db.UpdateAnswersParams{ID: response.ID, Answers: way.Answers, EditedAt: &at})
+		edited, err := o.DB.UpdateAnswers(ctx, db.UpdateAnswersParams{ID: response.ID, Answers: way.Answers, EditedAt: &at})
+		if err != nil {
+			return nil, err
+		}
+		return edited, o.Events.Save(ctx, &outbox, webhooks.OfResponse(models.EventResponseEdited, form, response.ID, who.Session))
 	})
+	if err == nil {
+		o.Events.Send(ctx, outbox)
+	}
 	return o.sent(edited), err
 }
 

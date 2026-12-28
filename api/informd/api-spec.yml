@@ -47,6 +47,13 @@ info:
     Any website can call the routes to answer a form. Give your app key the
     `sites` you have, and its sessions work only on them.
 
+    ## Hearing what happened
+
+    Give an organization, a namespace or a group a **webhook**, and your app
+    gets a `POST` when a form is answered or changes. It has only IDs: ask for
+    the rest with your app key. Check `X-Informd-Signature` before you believe
+    one, and answer with a 2xx.
+
     ## Responses
 
     A successful response's body is the operation's payload itself; an
@@ -129,6 +136,9 @@ tags:
 
   - name: keys
     description: What an app uses Informd with
+
+  - name: webhooks
+    description: Telling your app what happened
 
   - name: forms
     description: Form lifecycle, members, and public views

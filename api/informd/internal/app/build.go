@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
@@ -24,6 +26,7 @@ import (
 	"Informd/internal/features/results"
 	"Informd/internal/features/tags"
 	"Informd/internal/features/unfinished"
+	"Informd/internal/features/webhooks"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/internal/storage"
@@ -31,8 +34,12 @@ import (
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/netguard"
 	"github.com/go-chi/chi/v5"
 )
+
+// webhookTimeout is how long an app has to answer a webhook.
+const webhookTimeout = 10 * time.Second
 
 func Build(cfg Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
@@ -40,6 +47,7 @@ func Build(cfg Config) backend.BuildFunc {
 		people := &respondents.Service{DB: queries, Secret: []byte(cfg.EncryptionKey), AppURL: cfg.AppURL}
 		az, audit := authz.New(queries), audit_log.NewLog(queries, d.Jobs)
 
+		events := &webhooks.Emitter{DB: queries, Queue: queued.NewQueue(d.Jobs)}
 		keys := app_keys.New(app_keys.Deps{DB: queries, Authz: az, Audit: audit, Secret: []byte(cfg.EncryptionKey)})
 		fileOps := files.New(files.Deps{
 			DB: queries, Authz: az, People: people, Bucket: storage.New(cfg.Storage), Limit: respondents.NewLimit(),
@@ -47,8 +55,13 @@ func Build(cfg Config) backend.BuildFunc {
 
 		responseOps := responses.New(responses.Deps{
 			DB: queries, Authz: az, Audit: audit, People: people, Limit: respondents.NewLimit(), Files: fileOps,
-			Queue: queued.NewQueue(d.Jobs), Email: d.Email, Copies: respondents.NewCopyLimit(),
+			Queue: queued.NewQueue(d.Jobs), Events: events, Email: d.Email, Copies: respondents.NewCopyLimit(),
 		})
+
+		trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
+		if err != nil {
+			return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
+		}
 
 		srv := server.New(
 			keys,
@@ -58,7 +71,7 @@ func Build(cfg Config) backend.BuildFunc {
 				DB: queries, Authz: az, Audit: audit, People: people, Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,
 			}),
 			form_sessions.New(form_sessions.Deps{DB: queries, Authz: az, People: people}),
-			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps, AppURL: cfg.AppURL}),
+			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps, Events: events, AppURL: cfg.AppURL}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{
 				DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors),
@@ -75,9 +88,12 @@ func Build(cfg Config) backend.BuildFunc {
 			results.New(results.Deps{DB: queries, Authz: az, Audit: audit, Responses: responseOps}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),
 			unfinished.New(unfinished.Deps{DB: queries, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
+			webhooks.New(webhooks.Deps{
+				DB: queries, Authz: az, Audit: audit, Events: events, Trusted: trusted, Client: trusted.NewClient(webhookTimeout), Secret: []byte(cfg.EncryptionKey),
+			}),
 		)
 
-		err := d.Jobs.Start(srv, audit)
+		err = d.Jobs.Start(srv, audit)
 		if err != nil {
 			return err
 		}
