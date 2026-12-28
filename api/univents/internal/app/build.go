@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"net/http"
 
 	"univents/gen/db"
+	"univents/gen/errs"
 	queued "univents/gen/jobs"
 	"univents/gen/openapi"
 	"univents/gen/server"
@@ -92,9 +94,13 @@ func Build(cfg Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		err = guardLegal(chains, cfg.LegalAcceptanceRequired)
-		if err != nil {
-			return err
+		if cfg.LegalAcceptanceRequired {
+			// No route stays open: people take their data and close their account in
+			// IdentityX.
+			err = httpserver.AddGuards(chains, identityx.LegalGuard(errs.ErrLegalAcceptanceOverdue))
+			if err != nil {
+				return err
+			}
 		}
 		// Capture raw body before strict decoding so Payssage webhook signatures
 		// verify against exact bytes.
@@ -102,4 +108,13 @@ func Build(cfg Config) backend.BuildFunc {
 		mountRaw(r, srv)
 		return nil
 	}
+}
+
+// mountRaw mounts the realtime routes outside the strict handler: the WS
+// handshake cannot carry Authorization headers (uses a one-time query token),
+// and SSE must stream without strict-server body buffering. Both are documented
+// in the spec's description block, not as spec ops.
+func mountRaw(r chi.Router, h *server.Server) {
+	r.Get("/editions/{edition_id}/store/stream", h.ServeStoreStream)
+	r.Handle("/ws", http.HandlerFunc(h.ServeWS))
 }
