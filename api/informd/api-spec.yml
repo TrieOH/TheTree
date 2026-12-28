@@ -109,7 +109,7 @@ tags:
     description: Form lifecycle, members, and public views
 
   - name: tags
-    description: Labels to filter forms by
+    description: Labels to filter forms and responses by
 
   - name: links
     description: Private links to answer a form

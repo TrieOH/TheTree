@@ -11,6 +11,7 @@ import (
 	"Informd/gen/db"
 	"Informd/gen/errs"
 	"Informd/gen/jobs"
+	"Informd/internal/features/audit_log"
 	"Informd/internal/features/files"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
@@ -25,6 +26,7 @@ import (
 type Deps struct {
 	DB     *db.DB
 	Authz  *authz.Service
+	Audit  *audit_log.Log
 	People *respondents.Service
 	Limit  *respondents.Limit
 	Files  *files.Operations
@@ -170,7 +172,12 @@ func (o *Operations) ListResponses(ctx context.Context, formID uuid.UUID, cursor
 	if err != nil {
 		return nil, err
 	}
-	return models.NewPage(limit, func(r *models.Response) uuid.UUID { return r.ID }, func(limit int) ([]models.Response, error) {
+	page, err := models.NewPage(limit, func(r *models.Response) uuid.UUID { return r.ID }, func(limit int) ([]models.Response, error) {
 		return o.DB.ListResponsesByForm(ctx, db.ListResponsesByFormParams{FormID: formID, Cursor: cursor, MaxRows: limit})
 	})
+	if err != nil {
+		return nil, err
+	}
+	received, err := o.received(ctx, page.Items...)
+	return &models.ResponsePage{Items: received, NextCursor: page.NextCursor}, err
 }

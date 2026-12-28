@@ -61,7 +61,7 @@ func Build(cfg Config) backend.BuildFunc {
 				Limit: respondents.NewReportLimit(), AppURL: cfg.AppURL, Staff: cfg.StaffIDs, StaffEmail: cfg.StaffEmail,
 			}),
 			responses.New(responses.Deps{
-				DB: queries, Authz: az, People: people, Limit: respondents.NewLimit(), Files: fileOps,
+				DB: queries, Authz: az, Audit: audit, People: people, Limit: respondents.NewLimit(), Files: fileOps,
 				Queue: queued.NewQueue(d.Jobs), Email: d.Email, Copies: respondents.NewCopyLimit(),
 			}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),

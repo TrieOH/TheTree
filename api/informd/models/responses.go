@@ -27,6 +27,14 @@ type Response struct {
 	EditedAt *time.Time `json:"edited_at"`
 }
 
+// @ A response, as the form's people see it.
+type ReceivedResponse struct {
+	Response
+
+	// @ Whoever answered doesn't see them.
+	Tags []Tag `json:"tags"`
+}
+
 // @ A response, as whoever sent it sees it.
 type SentResponse struct {
 	Response
@@ -73,4 +81,4 @@ type ResponseCopy struct {
 	To         string    `json:"to"`
 }
 
-type ResponsePage = Page[Response]
+type ResponsePage = Page[ReceivedResponse]

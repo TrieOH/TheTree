@@ -73,12 +73,28 @@ paths:
       responses:
         200: !json AnswerCheck
 
+  /forms/{form_id}/responses/{response_id}/tags:
+    put:
+      tags: [responses]
+      operationId: setResponseTags
+      summary: Set a response's tags
+      description: |
+        The response has these tags and no others. The ones that don't exist
+        yet are made, where the form's tags are. For the form's admins.
+      parameters: !path
+      requestBody: !body SetResponseTagsRequest
+      x-problems: [insufficient-role, not-found, tag-taken]
+      responses:
+        200: !json ReceivedResponse
+
 components:
   schemas:
     CheckAnswersRequest: { x-go-type: models.CheckAnswersInput }
     AnswerCheck: { x-go-type: models.AnswerCheck }
     AnswerProblem: { x-go-type: models.AnswerProblem }
     Response: { x-go-type: models.Response }
+    ReceivedResponse: { x-go-type: models.ReceivedResponse }
+    SetResponseTagsRequest: { x-go-type: models.SetResponseTagsInput }
     SentResponse: { x-go-type: models.SentResponse }
     MyResponse: { x-go-type: models.MyResponse }
     EditMyResponseRequest: { x-go-type: models.EditMyResponseInput }

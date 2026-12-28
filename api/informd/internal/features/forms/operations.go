@@ -134,6 +134,9 @@ func (o *Operations) MoveForm(ctx context.Context, formID uuid.UUID, body models
 		}
 		// Tags belong to the place, so the form gets the same ones there.
 		moved.Tags, err = tags.Put(ctx, o.DB, moved, tags.Refs(of[formID]))
+		if err == nil {
+			err = tags.Move(ctx, o.DB, moved)
+		}
 		if err != nil || before.OwnerID == nil {
 			return err
 		}

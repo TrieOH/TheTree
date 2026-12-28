@@ -25,6 +25,13 @@ type TagOfForm struct {
 	FormID uuid.UUID `json:"form_id"`
 }
 
+// TagOfResponse is a tag, and a response that has it.
+type TagOfResponse struct {
+	Tag
+
+	ResponseID uuid.UUID `json:"response_id"`
+}
+
 // @ A tag to put on something. It's made if it isn't there yet.
 type TagRef struct {
 	// @ Your app's own ID for it. With it, a new name renames the tag.
@@ -35,6 +42,11 @@ type TagRef struct {
 
 // @ The body of setFormTags: all the tags the form should have.
 type SetFormTagsInput struct {
+	Tags []TagRef `json:"tags" validate:"max=20,dive"`
+}
+
+// @ The body of setResponseTags: all the tags the response should have.
+type SetResponseTagsInput struct {
 	Tags []TagRef `json:"tags" validate:"max=20,dive"`
 }
 

@@ -1,8 +1,9 @@
-// Package tags is the labels on forms: what an app or a person filters by.
+// Package tags is the labels on forms and responses: what an app or a person filters by.
 package tags
 
 import (
 	"context"
+	"slices"
 	"uuid"
 
 	"Informd/gen/db"
@@ -79,9 +80,32 @@ func (o *Operations) DeleteTag(ctx context.Context, caller *idx.Identity, tagID 
 // there yet. Call it in a transaction. The caller checked who may.
 func Put(ctx context.Context, queries *db.DB, form *models.Form, refs []models.TagRef) ([]models.Tag, error) {
 	err := queries.ClearFormTags(ctx, form.ID)
-	if err != nil || len(refs) == 0 {
-		return []models.Tag{}, err
+	if err != nil {
+		return nil, err
 	}
+	tags, ids, err := Make(ctx, queries, form, refs)
+	if err != nil {
+		return nil, err
+	}
+	return tags, queries.AddFormTags(ctx, db.AddFormTagsParams{FormID: form.ID, TagIds: ids})
+}
+
+// PutOnResponse is Put for a response of the form.
+func PutOnResponse(ctx context.Context, queries *db.DB, form *models.Form, responseID uuid.UUID, refs []models.TagRef) ([]models.Tag, error) {
+	err := queries.ClearResponseTags(ctx, responseID)
+	if err != nil {
+		return nil, err
+	}
+	tags, ids, err := Make(ctx, queries, form, refs)
+	if err != nil {
+		return nil, err
+	}
+	return tags, queries.AddResponseTags(ctx, db.AddResponseTagsParams{ResponseID: responseID, TagIds: ids})
+}
+
+// Make finds the tags of a form's place, or makes them there. The same one
+// asked for twice comes back once.
+func Make(ctx context.Context, queries *db.DB, form *models.Form, refs []models.TagRef) ([]models.Tag, []uuid.UUID, error) {
 	place := db.UpsertTagByNameParams{OwnerID: form.OwnerID, GroupID: form.GroupID}
 	if form.GroupID == nil {
 		place.NamespaceID = form.NamespaceID
@@ -89,6 +113,7 @@ func Put(ctx context.Context, queries *db.DB, form *models.Form, refs []models.T
 	tags, ids := make([]models.Tag, 0, len(refs)), make([]uuid.UUID, 0, len(refs))
 	for _, ref := range refs {
 		var tag *models.Tag
+		var err error
 		if ref.ExternalID != nil {
 			tag, err = queries.UpsertTagByExternalID(ctx, db.UpsertTagByExternalIDParams{
 				OwnerID: place.OwnerID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, ExternalID: *ref.ExternalID, Name: ref.Name,
@@ -98,11 +123,33 @@ func Put(ctx context.Context, queries *db.DB, form *models.Form, refs []models.T
 			tag, err = queries.UpsertTagByName(ctx, place)
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		tags, ids = append(tags, *tag), append(ids, tag.ID)
+		if !slices.Contains(ids, tag.ID) {
+			tags, ids = append(tags, *tag), append(ids, tag.ID)
+		}
 	}
-	return tags, queries.AddFormTags(ctx, db.AddFormTagsParams{FormID: form.ID, TagIds: ids})
+	return tags, ids, nil
+}
+
+// Move gives the responses of a form that moved the same tags where it is now.
+// Call it in the transaction that moves it.
+func Move(ctx context.Context, queries *db.DB, moved *models.Form) error {
+	before, err := queries.ListTagsOnFormResponses(ctx, moved.ID)
+	if err != nil {
+		return err
+	}
+	for _, tag := range before {
+		_, ids, err := Make(ctx, queries, moved, Refs([]models.Tag{tag}))
+		if err != nil {
+			return err
+		}
+		err = queries.SwapResponseTag(ctx, db.SwapResponseTagParams{FormID: moved.ID, FromID: tag.ID, ToID: ids[0]})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Refs are tags as something else would ask for them.
@@ -126,6 +173,22 @@ func Of(ctx context.Context, queries *db.DB, formIDs ...uuid.UUID) (map[uuid.UUI
 	}
 	for _, row := range rows {
 		out[row.FormID] = append(out[row.FormID], row.Tag)
+	}
+	return out, nil
+}
+
+// OfResponses are the tags of some responses, by the response's ID.
+func OfResponses(ctx context.Context, queries *db.DB, ids ...uuid.UUID) (map[uuid.UUID][]models.Tag, error) {
+	rows, err := queries.ListTagsOfResponses(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID][]models.Tag, len(ids))
+	for _, id := range ids {
+		out[id] = []models.Tag{}
+	}
+	for _, row := range rows {
+		out[row.ResponseID] = append(out[row.ResponseID], row.Tag)
 	}
 	return out, nil
 }

@@ -23,6 +23,7 @@ const (
 	AuditFormUnblocked       AuditAction = "form.unblocked"
 	AuditFormLinksCreated    AuditAction = "form_links.created"
 	AuditFormLinkDeleted     AuditAction = "form_link.deleted"
+	AuditResponseTagged      AuditAction = "response.tagged"
 	AuditFormPublished       AuditAction = "form.published"
 	AuditNamespaceCreated    AuditAction = "namespace.created"
 	AuditNamespaceChanged    AuditAction = "namespace.changed"

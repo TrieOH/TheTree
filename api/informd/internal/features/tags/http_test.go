@@ -105,3 +105,34 @@ func TestWhoManagesTags(t *testing.T) {
 		t.Errorf("tags = %v, want only b", names(got))
 	}
 }
+
+// One feedback form for every activity: each response says which one.
+func TestTagsOnResponses(t *testing.T) {
+	w := api.New(t)
+	namespace := w.Call("POST", "/namespaces", api.Object{"name": "UENF"}).ID()
+	from := w.Call("POST", "/namespaces/"+namespace+"/groups", api.Object{"name": "SECOMP"}).ID()
+	to := w.Call("POST", "/namespaces/"+namespace+"/groups", api.Object{"name": "SEENG"}).ID()
+	form := "/forms/" + w.Call("POST", "/forms", api.Object{"title": "Feedback", "group_id": from}).ID()
+	w.Publish(form, api.Object{"title": "Page", "questions": api.Questions(api.Object{"key": "name"})})
+	response := form + "/responses/" + w.Anyone("POST", form+"/responses", api.Object{"answers": api.Object{}}).ID()
+
+	workshop := api.Object{"external_id": "act-7", "name": "Go workshop"}
+	set := api.Object{"tags": []api.Object{workshop, workshop, {"name": "Read"}}}
+	w.CallAs(w.Joined(form, "member"), "PUT", response+"/tags", set).Is(http.StatusForbidden)
+	w.CallAs(uuid.NewV7(), "PUT", response+"/tags", set).Is(http.StatusNotFound)
+	w.Call("PUT", w.Form(api.Object{"key": "other"})+"/responses/"+response[len(form+"/responses/"):]+"/tags", set).Is(http.StatusNotFound)
+	var tagged models.ReceivedResponse
+	w.Call("PUT", response+"/tags", set).Into(http.StatusOK, &tagged)
+	if len(tagged.Tags) != 2 {
+		t.Fatalf("tags = %+v, want the workshop once and Read", tagged.Tags)
+	}
+
+	// They move with the form, as the new place's.
+	w.Call("POST", form+"/move", api.Object{"group_id": to}).Is(http.StatusOK)
+	var page models.ResponsePage
+	w.Call("GET", form+"/responses", nil).Into(http.StatusOK, &page)
+	moved := page.Items[0].Tags
+	if len(moved) != 2 || moved[0].Name != "Go workshop" || moved[0].GroupID == nil || moved[0].GroupID.String() != to {
+		t.Errorf("after moving = %+v", moved)
+	}
+}

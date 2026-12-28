@@ -57,7 +57,7 @@ func NewLog(queries *db.DB, jobs libjobs.Enqueuer) *Log {
 
 // routine are the everyday actions, kept for 6 months. Every other one is
 // important, and kept for 5 years.
-var routine = []models.AuditAction{models.AuditFormEdited}
+var routine = []models.AuditAction{models.AuditFormEdited, models.AuditResponseTagged}
 
 // allowed are the only fields whose values are saved. Never list an answer, a
 // secret, an email or a CPF.

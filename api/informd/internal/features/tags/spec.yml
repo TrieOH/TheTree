@@ -1,4 +1,4 @@
-# Labels on forms: what an app or a person filters by.
+# Labels on forms and responses: what an app or a person filters by.
 paths:
   /me/tags:
     get:

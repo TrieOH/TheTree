@@ -52,3 +52,31 @@ WHERE form_id = @form_id;
 INSERT INTO form_tags (form_id, tag_id)
 SELECT @form_id, unnest(@tag_ids::uuid[])
 ON CONFLICT DO NOTHING;
+
+-- name: ListTagsOfResponses :many
+-- @returns models.TagOfResponse
+SELECT rt.response_id, t.* FROM response_tags rt
+JOIN tags t ON t.id = rt.tag_id
+WHERE rt.response_id = ANY(@response_ids::uuid[])
+ORDER BY t.name, t.id;
+
+-- name: ClearResponseTags :exec
+DELETE FROM response_tags
+WHERE response_id = @response_id;
+
+-- name: AddResponseTags :exec
+INSERT INTO response_tags (response_id, tag_id)
+SELECT @response_id, unnest(@tag_ids::uuid[])
+ON CONFLICT DO NOTHING;
+
+-- name: ListTagsOnFormResponses :many
+-- The tags that any response of a form has.
+SELECT * FROM tags
+WHERE id IN (SELECT rt.tag_id FROM response_tags rt JOIN responses r ON r.id = rt.response_id WHERE r.form_id = @form_id)
+ORDER BY id;
+
+-- name: SwapResponseTag :exec
+-- One tag for another, on all the responses of a form.
+UPDATE response_tags SET tag_id = @to_id
+WHERE tag_id = @from_id
+  AND response_id IN (SELECT id FROM responses WHERE form_id = @form_id);
