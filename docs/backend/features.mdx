@@ -3,23 +3,24 @@
 - **Order:** 5
 - **Summary:** A feature is one folder: its spec and operations. How it gets its dependencies, shares data and runs transactions.
 
-A backend's code is split by feature, not by layer. Everything about Informd's steps is in `internal/features/steps`, in one Go package (ADR-0015, ADR-0054):
+A backend's code is split by feature, not by layer. Everything about Informd's groups is in `internal/features/groups`, in one Go package (ADR-0015, ADR-0054):
 
 ```
-internal/features/steps/
+internal/features/groups/
   spec.yml        the routes this feature serves, and its own schemas and problems
   operations.go   Deps, Operations, New, and every operation
 ```
 
-Its SQL is in `db/queries/steps.sql`, and its handlers are generated into `gen/server`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
+Its SQL is in `db/queries/groups.sql`, and its handlers are generated into `gen/server`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
 
 ## Operations take a Deps struct
 
 ```go
-// api/informd/internal/features/steps/operations.go
+// api/informd/internal/features/groups/operations.go
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
@@ -34,19 +35,19 @@ When an operation needs state it works out for itself, like a retry budget or a 
 ## Handlers only translate
 
 ```go
-// api/informd/gen/server/handlers_steps.gen.go
-func (h *stepsHandlers) ListSteps(ctx context.Context, req openapi.ListStepsRequestObject) (openapi.ListStepsResponseObject, error) {
-	res, err := h.ops.ListSteps(ctx, req.FormId)
+// api/informd/gen/server/handlers_groups.gen.go
+func (h *groupsHandlers) ListGroups(ctx context.Context, req openapi.ListGroupsRequestObject) (openapi.ListGroupsResponseObject, error) {
+	res, err := h.ops.ListGroups(ctx, req.NamespaceId, req.Params.ExternalId)
 	if err != nil {
 		return nil, err
 	}
-	return openapi.ListSteps200JSONResponse{Items: res}, nil
+	return openapi.ListGroups200JSONResponse{Items: res}, nil
 }
 ```
 
-A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `gen/server`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`, as a method of a `Handlers` type with a `NewHandlers(ops *Operations)`. The generated server picks it up. If you find a rule in a handler, it belongs in the operation.
+A handler method has the name and signature of the generated operation, like `CreateGroup(ctx, openapi.CreateGroupRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `gen/server`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`, as a method of a `Handlers` type with a `NewHandlers(ops *Operations)`. The generated server picks it up. If you find a rule in a handler, it belongs in the operation.
 
-An operation has the name of its `operationId`, and there's one for each: the handler for `createStep` calls `CreateStep`. An operation that needs to know who is calling takes a `caller`, and the generated handler passes it the identity the auth step stored:
+An operation has the name of its `operationId`, and there's one for each: the handler for `createGroup` calls `CreateGroup`. An operation that needs to know who is calling takes a `caller`, and the generated handler passes it the identity the auth step stored:
 
 ```go
 // api/univents/internal/features/purchases/operations.go
@@ -55,21 +56,21 @@ func (o *Operations) ListMyPurchases(ctx context.Context, caller *idx.Identity) 
 
 ## Queries are called directly
 
-There is no layer between an operation and its queries. `just gen` turns `db/queries/steps.sql` into methods of `db.DB`, and the operation calls them:
+There is no layer between an operation and its queries. `just gen` turns `db/queries/groups.sql` into methods of `db.DB`, and the operation calls them:
 
 ```go
-// api/informd/internal/features/steps/operations.go
-return o.DB.ListStepsByFormID(ctx, formID)
+// api/informd/internal/features/groups/operations.go
+return o.DB.ListGroupsByNamespace(ctx, db.ListGroupsByNamespaceParams{NamespaceID: namespaceID, ExternalID: externalID})
 ```
 
-The method returns `models` types and named errors. A whole row of `steps` comes back as `models.Step`, field by field by name. A missing row comes back as the error the SQL file names, `ErrStepNotFound`. A broken constraint comes back as the error its problem declares. [Errors](/docs/backend/errors) explains how a query names its errors, and `just ts help queries` lists every annotation.
+The method returns `models` types and named errors. A whole row of `groups` comes back as `models.Group`, field by field by name. A missing row comes back as the error the SQL file names, `ErrGroupNotFound`. A broken constraint comes back as the error its problem declares. [Errors](/docs/backend/errors) explains how a query names its errors, and `just ts help queries` lists every annotation.
 
 When a model and its table don't match by name, say so on the model: `db:"edition_name"` names the field's column, and `db:",optional"` lets some queries leave the field out. A field that is another struct of `models` is filled from the same row, like a version kept as its major and minor.
 
 ## Sharing between features
 
-- **`models/`** holds the domain types, like `models.Step`. Every layer uses them, the API's schemas come from them, and they import nothing from the backend.
-- **Data** isn't owned by one feature: any operation can call any query. Informd's `fields` reads a step with `o.DB.GetStepInForm`.
+- **`models/`** holds the domain types, like `models.Group`. Every layer uses them, the API's schemas come from them, and they import nothing from the backend.
+- **Data** isn't owned by one feature: any operation can call any query. Informd's `forms` reads a group with `o.DB.GetGroupByID`.
 - **Operations** are shared by taking the other feature's in `Deps`. Univents' `checkouts` emits a badge through `Badges *badges.Operations`.
 - **What several features do alike** goes in the feature it's about, as a function. Univents' `purchases.Move` is what checkout, the webhook and the expiry job do with a purchase.
 - **Whether something may happen** is a rule, in `internal/rules`. It answers yes or an error. It can read the database, but it never writes, has no routes and never imports a feature. Every backend has `rules/authz`.
@@ -94,14 +95,14 @@ type PayssageClient interface {
 An operation that has to write several things together runs them in `InTx`, a method of the `DB` it already has. It gives back what the function returns:
 
 ```go
-// api/informd/internal/features/namespaces/operations.go
-return o.DB.InTx(ctx, func(ctx context.Context) (*models.Namespace, error) {
-	created, err := o.DB.CreateNamespace(ctx, db.CreateNamespaceParams{ /* ... */ })
+// api/informd/internal/features/responses/mine.go
+edited, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
+	err := o.swapFiles(ctx, response.ID, files)
 	if err != nil {
 		return nil, err
 	}
-
-	return created, o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{ /* ... */ })
+	return o.DB.UpdateAnswers(ctx, db.UpdateAnswersParams{ /* ... */ })
+	// ...
 })
 ```
 
@@ -141,7 +142,7 @@ wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 
 ### Over HTTP
 
-Some things only show in a request: who may call a route, what the edge may cache, or how an error reads. In IdentityX, Payssage and WSPR, `testsetup/api` starts the whole API over a test's database, as production does, and the test sends it requests. It lives next to the feature it's about, like the others:
+Some things only show in a request: who may call a route, what the edge may cache, or how an error reads. In IdentityX, Payssage, WSPR and Informd, `testsetup/api` starts the whole API over a test's database, as production does, and the test sends it requests. It lives next to the feature it's about, like the others:
 
 ```go
 // api/payssage/internal/features/intents/donations_test.go

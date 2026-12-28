@@ -3,7 +3,7 @@
 - **Order:** 2
 - **Summary:** One boot of Informd, traced through the real code, from the first line of main until a request gets its answer.
 
-This page follows one process from start to finish. We use Informd because it's the smallest backend: it only lists the postgres and identityx modules. The other three boot the same way. They only list more modules.
+This page follows one process from start to finish. We use Informd, which lists all four modules: postgres, identityx, email and jobs. The other backends boot the same way.
 
 Every snippet is the real code, from the file named at its top. Some lines are cut for length. Cuts are marked with `// ...`. Open the files next to this page and follow along.
 
@@ -32,12 +32,15 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, problems.Constraints()),
+			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
 			identityx.Module(cfg.IdentityX),
+			email.Module(cfg.SMTP),
+			jobs.Module(cfg.Jobs),
 		},
-		Build:    app.Build,
-		Errors:   problems.Mapper(nil),
-		Problems: problems.Docs,
+		Build:      app.Build(cfg),
+		Errors:     problems.Mapper(nil),
+		Problems:   problems.Docs,
+		Operations: problems.Operations,
 	}), "informd exited with error")
 }
 ```
@@ -53,10 +56,16 @@ type Config struct {
 	libconfig.CORS
 
 	IdentityX identityx.Config
-	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
+	// ...
 
-	// Feature fields
+	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
+	SMTP     libconfig.SMTP
+	Jobs     libconfig.Jobs
+	Storage  storage.Config
+
+	// AppURL is the website, where emails point to.
 	AppURL string `env:"APP_URL,required"`
+	// ...
 }
 ```
 
@@ -105,7 +114,7 @@ var OpenAPISpec []byte
 
 `gen/api-spec.yml` is `api-spec.yml` with every feature's `spec.yml` and every problem merged into one file, made by `just gen`. The binary carries its own contract with it. The kit reads it at boot, and it's served at `/docs/openapi.yml`.
 
-**`postgres.Module(...)` and `identityx.Module(...)`** don't connect to anything yet. Each one returns a `backend.Module`: a name and an `Open` function to call later.
+**`postgres.Module(...)`, `identityx.Module(...)`** and the others don't connect to anything yet. Each one returns a `backend.Module`: a name and an `Open` function to call later.
 
 ```go
 // ts/kit/backend/backend.go
@@ -210,7 +219,7 @@ type Deps struct {
 }
 ```
 
-A field stays `nil` when its module isn't listed. Informd doesn't list email or jobs, so `d.Email` and `d.Jobs` stay `nil`.
+A field stays `nil` when its module isn't listed. WSPR sends no email, for example, so its `d.Email` stays `nil`.
 
 `openModules` goes through the list in order. Each module gets its own `boot.module` span. If one fails, the ones already open are closed in reverse, and the boot stops:
 
@@ -358,25 +367,33 @@ func build(ctx context.Context, app App, d *Deps, r chi.Router) error {
 
 ```go
 // api/informd/internal/app/build.go
-func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
-	queries := db.NewDB(d.DB)
-	az := authz.New(queries)
+func Build(cfg Config) backend.BuildFunc {
+	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
+		queries := db.NewDB(d.DB)
+		az, audit := authz.New(queries), audit_log.NewLog(queries, d.Jobs)
+		// ... what several features need
 
-	srv := server.New(
-		// ... one argument per feature, in folder order
-		steps.New(steps.Deps{DB: queries, Authz: az}),
-	)
+		srv := server.New(
+			// ... one argument per feature, in folder order
+			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
+		)
 
-	chains, err := d.Chains(d.IDX.Auth)
-	if err != nil {
-		return err
+		err = d.Jobs.Start(srv, audit)
+		if err != nil {
+			return err
+		}
+		chains, err := d.Chains(keys.Primitives(d.IDX.Auth))
+		if err != nil {
+			return err
+		}
+		// ... guards
+		openapi.Mount(r, srv, chains)
+		return nil
 	}
-	openapi.Mount(r, srv, chains)
-	return nil
 }
 ```
 
-Read it in three parts.
+Read it in four parts.
 
 **The DB.** `db.NewDB(d.DB)` is the generated query set over the pool from step 5. Every feature uses the same one.
 
@@ -387,12 +404,14 @@ Read it in three parts.
 ```go
 // api/informd/gen/server/server.gen.go
 type Server struct {
-	*fieldsHandlers
 	*formsHandlers
+	*groupsHandlers
 	*namespacesHandlers
 	// ...
 }
 ```
+
+**The jobs.** `d.Jobs.Start` collects the jobs each feature declares in its `Jobs()` method.
 
 ### d.Chains turns the spec's security into middleware
 
@@ -431,7 +450,7 @@ func StrictStack(chains map[string][]func(http.Handler) http.Handler) []StrictMi
 }
 ```
 
-After `Build`, `mountJobs` would mount `/_jobs` if the jobs module were listed. It also refuses to boot a backend that lists jobs but never handed over its registry, because that backend would drop every job without anyone noticing. Informd has no jobs, so this does nothing.
+After `Build`, `mountJobs` mounts `/_jobs`, where the queue delivers its jobs. It refuses to boot a backend that lists the jobs module but never started its jobs, because that backend would drop every one without anyone noticing.
 
 ## 8. The port opens
 
@@ -469,19 +488,19 @@ If anything from step 4 on failed, `failBoot` marks the boot span failed and log
 
 ## 9. The first request
 
-The container is up. Someone creates a step:
+The container is up. Someone creates a group:
 
 ```
-POST /forms/3f6c.../steps
+POST /namespaces/3f6c.../groups
 Authorization: Bearer eyJ...
-{"title": "Personal Info"}
+{"name": "SECOMP"}
 ```
 
 Here is the path it takes, outermost layer first.
 
 ### The router frame
 
-`otelhttp` starts the request's root span. `spanRouteNameMiddleware` renames it to `POST /forms/{form_id}/steps` once chi has matched the route. Then the stack from step 6 runs: real IP, request ID, logs, metrics, panic recovery, a 60 second timeout, a 1 MB body limit, cache headers, rate limit and CORS.
+`otelhttp` starts the request's root span. `spanRouteNameMiddleware` renames it to `POST /namespaces/{namespace_id}/groups` once chi has matched the route. Then the stack from step 6 runs: real IP, request ID, logs, metrics, panic recovery, a 60 second timeout, a 1 MB body limit, cache headers, rate limit and CORS.
 
 ### The generated route
 
@@ -489,16 +508,16 @@ chi finds the route that `Mount` registered:
 
 ```go
 // api/informd/gen/openapi/server.gen.go
-r.Post(options.BaseURL+"/forms/{form_id}/steps", wrapper.CreateStep)
+r.Post(options.BaseURL+"/namespaces/{namespace_id}/groups", wrapper.CreateGroup)
 ```
 
 The wrapper parses the path parameter. A bad UUID is answered here, through `httpserver.WriteParamError`, before any of Informd's code runs:
 
 ```go
 // api/informd/gen/openapi/server.gen.go
-err = runtime.BindStyledParameterWithOptions("simple", "form_id", chi.URLParam(r, "form_id"), &formId, /* ... */)
+err = runtime.BindStyledParameterWithOptions("simple", "namespace_id", chi.URLParam(r, "namespace_id"), &namespaceId, /* ... */)
 if err != nil {
-	siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "form_id", Err: err})
+	siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "namespace_id", Err: err})
 	return
 }
 ```
@@ -507,22 +526,22 @@ Then `OperationSlot` puts an empty slot on the request context, which the strict
 
 ```go
 // api/informd/gen/openapi/server.gen.go
-func (sh *strictHandler) CreateStep(w http.ResponseWriter, r *http.Request, formId FormID) {
-	var request CreateStepRequestObject
-	request.FormId = formId
+func (sh *strictHandler) CreateGroup(w http.ResponseWriter, r *http.Request, namespaceId UUID) {
+	var request CreateGroupRequestObject
+	request.NamespaceId = namespaceId
 
-	var body CreateStepJSONRequestBody
+	var body CreateGroupJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
 		return
 	}
 	request.Body = &body
 
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.CreateStep(ctx, request.(CreateStepRequestObject))
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateGroup(ctx, request.(CreateGroupRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CreateStep")
+		handler = middleware(handler, "CreateGroup")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
@@ -533,9 +552,9 @@ func (sh *strictHandler) CreateStep(w http.ResponseWriter, r *http.Request, form
 
 The loop wraps the handler in the `StrictStack` list in order, so the last one in the list runs first:
 
-1. `operationMiddleware` writes `CreateStep` into the slot, so a problem written later knows which operation answered it.
-2. `TraceMiddleware` opens a span named `CreateStep`. Everything below shows up inside it.
-3. `AuthDispatch` runs the chain `d.Chains` built for `CreateStep`. It verifies the bearer token and stores the caller's identity on the context. This is the first token this process has seen, so the identityx module fetches IdentityX's signing keys now (see step 5).
+1. `operationMiddleware` writes `CreateGroup` into the slot, so a problem written later knows which operation answered it.
+2. `TraceMiddleware` opens a span named `CreateGroup`. Everything below shows up inside it.
+3. `AuthDispatch` runs the chain `d.Chains` built for `CreateGroup`. It verifies the bearer token and stores the caller's identity on the context. This is the first token this process has seen, so the identityx module fetches IdentityX's signing keys now (see step 5).
 4. `ValidateMiddleware` normalizes the body's values, then checks them against their `validate` tags and the rules of their types.
 
 If any of these rejects the request, the error goes to `WriteError`, and Informd's own code never runs.
@@ -545,75 +564,63 @@ If any of these rejects the request, the error goes to `WriteError`, and Informd
 Now the request reaches the feature. The handler turns the generated request into the operation's input:
 
 ```go
-// api/informd/gen/server/handlers_steps.gen.go
-func (h *stepsHandlers) CreateStep(ctx context.Context, req openapi.CreateStepRequestObject) (openapi.CreateStepResponseObject, error) {
-	req.Body.FormID = req.FormId
-	res, err := h.ops.CreateStep(ctx, *req.Body)
+// api/informd/gen/server/handlers_groups.gen.go
+func (h *groupsHandlers) CreateGroup(ctx context.Context, req openapi.CreateGroupRequestObject) (openapi.CreateGroupResponseObject, error) {
+	res, err := h.ops.CreateGroup(ctx, req.NamespaceId, *req.Body)
 	if err != nil {
 		return nil, err
 	}
-	return openapi.CreateStep201JSONResponse(*res), nil
+	return openapi.CreateGroup201JSONResponse(*res), nil
 }
 ```
 
-The operation holds the rules. It validates the step, checks that the caller is an admin of the form, then saves it:
+The operation holds the rules. It checks that the caller is an admin of the namespace, then saves the group with its entry in the audit log:
 
 ```go
-// api/informd/internal/features/steps/operations.go
-func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
-	step := &models.Step{
-		FormID:       payload.FormID,
-		Title:        payload.Title,
-		Description:  payload.Description,
-		PositionHint: payload.PositionHint,
-	}
-	err := validator.Validate(step)
+// api/informd/internal/features/groups/operations.go
+func (o *Operations) CreateGroup(ctx context.Context, namespaceID uuid.UUID, body models.CreateGroupInput) (*models.Group, error) {
+	_, err := o.Authz.Namespace(ctx, namespaceID, models.RoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-
-	_, err = o.Authz.Form(ctx, payload.FormID, models.FormMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.DB.CreateStep(ctx, db.CreateStepParams{
-		FormID:       step.FormID,
-		Title:        step.Title,
-		Description:  step.Description,
-		PositionHint: step.PositionHint,
+	event := audit_log.Event{Action: models.AuditGroupCreated, NamespaceID: &namespaceID, After: audit_log.Fields{"name": body.Name}}
+	var created *models.Group
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
+		created, err = o.DB.CreateGroup(ctx, db.CreateGroupParams{NamespaceID: namespaceID, ExternalID: body.ExternalID, Name: body.Name})
+		// ...
 	})
+	return created, err
 }
 ```
 
-`CreateStep` on the DB is generated from the query of that name:
+`CreateGroup` on the DB is generated from the query of that name:
 
 ```sql
--- api/informd/db/queries/steps.sql
--- @not_found ErrStepNotFound
+-- api/informd/db/queries/groups.sql
+-- @not_found ErrGroupNotFound
 
--- name: CreateStep :one
-INSERT INTO steps (form_id, title, description, position_hint)
-VALUES (@form_id, @title, @description, @position_hint)
-    RETURNING *;
+-- name: CreateGroup :one
+INSERT INTO groups (namespace_id, external_id, name)
+VALUES (@namespace_id, @external_id, @name)
+RETURNING *;
 ```
 
 ```go
 // api/informd/gen/db/db.gen.go
-func (d *DB) CreateStep(ctx context.Context, arg CreateStepParams) (*models.Step, error) {
-	row, err := d.q.CreateStep(ctx, arg)
+func (d *DB) CreateGroup(ctx context.Context, arg CreateGroupParams) (*models.Group, error) {
+	row, err := d.q.CreateGroup(ctx, arg)
 	if err != nil {
-		return nil, database.NamedError(err, errs.ErrStepNotFound)
+		return nil, database.NamedError(err, errs.ErrGroupNotFound)
 	}
-	return new(stepToStep(row)), nil
+	return new(groupToGroup(row)), nil
 }
 ```
 
-It runs in the transaction on the context if there is one, and on the pool otherwise. `stepToStep` copies the row into the model, and `database.NamedError` turns the driver's error into one of Informd's named errors. The pgx tracer records the query as a span of its own.
+It runs in the transaction on the context if there is one, and on the pool otherwise. `groupToGroup` copies the row into the model, and `database.NamedError` turns the driver's error into one of Informd's named errors. The pgx tracer records the query as a span of its own.
 
 ### The way back out
 
-The handler returns `CreateStep201JSONResponse`, and the generated code writes it as a `201` with the step as JSON. If any layer had returned an error instead, it would have gone up to the strict handler's `ResponseErrorHandlerFunc`, which is `httpserver.WriteError`. That turns it into a problem through the mapper from step 1.
+The handler returns `CreateGroup201JSONResponse`, and the generated code writes it as a `201` with the group as JSON. If any layer had returned an error instead, it would have gone up to the strict handler's `ResponseErrorHandlerFunc`, which is `httpserver.WriteError`. That turns it into a problem through the mapper from step 1.
 
 The spans close in reverse order, the log and metrics middleware record the request, and the response leaves the container.
 
