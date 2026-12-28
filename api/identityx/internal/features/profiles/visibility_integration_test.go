@@ -7,21 +7,21 @@ import (
 	"testing"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
-func seedProjectActor(t *testing.T, db *sqlc.DB, projectID uuid.UUID, actorType models.ActorType, email *string) *models.Actor {
+func seedProjectActor(t *testing.T, queries *db.DB, projectID uuid.UUID, actorType models.ActorType, email *string) *models.Actor {
 	t.Helper()
 	method := models.PasswordAuthMethod
 	if actorType == models.ServiceActorType {
 		method = models.APIKeyAuthMethod
 	}
-	actor, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{ProjectID: &projectID, AuthMethod: method, Email: email, Type: actorType})
+	actor, err := queries.RegisterActor(context.Background(), db.RegisterActorParams{ProjectID: &projectID, AuthMethod: method, Email: email, Type: actorType})
 	if err != nil {
 		t.Fatalf("register project actor: %v", err)
 	}
@@ -34,17 +34,17 @@ func identCtx(id uuid.UUID, projectID *uuid.UUID, actorType models.ActorType) co
 	})
 }
 
-func mustAddOrgMember(t *testing.T, db *sqlc.DB, orgID, actorID uuid.UUID, role models.OrganizationRole) {
+func mustAddOrgMember(t *testing.T, queries *db.DB, orgID, actorID uuid.UUID, role models.OrganizationRole) {
 	t.Helper()
-	err := db.AddOrganizationMember(context.Background(), sqlc.AddOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID, Role: role})
+	err := queries.AddOrganizationMember(context.Background(), db.AddOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID, Role: role})
 	if err != nil {
 		t.Fatalf("add org member: %v", err)
 	}
 }
 
-func mustAddProjectMember(t *testing.T, db *sqlc.DB, projectID, actorID uuid.UUID) {
+func mustAddProjectMember(t *testing.T, queries *db.DB, projectID, actorID uuid.UUID) {
 	t.Helper()
-	err := db.AddProjectMember(context.Background(), sqlc.AddProjectMemberParams{
+	err := queries.AddProjectMember(context.Background(), db.AddProjectMemberParams{
 		ProjectID: projectID,
 		ActorID:   actorID,
 		Role:      models.ProjectRoleMember,
@@ -60,7 +60,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 	r, ops := newProfilesFixture(t)
 
 	owner := seedActor(t, r, "vis-owner@trieoh.com")
-	proj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+	proj, err := r.CreateProject(ctx, db.CreateProjectParams{
 		OwnerID:   new(owner.ID),
 		Name:      "Vis App",
 		BrandSlug: "visapp",
@@ -172,7 +172,7 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 	sharedOrg := seedOrg(t, r, f.target.ID, "Shared Org", "shared-org", models.ProfileVisibilityPrivate)
 	mustAddOrgMember(t, r, sharedOrg.ID, f.orgPeer.ID, models.OrganizationRoleMember)
 
-	directProj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+	directProj, err := r.CreateProject(ctx, db.CreateProjectParams{
 		OwnerID:   new(f.target.ID),
 		Name:      "Direct Proj",
 		BrandSlug: "directproj",
@@ -185,7 +185,7 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 	mustAddProjectMember(t, r, directProj.ID, f.directProjPeer.ID)
 
 	parentOrg := seedOrg(t, r, f.orgProjPeer.ID, "Parent Org", "parent-org", models.ProfileVisibilityPrivate)
-	orgProj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+	orgProj, err := r.CreateProject(ctx, db.CreateProjectParams{
 		OrganizationID: &parentOrg.ID,
 		OwnerID:        new(f.orgProjPeer.ID),
 		Name:           "Org Proj",
@@ -312,7 +312,7 @@ func TestPrivateProjectProfileVisibilityMatrixRealDB(t *testing.T) {
 	outsiderPlat := seedActor(t, r, "proj-outsider-plat@trieoh.com")
 
 	org := seedOrg(t, r, orgOwner.ID, "App Org", "app-org", models.ProfileVisibilityPrivate)
-	proj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+	proj, err := r.CreateProject(ctx, db.CreateProjectParams{
 		OrganizationID: &org.ID,
 		OwnerID:        new(orgOwner.ID),
 		Name:           "Main App",
@@ -324,7 +324,7 @@ func TestPrivateProjectProfileVisibilityMatrixRealDB(t *testing.T) {
 	}
 	mustAddProjectMember(t, r, proj.ID, directMember.ID)
 
-	otherProj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+	otherProj, err := r.CreateProject(ctx, db.CreateProjectParams{
 		OwnerID:   new(orgOwner.ID),
 		Name:      "Other App",
 		BrandSlug: "otherapp",

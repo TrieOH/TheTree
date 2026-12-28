@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -105,12 +105,12 @@ func (f *fixture) provider(enabled bool) *models.ProjectOAuthProviders {
 		f.t.Fatalf("encrypt: %v", err)
 	}
 	ctx := context.Background()
-	row, err := f.DB.CreateProjectOAuthProvider(ctx, sqlc.CreateProjectOAuthProviderParams{
+	row, err := f.DB.CreateProjectOAuthProvider(ctx, db.CreateProjectOAuthProviderParams{
 		ProjectID: f.project.ID, Provider: models.GoogleIdentityProvider, ClientID: "proj-client-id",
 		EncryptedClientSecret: secret, CallbackUrl: "https://app.example.com/callback",
 	})
 	if err == nil {
-		row, err = f.DB.SetProjectOAuthProviderEnabled(ctx, sqlc.SetProjectOAuthProviderEnabledParams{ID: row.ID, Enabled: enabled})
+		row, err = f.DB.SetProjectOAuthProviderEnabled(ctx, db.SetProjectOAuthProviderEnabledParams{ID: row.ID, Enabled: enabled})
 	}
 	if err != nil {
 		f.t.Fatalf("seed provider: %v", err)
@@ -121,7 +121,7 @@ func (f *fixture) provider(enabled bool) *models.ProjectOAuthProviders {
 // identity links the provider's account to actor.
 func (f *fixture) identity(actor *models.Actor) *models.ActorExternalIdentities {
 	f.t.Helper()
-	identity, err := f.DB.CreateExternalIdentity(context.Background(), sqlc.CreateExternalIdentityParams{
+	identity, err := f.DB.CreateExternalIdentity(context.Background(), db.CreateExternalIdentityParams{
 		ActorID: actor.ID, Provider: models.GoogleIdentityProvider, Subject: providerSubject,
 		Email: actor.Email, EncryptedAccessToken: new("old-token"),
 	})
@@ -133,9 +133,9 @@ func (f *fixture) identity(actor *models.Actor) *models.ActorExternalIdentities 
 
 // state is the login state of a flow under way. Each edit changes what is
 // stored.
-func (f *fixture) state(projectID *uuid.UUID, edits ...func(*sqlc.CreateOAuthLoginStateParams)) {
+func (f *fixture) state(projectID *uuid.UUID, edits ...func(*db.CreateOAuthLoginStateParams)) {
 	f.t.Helper()
-	in := sqlc.CreateOAuthLoginStateParams{
+	in := db.CreateOAuthLoginStateParams{
 		State: "state-token", Provider: models.GoogleIdentityProvider, ProjectID: projectID, ExpiresAt: time.Now().Add(time.Hour),
 	}
 	for _, edit := range edits {
@@ -162,7 +162,7 @@ func (f *fixture) signsIn(projectID *uuid.UUID) *models.Actor {
 	if out.AccessToken == "" || out.RefreshToken == "" {
 		f.t.Fatal("want a token pair")
 	}
-	identity, err := f.DB.GetExternalIdentityByProviderAndSubject(context.Background(), sqlc.GetExternalIdentityByProviderAndSubjectParams{
+	identity, err := f.DB.GetExternalIdentityByProviderAndSubject(context.Background(), db.GetExternalIdentityByProviderAndSubjectParams{
 		Provider: models.GoogleIdentityProvider, Subject: providerSubject, ProjectID: projectID,
 	})
 	if err != nil {

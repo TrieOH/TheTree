@@ -8,7 +8,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/values"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/legal_documents"
@@ -16,7 +17,6 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -31,7 +31,7 @@ import (
 
 type securityFixture struct {
 	pool         *pgxpool.Pool
-	db           *sqlc.DB
+	db           *db.DB
 	tokensMgr    *tokens.Manager
 	actionTokens *tokens.ActionTokenManager
 	authnOps     *authn.Operations
@@ -110,7 +110,7 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 
 	// OAuth-only actor (no password set)
 	oauthEmail := new("oauth-only@trieoh.com")
-	oauthUser, err := f.db.RegisterActor(ctx, sqlc.RegisterActorParams{
+	oauthUser, err := f.db.RegisterActor(ctx, db.RegisterActorParams{
 		AuthMethod: models.AuthMethod(models.GoogleIdentityProvider),
 		Email:      oauthEmail,
 		Type:       models.HumanActorType,

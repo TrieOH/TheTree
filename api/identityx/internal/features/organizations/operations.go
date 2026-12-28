@@ -1,7 +1,8 @@
 package organizations
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/features/api_keys"
@@ -9,7 +10,6 @@ import (
 	"IdentityX/internal/handles"
 	"IdentityX/internal/members"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	"errors"
@@ -21,7 +21,7 @@ import (
 )
 
 type Deps struct {
-	DB      *sqlc.DB
+	DB      *db.DB
 	Schemas *profileschemas.Store
 	Authz   *authz.Service
 	Audit   *audit.Log
@@ -81,7 +81,7 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *models.Iden
 	event := audit.Event{Action: models.AuditOrganizationCreated}
 	var created *models.Organization
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
+		created, err = o.DB.CreateOrganization(ctx, db.CreateOrganizationParams{
 			OwnerID:    &org.OwnerID,
 			Name:       org.Name,
 			Metadata:   org.Metadata,
@@ -93,7 +93,7 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *models.Iden
 			return err
 		}
 		event.Target, event.After = &created.ID, orgFields(created)
-		return o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+		return o.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 			ActorID:        caller.Sub.ID,
 			OrganizationID: created.ID,
 			Role:           models.OrganizationRoleOwner,
@@ -136,7 +136,7 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 	if err != nil {
 		return nil, err
 	}
-	updated, err := o.DB.UpdateOrganization(ctx, sqlc.UpdateOrganizationParams{
+	updated, err := o.DB.UpdateOrganization(ctx, db.UpdateOrganizationParams{
 		Name:       in.Name,
 		ID:         in.OrganizationID,
 		Slug:       (*string)(in.Slug),
@@ -171,12 +171,12 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 	if schema != nil && schema.Active {
 		verr := jsonschema.Validate(schema.Schema, in.Profile)
 		if verr != nil {
-			return nil, &errs.ProfileSchemaViolationError{Err: verr}
+			return nil, &models.ProfileSchemaViolationError{Err: verr}
 		}
 		version = schema.Version
 	}
 
-	updated, err := o.DB.UpdateOrganizationProfile(ctx, sqlc.UpdateOrganizationProfileParams{
+	updated, err := o.DB.UpdateOrganizationProfile(ctx, db.UpdateOrganizationProfileParams{
 		OrganizationID: &in.OrganizationID,
 		Profile:        in.Profile,
 		SchemaVersion:  version,
@@ -249,7 +249,7 @@ func (o *Operations) TransferOrganizationOwnership(ctx context.Context, caller *
 	if in.NewOwnerID == caller.Sub.ID {
 		return nil, errs.ErrCannotTransferToSelf
 	}
-	_, err = o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: in.NewOwnerID, OrganizationID: in.OrganizationID})
+	_, err = o.DB.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{ActorID: in.NewOwnerID, OrganizationID: in.OrganizationID})
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, errs.ErrNotOrgMember
 	}

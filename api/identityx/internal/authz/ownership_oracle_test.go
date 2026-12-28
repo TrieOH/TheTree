@@ -58,6 +58,8 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/legal_documents"
@@ -65,9 +67,7 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/keys"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -306,7 +306,7 @@ func newTown(t *testing.T) *town {
 			w.who[i] = w.Actor(w.emails[i], testseed.Verified)
 		}
 	}
-	_, err := w.DB.InsertLegalDocument(t.Context(), sqlc.InsertLegalDocumentParams{
+	_, err := w.DB.InsertLegalDocument(t.Context(), db.InsertLegalDocumentParams{
 		Kind: models.LegalProjectAgreement, Major: 1, Change: models.LegalMajor, Summary: "First.", Content: "Text", ContentHash: "hash",
 		EffectiveAt: time.Now().Add(30 * 24 * time.Hour),
 	})

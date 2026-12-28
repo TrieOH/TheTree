@@ -12,8 +12,8 @@ import (
 	"uuid"
 
 	"IdentityX/assets"
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 )
 
@@ -95,9 +95,9 @@ func defaultBody(kind models.EmailTemplateKind) string {
 // ResolveTemplate returns the effective template for a project+kind:
 // the project's override when present, otherwise the built-in default.
 // projectID nil resolves to the default (platform-level emails).
-func ResolveTemplate(ctx context.Context, db *sqlc.DB, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
+func ResolveTemplate(ctx context.Context, queries *db.DB, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
 	if projectID != nil {
-		override, err := db.GetEmailTemplateByProjectAndKind(ctx, sqlc.GetEmailTemplateByProjectAndKindParams{ProjectID: *projectID, Kind: kind})
+		override, err := queries.GetEmailTemplateByProjectAndKind(ctx, db.GetEmailTemplateByProjectAndKindParams{ProjectID: *projectID, Kind: kind})
 		if err != nil {
 			return Template{}, err
 		}
@@ -158,7 +158,7 @@ func Validate(t Template) error {
 	}
 	_, _, err := Render(t, sentinelData())
 	if err != nil {
-		return &errs.TemplateRenderError{Err: err}
+		return &models.TemplateRenderError{Err: err}
 	}
 	return nil
 }

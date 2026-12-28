@@ -5,8 +5,8 @@ import (
 	"errors"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -15,11 +15,11 @@ import (
 )
 
 type Service struct {
-	db *sqlc.DB
+	db *db.DB
 }
 
-func New(db *sqlc.DB) *Service {
-	return &Service{db: db}
+func New(queries *db.DB) *Service {
+	return &Service{db: queries}
 }
 
 // callerID resolves the authenticated actor from the context identity the
@@ -67,7 +67,7 @@ func (s *Service) ScopeCheckers() map[string]httpserver.ScopeChecker {
 // admin → project admin). It is nil when they have neither.
 func (s *Service) ProjectRole(ctx context.Context, actorID uuid.UUID, project *models.Project) (*models.ProjectRole, error) {
 	var role *models.ProjectRole
-	direct, err := s.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
+	direct, err := s.db.GetProjectMemberByID(ctx, db.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (s *Service) ProjectRole(ctx context.Context, actorID uuid.UUID, project *m
 	if project.OrganizationID == nil {
 		return role, nil
 	}
-	inOrg, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: *project.OrganizationID})
+	inOrg, err := s.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: *project.OrganizationID})
 	if errors.Is(err, database.ErrNotFound) {
 		return role, nil
 	}
@@ -176,7 +176,7 @@ func (s *Service) CheckOrg(ctx context.Context, orgID uuid.UUID, minRole models.
 
 // CheckOrgOf is CheckOrg for somebody other than the caller.
 func (s *Service) CheckOrgOf(ctx context.Context, actorID, orgID uuid.UUID, minRole models.OrganizationRole) error {
-	member, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID})
+	member, err := s.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID})
 	if err != nil {
 		return err
 	}

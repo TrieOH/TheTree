@@ -6,10 +6,10 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/domains"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 )
 
@@ -47,7 +47,7 @@ func (o *Operations) replaceDomain(ctx context.Context, action models.AuditActio
 	var updated *models.Project
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
-		updated, err = o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: project.ID, Domain: domain, DomainToken: token})
+		updated, err = o.DB.SetProjectDomain(ctx, db.SetProjectDomainParams{ID: project.ID, Domain: domain, DomainToken: token})
 		return err
 	})
 	if err != nil {
@@ -131,7 +131,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 				return err
 			}
 		}
-		verified, err = o.DB.MarkProjectDomainVerified(ctx, sqlc.MarkProjectDomainVerifiedParams{ID: project.ID, Domain: &domain, Now: new(time.Now())})
+		verified, err = o.DB.MarkProjectDomainVerified(ctx, db.MarkProjectDomainVerifiedParams{ID: project.ID, Domain: &domain, Now: new(time.Now())})
 		return err
 	})
 	if err != nil {

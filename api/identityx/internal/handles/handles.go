@@ -3,7 +3,7 @@
 package handles
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"regexp"
 )
 

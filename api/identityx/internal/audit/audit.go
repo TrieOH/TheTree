@@ -11,8 +11,8 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/clientinfo"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	kitaudit "github.com/TrieOH/ts/kit/audit"
@@ -63,9 +63,9 @@ func ByUser(action models.AuditAction, actor *models.Actor) Event {
 // aren't about it; Build refuses to start with one (see app.requireWiring).
 type Log = kitaudit.Log[Event, models.AuditEntry]
 
-func New(db *sqlc.DB, jobs libjobs.Enqueuer) *Log {
+func New(queries *db.DB, jobs libjobs.Enqueuer) *Log {
 	return &Log{Jobs: jobs, Entry: newEntry, Insert: func(ctx context.Context, e models.AuditEntry) error {
-		return db.InsertAuditEntry(ctx, sqlc.InsertAuditEntryParams{
+		return queries.InsertAuditEntry(ctx, db.InsertAuditEntryParams{
 			ID:             e.ID,
 			OccurredAt:     e.OccurredAt,
 			Action:         e.Action,

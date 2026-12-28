@@ -1,7 +1,7 @@
 package profiles
 
 import (
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
 	"IdentityX/models"
 	"context"
 	_ "embed"
@@ -14,8 +14,8 @@ import (
 var embeddedOrgProfileSchema json.RawMessage
 
 // OrganizationSchema is the organization profile schema, as startup writes it.
-func OrganizationSchema() sqlc.UpsertProfileSchemaParams {
-	return sqlc.UpsertProfileSchemaParams{Scope: models.ProfileSchemaScopeOrganization, Schema: embeddedOrgProfileSchema, Active: true}
+func OrganizationSchema() db.UpsertProfileSchemaParams {
+	return db.UpsertProfileSchemaParams{Scope: models.ProfileSchemaScopeOrganization, Schema: embeddedOrgProfileSchema, Active: true}
 }
 
 // MigrateOrgProfiles brings the profiles behind the active schema up to it.
@@ -47,7 +47,7 @@ func (o *Operations) migrateOrgProfile(ctx context.Context, profile *models.Orga
 
 	err := jsonschema.Validate(schema.Schema, profile.Profile)
 	if err == nil {
-		return o.DB.SetOrganizationProfileMigrationState(ctx, sqlc.SetOrganizationProfileMigrationStateParams{
+		return o.DB.SetOrganizationProfileMigrationState(ctx, db.SetOrganizationProfileMigrationStateParams{
 			OrganizationID: &profile.OrganizationID,
 			SchemaVersion:  schema.Version,
 			Outdated:       false,
@@ -58,7 +58,7 @@ func (o *Operations) migrateOrgProfile(ctx context.Context, profile *models.Orga
 	if perr == nil {
 		verr := jsonschema.Validate(schema.Schema, pruned)
 		if verr == nil {
-			return o.DB.UpdateOrganizationProfile(ctx, sqlc.UpdateOrganizationProfileParams{
+			return o.DB.UpdateOrganizationProfile(ctx, db.UpdateOrganizationProfileParams{
 				OrganizationID: &profile.OrganizationID,
 				Profile:        pruned,
 				SchemaVersion:  schema.Version,
@@ -70,7 +70,7 @@ func (o *Operations) migrateOrgProfile(ctx context.Context, profile *models.Orga
 	if profile.Outdated {
 		return profile, nil
 	}
-	return o.DB.SetOrganizationProfileMigrationState(ctx, sqlc.SetOrganizationProfileMigrationStateParams{
+	return o.DB.SetOrganizationProfileMigrationState(ctx, db.SetOrganizationProfileMigrationStateParams{
 		OrganizationID: &profile.OrganizationID,
 		SchemaVersion:  profile.SchemaVersion,
 		Outdated:       true,

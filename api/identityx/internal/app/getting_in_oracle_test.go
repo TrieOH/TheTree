@@ -88,7 +88,9 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/actors"
@@ -98,9 +100,7 @@ import (
 	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/jobs"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/sessiongate"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -472,7 +472,7 @@ func (h *entry) refused(t *rapid.T, p *person, err error) {
 // joined adds the account that was just made.
 func (h *entry) joined(t *rapid.T, p *person) {
 	t.Helper()
-	actor, err := h.DB.GetActorByEmail(context.Background(), sqlc.GetActorByEmailParams{Email: string(h.address(p.email)), ProjectID: p.in.id})
+	actor, err := h.DB.GetActorByEmail(context.Background(), db.GetActorByEmailParams{Email: string(h.address(p.email)), ProjectID: p.in.id})
 	if err != nil {
 		t.Fatalf("the new account isn't there: %v", err)
 	}

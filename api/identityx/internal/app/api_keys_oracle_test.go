@@ -70,11 +70,11 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -207,7 +207,7 @@ func newKeyHouse(t *testing.T) *keyHouse {
 
 func (h *keyring) actor(name string, kind models.ActorType, in *site) *actor {
 	a := &actor{name: name, kind: kind, in: in, email: fmt.Sprintf("%s@k%d.test", name, h.story)}
-	edits := []func(*sqlc.RegisterActorParams){testseed.OfType(kind), testseed.Verified}
+	edits := []func(*db.RegisterActorParams){testseed.OfType(kind), testseed.Verified}
 	if a.person() {
 		edits = append(edits, testseed.WithHash(h.at.hash))
 	}

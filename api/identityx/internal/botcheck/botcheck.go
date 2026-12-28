@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 
 	"github.com/TrieOH/ts/kit/telemetry"
 	"resty.dev/v3"

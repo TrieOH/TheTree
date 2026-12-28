@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/ratebucket"
 
 	"github.com/TrieOH/ts/kit/httpserver"

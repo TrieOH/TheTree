@@ -8,14 +8,14 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -27,7 +27,7 @@ import (
 
 type orgMemberMgmtFixture struct {
 	ctx        context.Context
-	db         *sqlc.DB
+	db         *db.DB
 	authzSvc   *authz.Service
 	orgOps     *organizations.Operations
 	projOps    *projects.Operations
@@ -72,13 +72,13 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	ownerCtx, adminCtx, memberCtx := actorCtx(owner), actorCtx(admin), actorCtx(member)
 
 	ownerSlug, ownerPfp := "owner-mm", "https://cdn.example.com/owner.png"
-	_, err = w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err = w.DB.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &owner.ID, Handle: &ownerSlug, PfpUrl: &ownerPfp, Profile: json.RawMessage(`{}`), SchemaVersion: 1})
 	if err != nil {
 		t.Fatalf("upsert owner profile: %v", err)
 	}
 	memberSlug := "member-mm"
-	_, err = w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+	_, err = w.DB.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
 		ActorID: &member.ID, Handle: &memberSlug, Profile: json.RawMessage(`{}`), SchemaVersion: 1})
 	if err != nil {
 		t.Fatalf("upsert member profile: %v", err)
@@ -90,7 +90,7 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
-	err = w.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+	err = w.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 		ActorID:        admin.ID,
 		OrganizationID: org.ID,
 		Role:           models.OrganizationRoleAdmin,
@@ -98,7 +98,7 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	if err != nil {
 		t.Fatalf("add admin: %v", err)
 	}
-	err = w.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+	err = w.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 		ActorID:        member.ID,
 		OrganizationID: org.ID,
 		Role:           models.OrganizationRoleMember,
@@ -187,7 +187,7 @@ func (f *orgMemberMgmtFixture) testTransferOwnership(t *testing.T) {
 	if err != nil || transferred.OwnerID != f.admin.ID {
 		t.Fatalf("TransferOrganizationOwnership: got (%+v, %v)", transferred, err)
 	}
-	newOwnerMember, err := f.db.GetOrganizationMember(f.ctx, sqlc.GetOrganizationMemberParams{ActorID: f.admin.ID, OrganizationID: f.org.ID})
+	newOwnerMember, err := f.db.GetOrganizationMember(f.ctx, db.GetOrganizationMemberParams{ActorID: f.admin.ID, OrganizationID: f.org.ID})
 	if err != nil || newOwnerMember.Role != models.OrganizationRoleOwner {
 		t.Fatalf("new owner org_members row: (%+v, %v)", newOwnerMember, err)
 	}
@@ -203,7 +203,7 @@ func (f *orgMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	if !errors.Is(err, errs.ErrOrgHasActiveProjects) {
 		t.Fatalf("DeleteOrganization with active project: want ErrOrgHasActiveProjects, got %v", err)
 	}
-	entries, err := f.db.ListOrganizationAuditEntries(f.ctx, sqlc.ListOrganizationAuditEntriesParams{OrganizationID: f.org.ID, Lim: 1})
+	entries, err := f.db.ListOrganizationAuditEntries(f.ctx, db.ListOrganizationAuditEntriesParams{OrganizationID: f.org.ID, Lim: 1})
 	if err != nil || len(entries) != 1 || entries[0].Action != models.AuditOrganizationDeleted || entries[0].Outcome != models.AuditFailure {
 		t.Fatalf("a refused delete isn't in the audit log: (%+v, %v)", entries, err)
 	}
@@ -214,7 +214,7 @@ func (f *orgMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	}
 	childProjID := orgProjects[0].ID
 
-	inv, err := f.db.CreateInvitation(f.ctx, sqlc.CreateInvitationParams{
+	inv, err := f.db.CreateInvitation(f.ctx, db.CreateInvitationParams{
 		TargetKind:     "organization",
 		OrganizationID: &f.org.ID,
 		Email:          "invitee@trieoh.com",

@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/setup"
-	"IdentityX/internal/sqlc"
 
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -16,7 +16,7 @@ import (
 
 // guards are the middlewares IdentityX adds to the chains the spec makes, in
 // order: the setup guard goes ahead of authentication, the others after it.
-func guards(st *setup.State, db *sqlc.DB, legal legalChecker, auths httpserver.Authenticators) []httpserver.Guard {
+func guards(st *setup.State, queries *db.DB, legal legalChecker, auths httpserver.Authenticators) []httpserver.Guard {
 	return []httpserver.Guard{
 		{
 			Name:   "setup guard",
@@ -28,7 +28,7 @@ func guards(st *setup.State, db *sqlc.DB, legal legalChecker, auths httpserver.A
 		{
 			// It sees the caller; a public route has none and passes.
 			Name: "password setup gate",
-			With: passwordSetupGate(db),
+			With: passwordSetupGate(queries),
 			// What a human without a password may still use (ADR-0027):
 			// setting the password, reading who it is (has_password tells the
 			// client to prompt), and ending or refreshing its sessions. Taking

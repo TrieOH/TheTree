@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -30,7 +30,7 @@ func recheck(t *testing.T, failedAt *time.Time, answer txt, now time.Time) *mode
 	w, ctx := testseed.New(t), context.Background()
 	const domain = "payssage.trieoh.com"
 	owner := w.Actor("owner@trieoh.com")
-	p, err := w.DB.CreateProject(ctx, sqlc.CreateProjectParams{
+	p, err := w.DB.CreateProject(ctx, db.CreateProjectParams{
 		OwnerID: &owner.ID, BrandSlug: "payssage", Name: "Payssage", Metadata: json.RawMessage(`{}`),
 		Domain: new(domain), DomainToken: new("tok"),
 	})

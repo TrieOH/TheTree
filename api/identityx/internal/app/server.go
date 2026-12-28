@@ -1,6 +1,7 @@
 package app
 
 import (
+	"IdentityX/gen/server"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/audit_log"
@@ -44,24 +45,24 @@ type operations struct {
 
 // serverFrom builds the server from ops; a nil field gives handlers that
 // the app tests never reach.
-func serverFrom(ops operations) *server {
-	return newServer(
-		actors.NewHandlers(ops.actors),
-		api_keys.NewHandlers(ops.apiKeys),
-		audit_log.NewHandlers(ops.auditLog),
-		authn.NewHandlers(ops.authn),
-		email_templates.NewHandlers(ops.emailTemplates),
-		invitations.NewHandlers(ops.invitations),
-		legal_documents.NewHandlers(ops.legalDocuments),
-		moderation.NewHandlers(ops.moderation),
-		notifications.NewHandlers(ops.notifications),
-		oauth_providers.NewHandlers(ops.oauthProviders),
-		organizations.NewHandlers(ops.organizations),
-		profile_schemas.NewHandlers(ops.profileSchemas),
-		profiles.NewHandlers(ops.profiles),
-		projects.NewHandlers(ops.projects),
-		reports.NewHandlers(ops.reports),
-		transfers.NewHandlers(ops.transfers),
-		verification.NewHandlers(ops.verification),
+func serverFrom(ops operations) *server.Server {
+	return server.New(
+		ops.actors,
+		ops.apiKeys,
+		ops.auditLog,
+		ops.authn,
+		ops.emailTemplates,
+		ops.invitations,
+		ops.legalDocuments,
+		ops.moderation,
+		ops.notifications,
+		ops.oauthProviders,
+		ops.organizations,
+		ops.profileSchemas,
+		ops.profiles,
+		ops.projects,
+		ops.reports,
+		ops.transfers,
+		ops.verification,
 	)
 }

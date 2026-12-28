@@ -1,18 +1,18 @@
 package email_templates
 
 import (
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	"uuid"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Audit *audit.Log
 }
@@ -49,7 +49,7 @@ func (o *Operations) GetEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	override, err := o.DB.GetEmailTemplateByProjectAndKind(ctx, sqlc.GetEmailTemplateByProjectAndKindParams{ProjectID: projectID, Kind: kind})
+	override, err := o.DB.GetEmailTemplateByProjectAndKind(ctx, db.GetEmailTemplateByProjectAndKindParams{ProjectID: projectID, Kind: kind})
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,7 @@ func (o *Operations) PutEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 		return nil, err
 	}
 
-	saved, err := o.DB.UpsertEmailTemplate(ctx, sqlc.UpsertEmailTemplateParams{ProjectID: projectID, Kind: kind, Subject: subject, Body: body})
+	saved, err := o.DB.UpsertEmailTemplate(ctx, db.UpsertEmailTemplateParams{ProjectID: projectID, Kind: kind, Subject: subject, Body: body})
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (o *Operations) DeleteEmailTemplate(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return err
 	}
-	err = o.DB.DeleteEmailTemplate(ctx, sqlc.DeleteEmailTemplateParams{ProjectID: projectID, Kind: kind})
+	err = o.DB.DeleteEmailTemplate(ctx, db.DeleteEmailTemplateParams{ProjectID: projectID, Kind: kind})
 	if err != nil {
 		return err
 	}

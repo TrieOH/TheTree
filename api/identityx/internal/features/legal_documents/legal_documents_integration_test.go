@@ -11,12 +11,12 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/jobs"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -285,11 +285,11 @@ func TestAcceptanceRecordRealDB(t *testing.T) {
 	if first.Version.String() != "2.0" || first.Source != models.LegalAcceptedSignedIn || len(first.ContentHash) != 64 {
 		t.Fatalf("got %+v", first)
 	}
-	covered, err := f.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: string(models.LegalTerms), ProjectID: &f.project.ID, Major: 2})
+	covered, err := f.DB.HasAcceptedLegalMajor(ctx, db.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: string(models.LegalTerms), ProjectID: &f.project.ID, Major: 2})
 	if err != nil || !covered {
 		t.Errorf("2.0 covers 2.1: %v, %v", covered, err)
 	}
-	covered, err = f.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: string(models.LegalTerms), ProjectID: &f.project.ID, Major: 3})
+	covered, err = f.DB.HasAcceptedLegalMajor(ctx, db.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: string(models.LegalTerms), ProjectID: &f.project.ID, Major: 3})
 	if err != nil || covered {
 		t.Errorf("2.0 doesn't cover 3.0: %v, %v", covered, err)
 	}

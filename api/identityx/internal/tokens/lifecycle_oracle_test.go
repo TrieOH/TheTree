@@ -111,9 +111,9 @@ import (
 	"testing"
 	"time"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/crypto"

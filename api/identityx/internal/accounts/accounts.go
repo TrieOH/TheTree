@@ -8,9 +8,9 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/cachetags"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
@@ -19,11 +19,11 @@ import (
 
 // Human is the caller's account, refusing anything but a human: it checks
 // both the token's claim and the stored actor type.
-func Human(ctx context.Context, db *sqlc.DB, caller *models.Identity) (*models.Actor, error) {
+func Human(ctx context.Context, queries *db.DB, caller *models.Identity) (*models.Actor, error) {
 	if caller.Sub.Type != models.HumanActorType {
 		return nil, errs.ErrHumanOnly
 	}
-	actor, err := db.GetActorByID(ctx, caller.Sub.ID)
+	actor, err := queries.GetActorByID(ctx, caller.Sub.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -42,12 +42,12 @@ func Gone(actor *models.Actor) bool {
 // Reactivate brings a deactivated account back, with the personal projects
 // paused along with it. Run it in a transaction, and call Reactivated once
 // that commits.
-func Reactivate(ctx context.Context, db *sqlc.DB, actor *models.Actor) error {
-	err := db.ReactivateActor(ctx, actor.ID)
+func Reactivate(ctx context.Context, queries *db.DB, actor *models.Actor) error {
+	err := queries.ReactivateActor(ctx, actor.ID)
 	if err != nil || actor.ProjectID != nil {
 		return err
 	}
-	return db.ReactivatePersonalProjectsByOwner(ctx, &actor.ID)
+	return queries.ReactivatePersonalProjectsByOwner(ctx, &actor.ID)
 }
 
 // Reactivated shows the account's profile again, and its personal projects in
@@ -62,12 +62,12 @@ func Reactivated(ctx context.Context, actor *models.Actor) {
 // address, so the password and the linked providers go, and the legal
 // acceptances stop counting. Run it in a transaction that also ends the
 // account's sessions.
-func TakeOver(ctx context.Context, db *sqlc.DB, actor *models.Actor) error {
-	err := db.TakeOverActor(ctx, actor.ID)
+func TakeOver(ctx context.Context, queries *db.DB, actor *models.Actor) error {
+	err := queries.TakeOverActor(ctx, actor.ID)
 	if err != nil {
 		return err
 	}
-	return db.DisownLegalAcceptances(ctx, actor.ID)
+	return queries.DisownLegalAcceptances(ctx, actor.ID)
 }
 
 // InvitationBackfiller notifies an account of the invitations sent to its

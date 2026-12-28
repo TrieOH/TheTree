@@ -1,14 +1,15 @@
 package app
 
 import (
+	"IdentityX/gen/server"
 	"net/http"
 	"testing"
 
 	spec "IdentityX"
+	"IdentityX/gen/openapi"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/authz"
-	"IdentityX/internal/openapi"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/setup"
 
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -39,7 +40,7 @@ func completedSetup() *setup.State {
 // newTestRouter mounts the strict server with the real middleware stack
 // (validation + auth dispatch + setup guard + fun-envelope error handlers)
 // on a fresh chi router.
-func newTestRouter(t *testing.T, h *server, primitives httpserver.Primitives, st *setup.State) *chi.Mux {
+func newTestRouter(t *testing.T, h *server.Server, primitives httpserver.Primitives, st *setup.State) *chi.Mux {
 	t.Helper()
 	ops, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {

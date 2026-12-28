@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/api_keys"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/apikeys"
@@ -20,7 +20,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	ctx := context.Background()
 
 	email := new("revoke-cache@acme.test")
-	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+	actor, err := w.DB.RegisterActor(ctx, db.RegisterActorParams{
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: new("hash"),
 		Email:        email,
@@ -29,7 +29,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterActor: %v", err)
 	}
-	proj, err := w.DB.CreateProject(ctx, sqlc.CreateProjectParams{
+	proj, err := w.DB.CreateProject(ctx, db.CreateProjectParams{
 		OwnerID:   new(actor.ID),
 		Name:      "Cache Project",
 		BrandSlug: "cacheproj",
@@ -46,7 +46,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateAPIKey: %v", err)
 	}
-	created, err := w.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
+	created, err := w.DB.CreateApiKey(ctx, db.CreateApiKeyParams{
 		SubjectID:     service.ID,
 		ProjectID:     &proj.ID,
 		Name:          "revokable-key",

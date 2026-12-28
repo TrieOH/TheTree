@@ -7,13 +7,13 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/jobs"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -76,7 +76,7 @@ func (f *fixture) newProject(owner *models.Actor, org *models.Organization, slug
 func (f *fixture) require(t *testing.T) {
 	t.Helper()
 	f.legal.Required = true
-	_, err := f.DB.InsertLegalDocument(t.Context(), sqlc.InsertLegalDocumentParams{
+	_, err := f.DB.InsertLegalDocument(t.Context(), db.InsertLegalDocumentParams{
 		Kind:        models.LegalProjectAgreement,
 		Major:       1,
 		Change:      models.LegalMajor,
@@ -134,7 +134,7 @@ func (f *fixture) identify(t *testing.T, project *models.Project, kind string) {
 
 func (f *fixture) notified(t *testing.T, actor *models.Actor, kind string) []models.Notification {
 	t.Helper()
-	list, err := f.DB.ListNotificationsForActor(t.Context(), sqlc.ListNotificationsForActorParams{ActorID: actor.ID, UnreadOnly: false, Kind: &kind, Lim: 10, Off: 0})
+	list, err := f.DB.ListNotificationsForActor(t.Context(), db.ListNotificationsForActorParams{ActorID: actor.ID, UnreadOnly: false, Kind: &kind, Lim: 10, Off: 0})
 	must(t, "notifications", err)
 	return list
 }
@@ -210,7 +210,7 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances WHERE actor_id = $1 AND source = 'ownership_transfer'`, f.bia.ID); n != 1 {
 		t.Errorf("%d acceptances", n)
 	}
-	ana, err := f.DB.GetProjectMemberByID(t.Context(), sqlc.GetProjectMemberByIDParams{ActorID: f.ana.ID, ProjectID: f.project.ID})
+	ana, err := f.DB.GetProjectMemberByID(t.Context(), db.GetProjectMemberByIDParams{ActorID: f.ana.ID, ProjectID: f.project.ID})
 	if err != nil || ana != nil {
 		t.Errorf("the old owner is still %+v, %v", ana, err)
 	}
@@ -374,7 +374,7 @@ func TestOrganizationTransferRealDB(t *testing.T) {
 
 	res, err = hand(f.org)
 	must(t, "again", err)
-	must(t, "leave", f.DB.RemoveOrganizationMember(t.Context(), sqlc.RemoveOrganizationMemberParams{ActorID: f.bia.ID, OrganizationID: f.org.ID}))
+	must(t, "leave", f.DB.RemoveOrganizationMember(t.Context(), db.RemoveOrganizationMemberParams{ActorID: f.bia.ID, OrganizationID: f.org.ID}))
 	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), res.PendingTransfer.ID, new(version), nil)
 	wantErr(t, "after leaving", err, errs.ErrNotOrgMember)
 	f.OrgMember(f.org, f.bia, models.OrganizationRoleAdmin)

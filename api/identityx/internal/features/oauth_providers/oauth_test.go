@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 )
@@ -42,7 +42,7 @@ func TestCallbackInvalidState(t *testing.T) {
 
 func TestCallbackProviderMismatch(t *testing.T) {
 	f := newFixture(t)
-	f.state(nil, func(s *sqlc.CreateOAuthLoginStateParams) { s.Provider = models.GithubIdentityProvider })
+	f.state(nil, func(s *db.CreateOAuthLoginStateParams) { s.Provider = models.GithubIdentityProvider })
 
 	_, err := f.callback()
 	if !errors.Is(err, errs.ErrOAuthStateMismatch) {
@@ -52,7 +52,7 @@ func TestCallbackProviderMismatch(t *testing.T) {
 
 func TestCallbackExpiredState(t *testing.T) {
 	f := newFixture(t)
-	f.state(nil, func(s *sqlc.CreateOAuthLoginStateParams) { s.ExpiresAt = time.Now().Add(-time.Hour) })
+	f.state(nil, func(s *db.CreateOAuthLoginStateParams) { s.ExpiresAt = time.Now().Add(-time.Hour) })
 
 	_, err := f.callback()
 	if !errors.Is(err, errs.ErrOAuthStateExpired) {

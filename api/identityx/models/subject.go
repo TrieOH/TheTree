@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/errs"
 )
 
 // Subject is the authenticated actor's identity, derived from an access token's

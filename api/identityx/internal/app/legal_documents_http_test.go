@@ -7,8 +7,8 @@ import (
 	"testing"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/features/legal_documents"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 )
 
@@ -18,7 +18,7 @@ const legalTestPassword = "S3curePassw0rd!"
 // is the platform.
 func (f *unifiedFixture) publishLegal(t *testing.T, projectID *uuid.UUID, kind models.LegalDocumentKind, major, revision int) {
 	t.Helper()
-	_, err := f.DB.InsertLegalDocument(context.Background(), sqlc.InsertLegalDocumentParams{
+	_, err := f.DB.InsertLegalDocument(context.Background(), db.InsertLegalDocumentParams{
 		ProjectID: projectID, Kind: kind, Major: major, Revision: revision,
 		Change: models.LegalMajor, Summary: "Changed.", Content: "Text", ContentHash: "hash",
 	})
@@ -100,7 +100,7 @@ func TestSignUpTicksRealDB(t *testing.T) {
 	rec = f.do(t, http.MethodPost, path, "", signUpBody("on-unticked@example.com",
 		`[{"document":"terms","version":"2.1","accepted":true},{"document":"privacy_policy","version":"1.0","accepted":false}]`))
 	wantProblem(t, rec, http.StatusBadRequest, `"documents":["privacy_policy"]`)
-	_, err := f.DB.GetActorByEmail(context.Background(), sqlc.GetActorByEmailParams{Email: "on-unticked@example.com", ProjectID: project})
+	_, err := f.DB.GetActorByEmail(context.Background(), db.GetActorByEmailParams{Email: "on-unticked@example.com", ProjectID: project})
 	if err == nil {
 		t.Error("a refused sign-up left an account")
 	}

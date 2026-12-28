@@ -6,12 +6,12 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/plaintext"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/taxid"
 	"IdentityX/models"
 
@@ -232,7 +232,7 @@ func (o *Operations) storeLegalIdentity(ctx context.Context, projectID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	stored, err := o.DB.SetProjectLegalIdentity(ctx, sqlc.SetProjectLegalIdentityParams{
+	stored, err := o.DB.SetProjectLegalIdentity(ctx, db.SetProjectLegalIdentityParams{
 		ProjectID:      projectID,
 		LegalName:      legalName,
 		TaxIDType:      id.Type(),

@@ -10,13 +10,13 @@ import (
 	"uuid"
 
 	spec "IdentityX"
+	"IdentityX/gen/db"
+	"IdentityX/gen/openapi"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/openapi"
-	"IdentityX/internal/problems"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -39,7 +39,7 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	pubOrg, privOrg := w.Org(owner, "public-co"), w.Org(owner, "private-co")
 	w.Exec(`UPDATE profiles SET visibility = 'private' WHERE organization_id = $1`, privOrg.ID)
 	w.Project(owner, privOrg, "privproj")
-	_, err := w.DB.CreateProject(context.Background(), sqlc.CreateProjectParams{
+	_, err := w.DB.CreateProject(context.Background(), db.CreateProjectParams{
 		OrganizationID: &pubOrg.ID,
 		OwnerID:        new(owner.ID),
 		Name:           "Public Project",

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"uuid"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -78,7 +78,7 @@ func newWorld(t *testing.T) *world {
 func (w *world) schemas(projectID *uuid.UUID, docs ...string) {
 	w.t.Helper()
 	for _, doc := range docs {
-		_, err := w.ops.Schemas.Upsert(context.Background(), sqlc.UpsertProfileSchemaParams{
+		_, err := w.ops.Schemas.Upsert(context.Background(), db.UpsertProfileSchemaParams{
 			Scope: models.ProfileSchemaScopeActor, ProjectID: projectID, Schema: json.RawMessage(doc), Active: true,
 		})
 		if err != nil {
@@ -90,7 +90,7 @@ func (w *world) schemas(projectID *uuid.UUID, docs ...string) {
 // profile stores actor's profile at a schema version.
 func (w *world) profile(actor *models.Actor, doc string, version int, outdated bool) {
 	w.t.Helper()
-	_, err := w.DB.UpsertActorProfile(context.Background(), sqlc.UpsertActorProfileParams{
+	_, err := w.DB.UpsertActorProfile(context.Background(), db.UpsertActorProfileParams{
 		ActorID: &actor.ID, Profile: json.RawMessage(doc), SchemaVersion: version, Outdated: outdated,
 		Visibility: new(string(models.ProfileVisibilityPublic)),
 	})

@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -51,7 +51,7 @@ func (d Deps) recheckDomain(ctx context.Context, clock func() time.Time, p *mode
 
 	now := clock()
 	if domains.Proves(values, *p.DomainToken) {
-		return d.DB.RecordProjectDomainCheck(ctx, sqlc.RecordProjectDomainCheckParams{ID: p.ID, CheckedAt: &now})
+		return d.DB.RecordProjectDomainCheck(ctx, db.RecordProjectDomainCheckParams{ID: p.ID, CheckedAt: &now})
 	}
 
 	failedAt := now
@@ -65,7 +65,7 @@ func (d Deps) recheckDomain(ctx context.Context, clock func() time.Time, p *mode
 		)
 		return d.unverify(audit.AsSystem(ctx), p, failedAt)
 	}
-	return d.DB.RecordProjectDomainCheck(ctx, sqlc.RecordProjectDomainCheckParams{ID: p.ID, CheckedAt: &now, CheckFailedAt: &failedAt})
+	return d.DB.RecordProjectDomainCheck(ctx, db.RecordProjectDomainCheckParams{ID: p.ID, CheckedAt: &now, CheckFailedAt: &failedAt})
 }
 
 // unverify ends the domain's own grace. The project's, if it was verified,

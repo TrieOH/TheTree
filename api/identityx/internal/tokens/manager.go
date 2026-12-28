@@ -15,8 +15,8 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/models"
 	"lib/crypto"
 
@@ -89,7 +89,7 @@ const (
 // fail-closed: if a blacklist append fails, the operation errors instead
 // of reporting success while the old pair stays alive.
 type Manager struct {
-	db          *sqlc.DB
+	db          *db.DB
 	cfg         Config
 	now         func() time.Time
 	keys        KeyEnsurer
@@ -98,9 +98,9 @@ type Manager struct {
 	signingKeys *cache.Cache[uuid.UUID, ed25519.PublicKey]
 }
 
-func NewManager(db *sqlc.DB, cfg Config, opts ...Option) *Manager {
+func NewManager(queries *db.DB, cfg Config, opts ...Option) *Manager {
 	m := &Manager{
-		db:  db,
+		db:  queries,
 		cfg: cfg,
 		now: time.Now,
 	}
@@ -314,7 +314,7 @@ var errExpiredSigningKey = errors.New("the scope's signing key has expired and c
 // rotation worker has not run) is rotated on demand first; if that fails,
 // or no key lifecycle is wired, nothing is signed.
 func (m *Manager) signingKey(ctx context.Context, scope *uuid.UUID, now time.Time) (*models.CryptoKey, error) {
-	key, err := m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
+	key, err := m.db.GetActiveCryptoKey(ctx, db.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
 	if err != nil || !keyExpired(key, now) {
 		return key, err
 	}
@@ -326,7 +326,7 @@ func (m *Manager) signingKey(ctx context.Context, scope *uuid.UUID, now time.Tim
 		return nil, fmt.Errorf("%w: key %s expired at %s: %w", errExpiredSigningKey, key.ID, key.ExpiresAt, err)
 	}
 	// Ensure rotates every expired key, so the scope's active key is fresh.
-	return m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
+	return m.db.GetActiveCryptoKey(ctx, db.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
 }
 
 func keyExpired(key *models.CryptoKey, now time.Time) bool {
@@ -417,7 +417,7 @@ func (m *Manager) Revoke(ctx context.Context, accessToken string) error {
 // actor entry does it, kept for a refresh token lifetime, after which every
 // token it covers has expired. Calling it again restarts the entry.
 func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason string) error {
-	return m.db.PutBlacklistEntry(ctx, sqlc.PutBlacklistEntryParams{
+	return m.db.PutBlacklistEntry(ctx, db.PutBlacklistEntryParams{
 		CreatedByActorID: &actor.ID,
 		ProjectID:        actor.ProjectID,
 		Type:             models.BlacklistEntryTypeActor,
@@ -469,7 +469,7 @@ func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error
 
 func (m *Manager) checkRevoked(ctx context.Context, tokenTargets []string, actorID uuid.UUID, issuedAt time.Time) error {
 	actorTarget := actorID.String()
-	entries, err := m.db.ListActiveBlacklistEntriesForVerify(ctx, sqlc.ListActiveBlacklistEntriesForVerifyParams{
+	entries, err := m.db.ListActiveBlacklistEntriesForVerify(ctx, db.ListActiveBlacklistEntriesForVerifyParams{
 		Targets: append(slices.Clone(tokenTargets), actorTarget),
 		ActorID: &actorID,
 	})
@@ -532,8 +532,8 @@ func (m *Manager) JWKS(ctx context.Context, projectID *uuid.UUID) ([]map[string]
 
 // tokenEntry blacklists target, one of the tokens of claims' session, until
 // the token in claims expires.
-func tokenEntry(claims jwt.Claims, target, reason string) sqlc.AppendBlacklistEntryParams {
-	entry := sqlc.AppendBlacklistEntryParams{Type: models.BlacklistEntryTypeToken, Target: target, Reason: &reason}
+func tokenEntry(claims jwt.Claims, target, reason string) db.AppendBlacklistEntryParams {
+	entry := db.AppendBlacklistEntryParams{Type: models.BlacklistEntryTypeToken, Target: target, Reason: &reason}
 	switch c := claims.(type) {
 	case *models.RefreshClaims:
 		entry.CreatedByActorID, entry.ProjectID, entry.ExpiresAt = &c.Sub.ID, c.Sub.ProjectID, &c.ExpiresAt.Time

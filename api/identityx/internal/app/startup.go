@@ -8,11 +8,11 @@ import (
 	"slices"
 	"time"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/setup"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -97,16 +97,16 @@ func loadOnce(ctx context.Context, pool *pgxpool.Pool, sweepBefore time.Time) (*
 	defer cancel()
 
 	var out startup
-	db, b := sqlc.NewDB(pool), &pgx.Batch{}
-	db.QueueListProjects(b, &out.keys.Projects)
-	db.QueueListActiveCryptoKeys(b, &out.keys.Active)
-	db.QueueSweepAllRetiringCryptoKeys(b, &sweepBefore, &out.keys.Swept)
-	db.QueueListPlatformProfileSchemas(b, &out.schemasBefore)
-	db.QueueUpsertProfileSchema(b, profiles.OrganizationSchema(), &out.orgSchema)
-	db.QueueListOrgProfilesBehindActive(b, &out.orgProfilesBehind)
-	db.QueueUpsertProfileSchema(b, profiles.PlatformSchema(), &out.platformSchema)
-	db.QueueListPlatformActorProfilesBehindActive(b, &out.platformProfilesBehind)
-	db.QueueHasAnyActor(b, &out.setupDone)
+	queries, b := db.NewDB(pool), &pgx.Batch{}
+	queries.QueueListProjects(b, &out.keys.Projects)
+	queries.QueueListActiveCryptoKeys(b, &out.keys.Active)
+	queries.QueueSweepAllRetiringCryptoKeys(b, &sweepBefore, &out.keys.Swept)
+	queries.QueueListPlatformProfileSchemas(b, &out.schemasBefore)
+	queries.QueueUpsertProfileSchema(b, profiles.OrganizationSchema(), &out.orgSchema)
+	queries.QueueListOrgProfilesBehindActive(b, &out.orgProfilesBehind)
+	queries.QueueUpsertProfileSchema(b, profiles.PlatformSchema(), &out.platformSchema)
+	queries.QueueListPlatformActorProfilesBehindActive(b, &out.platformProfilesBehind)
+	queries.QueueHasAnyActor(b, &out.setupDone)
 	err := database.BatchOnce(ctx, pool, b)
 	if err != nil {
 		return nil, err

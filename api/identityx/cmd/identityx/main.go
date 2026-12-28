@@ -2,10 +2,10 @@ package main
 
 import (
 	spec "IdentityX"
+	"IdentityX/gen/problems"
 	"IdentityX/internal/app"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/config"
-	"IdentityX/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/email"

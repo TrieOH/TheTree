@@ -7,8 +7,8 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/errs"
-	"IdentityX/internal/sqlc"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -111,7 +111,7 @@ func TestOrgProjectMembersIncludeTheOrg(t *testing.T) {
 	outsider, both := f.Actor("direct@example.com"), f.Actor("both@example.com")
 	profile := func(actor *models.Actor, handle string, pfp *string) {
 		t.Helper()
-		_, err := f.DB.UpsertActorProfile(f.ctx, sqlc.UpsertActorProfileParams{
+		_, err := f.DB.UpsertActorProfile(f.ctx, db.UpsertActorProfileParams{
 			ActorID: &actor.ID, Handle: &handle, PfpUrl: pfp, Profile: json.RawMessage(`{}`), SchemaVersion: 1,
 		})
 		if err != nil {

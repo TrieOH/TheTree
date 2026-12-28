@@ -9,14 +9,14 @@ import (
 	"strings"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/botcheck"
 	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/plaintext"
-	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -28,7 +28,7 @@ const (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Audit *audit.Log
 	// BotCheck is nil without a Turnstile secret.
@@ -46,7 +46,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d, limit: newLimit()} }
 // ReportProject keeps a report and tells the platform's admins. Whether the
 // project exists changes neither the answer nor the work done for it.
 func (o *Operations) ReportProject(ctx context.Context, in models.ReportProjectInput) error {
-	report := sqlc.CreateProjectReportParams{ID: uuid.NewV7(), ProjectID: in.ProjectID, Reason: in.Reason, ContactEmail: (*string)(in.ContactEmail)}
+	report := db.CreateProjectReportParams{ID: uuid.NewV7(), ProjectID: in.ProjectID, Reason: in.Reason, ContactEmail: (*string)(in.ContactEmail)}
 	if in.Details != nil {
 		report.Details = plaintext.Clean(*in.Details)
 	}
@@ -86,7 +86,7 @@ func (o *Operations) ReportProject(ctx context.Context, in models.ReportProjectI
 		if err != nil {
 			return err
 		}
-		_, err = o.DB.NotifyPlatformAdmins(ctx, sqlc.NotifyPlatformAdminsParams{
+		_, err = o.DB.NotifyPlatformAdmins(ctx, db.NotifyPlatformAdminsParams{
 			Kind: models.NotificationProjectReported, Category: string(models.NotificationCategoryAction), Payload: payload, ReferenceID: report.ID,
 		})
 		if err != nil {
@@ -127,7 +127,7 @@ func (o *Operations) ListReports(ctx context.Context, in models.ListReportsInput
 		size = min(max(*in.Limit, 1), maxPageSize)
 	}
 	// One more than asked says whether there is a next page.
-	items, err := o.DB.ListProjectReports(ctx, sqlc.ListProjectReportsParams{
+	items, err := o.DB.ListProjectReports(ctx, db.ListProjectReportsParams{
 		Status:    (*string)(in.Status),
 		Reason:    (*string)(in.Reason),
 		ProjectID: in.ProjectID,
@@ -170,7 +170,7 @@ func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, 
 		if err != nil {
 			return err
 		}
-		err = o.DB.HandleProjectReport(ctx, sqlc.HandleProjectReportParams{ID: reportID, Status: status, Note: note, HandledBy: &caller.Sub.ID})
+		err = o.DB.HandleProjectReport(ctx, db.HandleProjectReportParams{ID: reportID, Status: status, Note: note, HandledBy: &caller.Sub.ID})
 		if err != nil {
 			return err
 		}

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	spec "IdentityX"
-	"IdentityX/internal/problems"
+	"IdentityX/gen/problems"
 
 	"github.com/TrieOH/ts/kit/openapispec"
 )

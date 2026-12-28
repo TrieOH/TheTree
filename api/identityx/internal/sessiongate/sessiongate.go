@@ -17,10 +17,10 @@ import (
 	"context"
 	"uuid"
 
-	"IdentityX/errs"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/accounts"
 	"IdentityX/internal/keyedhash"
-	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 )
@@ -40,7 +40,7 @@ type SignUpLimit interface {
 type Deps struct {
 	Projects ProjectChecker
 	Limit    SignUpLimit
-	DB       *sqlc.DB
+	DB       *db.DB
 	Hasher   *keyedhash.Hasher
 	Tokens   *tokens.ActionTokenManager
 	// ContactEmail is where a banned person writes when their project has no
@@ -109,7 +109,7 @@ func (g *Gate) CheckEmail(ctx context.Context, projectID *uuid.UUID, email strin
 	if g == nil {
 		return nil
 	}
-	ban, err := g.DB.FindIdentityBan(ctx, sqlc.FindIdentityBanParams{ProjectID: projectID, Hashes: []string{g.Hasher.Email(email)}})
+	ban, err := g.DB.FindIdentityBan(ctx, db.FindIdentityBanParams{ProjectID: projectID, Hashes: []string{g.Hasher.Email(email)}})
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,7 @@ func (g *Gate) CheckIdentity(ctx context.Context, projectID *uuid.UUID, provider
 	if provenEmail != nil {
 		hashes = append(hashes, g.Hasher.Email(*provenEmail))
 	}
-	ban, err := g.DB.FindIdentityBan(ctx, sqlc.FindIdentityBanParams{ProjectID: projectID, Hashes: hashes})
+	ban, err := g.DB.FindIdentityBan(ctx, db.FindIdentityBanParams{ProjectID: projectID, Hashes: hashes})
 	if err != nil || ban == nil {
 		return err
 	}
