@@ -3,38 +3,37 @@
 - **Order:** 6
 - **Summary:** Code returns named Go errors. The spec declares which problem answers each one, and one generated mapper writes it as RFC 9457.
 
-The rule: **code returns a named error, and only the mapper knows about HTTP.** An operation never picks a status code. It returns `errs.ErrInvalidSelectOptions`, and the mapper knows that's a 400 (ADR-0016, ADR-0019, ADR-0022).
+The rule: **code returns a named error, and only the mapper knows about HTTP.** An operation never picks a status code. It returns `errs.ErrSelectWithoutOptions`, and the mapper knows that's a 400 (ADR-0016, ADR-0019, ADR-0022).
 
 ## Declare it in the spec first
 
 A problem is declared as a schema with an `x-problem` block, in the spec of the feature that uses it:
 
 ```yaml
-# api/informd/internal/features/fields/spec.yml
-InvalidSelectOptions:
+# api/informd/problems.yml
+SelectWithoutOptions:
   x-problem:
     status: 400
-    description: "Invalid options."
-    detail: "the select options couldn't be read; send options as a list of objects shaped like the field's select config"
+    description: "A select field needs its options."
+    detail: "a select field needs a select_config with at least one option"
 ```
 
-The name says the rest: the slug `invalid-select-options`, the title `Invalid Select Options` and the Go error `ErrInvalidSelectOptions`. Write a `slug`, a `title` or an `error` only when it differs. The slug is in the URL clients see, so keep the old one when you rename a problem.
+The name says the rest: the slug `select-without-options`, the title `Select Without Options` and the Go error `ErrSelectWithoutOptions`. Write a `slug`, a `title` or an `error` only when it differs. The slug is in the URL clients see, so keep the old one when you rename a problem.
 
 `just gen` turns it into a Go error, with the `detail` as its message:
 
 ```go
 // api/informd/gen/errs/errs.gen.go
-// ErrInvalidSelectOptions is answered as invalid-select-options (400 Invalid Select Options).
-ErrInvalidSelectOptions = errors.New("the select options couldn't be read; send options as a list of objects shaped like the field's select config")
+// ErrSelectWithoutOptions is answered as select-without-options (400 Select Without Options).
+ErrSelectWithoutOptions = errors.New("a select field needs a select_config with at least one option")
 ```
 
 The operation returns it:
 
 ```go
 // api/informd/internal/features/fields/operations.go
-options, err := json.Marshal(req.Options)
-if err != nil {
-	return nil, errs.ErrInvalidSelectOptions
+if len(req.Options) == 0 {
+	return nil, errs.ErrSelectWithoutOptions
 }
 ```
 
@@ -42,10 +41,10 @@ The client gets this:
 
 ```json
 {
-  "type": "https://api.informd.trieoh.com/problems/invalid-select-options",
+  "type": "https://api.informd.trieoh.com/problems/select-without-options",
   "status": 400,
-  "title": "Invalid Select Options",
-  "detail": "the select options couldn't be read; send options as a list of objects shaped like the field's select config",
+  "title": "Select Without Options",
+  "detail": "a select field needs a select_config with at least one option",
   "instance": "/forms/3f6c.../steps/9a1e.../fields/b72d.../select"
 }
 ```

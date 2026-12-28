@@ -24,18 +24,11 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, payload models.AddFormMemberInput) error {
-	if caller.Sub.ID == payload.UserID {
-		return errs.ErrAddSelfToForm
-	}
-
 	form, err := o.DB.GetFormByID(ctx, payload.FormID)
 	if err != nil {
 		return err
 	}
 
-	if payload.UserID == form.OwnerID {
-		return errs.ErrFormOwnerAlreadyMember
-	}
 	minRole := models.FormMemberRoleAdmin
 	if payload.Role == models.FormMemberRoleOwner {
 		minRole = models.FormMemberRoleOwner
@@ -43,6 +36,12 @@ func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, pa
 	_, err = o.Authz.Form(ctx, form.ID, minRole)
 	if err != nil {
 		return err
+	}
+	if caller.Sub.ID == payload.UserID {
+		return errs.ErrAddSelfToForm
+	}
+	if payload.UserID == form.OwnerID {
+		return errs.ErrFormOwnerAlreadyMember
 	}
 
 	member, err := o.DB.GetFormMember(ctx, db.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
@@ -68,13 +67,13 @@ func (o *Operations) ArchiveForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, err
 	}
 
-	if form.Status != models.FormStatusClosed {
-		return nil, errs.ErrArchiveNotClosed
-	}
-
 	_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
+	}
+
+	if form.Status != models.FormStatusClosed {
+		return nil, errs.ErrArchiveNotClosed
 	}
 
 	return o.DB.ArchiveForm(ctx, formID)
@@ -86,13 +85,13 @@ func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.F
 		return nil, err
 	}
 
-	if form.Status != models.FormStatusOpen {
-		return nil, errs.ErrCloseNotOpen
-	}
-
 	_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
+	}
+
+	if form.Status != models.FormStatusOpen {
+		return nil, errs.ErrCloseNotOpen
 	}
 
 	return o.DB.CloseForm(ctx, formID)
@@ -173,7 +172,7 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 	}
 
 	if form.Status != models.FormStatusOpen {
-		return nil, errs.ErrFormNotAnswerable
+		return nil, errs.ErrFormNotOpen
 	}
 
 	steps, err := o.DB.ListStepsByFormID(ctx, formID)
@@ -185,19 +184,20 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 		return nil, err
 	}
 
+	configs, err := o.DB.ListSelectConfigsByForm(ctx, formID)
+	if err != nil {
+		return nil, err
+	}
+	configByField := make(map[uuid.UUID]*models.FieldSelectConfig, len(configs))
+	for i := range configs {
+		configByField[configs[i].FieldID] = &configs[i]
+	}
+
 	fieldsByStep := make(map[uuid.UUID][]models.FieldAnswerable)
 	for _, f := range fields {
-		var selectConfig *models.FieldSelectConfig
-		if f.Type == models.FieldTypeSelect {
-			selectConfig, err = o.DB.GetFieldSelectConfig(ctx, f.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
-
 		fieldsByStep[f.StepID] = append(fieldsByStep[f.StepID], models.FieldAnswerable{
 			Field:             f,
-			FieldSelectConfig: selectConfig,
+			FieldSelectConfig: configByField[f.ID],
 		})
 	}
 
@@ -358,13 +358,13 @@ func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Fo
 		return nil, err
 	}
 
-	if form.Status != models.FormStatusDraft {
-		return nil, errs.ErrOpenNotDraft
-	}
-
 	_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
+	}
+
+	if form.Status != models.FormStatusDraft {
+		return nil, errs.ErrOpenNotDraft
 	}
 
 	return o.DB.OpenForm(ctx, formID)
@@ -372,6 +372,11 @@ func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Fo
 
 func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
 	form, err := o.DB.GetFormByID(ctx, formID)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -389,30 +394,23 @@ func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, errs.ErrRedraftWithResponses
 	}
 
-	_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
 	return o.DB.DraftForm(ctx, formID)
 }
 
 func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity, payload models.RemoveFormMemberInput) error {
-	if caller.Sub.ID == payload.UserID {
-		return errs.ErrRemoveSelfFromForm
-	}
-
 	form, err := o.DB.GetFormByID(ctx, payload.FormID)
 	if err != nil {
 		return err
 	}
-
-	if payload.UserID == form.OwnerID {
-		return errs.ErrRemoveFormOwner
-	}
 	_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return err
+	}
+	if caller.Sub.ID == payload.UserID {
+		return errs.ErrRemoveSelfFromForm
+	}
+	if payload.UserID == form.OwnerID {
+		return errs.ErrRemoveFormOwner
 	}
 
 	member, err := o.DB.GetFormMember(ctx, db.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})

@@ -51,8 +51,8 @@ type Field struct {
 	ID     uuid.UUID `json:"id"`
 	StepID uuid.UUID `json:"step_id" validate:"required"`
 	// @ Stable identifier for the field within the form.
-	Key          string    `json:"key"           validate:"required"`
-	Title        string    `json:"title"         validate:"required"`
+	Key          string    `json:"key"           validate:"required,max=64"`
+	Title        string    `json:"title"         validate:"required,max=255"`
 	Description  *string   `json:"description"`
 	PositionHint int       `json:"position_hint" validate:"required,gte=1"`
 	Required     bool      `json:"required"`
@@ -96,12 +96,12 @@ type CreateFieldSelectConfigRequest struct {
 type CreateFieldInput struct {
 	FormID       uuid.UUID       `json:"-"`
 	StepID       uuid.UUID       `json:"-"`
-	Key          string          `json:"key"           validate:"required"      example:"full_name"`
-	Title        string          `json:"title"         validate:"required"      example:"Full name"`
+	Key          string          `json:"key"           validate:"required,max=64"  example:"full_name"`
+	Title        string          `json:"title"         validate:"required,max=255" example:"Full name"`
 	Description  *string         `json:"description"   example:"As on your ID."`
-	PositionHint Position        `json:"position_hint" validate:"required"      example:"1"`
+	PositionHint Position        `json:"position_hint" validate:"required"         example:"1"`
 	Required     bool            `json:"required"      example:"true"`
-	Type         FieldType       `json:"type"          validate:"required"      example:"string"`
+	Type         FieldType       `json:"type"          validate:"required"         example:"string"`
 	Placeholder  *map[string]any `json:"placeholder"`
 	DefaultValue *map[string]any `json:"default_value"`
 	Config       *map[string]any `json:"config"`
@@ -128,11 +128,11 @@ type UpdateFieldRequest struct {
 	DefaultValue *map[string]any                 `json:"default_value"`
 	Description  *string                         `json:"description"`
 	ID           uuid.UUID                       `json:"id"                      validate:"required"`
-	Key          string                          `json:"key"                     validate:"required"`
+	Key          string                          `json:"key"                     validate:"required,max=64"`
 	Placeholder  *map[string]any                 `json:"placeholder"`
 	PositionHint Position                        `json:"position_hint"           validate:"required"`
 	Required     bool                            `json:"required"`
 	SelectConfig *CreateFieldSelectConfigRequest `json:"select_config,omitempty"`
-	Title        string                          `json:"title"                   validate:"required"`
+	Title        string                          `json:"title"                   validate:"required,max=255"`
 	Type         FieldType                       `json:"type"                    validate:"required"`
 }

@@ -13,7 +13,7 @@ WHERE id = @id
 -- name: ListStepsByFormID :many
 SELECT * FROM steps
 WHERE form_id = $1
-ORDER BY position_hint ASC;
+ORDER BY position_hint, id;
 
 -- name: BulkEditSteps :batchexec
 -- @item id

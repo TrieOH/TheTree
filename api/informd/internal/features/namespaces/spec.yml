@@ -77,7 +77,7 @@ components:
         name:
           example: "My Workspace"
           x-oapi-codegen-extra-tags:
-            validate: "required"
+            validate: "required,max=255"
           type: string
 
     NamespaceMemberRole: { x-go-type: models.NamespaceMemberRole }

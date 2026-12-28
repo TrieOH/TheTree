@@ -23,13 +23,13 @@ func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitRespon
 		return err
 	}
 	if form.Status != models.FormStatusOpen {
-		return errs.ErrFormNotOpenForResponses
+		return errs.ErrFormNotOpen
 	}
 
 	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var responderID *uuid.UUID
 		if req.Email != nil {
-			responder, err := o.responder(ctx, string(*req.Email))
+			responder, err := o.DB.UpsertResponder(ctx, string(*req.Email))
 			if err != nil {
 				return err
 			}
@@ -57,13 +57,4 @@ func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitRespon
 		}
 		return o.DB.FinishResponse(ctx, response.ID)
 	})
-}
-
-// responder is the one with this email, made on their first response.
-func (o *Operations) responder(ctx context.Context, email string) (*models.Responder, error) {
-	responder, err := o.DB.GetResponderByEmail(ctx, email)
-	if err == nil && responder == nil {
-		return o.DB.CreateResponder(ctx, db.CreateResponderParams{Email: email})
-	}
-	return responder, err
 }

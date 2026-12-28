@@ -15,7 +15,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body SubmitRequest
-      x-problems: [batch-failed, form-not-open-for-responses, not-found, responder-email-taken]
+      x-problems: [batch-failed, form-not-open, not-found, responder-exists]
       responses:
         201: !empty
 
@@ -23,9 +23,3 @@ components:
   schemas:
     SubmitRequest: { x-go-type: models.SubmitResponseInput }
     SubmitAnswer: { x-go-type: models.SubmitAnswer }
-
-    FormNotOpenForResponses:
-      x-problem:
-        status: 400
-        description: "Form is not open for responses."
-        detail: "this form isn't open, so it doesn't accept responses; ask its owner to open it"

@@ -26,31 +26,36 @@ WHERE user_id = $1 AND form_id = $2;
 -- name: ListDirectFormMembers :many
 SELECT *
 FROM form_members
-WHERE form_id = $1;
+WHERE form_id = $1
+ORDER BY added_at, user_id;
 
 -- name: ListMyForms :many
 SELECT *
 FROM forms
 WHERE owner_id = $1
-  AND status != 'archived';
+  AND status != 'archived'
+ORDER BY created_at DESC, id DESC;
 
 -- name: ListMyArchivedForms :many
 SELECT *
 FROM forms
 WHERE owner_id = $1
-  AND status = 'archived';
+  AND status = 'archived'
+ORDER BY created_at DESC, id DESC;
 
 -- name: ListNamespaceForms :many
 SELECT *
 FROM forms
 WHERE namespace_id = $1
-  AND status != 'archived';
+  AND status != 'archived'
+ORDER BY created_at DESC, id DESC;
 
 -- name: ListNamespaceArchivedForms :many
 SELECT *
 FROM forms
 WHERE namespace_id = $1
-  AND status = 'archived';
+  AND status = 'archived'
+ORDER BY created_at DESC, id DESC;
 
 -- name: CountFormResponses :one
 SELECT COUNT(*) FROM responses

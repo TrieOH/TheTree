@@ -32,7 +32,17 @@ components:
         description: "Cannot remove namespace member from form."
         detail: "this person has access to the form through its namespace; remove them from the namespace instead"
 
-    # not found
+    FormNotOpen:
+      x-problem:
+        status: 409
+        description: "The form isn't open."
+        detail: "this form isn't open, so it can't be answered; ask its owner to open it"
+
+    SelectWithoutOptions:
+      x-problem:
+        status: 400
+        description: "A select field needs its options."
+        detail: "a select field needs a select_config with at least one option"
 
     # constraints
     FormNameTaken:
@@ -59,12 +69,13 @@ components:
         description: "This field already has an answer in this response."
         constraints: [uniq_answer_per_field_per_response]
         detail: "this response already has an answer for this field; update that answer instead of adding another"
-    ResponderEmailTaken:
+
+    ResponderExists:
       x-problem:
         status: 409
-        description: "A responder with this email already exists on this system."
+        description: "Responder exists."
         constraints: [uniq_responder_email_on_system]
-        detail: "a responder with this email already exists; reuse that responder instead of creating another"
+        detail: "someone with this email answered at the same moment; send the answers again"
 
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into

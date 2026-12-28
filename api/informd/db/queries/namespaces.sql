@@ -27,12 +27,14 @@ WHERE user_id = $1 AND namespace_id = $2;
 -- name: ListNamespaceMembers :many
 SELECT *
 FROM namespace_members
-WHERE namespace_id = $1;
+WHERE namespace_id = $1
+ORDER BY added_at, user_id;
 
 -- name: ListOwnedNamespaces :many
 SELECT *
 FROM namespaces
-WHERE owner_id = $1;
+WHERE owner_id = $1
+ORDER BY name;
 
 -- name: ListJoinedNamespaces :many
 SELECT ns.*
@@ -40,4 +42,5 @@ FROM namespace_members nm
 INNER JOIN namespaces ns
 ON nm.namespace_id = ns.id
 WHERE nm.user_id = $1
-  AND ns.owner_id != $1;
+  AND ns.owner_id != $1
+ORDER BY ns.name, ns.id;

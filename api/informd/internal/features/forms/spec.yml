@@ -57,7 +57,7 @@ paths:
         the public submission flow.
       security: []
       parameters: !path
-      x-problems: [form-not-answerable, not-found]
+      x-problems: [form-not-open, not-found]
       responses:
         200: !json FormAnswerable
 
@@ -231,12 +231,6 @@ components:
         status: 400
         description: "Cannot archive a form not on closed."
         detail: "only a closed form can be archived; close the form first"
-
-    FormNotAnswerable:
-      x-problem:
-        status: 403
-        description: "Form is not open for answers."
-        detail: "this form isn't open, so it can't be answered; ask its owner to open it"
 
     # membership
     AddSelfToForm:

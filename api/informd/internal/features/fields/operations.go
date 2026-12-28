@@ -3,6 +3,7 @@ package fields
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"uuid"
 
 	"Informd/gen/db"
@@ -36,21 +37,54 @@ func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUI
 	if err != nil {
 		return err
 	}
-	return o.DB.BulkEditFields(ctx, xslices.MapSlice(body, func(f models.UpdateFieldRequest) db.BulkEditFieldsParams {
-		return db.BulkEditFieldsParams{
-			Key:          f.Key,
-			Title:        f.Title,
-			Description:  f.Description,
-			PositionHint: int(f.PositionHint),
-			Required:     f.Required,
-			Type:         f.Type,
-			Placeholder:  rawJSON(f.Placeholder),
-			DefaultValue: rawJSON(f.DefaultValue),
-			Config:       rawJSON(f.Config),
-			ID:           f.ID,
-			StepID:       stepID,
+	for _, f := range body {
+		if f.Type == models.FieldTypeSelect && f.SelectConfig != nil && len(f.SelectConfig.Options) == 0 {
+			return errs.ErrSelectWithoutOptions
 		}
-	}))
+	}
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
+		err := o.DB.BulkEditFields(ctx, xslices.MapSlice(body, func(f models.UpdateFieldRequest) db.BulkEditFieldsParams {
+			return db.BulkEditFieldsParams{
+				Key:          f.Key,
+				Title:        f.Title,
+				Description:  f.Description,
+				PositionHint: int(f.PositionHint),
+				Required:     f.Required,
+				Type:         f.Type,
+				Placeholder:  rawJSON(f.Placeholder),
+				DefaultValue: rawJSON(f.DefaultValue),
+				Config:       rawJSON(f.Config),
+				ID:           f.ID,
+				StepID:       stepID,
+			}
+		}))
+		if err != nil {
+			return err
+		}
+		for _, f := range body {
+			if f.Type != models.FieldTypeSelect || f.SelectConfig == nil {
+				continue
+			}
+			options, _ := json.Marshal(f.SelectConfig.Options) // it came as JSON, so it can't fail
+			err = o.DB.UpsertFieldSelectConfig(ctx, db.UpsertFieldSelectConfigParams{
+				FieldID: f.ID, StepID: stepID, Behaviour: f.SelectConfig.Behaviour, ValueType: f.SelectConfig.ValueType, Options: options,
+			})
+			if err != nil {
+				return err
+			}
+		}
+		// A field that became a select without options would break the form.
+		configs, err := o.DB.ListSelectConfigsByForm(ctx, formID)
+		if err != nil {
+			return err
+		}
+		for _, f := range body {
+			if f.Type == models.FieldTypeSelect && !slices.ContainsFunc(configs, func(c models.FieldSelectConfig) bool { return c.FieldID == f.ID }) {
+				return errs.ErrSelectWithoutOptions
+			}
+		}
+		return nil
+	})
 }
 
 // rawJSON is a decoded JSON object, encoded again. It can't fail.
@@ -66,6 +100,10 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 	_, err := o.Authz.Form(ctx, req.FormID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
+	}
+
+	if req.Type == models.FieldTypeSelect && (req.SelectConfig == nil || len(req.SelectConfig.Options) == 0) {
+		return nil, errs.ErrSelectWithoutOptions
 	}
 
 	field := &models.Field{
@@ -103,7 +141,7 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 			DefaultValue: field.DefaultValue,
 			Config:       field.Config,
 		})
-		if err != nil || req.Type != models.FieldTypeSelect || req.SelectConfig == nil {
+		if err != nil || req.Type != models.FieldTypeSelect {
 			return created, err
 		}
 		options, _ := json.Marshal(req.SelectConfig.Options) // it came as JSON, so it can't fail
@@ -132,11 +170,10 @@ func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uu
 }
 
 func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, req models.EditSelectConfigInput) (*models.FieldSelectConfig, error) {
-	options, err := json.Marshal(req.Options)
-	if err != nil {
-		return nil, errs.ErrInvalidSelectOptions
+	if len(req.Options) == 0 {
+		return nil, errs.ErrSelectWithoutOptions
 	}
-	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +181,7 @@ func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.U
 	if err != nil {
 		return nil, err
 	}
+	options, _ := json.Marshal(req.Options) // it came as JSON, so it can't fail
 	return o.DB.UpdateFieldSelectConfig(ctx, db.UpdateFieldSelectConfigParams{
 		FieldID:   req.FieldID,
 		Behaviour: req.Behaviour,

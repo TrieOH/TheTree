@@ -199,7 +199,7 @@ components:
         title:
           example: "Registration Form"
           x-oapi-codegen-extra-tags:
-            validate: "required"
+            validate: "required,max=255"
           type: string
         namespace_id:
           $ref: '#/components/schemas/NullableUUID'

@@ -20,7 +20,7 @@ type Form struct {
 	NamespaceID *uuid.UUID `json:"namespace_id"`
 	OwnerID     uuid.UUID  `json:"owner_id"     validate:"required"`
 	CreatedBy   uuid.UUID  `json:"created_by"   validate:"required"`
-	Title       string     `db:"name"           json:"title"        validate:"required"`
+	Title       string     `db:"name"           json:"title"        validate:"required,max=255"`
 	Status      FormStatus `json:"status"`
 	OpenedAt    *time.Time `json:"opened_at"`
 	ClosedAt    *time.Time `json:"closed_at"`

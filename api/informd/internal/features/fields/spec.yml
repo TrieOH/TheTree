@@ -24,7 +24,7 @@ paths:
         of the form.
       parameters: !path
       requestBody: !body CreateFieldRequest
-      x-problems: [insufficient-role, not-found, field-key-taken]
+      x-problems: [insufficient-role, not-found, field-key-taken, select-without-options]
       responses:
         201: !json Field
     put:
@@ -37,7 +37,7 @@ paths:
         attributes. The actor must be an admin or owner of the form.
       parameters: !path
       requestBody: !body BulkEditFieldsRequest
-      x-problems: [batch-failed, insufficient-role, not-found]
+      x-problems: [batch-failed, insufficient-role, not-found, select-without-options]
       responses:
         204: !empty
 
@@ -63,7 +63,7 @@ paths:
         must be an admin or owner of the form.
       parameters: !path
       requestBody: !body EditSelectConfigRequest
-      x-problems: [invalid-select-options, insufficient-role, not-found]
+      x-problems: [select-without-options, insufficient-role, not-found]
       responses:
         200: !json FieldSelectConfig
 
@@ -87,11 +87,6 @@ components:
     EditSelectConfigRequest: { x-go-type: models.EditSelectConfigInput }
     UpdateFieldRequest: { x-go-type: models.UpdateFieldRequest }
 
-    InvalidSelectOptions:
-      x-problem:
-        status: 400
-        description: "Invalid options."
-        detail: "the select options couldn't be read; send options as a list of objects shaped like the field's select config"
     BulkEditFieldsRequest:
       type: array
       items:
