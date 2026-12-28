@@ -7,16 +7,17 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/internal/features/audit_log"
 	"Informd/internal/rules/authz"
 	"Informd/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/validator"
 )
 
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
@@ -77,29 +78,28 @@ func (o *Operations) AddNamespaceMember(ctx context.Context, caller *idx.Identit
 		return errs.ErrAlreadyNamespaceMember
 	}
 
-	return o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{
-		UserID:      payload.UserID,
-		NamespaceID: payload.NamespaceID,
-		Role:        payload.Role,
-		AddedAt:     time.Now(),
-		AddedBy:     caller.Sub.ID,
+	event := audit_log.Event{Action: models.AuditNamespaceMemberAdded, NamespaceID: &namespace.ID, Target: &payload.UserID, After: audit_log.Fields{"role": payload.Role}}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{
+			UserID:      payload.UserID,
+			NamespaceID: payload.NamespaceID,
+			Role:        payload.Role,
+			AddedAt:     time.Now(),
+			AddedBy:     caller.Sub.ID,
+		})
 	})
 }
 
 func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, name string) (*models.Namespace, error) {
-	namespace := &models.Namespace{OwnerID: caller.Sub.ID, Name: name}
-	err := validator.Validate(namespace)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Namespace, error) {
-		created, err := o.DB.CreateNamespace(ctx, db.CreateNamespaceParams{OwnerID: namespace.OwnerID, Name: namespace.Name})
+	event := audit_log.Event{Action: models.AuditNamespaceCreated, After: audit_log.Fields{"name": name}}
+	var created *models.Namespace
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
+		created, err = o.DB.CreateNamespace(ctx, db.CreateNamespaceParams{OwnerID: caller.Sub.ID, Name: name})
 		if err != nil {
-			return nil, err
+			return err
 		}
-
-		return created, o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{
+		event.NamespaceID, event.Target = &created.ID, &created.ID
+		return o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{
 			UserID:      caller.Sub.ID,
 			NamespaceID: created.ID,
 			Role:        models.NamespaceMemberRoleOwner,
@@ -107,6 +107,7 @@ func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, 
 			AddedBy:     caller.Sub.ID,
 		})
 	})
+	return created, err
 }
 
 func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.RemoveNamespaceMemberInput) error {
@@ -139,5 +140,8 @@ func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.R
 		}
 	}
 
-	return o.DB.RemoveNamespaceMember(ctx, db.RemoveNamespaceMemberParams{UserID: payload.UserID, NamespaceID: payload.NamespaceID})
+	event := audit_log.Event{Action: models.AuditNamespaceMemberRemoved, NamespaceID: &namespace.ID, Target: &payload.UserID}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.RemoveNamespaceMember(ctx, db.RemoveNamespaceMemberParams{UserID: payload.UserID, NamespaceID: payload.NamespaceID})
+	})
 }

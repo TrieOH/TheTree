@@ -15,4 +15,5 @@ type Config struct {
 	LegalAcceptanceRequired bool `env:"LEGAL_ACCEPTANCE_REQUIRED" envDefault:"false"`
 
 	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
+	Jobs     libconfig.Jobs
 }

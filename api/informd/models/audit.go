@@ -1,0 +1,76 @@
+package models
+
+import (
+	"encoding/json"
+	"log/slog"
+	"time"
+	"uuid"
+)
+
+// AuditAction is what happened, as "<to what>.<what>".
+type AuditAction string
+
+const (
+	AuditFormCreated            AuditAction = "form.created"
+	AuditFormEdited             AuditAction = "form.edited"
+	AuditFormOpened             AuditAction = "form.opened"
+	AuditFormClosed             AuditAction = "form.closed"
+	AuditFormArchived           AuditAction = "form.archived"
+	AuditFormRedrafted          AuditAction = "form.redrafted"
+	AuditFormMemberAdded        AuditAction = "form_member.added"
+	AuditFormMemberRemoved      AuditAction = "form_member.removed"
+	AuditNamespaceCreated       AuditAction = "namespace.created"
+	AuditNamespaceMemberAdded   AuditAction = "namespace_member.added"
+	AuditNamespaceMemberRemoved AuditAction = "namespace_member.removed"
+)
+
+type AuditActorKind string
+
+const (
+	AuditActorPerson  AuditActorKind = "person"
+	AuditActorInformd AuditActorKind = "informd"
+)
+
+// AuditEntry says who did what, to what, when, from where, and if it worked.
+type AuditEntry struct {
+	ID         uuid.UUID   `json:"id"`
+	OccurredAt time.Time   `json:"occurred_at"`
+	Action     AuditAction `json:"action"`
+	// @ Important entries are kept for 5 years, the others for 6 months.
+	Important bool           `json:"important"`
+	Failed    bool           `json:"failed"`
+	ActorKind AuditActorKind `json:"actor_kind"`
+	// @ The person who did it. Null when Informd did it itself.
+	ActorID *uuid.UUID `json:"actor_id"`
+	// @ Where the call came from. Empty when nobody knows.
+	IP string `json:"ip"`
+	// @ What it was done to. The action says what kind of thing it is.
+	TargetID    *uuid.UUID `json:"target_id"`
+	FormID      *uuid.UUID `json:"form_id"`
+	NamespaceID *uuid.UUID `json:"namespace_id"`
+	// @ What changed, as it was.
+	Before *json.RawMessage `json:"before"`
+	// @ What changed, as it is now. A value that is never saved shows as `[redacted]`.
+	After *json.RawMessage `json:"after"`
+}
+
+// LogValue is what the logs may show of an entry that was lost.
+func (e AuditEntry) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("action", string(e.Action)), slog.String("entry_id", e.ID.String()))
+}
+
+type AuditFilter struct {
+	Action   *string
+	TargetID *uuid.UUID
+	Since    *time.Time
+	Until    *time.Time
+	Cursor   *uuid.UUID
+	Limit    *int
+}
+
+// AuditScope is whose entries to list: only one of them is set.
+type AuditScope struct {
+	FormID, NamespaceID, ActorID *uuid.UUID
+}
+
+type AuditEntryList = Page[AuditEntry]

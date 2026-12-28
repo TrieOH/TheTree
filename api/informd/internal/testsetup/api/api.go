@@ -1,0 +1,186 @@
+// Package api is for tests only: Informd as app.Build puts it together, over a
+// test's database. Its tests are in the external test package of the feature
+// they are about, because it imports every feature.
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"uuid"
+
+	spec "Informd"
+	"Informd/gen/problems"
+	"Informd/internal/app"
+	"Informd/internal/testsetup"
+	"Informd/models"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/backendtest"
+	"github.com/TrieOH/ts/kit/httpserver"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const url = "http://informd.test"
+
+// API is the whole of Informd over a test database. Only what's outside of it
+// is replaced.
+type API struct {
+	T       *testing.T
+	Pool    *pgxpool.Pool
+	Handler http.Handler
+	Jobs    *backendtest.Jobs
+	Owner   uuid.UUID
+}
+
+type Object = map[string]any
+
+func New(t *testing.T, settings ...func(*app.Config)) *API {
+	t.Helper()
+	w := &API{T: t, Pool: testsetup.New(t).Pool, Jobs: &backendtest.Jobs{}, Owner: uuid.NewV7()}
+	cfg := app.Config{}
+	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "informd", url, "none", true, true
+	for _, set := range settings {
+		set(&cfg)
+	}
+	handler, closeAll, err := backend.Open(t.Context(), backend.App{
+		Name: cfg.AppName, Spec: spec.OpenAPISpec, Operations: problems.Operations, Server: cfg.Server, CORS: cfg.CORS,
+		Errors: problems.Mapper(nil), Problems: problems.Docs,
+		Modules: []backend.Module{{Name: "test", Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
+			d.DB, d.Jobs = w.Pool, w.Jobs
+			d.IDX = &backend.IdentityX{Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()}
+			return backend.NoClose, nil
+		}}},
+		Build: app.Build(cfg),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeAll(context.Background()) })
+	w.Handler = handler
+	return w
+}
+
+// actor signs in whoever the token names: in these tests a token is just the
+// actor's ID.
+func actor(ctx context.Context, token string) (context.Context, error) {
+	id, err := uuid.Parse(token)
+	if err != nil {
+		return ctx, &idx.InvalidTokenError{Cause: err}
+	}
+	return idx.WithIdentity(ctx, &idx.Identity{
+		Sub: idx.Subject{ID: id, Type: idx.HumanActorType}, Cred: idx.Credential{Type: idx.TokenCredentialType},
+	}), nil
+}
+
+type Answer struct {
+	T      *testing.T
+	Status int
+	Body   []byte
+	Header http.Header
+}
+
+// Call sends a request as the owner of what the test makes.
+func (w *API) Call(method, path string, body any) Answer {
+	w.T.Helper()
+	return w.CallAs(w.Owner, method, path, body)
+}
+
+func (w *API) CallAs(who uuid.UUID, method, path string, body any) Answer {
+	w.T.Helper()
+	return w.Send(method, path, body, http.Header{"Authorization": {"Bearer " + who.String()}})
+}
+
+// Anyone sends a request without signing in.
+func (w *API) Anyone(method, path string, body any) Answer {
+	w.T.Helper()
+	return w.Send(method, path, body, http.Header{})
+}
+
+func (w *API) Send(method, path string, body any, header http.Header) Answer {
+	w.T.Helper()
+	var raw []byte
+	if body != nil {
+		var err error
+		raw, err = json.Marshal(body)
+		if err != nil {
+			w.T.Fatal(err)
+		}
+	}
+	req := httptest.NewRequestWithContext(w.T.Context(), method, path, bytes.NewReader(raw))
+	req.Header = header.Clone()
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	w.Handler.ServeHTTP(rec, req)
+	return Answer{T: w.T, Status: rec.Code, Body: rec.Body.Bytes(), Header: rec.Header()}
+}
+
+func (a Answer) Is(status int) {
+	a.T.Helper()
+	if a.Status != status {
+		a.T.Fatalf("status = %d, want %d: %s", a.Status, status, a.Body)
+	}
+}
+
+// Into checks the status and reads the body.
+func (a Answer) Into(status int, v any) {
+	a.T.Helper()
+	a.Is(status)
+	err := json.Unmarshal(a.Body, v)
+	if err != nil {
+		a.T.Fatalf("%v: %s", err, a.Body)
+	}
+}
+
+// Problem checks the answer is the problem with this status and slug.
+func (a Answer) Problem(status int, slug string) {
+	a.T.Helper()
+	var p struct{ Type string }
+	a.Into(status, &p)
+	if got := strings.TrimPrefix(p.Type, url+"/problems/"); got != slug {
+		a.T.Fatalf("problem = %s, want %s: %s", got, slug, a.Body)
+	}
+}
+
+// ID is the ID of what a request made.
+func (a Answer) ID() string {
+	a.T.Helper()
+	var out struct{ ID string }
+	a.Into(http.StatusCreated, &out)
+	return out.ID
+}
+
+// RunJob runs a job, and those it queues. arg is nil for one that takes nothing.
+func (w *API) RunJob(name string, arg any) {
+	w.T.Helper()
+	err := w.Jobs.Enqueue(w.T.Context(), libjobs.New(name, arg))
+	if err != nil {
+		w.T.Fatal(err)
+	}
+	w.Jobs.Work(w.T)
+}
+
+// AuditLog reads an audit log as someone.
+func (w *API) AuditLog(who uuid.UUID, path string) (list models.AuditEntryList) {
+	w.T.Helper()
+	w.CallAs(who, "GET", path, nil).Into(http.StatusOK, &list)
+	return list
+}
+
+// Entry is the newest entry of an action.
+func Entry(t *testing.T, list models.AuditEntryList, action models.AuditAction) models.AuditEntry {
+	t.Helper()
+	for _, e := range list.Items {
+		if e.Action == action {
+			return e
+		}
+	}
+	t.Fatalf("no %s in %+v", action, list.Items)
+	return models.AuditEntry{}
+}

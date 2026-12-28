@@ -1,0 +1,84 @@
+# The audit_log feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# gen/api-spec.yml.
+paths:
+  /forms/{form_id}/audit-log:
+    get:
+      tags: [audit]
+      operationId: listFormAuditLog
+      summary: See what happened to a form
+      description: |
+        Who did what to the form, from where, and if it worked. Nobody can
+        change or delete an entry. Important ones are kept for 5 years, and
+        everyday ones for 6 months. It never holds an answer. For the
+        owner and admins.
+      parameters:
+        - !path
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json AuditEntryList
+
+  /namespaces/{namespace_id}/audit-log:
+    get:
+      tags: [audit]
+      operationId: listNamespaceAuditLog
+      summary: See what happened in a namespace
+      description: |
+        The same as a form's, for the namespace and all its forms.
+        For the owner and admins.
+      parameters:
+        - !path
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role]
+      responses:
+        200: !json AuditEntryList
+
+  /me/audit-log:
+    get:
+      tags: [audit]
+      operationId: listMyAuditLog
+      summary: See what you did
+      description: |
+        Everything you did in Informd yourself.
+      parameters:
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: []
+      responses:
+        200: !json AuditEntryList
+
+components:
+  parameters:
+    AuditAction:
+      name: action
+      in: query
+      required: false
+      description: Only this action, like `form.opened`.
+      schema:
+        type: string
+    AuditTarget:
+      name: target_id
+      in: query
+      required: false
+      description: Only what was done to this, like one person.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    AuditEntry: { x-go-type: models.AuditEntry }
+    AuditEntryList: { x-go-type: models.AuditEntryList }

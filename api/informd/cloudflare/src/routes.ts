@@ -6,6 +6,7 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"docs",
 	"forms",
 	"health",
+	"me",
 	"namespaces",
 	"problems",
 ]);

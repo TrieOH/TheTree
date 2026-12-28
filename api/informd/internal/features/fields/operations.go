@@ -8,6 +8,7 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/internal/features/audit_log"
 	"Informd/internal/rules/authz"
 	"Informd/models"
 
@@ -18,21 +19,34 @@ import (
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
+// edited records an edit of a form's questions, whether it went through or not.
+func (o *Operations) edited(ctx context.Context, formID uuid.UUID, err error) {
+	event := audit_log.Event{Action: models.AuditFormEdited, FormID: &formID, Target: &formID}
+	if err != nil {
+		o.Audit.FailedIf(ctx, err, event)
+		return
+	}
+	o.Audit.Observe(ctx, event)
+}
+
 // Every operation checks the caller's role on the form, then that the step
 // or field belongs to that form: IDs of other forms are public, and the role
 // says nothing about them.
 
-func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUID, body []models.UpdateFieldRequest) error {
-	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUID, body []models.UpdateFieldRequest) (err error) {
+	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
+	defer func() { o.edited(ctx, formID, err) }()
+
 	_, err = o.DB.GetStepInForm(ctx, db.GetStepInFormParams{ID: stepID, FormID: formID})
 	if err != nil {
 		return err
@@ -96,11 +110,12 @@ func rawJSON(v *map[string]any) *json.RawMessage {
 	return new(json.RawMessage(b))
 }
 
-func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInput) (*models.Field, error) {
-	_, err := o.Authz.Form(ctx, req.FormID, models.FormMemberRoleAdmin)
+func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInput) (_ *models.Field, err error) {
+	_, err = o.Authz.Form(ctx, req.FormID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { o.edited(ctx, req.FormID, err) }()
 
 	if req.Type == models.FieldTypeSelect && (req.SelectConfig == nil || len(req.SelectConfig.Options) == 0) {
 		return nil, errs.ErrSelectWithoutOptions
@@ -155,11 +170,12 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 	})
 }
 
-func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uuid.UUID) error {
-	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uuid.UUID) (err error) {
+	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
+	defer func() { o.edited(ctx, formID, err) }()
 
 	_, err = o.DB.GetFieldInStep(ctx, db.GetFieldInStepParams{ID: fieldID, StepID: stepID, FormID: formID})
 	if err != nil {
@@ -169,14 +185,16 @@ func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uu
 	return o.DB.DeleteField(ctx, fieldID)
 }
 
-func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, req models.EditSelectConfigInput) (*models.FieldSelectConfig, error) {
+func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, req models.EditSelectConfigInput) (_ *models.FieldSelectConfig, err error) {
 	if len(req.Options) == 0 {
 		return nil, errs.ErrSelectWithoutOptions
 	}
-	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	_, err = o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { o.edited(ctx, formID, err) }()
+
 	_, err = o.DB.GetFieldInStep(ctx, db.GetFieldInStepParams{ID: req.FieldID, StepID: stepID, FormID: formID})
 	if err != nil {
 		return nil, err

@@ -97,6 +97,9 @@ tags:
   - name: responses
     description: Public form submissions
 
+  - name: audit
+    description: Who did what, to what and when
+
 externalDocs:
   description: Full TrieOH documentation
   url: https://docs.trieoh.com
@@ -211,3 +214,33 @@ components:
     SelectBehaviour: { x-go-type: models.SelectBehaviour }
     SelectValueType: { x-go-type: models.SelectValueType }
     FieldSelectConfig: { x-go-type: models.FieldSelectConfig }
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `next_cursor` of the page before.
+      schema:
+        $ref: '#/components/schemas/UUID'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: How many at most, 50 if left out, and up to 200.
+      schema:
+        type: integer
+    Since:
+      name: since
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    Until:
+      name: until
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time

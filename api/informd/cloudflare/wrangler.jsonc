@@ -44,10 +44,36 @@
 	},
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["InformdContainer"] }],
 
+	// Background jobs: the container enqueues through the producer, and the
+	// consumer delivers each job back to the container's /_jobs and applies
+	// the outcome it answers. Retries (10 attempts) and give-ups are the
+	// container's; max_retries stays above that. A job the container never
+	// answered for lands on the dead-letter queue, whose consumer delivers it
+	// dead, so the container still runs its give-up.
+	"queues": {
+		"producers": [{ "queue": "informd-jobs", "binding": "JOBS" }],
+		"consumers": [
+			{
+				"queue": "informd-jobs",
+				"max_batch_size": 10,
+				"max_retries": 10,
+				"dead_letter_queue": "informd-jobs-dlq"
+			},
+			{
+				"queue": "informd-jobs-dlq",
+				"max_batch_size": 10,
+				"max_retries": 10
+			}
+		]
+	},
+
+	// The clock of the scheduled jobs; must match SCHEDULE in src/index.ts.
+	"triggers": { "crons": ["45 3 * * *"] },
+
 	// Every string binding, var or secret, reaches the container as an
 	// environment variable (src/index.ts); the keys are those of
-	// api/informd/.example.env. Public config lives here, reviewed with the
-	// code.
+	// api/informd/.example.env, minus JOBS_URL. Public config lives here,
+	// reviewed with the code.
 	"vars": {
 		// Start TLS with Neon right away: one round trip less per connection.
 		"INFORMD_POSTGRES_SSL_NEGOTIATION": "direct",

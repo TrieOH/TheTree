@@ -7,6 +7,7 @@ import (
 	"Informd/gen/errs"
 	"Informd/gen/openapi"
 	"Informd/gen/server"
+	"Informd/internal/features/audit_log"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/namespaces"
@@ -23,16 +24,21 @@ import (
 func Build(cfg Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
 		queries := db.NewDB(d.DB)
-		az := authz.New(queries)
+		az, audit := authz.New(queries), audit_log.NewLog(queries, d.Jobs)
 
 		srv := server.New(
-			fields.New(fields.Deps{DB: queries, Authz: az}),
-			forms.New(forms.Deps{DB: queries, Authz: az}),
-			namespaces.New(namespaces.Deps{DB: queries, Authz: az}),
+			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
+			fields.New(fields.Deps{DB: queries, Authz: az, Audit: audit}),
+			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit}),
+			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			responses.New(responses.Deps{DB: queries}),
-			steps.New(steps.Deps{DB: queries, Authz: az}),
+			steps.New(steps.Deps{DB: queries, Authz: az, Audit: audit}),
 		)
 
+		err := d.Jobs.Start(srv, audit)
+		if err != nil {
+			return err
+		}
 		chains, err := d.Chains(d.IDX.Auth)
 		if err != nil {
 			return err

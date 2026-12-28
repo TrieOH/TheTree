@@ -22,6 +22,8 @@ overrides:
       - { column: "form_members.role", go_type: { import: "Informd/models", type: "FormMemberRole" } }
       - { column: "forms.status", go_type: { import: "Informd/models", type: "FormStatus" } }
       - { column: "namespace_members.role", go_type: { import: "Informd/models", type: "NamespaceMemberRole" } }
+      - { column: "audit_log.action", go_type: { import: "Informd/models", type: "AuditAction" } }
+      - { column: "audit_log.actor_kind", go_type: { import: "Informd/models", type: "AuditActorKind" } }
 
 sql:
   - engine: "postgresql"

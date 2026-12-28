@@ -7,16 +7,17 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/internal/features/audit_log"
 	"Informd/internal/rules/authz"
 	"Informd/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/validator"
 )
 
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
@@ -52,12 +53,15 @@ func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, pa
 		return errs.ErrAlreadyFormMember
 	}
 
-	return o.DB.AddFormMember(ctx, db.AddFormMemberParams{
-		UserID:  payload.UserID,
-		FormID:  payload.FormID,
-		Role:    payload.Role,
-		AddedAt: time.Now(),
-		AddedBy: caller.Sub.ID,
+	event := audit_log.Event{Action: models.AuditFormMemberAdded, FormID: &form.ID, Target: &payload.UserID, After: audit_log.Fields{"role": payload.Role}}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.AddFormMember(ctx, db.AddFormMemberParams{
+			UserID:  payload.UserID,
+			FormID:  payload.FormID,
+			Role:    payload.Role,
+			AddedAt: time.Now(),
+			AddedBy: caller.Sub.ID,
+		})
 	})
 }
 
@@ -76,7 +80,17 @@ func (o *Operations) ArchiveForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, errs.ErrArchiveNotClosed
 	}
 
-	return o.DB.ArchiveForm(ctx, formID)
+	return o.changeStatus(ctx, formID, models.AuditFormArchived, o.DB.ArchiveForm)
+}
+
+// changeStatus makes a change of status and records it.
+func (o *Operations) changeStatus(ctx context.Context, formID uuid.UUID, action models.AuditAction, change func(context.Context, uuid.UUID) (*models.Form, error)) (form *models.Form, err error) {
+	event := audit_log.Event{Action: action, FormID: &formID, Target: &formID}
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		form, err = change(ctx, formID)
+		return err
+	})
+	return form, err
 }
 
 func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
@@ -94,33 +108,35 @@ func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.F
 		return nil, errs.ErrCloseNotOpen
 	}
 
-	return o.DB.CloseForm(ctx, formID)
+	return o.changeStatus(ctx, formID, models.AuditFormClosed, o.DB.CloseForm)
 }
 
 func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title string, namespaceID *uuid.UUID) (*models.Form, error) {
+	form := db.CreateFormParams{OwnerID: caller.Sub.ID, CreatedBy: caller.Sub.ID, NamespaceID: namespaceID, Name: title, Status: models.FormStatusDraft}
 	if namespaceID != nil {
-		return o.createNamespaceForm(ctx, title, *namespaceID)
-	}
-
-	form := &models.Form{OwnerID: caller.Sub.ID, CreatedBy: caller.Sub.ID, Title: title, Status: models.FormStatusDraft}
-	err := validator.Validate(form)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Form, error) {
-		created, err := o.DB.CreateForm(ctx, db.CreateFormParams{
-			NamespaceID: form.NamespaceID,
-			CreatedBy:   form.CreatedBy,
-			OwnerID:     form.OwnerID,
-			Name:        form.Title,
-			Status:      form.Status,
-		})
+		namespace, err := o.DB.GetNamespaceByID(ctx, *namespaceID)
 		if err != nil {
 			return nil, err
 		}
+		_, err = o.Authz.Namespace(ctx, namespace.ID, models.NamespaceMemberRoleAdmin)
+		if err != nil {
+			return nil, err
+		}
+		form.OwnerID = namespace.OwnerID
+	}
 
-		return created, o.DB.AddFormMember(ctx, db.AddFormMemberParams{
+	event := audit_log.Event{Action: models.AuditFormCreated, NamespaceID: namespaceID, After: audit_log.Fields{"name": title}}
+	var created *models.Form
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
+		created, err = o.DB.CreateForm(ctx, form)
+		if err != nil {
+			return err
+		}
+		event.FormID, event.Target = &created.ID, &created.ID
+		if namespaceID != nil {
+			return nil // its members reach the form through their namespace role
+		}
+		return o.DB.AddFormMember(ctx, db.AddFormMemberParams{
 			UserID:  caller.Sub.ID,
 			FormID:  created.ID,
 			Role:    models.FormMemberRoleOwner,
@@ -128,41 +144,7 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 			AddedBy: caller.Sub.ID,
 		})
 	})
-}
-
-// createNamespaceForm creates a draft form inside a namespace. The
-// namespace's owner owns it, and its members reach it through their
-// namespace role, so it gets no member rows.
-func (o *Operations) createNamespaceForm(ctx context.Context, title string, namespaceID uuid.UUID) (*models.Form, error) {
-	namespace, err := o.DB.GetNamespaceByID(ctx, namespaceID)
-	if err != nil {
-		return nil, err
-	}
-
-	ident, err := o.Authz.Namespace(ctx, namespace.ID, models.NamespaceMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	form := &models.Form{
-		NamespaceID: &namespace.ID,
-		OwnerID:     namespace.OwnerID,
-		CreatedBy:   ident.Sub.ID,
-		Title:       title,
-		Status:      models.FormStatusDraft,
-	}
-	err = validator.Validate(form)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.DB.CreateForm(ctx, db.CreateFormParams{
-		NamespaceID: form.NamespaceID,
-		CreatedBy:   form.CreatedBy,
-		OwnerID:     form.OwnerID,
-		Name:        form.Title,
-		Status:      form.Status,
-	})
+	return created, err
 }
 
 func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*models.FormAnswerable, error) {
@@ -367,7 +349,7 @@ func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Fo
 		return nil, errs.ErrOpenNotDraft
 	}
 
-	return o.DB.OpenForm(ctx, formID)
+	return o.changeStatus(ctx, formID, models.AuditFormOpened, o.DB.OpenForm)
 }
 
 func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
@@ -394,7 +376,7 @@ func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, errs.ErrRedraftWithResponses
 	}
 
-	return o.DB.DraftForm(ctx, formID)
+	return o.changeStatus(ctx, formID, models.AuditFormRedrafted, o.DB.DraftForm)
 }
 
 func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity, payload models.RemoveFormMemberInput) error {
@@ -428,5 +410,8 @@ func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity,
 		}
 	}
 
-	return o.DB.RemoveFormMember(ctx, db.RemoveFormMemberParams{UserID: payload.UserID, FormID: payload.FormID})
+	event := audit_log.Event{Action: models.AuditFormMemberRemoved, FormID: &form.ID, Target: &payload.UserID}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.RemoveFormMember(ctx, db.RemoveFormMemberParams{UserID: payload.UserID, FormID: payload.FormID})
+	})
 }
