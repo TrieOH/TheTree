@@ -65,12 +65,6 @@ components:
         description: "A responder with this email already exists on this system."
         constraints: [uniq_responder_email_on_system]
         detail: "a responder with this email already exists; reuse that responder instead of creating another"
-    InviteTokenTaken:
-      x-problem:
-        status: 409
-        description: "An invite with this token already exists."
-        constraints: [form_invites_token_key]
-        detail: "an invite with this token already exists; create the invite again to get a new token"
 
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into
@@ -112,6 +106,3 @@ x-shared-errors:
     ErrInvalidFormMemberRole:
       detail: "form member role must be one of: owner, admin, member"
       constraints: [chk_valid_form_member_role]
-    ErrInviteBothNamed:
-      detail: "an invite cannot have both responder_id and email set"
-      constraints: [chk_invite_not_both_named]

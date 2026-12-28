@@ -11,12 +11,10 @@ import (
 	"Informd/internal/features/forms"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/steps"
-	"Informd/internal/rules/authz"
+	"Informd/internal/testsetup"
 	"Informd/models"
 
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,33 +28,21 @@ type accessEnv struct {
 
 func newAccessEnv(t *testing.T) accessEnv {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../../db/migrations")
-	queries := db.NewDB(pool)
-	az := authz.New(queries)
+	w := testsetup.New(t)
 	return accessEnv{
-		db:     queries,
-		forms:  forms.New(forms.Deps{DB: queries, Authz: az}),
-		ns:     namespaces.New(namespaces.Deps{DB: queries, Authz: az}),
-		steps:  steps.New(steps.Deps{DB: queries, Authz: az}),
-		fields: fields.New(fields.Deps{DB: queries, Authz: az}),
+		db:     w.DB,
+		forms:  forms.New(forms.Deps{DB: w.DB, Authz: w.Authz}),
+		ns:     namespaces.New(namespaces.Deps{DB: w.DB, Authz: w.Authz}),
+		steps:  steps.New(steps.Deps{DB: w.DB, Authz: w.Authz}),
+		fields: fields.New(fields.Deps{DB: w.DB, Authz: w.Authz}),
 	}
-}
-
-func as(userID uuid.UUID) context.Context {
-	return idx.WithIdentity(context.Background(), &idx.Identity{Sub: idx.Subject{ID: userID}})
-}
-
-// caller is who ctx is as: what the generated handlers pass.
-func caller(ctx context.Context) *idx.Identity {
-	ident, _ := idx.RequireIdentity(ctx)
-	return ident
 }
 
 func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	e := newAccessEnv(t)
-	victim, attacker := as(uuid.New()), as(uuid.New())
+	victim, attacker := testsetup.As(uuid.New()), testsetup.As(uuid.New())
 
-	vf, err := e.forms.CreateForm(victim, caller(victim), "victim", nil)
+	vf, err := e.forms.CreateForm(victim, testsetup.Caller(victim), "victim", nil)
 	require.NoError(t, err)
 	vs, err := e.steps.CreateStep(victim, models.CreateFormStepInput{FormID: vf.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
@@ -69,7 +55,7 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	vfield, err := e.fields.CreateField(victim, input)
 	require.NoError(t, err)
 
-	af, err := e.forms.CreateForm(attacker, caller(attacker), "attacker", nil)
+	af, err := e.forms.CreateForm(attacker, testsetup.Caller(attacker), "attacker", nil)
 	require.NoError(t, err)
 	as1, err := e.steps.CreateStep(attacker, models.CreateFormStepInput{FormID: af.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
@@ -116,15 +102,15 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 func TestFormMembers(t *testing.T) {
 	e := newAccessEnv(t)
 	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	owner, admin := as(ownerID), as(adminID)
+	owner, admin := testsetup.As(ownerID), testsetup.As(adminID)
 
-	f, err := e.forms.CreateForm(owner, caller(owner), "form", nil)
+	f, err := e.forms.CreateForm(owner, testsetup.Caller(owner), "form", nil)
 	require.NoError(t, err)
 	add := func(ctx context.Context, userID uuid.UUID, role models.FormMemberRole) error {
-		return e.forms.AddFormMember(ctx, caller(ctx), models.AddFormMemberInput{FormID: f.ID, UserID: userID, Role: role})
+		return e.forms.AddFormMember(ctx, testsetup.Caller(ctx), models.AddFormMemberInput{FormID: f.ID, UserID: userID, Role: role})
 	}
 	remove := func(ctx context.Context, userID uuid.UUID) error {
-		return e.forms.RemoveFormMember(ctx, caller(ctx), models.RemoveFormMemberInput{FormID: f.ID, UserID: userID})
+		return e.forms.RemoveFormMember(ctx, testsetup.Caller(ctx), models.RemoveFormMemberInput{FormID: f.ID, UserID: userID})
 	}
 
 	require.NoError(t, add(owner, adminID, models.FormMemberRoleAdmin))
@@ -147,12 +133,12 @@ func TestFormMembers(t *testing.T) {
 func TestNamespaceMembers(t *testing.T) {
 	e := newAccessEnv(t)
 	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	owner, admin := as(ownerID), as(adminID)
+	owner, admin := testsetup.As(ownerID), testsetup.As(adminID)
 
-	ns, err := e.ns.CreateNamespace(owner, caller(owner), "access-"+uuid.New().String())
+	ns, err := e.ns.CreateNamespace(owner, testsetup.Caller(owner), "access-"+uuid.New().String())
 	require.NoError(t, err)
 	add := func(ctx context.Context, userID uuid.UUID, role models.NamespaceMemberRole) error {
-		return e.ns.AddNamespaceMember(ctx, caller(ctx), models.AddNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID, Role: role})
+		return e.ns.AddNamespaceMember(ctx, testsetup.Caller(ctx), models.AddNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID, Role: role})
 	}
 	remove := func(ctx context.Context, userID uuid.UUID) error {
 		return e.ns.RemoveNamespaceMember(ctx, models.RemoveNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID})
@@ -164,7 +150,7 @@ func TestNamespaceMembers(t *testing.T) {
 	require.NoError(t, add(admin, memberID, models.NamespaceMemberRoleMember))
 
 	require.ErrorIs(t, remove(admin, ownerID), errs.ErrRemoveNamespaceOwner)
-	require.ErrorIs(t, remove(as(coOwnerID), ownerID), errs.ErrRemoveNamespaceOwner)
+	require.ErrorIs(t, remove(testsetup.As(coOwnerID), ownerID), errs.ErrRemoveNamespaceOwner)
 	require.ErrorIs(t, remove(admin, coOwnerID), libauthz.ErrInsufficientRole)
 	member, err := e.db.GetNamespaceMember(context.Background(), db.GetNamespaceMemberParams{UserID: ownerID, NamespaceID: ns.ID})
 	require.NoError(t, err)

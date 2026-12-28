@@ -3,12 +3,10 @@
 -- name: CreateResponse :one
 INSERT INTO responses (
     form_id,
-    invite_id,
     responder_id,
     email
 ) VALUES (
     @form_id,
-    @invite_id,
     @responder_id,
     @email
 )

@@ -46,7 +46,7 @@ paths:
       responses:
         200: !list Form
 
-  /forms/{form_id}/asnwerable:
+  /forms/{form_id}/answerable:
     get:
       tags: [forms]
       operationId: getAnswerableForm
@@ -54,8 +54,7 @@ paths:
       description: |
         Returns the form with its steps and fields (no answers) for
         respondents to fill out. Public — this is the view embedded in
-        the public submission flow. NOTE: the path keeps the original
-        spelling `asnwerable`, which is part of the interface.
+        the public submission flow.
       security: []
       parameters: !path
       x-problems: [form-not-answerable, not-found]
@@ -160,8 +159,8 @@ paths:
       operationId: redraftForm
       summary: Redraft a form
       description: |
-        Moves an archived (or closed) form back to `draft` for editing.
-        The actor must be an admin or owner of the form.
+        Moves an open form with no responses back to `draft` for
+        editing. The actor must be an admin or owner of the form.
       parameters: !path
       x-problems: [redraft-not-open, redraft-with-responses, insufficient-role, not-found]
       responses:

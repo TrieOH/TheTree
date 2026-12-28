@@ -16,11 +16,10 @@ Sign in as a user of the Informd project in IdentityX, and send the token as `Au
 1. `POST /forms` creates a draft.
 2. `POST /forms/{form_id}/steps`, then `POST /forms/{form_id}/steps/{step_id}/fields`. A `select` field also needs `select_config`.
 3. `POST /forms/{form_id}/open` lets people answer.
-4. `GET /forms/{form_id}/asnwerable` shows the form, and `POST /forms/{form_id}/responses` sends the answers. Both are public.
+4. `GET /forms/{form_id}/answerable` shows the form, and `POST /forms/{form_id}/responses` sends the answers. Both are public.
 
 ## Easy to get wrong
 
-- `asnwerable` is misspelled on purpose. Apps depend on it, so don't fix it.
 - `PUT` on steps or fields replaces the whole list. Send every item, with the `id` of the ones that already exist.
-- To edit a closed or archived form, use `POST /forms/{form_id}/redraft` first.
+- `POST /forms/{form_id}/redraft` takes an open form with no responses back to draft. A closed or archived form can't go back.
 - A new setting also goes in Informd's list in `compose.yml`, or its container never sees it.

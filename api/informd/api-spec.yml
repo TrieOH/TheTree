@@ -17,8 +17,7 @@ info:
 
     `anyAuth` endpoints accept either. Namespace routes (`/namespaces...`)
     require a JWT (`jwt` only). The following routes are public:
-    `GET /forms/{form_id}/asnwerable` (public answer view — note the
-    original spelling, part of the interface) and
+    `GET /forms/{form_id}/answerable` (public answer view) and
     `POST /forms/{form_id}/responses` (public submission).
 
     ## Responses
@@ -54,7 +53,7 @@ info:
     A form has steps, each step has fields, each field may have a select
     configuration (when `type` is `select`). The `full` view
     (`GET /forms/{form_id}/full`) returns the form with steps, fields,
-    and their answers; the `asnwerable` view returns the same shape
+    and their answers; the `answerable` view returns the same shape
     without answers, for respondents.
 
     ## Rate limits
