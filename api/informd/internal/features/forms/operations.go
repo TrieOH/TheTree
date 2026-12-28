@@ -7,6 +7,7 @@ import (
 	"Informd/gen/db"
 	"Informd/gen/errs"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/tags"
 	"Informd/internal/rules/authz"
 	"Informd/models"
 
@@ -28,11 +29,12 @@ func (o *Operations) GetForm(ctx context.Context, formID uuid.UUID) (*models.For
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.GetFormByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
+	return o.one(ctx, form, err)
 }
 
 func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body models.CreateFormInput) (*models.Form, error) {
-	form := db.CreateFormParams{CreatedBy: caller.Sub.ID, NamespaceID: body.NamespaceID, GroupID: body.GroupID, Name: body.Title, Status: models.FormStatusDraft}
+	form := db.CreateFormParams{CreatedBy: caller.Sub.ID, NamespaceID: body.NamespaceID, GroupID: body.GroupID, Name: body.Title, Status: models.FormStatusDraft, Draft: models.Definition{Pages: []models.FormPage{}}}
 	if body.GroupID != nil {
 		group, err := o.DB.GetGroupByID(ctx, *body.GroupID)
 		if err != nil {
@@ -115,9 +117,18 @@ func (o *Operations) MoveForm(ctx context.Context, formID uuid.UUID, body models
 		Before: audit_log.Fields{"namespace_id": before.NamespaceID, "group_id": before.GroupID},
 		After:  audit_log.Fields{"namespace_id": namespaceID, "group_id": body.GroupID},
 	}
+	of, err := tags.Of(ctx, o.DB, formID)
+	if err != nil {
+		return nil, err
+	}
 	var moved *models.Form
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		moved, err = o.DB.UpdateFormPlace(ctx, db.UpdateFormPlaceParams{ID: formID, NamespaceID: namespaceID, GroupID: body.GroupID})
+		if err != nil {
+			return err
+		}
+		// Tags belong to the place, so the form gets the same ones there.
+		moved.Tags, err = tags.Put(ctx, o.DB, moved, tags.Refs(of[formID]))
 		if err != nil || before.OwnerID == nil {
 			return err
 		}
@@ -146,7 +157,7 @@ func (o *Operations) ListMyArchivedForms(ctx context.Context, caller *idx.Identi
 }
 
 func (o *Operations) list(ctx context.Context, caller *idx.Identity, f models.FormFilter, archived bool) ([]models.Form, error) {
-	forms := db.ListFormsParams{Archived: archived}
+	forms := db.ListFormsParams{Archived: archived, TagID: f.TagID, ExternalTagID: f.ExternalTagID}
 	switch {
 	case f.GroupID != nil:
 		_, err := o.Authz.Group(ctx, *f.GroupID, models.RoleMember)
@@ -163,5 +174,9 @@ func (o *Operations) list(ctx context.Context, caller *idx.Identity, f models.Fo
 	default:
 		forms.OwnerID = &caller.Sub.ID
 	}
-	return o.DB.ListForms(ctx, forms)
+	list, err := o.DB.ListForms(ctx, forms)
+	if err != nil {
+		return nil, err
+	}
+	return o.tagged(ctx, list)
 }

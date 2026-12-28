@@ -30,6 +30,7 @@ type Form struct {
 	Version *int `json:"version"`
 	// @ Goes up with every save of the draft.
 	DraftRevision int        `json:"draft_revision"`
+	Tags          []Tag      `db:",optional"        json:"tags"`
 	OpenedAt      *time.Time `json:"opened_at"`
 	ClosedAt      *time.Time `json:"closed_at"`
 	ArchivedAt    *time.Time `json:"archived_at"`
@@ -54,9 +55,31 @@ type MoveFormInput struct {
 	GroupID *uuid.UUID `json:"group_id"`
 }
 
+// @ The body of renameForm.
+type RenameFormInput struct {
+	Title string `json:"title" validate:"required,max=255" example:"Registration form"`
+}
+
+// @ The body of duplicateForm.
+type DuplicateFormInput struct {
+	// @ What to call the copy. Left out, the same.
+	Title *string `json:"title" validate:"omitempty,min=1,max=255"`
+}
+
+// @ The body of duplicateGroupForms.
+type DuplicateFormsInput struct {
+	// @ Copy the forms with this tag.
+	FromTagID uuid.UUID `json:"from_tag_id" validate:"required"`
+	// @ The tag the copies get in its place. Their other tags stay.
+	To TagRef `json:"to"`
+}
+
 // FormFilter says whose forms to list: a group's, a namespace's, or, with
 // neither, the caller's own.
 type FormFilter struct {
-	NamespaceID *uuid.UUID
-	GroupID     *uuid.UUID
+	// TagID is a tag, and ExternalTagID the app's own ID for one.
+	TagID         *uuid.UUID
+	ExternalTagID *string
+	NamespaceID   *uuid.UUID
+	GroupID       *uuid.UUID
 }

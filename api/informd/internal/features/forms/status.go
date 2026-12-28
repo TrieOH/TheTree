@@ -30,7 +30,7 @@ func (o *Operations) changeStatus(
 		form, err = change(ctx, formID)
 		return err
 	})
-	return form, err
+	return o.one(ctx, form, err)
 }
 
 // OpenForm opens a closed form again. Publishing opens it the first time.

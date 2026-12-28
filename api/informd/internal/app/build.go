@@ -16,6 +16,7 @@ import (
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/organizations"
 	"Informd/internal/features/responses"
+	"Informd/internal/features/tags"
 	"Informd/internal/rules/authz"
 
 	"github.com/TrieOH/ts/kit/backend"
@@ -41,6 +42,7 @@ func Build(cfg Config) backend.BuildFunc {
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
 			responses.New(responses.Deps{DB: queries, Authz: az}),
+			tags.New(tags.Deps{DB: queries, Authz: az}),
 		)
 
 		err := d.Jobs.Start(srv, audit)

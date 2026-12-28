@@ -18,6 +18,13 @@ components:
         detail: "this form isn't open, so it can't be answered; ask its owner to open it"
 
     # constraints
+    TagTaken:
+      x-problem:
+        status: 409
+        description: "Another tag here has that name or external_id."
+        constraints: [uniq_tags_name, uniq_tags_external_id]
+        detail: "another tag here already has that name or external_id"
+
     AlreadyAMember:
       x-problem:
         status: 409
@@ -45,6 +52,7 @@ x-shared-errors:
     ErrGroupNotFound: "group not found"
     ErrNotAMember: "that person isn't a member here"
     ErrInvitationNotFound: "invitation not found, or it was answered or expired"
+    ErrTagNotFound: "tag not found"
   validation:
     ErrOneOwner:
       detail: "it belongs to a person or to what it's in, and never to both"
@@ -57,7 +65,7 @@ x-shared-errors:
       constraints: [chk_invitations_status]
     ErrOnePlace:
       detail: "it's about one organization, namespace, group or form"
-      constraints: [chk_members_one_place, chk_invitations_one_place]
+      constraints: [chk_members_one_place, chk_invitations_one_place, chk_tags_one_place]
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
       constraints: [chk_forms_valid_status]

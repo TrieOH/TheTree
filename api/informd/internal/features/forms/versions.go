@@ -47,7 +47,7 @@ func (o *Operations) SaveDraft(ctx context.Context, formID uuid.UUID, body model
 	if revision == nil {
 		return nil, errs.ErrDraftChanged
 	}
-	o.Audit.Observe(ctx, audit_log.Event{Action: models.AuditFormEdited, FormID: &formID, Target: &formID})
+	o.edited(ctx, formID, nil)
 	return &models.Draft{Revision: *revision, Definition: definition}, nil
 }
 
@@ -89,7 +89,7 @@ func (o *Operations) PublishForm(ctx context.Context, caller *idx.Identity, form
 		form, err = o.DB.SetFormVersion(ctx, db.SetFormVersionParams{ID: formID, Version: &number})
 		return err
 	})
-	return form, err
+	return o.one(ctx, form, err)
 }
 
 // publishable checks a draft against the versions before it, the newest first.

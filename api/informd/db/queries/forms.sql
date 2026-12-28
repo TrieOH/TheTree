@@ -1,8 +1,8 @@
 -- @not_found ErrFormNotFound
 
 -- name: CreateForm :one
-INSERT INTO forms (namespace_id, group_id, created_by, owner_id, name, status)
-VALUES (@namespace_id, @group_id, @created_by, @owner_id, @name, @status)
+INSERT INTO forms (namespace_id, group_id, created_by, owner_id, name, status, draft)
+VALUES (@namespace_id, @group_id, @created_by, @owner_id, @name, @status, @draft)
 RETURNING *;
 
 -- name: GetFormByID :one
@@ -16,6 +16,9 @@ WHERE (group_id = sqlc.narg(group_id)::uuid
     OR namespace_id = sqlc.narg(namespace_id)::uuid
     OR owner_id = sqlc.narg(owner_id)::uuid)
   AND (status = 'archived') = @archived::bool
+  AND ((sqlc.narg(tag_id)::uuid IS NULL AND sqlc.narg(external_tag_id)::text IS NULL) OR EXISTS (
+    SELECT 1 FROM form_tags ft JOIN tags t ON t.id = ft.tag_id
+    WHERE ft.form_id = forms.id AND (t.id = sqlc.narg(tag_id)::uuid OR t.external_id = sqlc.narg(external_tag_id)::text)))
 ORDER BY created_at DESC, id DESC;
 
 -- name: CountFormResponses :one
@@ -83,6 +86,13 @@ UPDATE forms
 SET version    = @version,
     status     = CASE WHEN status = 'draft' THEN 'open' ELSE status END,
     opened_at  = CASE WHEN status = 'draft' THEN now() ELSE opened_at END,
+    updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: UpdateFormTitle :one
+UPDATE forms
+SET name       = @name,
     updated_at = now()
 WHERE id = @id
 RETURNING *;

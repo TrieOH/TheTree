@@ -16,6 +16,8 @@ const (
 	AuditFormOpened          AuditAction = "form.opened"
 	AuditFormClosed          AuditAction = "form.closed"
 	AuditFormArchived        AuditAction = "form.archived"
+	AuditFormUnarchived      AuditAction = "form.unarchived"
+	AuditFormRenamed         AuditAction = "form.renamed"
 	AuditFormPublished       AuditAction = "form.published"
 	AuditNamespaceCreated    AuditAction = "namespace.created"
 	AuditNamespaceChanged    AuditAction = "namespace.changed"

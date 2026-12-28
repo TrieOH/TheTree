@@ -103,6 +103,9 @@ tags:
   - name: forms
     description: Form lifecycle, members, and public views
 
+  - name: tags
+    description: Labels to filter forms by
+
   - name: responses
     description: Public form submissions
 

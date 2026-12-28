@@ -15,6 +15,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
         - $ref: '#/components/parameters/GroupIDQuery'
+        - $ref: '#/components/parameters/TagIDQuery'
+        - $ref: '#/components/parameters/ExternalTagIDQuery'
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list Form
@@ -43,6 +45,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
         - $ref: '#/components/parameters/GroupIDQuery'
+        - $ref: '#/components/parameters/TagIDQuery'
+        - $ref: '#/components/parameters/ExternalTagIDQuery'
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list Form
@@ -55,6 +59,73 @@ paths:
       description: The form itself. What it asks is in its draft and its versions. For its members.
       parameters: !path
       x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Form
+
+    patch:
+      tags: [forms]
+      operationId: renameForm
+      summary: Rename a form
+      description: Takes effect at once, also for who is answering it. For its admins.
+      parameters: !path
+      requestBody: !body RenameFormRequest
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Form
+
+  /forms/{form_id}/tags:
+    put:
+      tags: [forms]
+      operationId: setFormTags
+      summary: Set a form's tags
+      description: |
+        The form has these tags and no others. The ones that don't exist yet
+        are made, in the form's group or namespace, or as your own. For its
+        admins.
+      parameters: !path
+      requestBody: !body SetFormTagsRequest
+      x-problems: [insufficient-role, not-found, tag-taken]
+      responses:
+        200: !json Form
+
+  /forms/{form_id}/duplicate:
+    post:
+      tags: [forms]
+      operationId: duplicateForm
+      summary: Duplicate a form
+      description: |
+        Copies its draft and its tags into a new form next to it, not
+        published yet. Responses and people aren't copied. For the admins of
+        where it is. A copy of someone's own form is yours.
+      parameters: !path
+      requestBody: !body DuplicateFormRequest
+      x-problems: [insufficient-role, not-found, tag-taken, already-a-member]
+      responses:
+        201: !json Form
+
+  /groups/{group_id}/duplicate-forms:
+    post:
+      tags: [forms]
+      operationId: duplicateGroupForms
+      summary: Duplicate a group's forms by tag
+      description: |
+        Copies every form with a tag, except archived ones, and gives the
+        copies another tag in its place. It's how one year's forms become the
+        next one's. All of them are copied, or none. For the group's admins.
+      parameters: !path
+      requestBody: !body DuplicateFormsRequest
+      x-problems: [insufficient-role, not-found, no-forms-with-tag, too-many-forms, tag-taken, already-a-member]
+      responses:
+        201: !list Form
+
+  /forms/{form_id}/unarchive:
+    post:
+      tags: [forms]
+      operationId: unarchiveForm
+      summary: Take a form out of the archive
+      description: It comes back closed. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, wrong-form-status]
       responses:
         200: !json Form
 
@@ -180,7 +251,7 @@ paths:
         namespace, and you stay as one of the form's admins.
       parameters: !path
       requestBody: !body MoveFormRequest
-      x-problems: [insufficient-role, not-found, move-needs-one-place]
+      x-problems: [insufficient-role, not-found, move-needs-one-place, tag-taken]
       responses:
         200: !json Form
 
@@ -207,6 +278,10 @@ paths:
 components:
   schemas:
     MoveFormRequest: { x-go-type: models.MoveFormInput }
+    RenameFormRequest: { x-go-type: models.RenameFormInput }
+    SetFormTagsRequest: { x-go-type: models.SetFormTagsInput }
+    DuplicateFormRequest: { x-go-type: models.DuplicateFormInput }
+    DuplicateFormsRequest: { x-go-type: models.DuplicateFormsInput }
     Draft: { x-go-type: models.Draft }
     SaveDraftRequest: { x-go-type: models.SaveDraftInput }
     FormVersion: { x-go-type: models.FormVersion }
@@ -223,6 +298,18 @@ components:
       required: [form_status]
       properties:
         form_status: { type: string, description: "What the form is now." }
+
+    NoFormsWithTag:
+      x-problem:
+        status: 409
+        description: "No form in the group has that tag."
+        detail: "no form in this group has that tag, so there is nothing to copy"
+
+    TooManyForms:
+      x-problem:
+        status: 409
+        description: "Too many forms to copy at once."
+        detail: "up to 200 forms can be copied at once"
 
     DraftChanged:
       x-problem:
@@ -277,3 +364,17 @@ components:
       description: Only the forms of this group.
       schema:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    TagIDQuery:
+      name: tag_id
+      in: query
+      required: false
+      description: Only the forms with this tag.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    ExternalTagIDQuery:
+      name: external_tag_id
+      in: query
+      required: false
+      description: Only the forms with the tag that has this ID of your app's.
+      schema:
+        type: string

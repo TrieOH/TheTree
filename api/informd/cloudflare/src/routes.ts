@@ -12,4 +12,5 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"namespaces",
 	"organizations",
 	"problems",
+	"tags",
 ]);
