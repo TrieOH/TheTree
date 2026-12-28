@@ -115,7 +115,7 @@ var (
 	errNotCPF      = errors.New("that isn't a CPF")
 	errOffScale    = errors.New("choose a number on the scale")
 	errTwice       = errors.New("the same option was chosen twice")
-	errNoFiles     = errors.New("files can't be sent yet")
+	errNotFiles    = errors.New("upload the files first, and answer with a list of their ids")
 )
 
 var phone = regexp.MustCompile(`^\+?[0-9][0-9 ().-]{5,24}[0-9]$`)
@@ -138,7 +138,7 @@ func (q *Question) check(raw json.RawMessage) (json.RawMessage, error) {
 	case QuestionSelect:
 		return q.checkSelect(raw)
 	case QuestionFile:
-		return nil, errNoFiles
+		return q.checkFiles(raw)
 	default:
 		return q.checkText(raw)
 	}
@@ -233,6 +233,25 @@ func (q *Question) checkSelect(raw json.RawMessage) (json.RawMessage, error) {
 		return nil, err
 	}
 	return json.Marshal(chosen)
+}
+
+// checkFiles only looks at the list. If the files are there is up to whoever
+// can read the storage.
+func (q *Question) checkFiles(raw json.RawMessage) (json.RawMessage, error) {
+	var ids []uuid.UUID
+	err := json.Unmarshal(raw, &ids)
+	if err != nil {
+		return nil, errNotFiles
+	}
+	if len(ids) > q.Files.maxFiles() {
+		return nil, fmt.Errorf("the most is %d files", q.Files.maxFiles())
+	}
+	for i, id := range ids {
+		if slices.Contains(ids[:i], id) {
+			return nil, errNotFiles
+		}
+	}
+	return json.Marshal(ids)
 }
 
 // checkOption is one option's ID, or what someone wrote themselves.

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"Informd/internal/storage"
+
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	libconfig "github.com/TrieOH/ts/kit/config"
 )
@@ -17,6 +19,7 @@ type Config struct {
 	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
 	SMTP     libconfig.SMTP
 	Jobs     libconfig.Jobs
+	Storage  storage.Config
 
 	// EncryptionKey makes the codes that stand for people and seals what must
 	// not be read in the database.

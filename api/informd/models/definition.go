@@ -74,6 +74,8 @@ type Question struct {
 	Select *Select `json:"select,omitempty" validate:"omitempty,structonly"`
 	// @ Needed when `type` is `rating` or `scale`, and only then.
 	Scale *Scale `json:"scale,omitempty" validate:"omitempty,structonly"`
+	// @ What a `file` question takes.
+	Files *FileRules `json:"files,omitempty" validate:"omitempty,structonly"`
 	// @ When to ask it. Left out, always.
 	ShowIf *ShowIf `json:"show_if,omitempty" validate:"omitempty,structonly"`
 }
@@ -229,6 +231,15 @@ func (p *problems) question(at string, q *Question) {
 		p.tags(at+".scale", q.Scale)
 		if q.Type == QuestionRating && q.Scale.Min != 1 {
 			p.bad(at+".scale.min", "a rating starts at 1")
+		}
+	}
+	if q.Files != nil {
+		p.tags(at+".files", q.Files)
+		if q.Type != QuestionFile {
+			p.bad(at+".files", "only a file question has it")
+		}
+		if q.Files.unknownKind() {
+			p.bad(at+".files.kinds", "use image, pdf, document, spreadsheet, presentation, audio, video or archive")
 		}
 	}
 	if problem := q.limitProblem(); problem != "" {

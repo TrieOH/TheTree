@@ -9,6 +9,7 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/internal/features/files"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
@@ -22,41 +23,18 @@ type Deps struct {
 	DB     *db.DB
 	Authz  *authz.Service
 	People *respondents.Service
+	Limit  *respondents.Limit
+	Files  *files.Operations
 }
 
-type Operations struct {
-	Deps
+type Operations struct{ Deps }
 
-	limit *limit
-}
-
-func New(d Deps) *Operations { return &Operations{Deps: d, limit: newLimit()} }
-
-// answering is a form that someone is answering, the version they see and who
-// they are. Whoever started before a new version finishes the one they saw.
-func (o *Operations) answering(ctx context.Context, formID uuid.UUID, number *int) (*models.Form, *models.FormVersion, *models.Respondent, error) {
-	form, err := o.DB.GetFormByID(ctx, formID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if form.Status != models.FormStatusOpen || form.Version == nil {
-		return nil, nil, nil, errs.ErrFormNotOpen
-	}
-	who, err := o.People.Allowed(ctx, form)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if number == nil {
-		number = form.Version
-	}
-	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *number})
-	return form, version, who, err
-}
+func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 // CheckAnswers says how someone is doing while they answer: what is wrong so
 // far, what shows and which page comes next.
 func (o *Operations) CheckAnswers(ctx context.Context, formID uuid.UUID, body models.CheckAnswersInput) (*models.AnswerCheck, error) {
-	_, version, _, err := o.answering(ctx, formID, body.Version)
+	_, version, _, err := o.People.Answering(ctx, formID, body.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -64,10 +42,10 @@ func (o *Operations) CheckAnswers(ctx context.Context, formID uuid.UUID, body mo
 }
 
 func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body models.SubmitResponseInput) (*models.Response, error) {
-	if !o.limit.take(ctx, formID) {
+	if !o.Limit.Take(ctx, formID) {
 		return nil, httpserver.ErrRateLimited
 	}
-	form, version, who, err := o.answering(ctx, formID, body.Version)
+	form, version, who, err := o.People.Answering(ctx, formID, body.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +74,20 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 			return saved, err
 		}
 	}
-	created, err := o.DB.CreateResponse(ctx, response)
+	sent, problems, err := o.Files.Sent(ctx, formID, nil, way)
+	if err != nil {
+		return nil, err
+	}
+	if len(problems) > 0 {
+		return nil, &validator.Error{Fields: problems}
+	}
+	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
+		created, err := o.DB.CreateResponse(ctx, response)
+		if err != nil || created == nil || len(sent) == 0 {
+			return created, err
+		}
+		return created, o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: sent, ResponseID: &created.ID})
+	})
 	if err != nil || created != nil {
 		return created, err
 	}

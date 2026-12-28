@@ -9,6 +9,7 @@ import (
 	"Informd/gen/openapi"
 	"Informd/gen/server"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/files"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/groups"
 	"Informd/internal/features/invitations"
@@ -19,6 +20,7 @@ import (
 	"Informd/internal/features/tags"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
+	"Informd/internal/storage"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/identityx"
@@ -29,11 +31,16 @@ import (
 func Build(cfg Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
 		queries := db.NewDB(d.DB)
-		people := &respondents.Service{Secret: []byte(cfg.EncryptionKey)}
+		people := &respondents.Service{DB: queries, Secret: []byte(cfg.EncryptionKey)}
 		az, audit := authz.New(queries), audit_log.NewLog(queries, d.Jobs)
+
+		fileOps := files.New(files.Deps{
+			DB: queries, Authz: az, People: people, Bucket: storage.New(cfg.Storage), Limit: respondents.NewLimit(),
+		})
 
 		srv := server.New(
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
+			fileOps,
 			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{
@@ -43,7 +50,7 @@ func Build(cfg Config) backend.BuildFunc {
 			members.New(members.Deps{DB: queries, Authz: az, Audit: audit}),
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
-			responses.New(responses.Deps{DB: queries, Authz: az, People: people}),
+			responses.New(responses.Deps{DB: queries, Authz: az, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),
 		)
 

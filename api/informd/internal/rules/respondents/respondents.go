@@ -9,6 +9,7 @@ import (
 
 	"lib/crypto"
 
+	"Informd/gen/db"
 	"Informd/gen/errs"
 	"Informd/models"
 	"uuid"
@@ -18,7 +19,7 @@ import (
 )
 
 // Operations are the public ones that look at who is calling.
-var Operations = []string{"getAnswerableForm", "submitResponse", "checkAnswers"}
+var Operations = []string{"getAnswerableForm", "submitResponse", "checkAnswers", "uploadFile"}
 
 // Guard signs in whoever sent a valid token to a public route, and lets
 // everyone else through as nobody. What needs a person says so itself.
@@ -60,6 +61,7 @@ func (discard) WriteHeader(int)             {}
 
 // Service knows the people who answer.
 type Service struct {
+	DB *db.DB
 	// Secret goes into every person's code, so nobody can work out who is
 	// behind one.
 	Secret []byte
@@ -76,6 +78,27 @@ func (*Service) Of(ctx context.Context) *models.Respondent {
 		who.Email = ident.Sub.Email
 	}
 	return who
+}
+
+// Answering is a form that someone is answering, the version they see and who
+// they are. Whoever started before a new version finishes the one they saw.
+func (s *Service) Answering(ctx context.Context, formID uuid.UUID, number *int) (*models.Form, *models.FormVersion, *models.Respondent, error) {
+	form, err := s.DB.GetFormByID(ctx, formID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if form.Status != models.FormStatusOpen || form.Version == nil {
+		return nil, nil, nil, errs.ErrFormNotOpen
+	}
+	who, err := s.Allowed(ctx, form)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if number == nil {
+		number = form.Version
+	}
+	version, err := s.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *number})
+	return form, version, who, err
 }
 
 // Allowed is who is answering a form, if its audience has them.

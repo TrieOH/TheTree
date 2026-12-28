@@ -17,6 +17,7 @@ import (
 	spec "Informd"
 	"Informd/gen/problems"
 	"Informd/internal/app"
+	"Informd/internal/storage"
 	"Informd/internal/testsetup"
 	"Informd/models"
 
@@ -42,6 +43,8 @@ type API struct {
 	Unverified uuid.UUID
 
 	mail *mailbox
+	// Storage is where files go.
+	Storage *Storage
 }
 
 type Object = map[string]any
@@ -50,10 +53,11 @@ func New(t *testing.T, settings ...func(*app.Config)) *API {
 	t.Helper()
 	w := &API{T: t, Pool: testsetup.New(t).Pool, Jobs: &backendtest.Jobs{}, Owner: uuid.NewV7(), Unverified: uuid.NewV7()}
 	mailbox, sender := newMailbox(t)
-	w.mail = mailbox
+	w.mail, w.Storage = mailbox, newStorage(t)
 	cfg := app.Config{}
 	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "informd", url, "none", true, true
 	cfg.EncryptionKey = strings.Repeat("ab", 32)
+	cfg.Storage = storage.Config{Endpoint: w.Storage.URL, Bucket: "files", AccessKeyID: "id", SecretAccessKey: "secret"}
 	cfg.AppURL = "https://app.informd.test"
 	for _, set := range settings {
 		set(&cfg)

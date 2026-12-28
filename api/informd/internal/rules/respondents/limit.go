@@ -1,4 +1,4 @@
-package responses
+package respondents
 
 import (
 	"context"
@@ -25,22 +25,23 @@ type clientOfForm struct {
 	form   uuid.UUID
 }
 
-// limit holds back a script that fills a form with junk. It's in memory.
-type limit struct {
+// Limit holds back a script that fills a form with junk. It's in memory.
+type Limit struct {
 	mu        sync.Mutex
 	clients   *ratelimit.Buckets[clientOfForm]
 	forms     *ratelimit.Buckets[uuid.UUID]
 	lastSweep time.Time
 }
 
-func newLimit() *limit {
-	return &limit{
+func NewLimit() *Limit {
+	return &Limit{
 		clients: ratelimit.New[clientOfForm](clientBurst, clientEvery),
 		forms:   ratelimit.New[uuid.UUID](formBurst, formEvery),
 	}
 }
 
-func (l *limit) take(ctx context.Context, formID uuid.UUID) bool {
+// Take counts one more for a form, false when there were too many.
+func (l *Limit) Take(ctx context.Context, formID uuid.UUID) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()

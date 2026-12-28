@@ -59,6 +59,7 @@ x-shared-errors:
     ErrNotAMember: "that person isn't a member here"
     ErrInvitationNotFound: "invitation not found, or it was answered or expired"
     ErrTagNotFound: "tag not found"
+    ErrFileNotFound: "file not found"
   validation:
     ErrOneOwner:
       detail: "it belongs to a person or to what it's in, and never to both"
