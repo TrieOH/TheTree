@@ -1,0 +1,480 @@
+package legal_documents_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/api"
+	"IdentityX/models"
+
+	"github.com/TrieOH/ts/kit/telemetry"
+)
+
+// The made-up ids that the documentation of CPF and CNPJ uses.
+const (
+	exampleCPF  = "111.444.777-35"
+	exampleCNPJ = "12.ABC.345/01DE-35"
+)
+
+// With the switch off, what today's fronts send still creates a project, and
+// what they don't send yet is checked and kept when it comes.
+func TestCreateProjectSwitchOffRealDB(t *testing.T) {
+	f := api.New(t)
+	owner, token := f.SignUp(t, "maker@example.com")
+	api.WantProblem(t, f.CreateProject(t, token, "nothingnew", ""), http.StatusCreated, `"description":""`)
+
+	doc := f.PublishAgreement(t, 1, time.Now().Add(30*24*time.Hour))
+	bare := api.DecodeAs[models.Project](t, f.CreateProject(t, token, "stillfine", ""), http.StatusCreated)
+	kind := new(models.NotificationLegalPublished)
+	told, err := f.DB.ListNotificationsForActor(t.Context(), db.ListNotificationsForActorParams{ActorID: owner.ID, UnreadOnly: false, Kind: kind, Lim: 10, Off: 0})
+	api.Must(t, "notifications", err)
+	if len(told) != 1 || *told[0].ReferenceID != doc.ID {
+		t.Errorf("an owner who missed the announcement has to hear of the agreement: %+v", told)
+	}
+
+	for name, c := range map[string]struct{ more, want string }{
+		"tax id with wrong digits": {`,"legal_name":"Ana","tax_id":"111.444.777-36"`, "must be a valid CPF or CNPJ"},
+		"tax id without a name":    {`,"tax_id":"` + exampleCPF + `"`, "go together"},
+		"name without a tax id":    {`,"legal_name":"Ana"`, "go together"},
+		"support email isn't one":  {`,"support_email":"Help <help@example.com>"`, "support_email"},
+		"long description":         {`,"description":"` + strings.Repeat("é", 501) + `"`, "500"},
+		"version never published":  {`,"agreement_version":"7.0"`, "never published"},
+		"version that isn't one":   {`,"agreement_version":"one"`, "major.revision"},
+		"language it doesn't have": {`,"agreement_version":"1.0","agreement_language":"en"`, "no text in that language"},
+		"unknown language":         {`,"agreement_version":"1.0","agreement_language":"fr"`, "no text in that language"},
+	} {
+		rec := f.CreateProject(t, token, "badproject", c.more)
+		if rec.Code/100 != 4 || !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+
+	full := `,"description":" What it does. ","support_email":"help@example.com","legal_name":"Ana Example","tax_id":"` + exampleCPF + `","agreement_version":"1.0"`
+	rec := f.CreateProject(t, token, "fullproject", full)
+	created := api.DecodeAs[models.Project](t, rec, http.StatusCreated)
+	if created.Description != "What it does." || created.SupportEmail == nil || *created.SupportEmail != "help@example.com" || created.ShowOnProfile {
+		t.Errorf("created: %+v", created)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "Ana Example") || strings.Contains(body, "77-35") {
+		t.Errorf("the project tells who answers for it: %s", body)
+	}
+	if got := acceptances(t, f, owner.ID); got["project_agreement 1.0"] != string(models.LegalAcceptedAtProjectCreation) {
+		t.Errorf("acceptances: %v", got)
+	}
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/projects/"+bare.ID.String()+"/agreement", token, ""), http.StatusOK, `"state":"accepted"`)
+}
+
+func TestLegalIdentityRealDB(t *testing.T) {
+	f := api.New(t)
+	var logs bytes.Buffer
+	was := *telemetry.Log()
+	*telemetry.Log() = *slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	t.Cleanup(func() { *telemetry.Log() = was })
+
+	_, token := f.SignUp(t, "maker@example.com")
+	admin, adminToken := f.SignUp(t, "admin@example.com")
+	project := api.DecodeAs[models.Project](t, f.CreateProject(t, token, "identified",
+		`,"legal_name":"Ana Example","tax_id":"`+exampleCPF+`"`), http.StatusCreated)
+	api.Must(t, "add admin", f.DB.AddProjectMember(t.Context(), db.AddProjectMemberParams{
+		ProjectID: project.ID,
+		ActorID:   admin.ID,
+		Role:      models.ProjectRoleAdmin,
+		Metadata:  json.RawMessage(`{}`),
+	}))
+	path := "/projects/" + project.ID.String() + "/legal-identity"
+
+	rec := f.Do(t, http.MethodGet, path, token, "")
+	api.WantProblem(t, rec, http.StatusOK, `"tax_id":"***.***.*77-35"`)
+	api.WantProblem(t, rec, http.StatusOK, `"legal_name":"Ana Example"`)
+	api.WantProblem(t, f.Do(t, http.MethodGet, path, adminToken, ""), http.StatusForbidden, "insufficient-role")
+	api.WantProblem(t, f.Do(t, http.MethodPut, path, adminToken, `{"legal_name":"X","tax_id":"`+exampleCNPJ+`"}`), http.StatusForbidden, "insufficient-role")
+
+	stored := f.Scalar(t, `SELECT encrypted_tax_id FROM project_legal_identities WHERE project_id = $1`, project.ID)
+	opened, err := testsetup.Vault.DecryptPrivateKey(stored)
+	api.Must(t, "open", err)
+	if string(opened) != "11144477735" || strings.Contains(stored, "11144477735") {
+		t.Errorf("stored as %q", stored)
+	}
+
+	api.WantProblem(t, f.Do(t, http.MethodPut, path, token, `{"legal_name":"X","tax_id":"111.444.777-00"}`), http.StatusBadRequest, "valid CPF or CNPJ")
+	api.WantProblem(t, f.Do(t, http.MethodPut, path, token, `{"legal_name":"Acme Ltda","tax_id":"`+exampleCNPJ+`"}`), http.StatusOK, `"tax_id":"**.***.***/01DE-35"`)
+	// Nobody but its own route shows it.
+	for _, other := range []string{"/projects", "/projects/" + project.ID.String(), "/me/export", "/me/audit-log", "/projects/" + project.ID.String() + "/audit-log"} {
+		rec := f.Do(t, http.MethodGet, other, token, "")
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "Acme Ltda") || strings.Contains(rec.Body.String(), "DE-35") {
+			t.Errorf("%s: %d %s", other, rec.Code, rec.Body.String())
+		}
+	}
+
+	audited := f.Scalar(t, `SELECT string_agg(a::text, ' ') FROM audit_log a`)
+	if !strings.Contains(audited, string(models.AuditProjectLegalIdentitySet)) || !strings.Contains(audited, "cnpj") {
+		t.Errorf("setting it isn't in the audit log")
+	}
+	for name, kept := range map[string]string{"audit log": audited, "logs": logs.String()} {
+		for _, secret := range []string{"11144477735", exampleCPF, "77-35", "12ABC34501DE35", exampleCNPJ, "DE-35", "Ana Example", "Acme Ltda"} {
+			if strings.Contains(kept, secret) {
+				t.Errorf("%q is in the %s", secret, name)
+			}
+		}
+	}
+
+	rec = f.Do(t, http.MethodDelete, "/projects/"+project.ID.String(), token, "")
+	if rec.Code != http.StatusNoContent || f.Scalar(t, `SELECT COUNT(*)::text FROM project_legal_identities`) != "0" {
+		t.Errorf("deleting the project keeps who answered for it: %d", rec.Code)
+	}
+}
+
+func TestCreateProjectSwitchOnRealDB(t *testing.T) {
+	f := api.New(t)
+	owner, token := f.SignUp(t, "maker@example.com")
+	f.RequireLegal()
+	details := `,"support_email":"help@example.com","legal_name":"Ana","tax_id":"` + exampleCPF + `"`
+
+	api.WantProblem(t, f.CreateProject(t, token, "missing", ""), http.StatusBadRequest, `"fields":["support_email","legal_name","tax_id"]`)
+	api.WantProblem(t, f.CreateProject(t, token, "missing", `,"support_email":"help@example.com"`), http.StatusBadRequest, `"fields":["legal_name","tax_id"]`)
+	// Nothing to accept while the agreement is a draft.
+	api.WantProblem(t, f.CreateProject(t, token, "before", details), http.StatusCreated, `"name":"Acme"`)
+
+	f.PublishAgreement(t, 1, time.Now().Add(time.Hour))
+	f.PublishAgreement(t, 2, time.Now().Add(2*time.Hour))
+	api.WantProblem(t, f.CreateProject(t, token, "unticked", details), http.StatusBadRequest, `"documents":["project_agreement"]`)
+	api.WantProblem(t, f.CreateProject(t, token, "outdated", details+`,"agreement_version":"1.0"`), http.StatusConflict, `"current_version":"2.0"`)
+	if len(acceptances(t, f, owner.ID)) != 0 {
+		t.Error("a refused project leaves no acceptance")
+	}
+	api.WantProblem(t, f.CreateProject(t, token, "ticked", details+`,"agreement_version":"2.0"`), http.StatusCreated, `"name":"Acme"`)
+	// Accepting covers every project of the owner until the next major.
+	api.WantProblem(t, f.CreateProject(t, token, "second", details), http.StatusCreated, `"name":"Acme"`)
+
+	// An organization's project is its owner's to answer for.
+	boss, bossToken := f.SignUp(t, "boss@example.com")
+	org := f.Org(boss, "bossorg")
+	f.OrgMember(org, owner, models.OrganizationRoleAdmin)
+	inOrg := details + `,"organization_id":"` + org.ID.String() + `"`
+	api.WantProblem(t, f.CreateProject(t, token, "orgproject", inOrg+`,"agreement_version":"2.0"`), http.StatusConflict, "owner-agreement-required")
+	rec := f.Do(t, http.MethodPost, "/legal-documents/project_agreement/acceptances", bossToken, `{"version":"2.0"}`)
+	api.WantProblem(t, rec, http.StatusOK, `"kind":"project_agreement"`)
+	api.WantProblem(t, f.CreateProject(t, token, "orgproject", inOrg), http.StatusCreated, `"name":"Acme"`)
+}
+
+// The agreement isn't one of the documents an account or a project has.
+func TestAgreementIsOnlyThePlatformsRealDB(t *testing.T) {
+	f := api.New(t)
+	f.PublishAgreement(t, 1, time.Now().Add(-time.Hour))
+	f.RequireLegal()
+	f.Register(t, "free@example.com", api.Password, nil)
+	rec := f.Do(t, http.MethodPost, "/auth/register", "", api.SignUpBody("ticker@example.com", `[{"document":"project_agreement","version":"1.0","accepted":true}]`))
+	api.WantProblem(t, rec, http.StatusBadRequest, "document must be one of")
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/legal-documents/project_agreement", "", ""), http.StatusOK, `"version":"1.0"`)
+	rec = f.Do(t, http.MethodGet, "/projects/"+f.App.ID.String()+"/legal-documents/project_agreement", "", "")
+	api.WantProblem(t, rec, http.StatusBadRequest, "document must be one of")
+
+	// Late or not, it never holds back an account.
+	token := api.DecodeTokens(t, f.Login(t, "free@example.com", api.Password, nil), http.StatusOK).AccessToken
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/me/legal-documents", token, ""), http.StatusOK, `"items":[]`)
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/me/notifications", token, ""), http.StatusOK, "unread_count")
+}
+
+// A project whose owner is late takes no sign-in of any kind, lets people
+// take their data and leave, and opens again as soon as the owner accepts.
+func TestOverdueAgreementClosesTheProjectRealDB(t *testing.T) {
+	f := api.New(t)
+	project := &f.App.ID
+	owner, ownerToken := f.SignUp(t, "boss@example.com")
+	f.GiveProject(t, owner)
+	f.Register(t, "user@example.com", api.Password, project)
+	f.Register(t, "leaver@example.com", api.Password, project)
+	f.Provider.As("social", "social@example.com")
+	api.DecodeTokens(t, f.OauthSignIn(t, project), http.StatusCreated)
+	session := api.DecodeTokens(t, f.Login(t, "user@example.com", api.Password, project), http.StatusOK)
+	f.PublishAgreement(t, 1, time.Now().Add(-time.Minute))
+
+	// Nothing closes while the switch is off.
+	api.DecodeTokens(t, f.Login(t, "user@example.com", api.Password, project), http.StatusOK)
+	f.RequireLegal()
+	standing := "/projects/" + project.String() + "/agreement"
+	api.WantProblem(t, f.Do(t, http.MethodGet, standing, ownerToken, ""), http.StatusOK, `"state":"overdue"`)
+	api.WantProblem(t, f.Do(t, http.MethodGet, standing, ownerToken, ""), http.StatusOK, `"sign_in_blocked":true`)
+
+	refused := func(what string, rec *httptest.ResponseRecorder, withToken bool) api.OverdueProblem {
+		t.Helper()
+		p := api.DecodeAs[api.OverdueProblem](t, rec, http.StatusForbidden)
+		if !strings.HasSuffix(p.Type, "/project-agreement-overdue") || (p.Token != "") != withToken {
+			t.Fatalf("%s: %s", what, rec.Body.String())
+		}
+		return p
+	}
+	refused("login", f.Login(t, "user@example.com", api.Password, project), true)
+	refresh := func() *httptest.ResponseRecorder {
+		return f.Do(t, http.MethodPost, "/auth/refresh", "", "", "Refresh-Token", session.RefreshToken)
+	}
+	refused("refresh", refresh(), true)
+	f.Provider.As("social", "social@example.com")
+	refused("social login", f.OauthSignIn(t, project), true)
+	f.Provider.As("linker", "user@example.com")
+	refused("social login to an existing account", f.OauthSignIn(t, project), true)
+	f.Provider.As("newcomer", "newcomer@example.com")
+	refused("social sign-up", f.OauthSignIn(t, project), false)
+	rec := f.Do(t, http.MethodPost, "/auth/register"+api.ScopeQuery(project), "", api.SignUpBody("late@example.com", "[]"))
+	refused("sign-up", rec, false)
+	for _, email := range []string{"newcomer@example.com", "late@example.com"} {
+		if f.CountHumans(t, email, project) != 0 {
+			t.Errorf("%s got an account in a closed project", email)
+		}
+	}
+	// A wrong password learns nothing and gets nothing.
+	api.WantProblem(t, f.Login(t, "user@example.com", "Wr0ngPassword!", project), http.StatusUnauthorized, "invalid-credentials")
+	// The platform's own accounts, the owner's among them, aren't closed.
+	api.DecodeTokens(t, f.Login(t, "boss@example.com", api.Password, nil), http.StatusOK)
+
+	// Taking the data and leaving, and nothing else.
+	leaving := refused("login", f.Login(t, "leaver@example.com", api.Password, project), true)
+	if leaving.ExpiresIn != 900 {
+		t.Errorf("the token lives %d seconds", leaving.ExpiresIn)
+	}
+	for _, route := range []string{"/me/notifications", "/auth/introspect", "/me/legal-documents"} {
+		api.WantProblem(t, f.Do(t, http.MethodGet, route, leaving.Token, ""), http.StatusUnauthorized, "invalid-token")
+	}
+	api.WantProblem(t, f.Do(t, http.MethodPost, "/auth/change-password", leaving.Token, `{"current_password":"`+api.Password+`","new_password":"N3wPassw0rd!x"}`), http.StatusUnauthorized, "invalid-token")
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/me/export", leaving.Token, ""), http.StatusOK, "leaver@example.com")
+	rec = f.Do(t, http.MethodPost, "/auth/deactivate", leaving.Token, `{}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("deactivate: %d %s", rec.Code, rec.Body.String())
+	}
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/me/export", leaving.Token, ""), http.StatusUnauthorized, "")
+	// Signing in would bring the account back, so a refused one must not.
+	refused("login", f.Login(t, "leaver@example.com", api.Password, project), true)
+	if f.Scalar(t, `SELECT (deactivated_at IS NOT NULL)::text FROM actors WHERE email = 'leaver@example.com'`) != "true" {
+		t.Error("a refused sign-in reactivated the account")
+	}
+
+	// The session that couldn't be refreshed is still good once it's open.
+	rec = f.Do(t, http.MethodPost, "/legal-documents/project_agreement/acceptances", ownerToken, `{"version":"1.0"}`)
+	api.WantProblem(t, rec, http.StatusOK, `"source":"signed_in"`)
+	api.DecodeTokens(t, refresh(), http.StatusOK)
+	api.DecodeTokens(t, f.Login(t, "user@example.com", api.Password, project), http.StatusOK)
+	api.WantProblem(t, f.Do(t, http.MethodGet, standing, ownerToken, ""), http.StatusOK, `"state":"accepted"`)
+}
+
+// The projects from before the agreement keep working through its first
+// major, and a super admin's through all of them.
+func TestWhoTheAgreementSparesRealDB(t *testing.T) {
+	f := api.New(t)
+	project := &f.App.ID
+	owner, token := f.SignUp(t, "boss@example.com")
+	f.GiveProject(t, owner)
+	f.Exec(`UPDATE projects SET agreement_migrated_at = NOW() WHERE id = $1`, project)
+	f.Register(t, "user@example.com", api.Password, project)
+	f.RequireLegal()
+	standing := func(want string) {
+		t.Helper()
+		api.WantProblem(t, f.Do(t, http.MethodGet, "/projects/"+project.String()+"/agreement", token, ""), http.StatusOK, `"state":"`+want+`"`)
+	}
+	signIn := func() *httptest.ResponseRecorder { return f.Login(t, "user@example.com", api.Password, project) }
+
+	standing("migrated")
+	f.PublishAgreement(t, 1, time.Now().Add(-time.Hour))
+	standing("migrated")
+	api.DecodeTokens(t, signIn(), http.StatusOK)
+	if got := acceptances(t, f, owner.ID); len(got) != 0 {
+		t.Errorf("the migration must not make an acceptance up: %v", got)
+	}
+
+	f.PublishAgreement(t, 2, time.Now().Add(time.Hour))
+	standing("pending")
+	api.DecodeTokens(t, signIn(), http.StatusOK)
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/me/legal-documents", token, ""), http.StatusOK, `"needs_acceptance":true`)
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/me/legal-documents", token, ""), http.StatusOK, `"blocked":false`)
+	f.PublishAgreement(t, 3, time.Now().Add(-time.Second))
+	standing("overdue")
+	api.WantProblem(t, signIn(), http.StatusForbidden, "project-agreement-overdue")
+
+	_, err := f.DB.GivePlatformRole(t.Context(), db.GivePlatformRoleParams{ActorID: owner.ID, Role: models.PlatformRoleSuperAdmin})
+	api.Must(t, "super admin", err)
+	standing("exempt")
+	api.DecodeTokens(t, signIn(), http.StatusOK)
+}
+
+func directory(t *testing.T, f *api.API, query string) models.ListedProjectList {
+	t.Helper()
+	return api.DecodeAs[models.ListedProjectList](t, f.Do(t, http.MethodGet, "/directory/projects"+query, "", ""), http.StatusOK)
+}
+
+func names(list models.ListedProjectList) string {
+	out := make([]string, len(list.Items))
+	for i, p := range list.Items {
+		out[i] = p.Name
+	}
+	return strings.Join(out, ",")
+}
+
+// wantSearches checks that the search only finds what is shown, and takes no
+// pattern.
+func wantSearches(t *testing.T, f *api.API, searches map[string]string) {
+	t.Helper()
+	for q, want := range searches {
+		if got := names(directory(t, f, "?q="+q)); got != want {
+			t.Errorf("q=%s finds %q, want %q", q, got, want)
+		}
+	}
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/directory/projects?q="+strings.Repeat("a", 101), "", ""), http.StatusBadRequest, "at most 100")
+}
+
+// wantPages checks that paging walks through all of it once.
+func wantPages(t *testing.T, f *api.API, all string) {
+	t.Helper()
+	var walked []string
+	next := ""
+	for range 5 {
+		page := directory(t, f, "?limit=2"+next)
+		walked = append(walked, names(page))
+		if page.NextCursor == nil {
+			break
+		}
+		next = "&cursor=" + page.NextCursor.String()
+	}
+	if got := strings.Join(walked, "|"); got != "Delta,Gamma|Beta,Alpha" {
+		t.Errorf("pages: %s", got)
+	}
+	if got := names(directory(t, f, "?limit=1000")); got != all {
+		t.Errorf("a limit out of range is brought into it: %s", got)
+	}
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/directory/projects?q="+strings.Repeat("a", 101), "", ""), http.StatusBadRequest, "at most 100")
+}
+
+func TestDirectoryRealDB(t *testing.T) {
+	f := api.New(t)
+	owner, token := f.SignUp(t, "maker@example.com")
+	f.Exec(`UPDATE projects SET deleted_at = NOW() WHERE id = $1`, f.App.ID)
+	secretOrg, err := f.DB.CreateOrganization(t.Context(), db.CreateOrganizationParams{
+		OwnerID: &owner.ID, Name: "Hushhush", Slug: "hushhush", Visibility: models.ProfileVisibilityPrivate,
+	})
+	api.Must(t, "org", err)
+	add := func(name, more string) uuid.UUID {
+		t.Helper()
+		id := uuid.NewV7()
+		f.Exec(`INSERT INTO projects (id, owner_id, brand_slug, name) VALUES ($1, $2, 'zzslug', $3)`, id, owner.ID, name)
+		if more != "" {
+			f.Exec(`UPDATE projects SET `+more+` WHERE id = $1`, id)
+		}
+		return id
+	}
+	first := add("Alpha", `description = '100% cotton', support_email = 'zzsupport@example.com', logo_url = 'https://logo.test/a.png'`)
+	add("Beta", `domain = 'zzpending.example.com', domain_token = 'zztoken'`)
+	add("Gamma", `domain = 'gamma.example.com', domain_token = 'zztoken', domain_verified_at = NOW()`)
+	inOrg := add("Delta", `organization_id = '`+secretOrg.ID.String()+`'`)
+	gone := add("Deleted", `deleted_at = NOW()`)
+	paused := add("Paused", `deactivated_at = NOW()`)
+	f.Exec(`INSERT INTO project_legal_identities (project_id, legal_name, tax_id_type, encrypted_tax_id) VALUES ($1, 'zzlegal', 'cpf', 'x')`, first)
+
+	all := directory(t, f, "")
+	if names(all) != "Delta,Gamma,Beta,Alpha" || all.NextCursor != nil {
+		t.Fatalf("directory: %s, next %v", names(all), all.NextCursor)
+	}
+
+	// Exactly the public fields, and nothing of an unverified domain.
+	raw := api.DecodeAs[struct {
+		Items []map[string]any `json:"items"`
+	}](t, f.Do(t, http.MethodGet, "/directory/projects", "", ""), http.StatusOK)
+	for _, item := range raw.Items {
+		if len(item) != 6 {
+			t.Errorf("listed with other fields: %v", item)
+		}
+		for _, field := range []string{"id", "name", "description", "logo_url", "domain", "verified"} {
+			if _, ok := item[field]; !ok {
+				t.Errorf("%s is missing in %v", field, item)
+			}
+		}
+		if item["verified"] != false || (item["domain"] != nil) != (item["name"] == "Gamma") {
+			t.Errorf("verified or domain: %v", item)
+		}
+	}
+
+	wantSearches(t, f, map[string]string{
+		"ALPH": "Alpha", "cotton": "Alpha", "gamma.example": "Gamma", "%25": "Alpha", "_": "", "%5C": "",
+		"zzpending": "", "zzslug": "", "zzsupport": "", "zztoken": "", "zzlegal": "", "maker": "", "hush": "",
+		owner.ID.String(): "", secretOrg.ID.String(): "", "Deleted": "", "Paused": "", "Al%00pha%ff": "Alpha",
+	})
+	wantPages(t, f, names(all))
+
+	// Its page. What isn't listed answers as what never was.
+	page := func(id uuid.UUID) *httptest.ResponseRecorder {
+		return f.Do(t, http.MethodGet, "/directory/projects/"+id.String(), token, "")
+	}
+	api.WantProblem(t, page(first), http.StatusOK, `"terms_path":null`)
+	api.WantProblem(t, page(inOrg), http.StatusOK, `"name":"Delta"`)
+	if body := page(inOrg).Body.String(); strings.Contains(body, secretOrg.ID.String()) || strings.Contains(body, owner.ID.String()) {
+		t.Errorf("the page tells whose it is: %s", body)
+	}
+	publishLegalAt(t, f, &first, time.Now().Add(time.Hour))
+	api.WantProblem(t, page(first), http.StatusOK, `"terms_path":"/projects/`+first.String()+`/legal-documents/terms"`)
+	unknown := uuid.New()
+	want := strings.ReplaceAll(page(unknown).Body.String(), unknown.String(), "ID")
+	for _, id := range []uuid.UUID{gone, paused} {
+		rec := page(id)
+		if rec.Code != http.StatusNotFound || strings.ReplaceAll(rec.Body.String(), id.String(), "ID") != want {
+			t.Errorf("tells itself apart from an unknown project: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestShowOnProfileRealDB(t *testing.T) {
+	f := api.New(t)
+	owner, token := f.SignUp(t, "maker@example.com")
+	admin, adminToken := f.SignUp(t, "admin@example.com")
+	handle := new("maker")
+	profile := func(visibility models.ProfileVisibility) {
+		t.Helper()
+		_, err := f.DB.UpsertActorProfile(t.Context(), db.UpsertActorProfileParams{
+			ActorID: &owner.ID, Handle: handle, Visibility: new(string(visibility)), Profile: json.RawMessage(`{}`), SchemaVersion: 1,
+		})
+		api.Must(t, "profile", err)
+	}
+	profile(models.ProfileVisibilityPublic)
+	project := api.DecodeAs[models.Project](t, f.CreateProject(t, token, "shown", ""), http.StatusCreated)
+	f.CreateProject(t, token, "hidden", "")
+	api.Must(t, "add admin", f.DB.AddProjectMember(t.Context(), db.AddProjectMemberParams{
+		ProjectID: project.ID,
+		ActorID:   admin.ID,
+		Role:      models.ProjectRoleAdmin,
+		Metadata:  json.RawMessage(`{}`),
+	}))
+	path := "/projects/" + project.ID.String()
+	shown := func(bearer string) *httptest.ResponseRecorder {
+		return f.Do(t, http.MethodGet, "/profiles/by-handle/maker/projects", bearer, "")
+	}
+
+	api.WantProblem(t, shown(""), http.StatusOK, `"items":[]`)
+	api.WantProblem(t, f.Do(t, http.MethodPatch, path, adminToken, `{"show_on_profile":true}`), http.StatusForbidden, "insufficient-role")
+	api.WantProblem(t, f.Do(t, http.MethodPatch, path, adminToken, `{"description":"By an admin"}`), http.StatusOK, `"description":"By an admin"`)
+	api.WantProblem(t, f.Do(t, http.MethodPatch, path, token, `{"show_on_profile":true}`), http.StatusOK, `"show_on_profile":true`)
+	rec := shown("")
+	api.WantProblem(t, rec, http.StatusOK, project.ID.String())
+	if strings.Count(rec.Body.String(), `"brand_slug"`) != 1 {
+		t.Errorf("only the project that was chosen: %s", rec.Body.String())
+	}
+
+	profile(models.ProfileVisibilityPrivate)
+	api.WantProblem(t, shown(""), http.StatusNotFound, "not-found")
+	api.WantProblem(t, shown(adminToken), http.StatusNotFound, "not-found")
+	api.WantProblem(t, shown(token), http.StatusOK, project.ID.String())
+	profile(models.ProfileVisibilityPublic)
+
+	// An organization's project follows the organization, and moving a
+	// project takes it off the profile.
+	org := f.Org(owner, "makerorg")
+	api.WantProblem(t, f.Do(t, http.MethodPost, path+":transfer", token, `{"target_organization_id":"`+org.ID.String()+`"}`), http.StatusOK, `"show_on_profile":false`)
+	api.WantProblem(t, shown(""), http.StatusOK, `"items":[]`)
+	api.WantProblem(t, f.Do(t, http.MethodPatch, path, token, `{"show_on_profile":true}`), http.StatusBadRequest, "only a personal project")
+	api.WantProblem(t, f.Do(t, http.MethodPost, path+":transfer", token, `{"target_actor_id":"`+owner.ID.String()+`"}`), http.StatusOK, `"pending_transfer":null`)
+	api.WantProblem(t, shown(""), http.StatusOK, `"items":[]`)
+}

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"wspr/internal/features/secrets"
+
 	libconfig "github.com/TrieOH/ts/kit/config"
 )
 
@@ -13,5 +15,5 @@ type Config struct {
 	Postgres libconfig.Postgres `envPrefix:"WSPR_"`
 
 	// notEmpty: a blank WSPR_ROOT_KEY= passes required and would skip RootKey's checks.
-	RootKey RootKey `env:"WSPR_ROOT_KEY,required,notEmpty"`
+	RootKey secrets.RootKey `env:"WSPR_ROOT_KEY,required,notEmpty"`
 }

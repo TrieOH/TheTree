@@ -10,7 +10,7 @@ In most ways it is a Go backend like those three: the same harness, one folder p
 
 ## What IdentityX does differently from the other backends
 
-IdentityX checks its own tokens. The other backends add `identityx.Module` and check token signatures on their own. IdentityX signs the tokens, so it builds its checks from its own token manager in `internal/app/auth.go`. Those checks also read the blacklist, so a token ended by logout or refresh fails at IdentityX at once.
+IdentityX checks its own tokens. The other backends add `identityx.Module` and check token signatures on their own. IdentityX signs the tokens, so it builds its checks from its own token manager in `internal/features/sessions/caller.go`. Those checks also read the blacklist, so a token ended by logout or refresh fails at IdentityX at once.
 
 Keys come first. At boot, `keysMgr.EnsureAll` gives the platform and every project their keys, and `CheckMasterKey` proves `ENCRYPTION_KEY` can open them. If either step fails, the boot stops. See [Signing and encryption keys](/services/identityx/docs/signing-and-encryption-keys).
 
@@ -42,13 +42,13 @@ When something fails, the code returns a named error from `gen/errs`. `gen/probl
 
 | Path | What it holds |
 | --- | --- |
-| `internal/app` | The wiring: `build.go` builds every part, `auth.go` and `auth_guard.go` add the checks above. |
+| `internal/app` | Startup: `build.go` has the steps in order, `features.go` builds each feature, `guards.go` says which checks run on which routes, and `startup.go` is what the database is asked at boot. |
 | `internal/features/<name>` | One folder per feature: `spec.yml` (its routes and problems), `operations.go`, and `handlers.go` for a handler that does more than translate. |
 | `internal/rules/<name>` | Whether something may happen: `authz` (access and the `platform-only` scope), `members` (joining, leaving and roles) and `signin` (who is banned, or in a closed project). A rule never changes anything. |
 | `internal/jobs` | Erasing deleted accounts, projects and organizations. Every other job is in its feature. |
 | `gen` | Generated code: the server and its handlers, the DB, the problems and the named errors. `just gen identityx` writes it. |
 | `models` | Shared types, and the few errors the spec can't declare. |
-| `internal/testsetup` | For tests only: a database to start from, and helpers that add rows to it. |
+| `internal/testsetup` | For tests only: a database to start from, and helpers that add rows to it. `testsetup/api` starts the whole of IdentityX over it, to send requests to. |
 | `db/migrations`, `db/queries` | The schema and the SQL. |
 | `cloudflare` | The Worker in front of the container. |
 

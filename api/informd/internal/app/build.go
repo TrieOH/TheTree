@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"Informd/gen/db"
+	"Informd/gen/errs"
 	"Informd/gen/openapi"
 	"Informd/gen/server"
 	"Informd/internal/features/fields"
@@ -14,6 +15,8 @@ import (
 	"Informd/internal/rules/authz"
 
 	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -34,9 +37,13 @@ func Build(cfg Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		err = guardLegal(chains, cfg.LegalAcceptanceRequired)
-		if err != nil {
-			return err
+		if cfg.LegalAcceptanceRequired {
+			// No route stays open: people take their data and close their account in
+			// IdentityX.
+			err = httpserver.AddGuards(chains, identityx.LegalGuard(errs.ErrLegalAcceptanceOverdue))
+			if err != nil {
+				return err
+			}
 		}
 		openapi.Mount(r, srv, chains)
 		return nil

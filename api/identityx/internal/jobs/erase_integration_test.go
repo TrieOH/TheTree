@@ -13,7 +13,6 @@ import (
 	"IdentityX/internal/testsetup"
 
 	"github.com/TrieOH/ts/kit/httpcache"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 type eraseFixture struct {
@@ -315,8 +314,7 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 
 	purges := 0
 	for _, job := range f.Jobs.Take() {
-		env, err := libjobs.Encode(t.Context(), job)
-		if err == nil && env.Kind == httpcache.PurgeKind && strings.Contains(string(env.Args), cachetags.Profiles(project)) {
+		if job.Kind == httpcache.PurgeKind && strings.Contains(string(job.Args), cachetags.Profiles(project)) {
 			purges++
 		}
 	}

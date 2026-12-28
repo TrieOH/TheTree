@@ -25,6 +25,7 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 
+	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -270,7 +271,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	mustNoErr(t, "purge", testsetup.Run(t, f.eraser, "purge_deactivated_actors", nil))
+	mustNoErr(t, "purge", backendtest.Run(t, f.eraser, "purge_deactivated_actors", nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 

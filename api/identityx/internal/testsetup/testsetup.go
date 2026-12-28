@@ -23,6 +23,7 @@ import (
 	"lib/apikeys"
 	"lib/crypto"
 
+	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
@@ -39,7 +40,7 @@ type World struct {
 	Authz *authz.Service
 	Audit *audit_log.Log
 	// Jobs is a job queue: it keeps what is put in it, and runs nothing.
-	Jobs *Queue
+	Jobs *backendtest.Jobs
 	// Queue puts jobs in Jobs, as the features do.
 	Queue *queued.Queue
 	// NoQueue is a job queue that refuses every job. An audit entry has to be
@@ -83,7 +84,7 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	queries := db.NewDB(pool)
-	refuses, kept := noQueue(tb), newQueue(tb)
+	refuses, kept := noQueue(tb), &backendtest.Jobs{}
 	return &World{
 		tb: tb, Pool: pool, DB: queries, Authz: authz.New(queries), Audit: audit_log.NewLog(queries, refuses),
 		Jobs: kept, Queue: queued.NewQueue(kept), NoQueue: queued.NewQueue(refuses),
@@ -156,9 +157,12 @@ func (w *World) APIKey(subject *models.Actor, generated *apikeys.GeneratedAPIKey
 	return must(w.DB.CreateApiKey(context.Background(), in))(w.tb, "create api key")
 }
 
+// EncryptionKey is ENCRYPTION_KEY in tests.
+var EncryptionKey = strings.Repeat("ab", 32)
+
 // Hasher hashes with the same key.
 var Hasher = func() *crypto.Hasher {
-	h, err := crypto.NewHasher(strings.Repeat("ab", 32), models.PersonHashLabel)
+	h, err := crypto.NewHasher(EncryptionKey, models.PersonHashLabel)
 	if err != nil {
 		panic(err)
 	}
@@ -167,7 +171,7 @@ var Hasher = func() *crypto.Hasher {
 
 // Vault seals and opens test keys with a fixed master key.
 var Vault = func() *crypto.Vault {
-	v, err := crypto.NewVault(strings.Repeat("ab", 32))
+	v, err := crypto.NewVault(EncryptionKey)
 	if err != nil {
 		panic(err)
 	}

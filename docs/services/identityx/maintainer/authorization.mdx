@@ -8,7 +8,7 @@ Every request to IdentityX passes three checks, in this order:
 
 | Check | Question | Where |
 | --- | --- | --- |
-| Authentication | Who is calling? | IdentityX's own token and API key checks, in `internal/app/auth.go` |
+| Authentication | Who is calling? | IdentityX's own token and API key checks, in `internal/features/sessions/caller.go` |
 | Scope | May this kind of caller use this route at all? | `x-scope` in the route's spec, checked by `internal/rules/authz` |
 | Access check | May this caller act on this organization, project or platform? | The feature's operation, calling `internal/rules/authz` |
 
@@ -26,7 +26,7 @@ if err != nil {
 }
 ```
 
-The feature gets `Authz` through its `Deps` struct, set in `internal/app/build.go`. The mapper turns the error into `not-found` or `insufficient-role`.
+The feature gets `Authz` through its `Deps` struct, set in `internal/app/features.go`. The mapper turns the error into `not-found` or `insufficient-role`.
 
 Nothing checks that an operation calls it. An operation without the check runs for any signed-in caller who passes the scope check. Every operation on an organization, project or the platform needs one.
 

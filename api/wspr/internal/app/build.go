@@ -3,9 +3,6 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"net/http"
-	"strings"
 
 	"wspr/gen/db"
 	"wspr/gen/openapi"
@@ -19,39 +16,21 @@ import (
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-type chains = map[string][]func(http.Handler) http.Handler
 
 func Build(cfg Config) backend.BuildFunc {
 	return func(ctx context.Context, d *backend.Deps, r chi.Router) error {
 		vault := secrets.NewVault(cfg.RootKey)
-		err := checkRootKey(ctx, db.NewDB(d.DB), vault)
+		err := vault.Check(ctx, db.NewDB(d.DB))
 		if err != nil {
 			return err
 		}
-		return mount(r, d.DB, vault, d.Chains)
+		return mount(d, r, vault)
 	}
 }
 
-// checkRootKey stops the boot when something stored needs another root key.
-// Without it, a wrong key would only show when a service can't start.
-func checkRootKey(ctx context.Context, queries *db.DB, vault *secrets.Vault) error {
-	others, err := queries.ListOtherRootKeyIDs(ctx, vault.RootKeyID())
-	if err != nil {
-		return err
-	}
-	if len(others) > 0 {
-		return fmt.Errorf("WSPR_ROOT_KEY is root key %s, but the database has rows encrypted with %s", vault.RootKeyID(), strings.Join(others, ", "))
-	}
-	return nil
-}
-
-// mount serves every route on r. It takes only what it needs of the kit's
-// Deps, so tests can serve the same routes.
-func mount(r chi.Router, pool *pgxpool.Pool, vault *secrets.Vault, resolve func(httpserver.Primitives) (chains, error)) error {
-	queries := db.NewDB(pool)
+func mount(d *backend.Deps, r chi.Router, vault *secrets.Vault) error {
+	queries := db.NewDB(d.DB)
 	az := authz.New(queries)
 	writer := secrets.Writer{DB: queries}
 	admins := admin.New(admin.Deps{DB: queries})
@@ -64,7 +43,7 @@ func mount(r chi.Router, pool *pgxpool.Pool, vault *secrets.Vault, resolve func(
 		secrets.New(secrets.Deps{DB: queries, Authz: az, Writer: writer, Vault: vault}),
 	)
 
-	auth, err := resolve(authenticators(admins, serviceKeys).Primitives())
+	auth, err := d.Chains(httpserver.Authenticators{JWT: admins.Authenticate, APIKey: serviceKeys.Authenticate}.Primitives())
 	if err != nil {
 		return err
 	}
