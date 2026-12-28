@@ -14,7 +14,8 @@ paths:
         JWT or API key.
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
-      x-problems: [insufficient-role]
+        - $ref: '#/components/parameters/GroupIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         200: !list Form
     post:
@@ -22,12 +23,11 @@ paths:
       operationId: createForm
       summary: Create a form
       description: |
-        Creates a draft form owned by the authenticated actor. With
-        `namespace_id`, creates it inside that namespace instead: the
-        namespace's owner owns it, and the actor must be an admin of the
-        namespace.
+        Creates a draft form of your own. With `namespace_id` or
+        `group_id`, creates it there instead: it belongs to the namespace,
+        and you must be an admin of it. Titles can repeat.
       requestBody: !body CreateFormRequest
-      x-problems: [insufficient-role, not-found, form-name-taken]
+      x-problems: [insufficient-role, not-found, group-of-another-namespace]
       responses:
         201: !json Form
 
@@ -42,7 +42,8 @@ paths:
         and the actor must be a member of the namespace.
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
-      x-problems: [insufficient-role]
+        - $ref: '#/components/parameters/GroupIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         200: !list Form
 
@@ -232,6 +233,12 @@ components:
         description: "Cannot archive a form not on closed."
         detail: "only a closed form can be archived; close the form first"
 
+    GroupOfAnotherNamespace:
+      x-problem:
+        status: 400
+        description: "The group isn't in that namespace."
+        detail: "that group is in another namespace; leave namespace_id out, or send the group's own"
+
     # membership
     AddSelfToForm:
       x-problem:
@@ -281,6 +288,13 @@ components:
       name: namespace_id
       in: query
       required: false
-      description: Namespace to scope the forms to. Omit for your own.
+      description: Only the forms of this namespace, its groups' included. Leave it and `group_id` out for your own.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    GroupIDQuery:
+      name: group_id
+      in: query
+      required: false
+      description: Only the forms of this group.
       schema:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'

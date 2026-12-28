@@ -8,8 +8,21 @@ paths:
       operationId: listNamespaces
       summary: List your namespaces
       description: |
-        Lists the namespaces the authenticated actor is a member of.
-        Requires a JWT.
+        The namespaces you are in, and those of the organizations you
+        manage. An app finds one by its own ID with `external_id`.
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          description: Only this organization's.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: external_id
+          in: query
+          required: false
+          description: Only the one with your app's own ID.
+          schema:
+            type: string
       x-problems: []
       responses:
         200: !list Namespace
@@ -18,10 +31,10 @@ paths:
       operationId: createNamespace
       summary: Create a namespace
       description: |
-        Creates a namespace owned by the authenticated actor. The
-        creator becomes the namespace owner.
+        Creates a namespace of your own, or of an organization you manage.
+        Names can repeat.
       requestBody: !body CreateNamespaceRequest
-      x-problems: [not-found, namespace-name-taken]
+      x-problems: [not-found, external-id-taken, insufficient-role]
       responses:
         201: !json Namespace
 
@@ -34,7 +47,7 @@ paths:
         Lists the members of a namespace. The actor must be a member of
         the namespace.
       parameters: !path
-      x-problems: [insufficient-role]
+      x-problems: [insufficient-role, not-found]
       responses:
         200: !list NamespaceMember
     post:
@@ -65,20 +78,34 @@ paths:
       responses:
         204: !empty
 
+  /namespaces/{namespace_id}:
+    get:
+      tags: [namespaces]
+      operationId: getNamespace
+      summary: Get a namespace
+      description: |
+        For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Namespace
+    patch:
+      tags: [namespaces]
+      operationId: updateNamespace
+      summary: Change a namespace
+      description: |
+        Its name, or your app's own ID for it. For its admins.
+      parameters: !path
+      requestBody: !body UpdateNamespaceRequest
+      x-problems: [external-id-taken, insufficient-role, not-found]
+      responses:
+        200: !json Namespace
+
 components:
   schemas:
     Namespace: { x-go-type: models.Namespace }
 
-    CreateNamespaceRequest:
-      type: object
-      description: Request body for namespace creation.
-      required: [name]
-      properties:
-        name:
-          example: "My Workspace"
-          x-oapi-codegen-extra-tags:
-            validate: "required,max=255"
-          type: string
+    CreateNamespaceRequest: { x-go-type: models.CreateNamespaceInput }
 
     NamespaceMemberRole: { x-go-type: models.NamespaceMemberRole }
     NamespaceMember: { x-go-type: models.NamespaceMember }
@@ -114,3 +141,4 @@ components:
         status: 400
         description: "Cannot remove owner of the namespace."
         detail: "the namespace's owner can't be removed from it"
+    UpdateNamespaceRequest: { x-go-type: models.UpdateNamespaceInput }

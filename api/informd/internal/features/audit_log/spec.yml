@@ -24,6 +24,26 @@ paths:
       responses:
         200: !json AuditEntryList
 
+  /groups/{group_id}/audit-log:
+    get:
+      tags: [audit]
+      operationId: listGroupAuditLog
+      summary: See what happened in a group
+      description: |
+        The same as a form's, for the group and all its forms.
+        For the owner and admins.
+      parameters:
+        - !path
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json AuditEntryList
+
   /namespaces/{namespace_id}/audit-log:
     get:
       tags: [audit]
@@ -40,7 +60,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role]
+      x-problems: [insufficient-role, not-found]
       responses:
         200: !json AuditEntryList
 
@@ -50,7 +70,7 @@ paths:
       operationId: listOrganizationAuditLog
       summary: See what happened in an organization
       description: |
-        The same as a form's, for the organization and its people.
+        The same as a form's, for the organization, its people and all its namespaces.
         For the owner and admins.
       parameters:
         - !path

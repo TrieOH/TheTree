@@ -24,7 +24,7 @@ func TestSelectNeedsItsOptions(t *testing.T) {
 	formOps := forms.New(forms.Deps{DB: w.DB, Authz: w.Authz})
 	fieldOps := fields.New(fields.Deps{DB: w.DB, Authz: w.Authz})
 
-	form, err := formOps.CreateForm(owner, testsetup.Caller(owner), "Feedback", nil)
+	form, err := formOps.CreateForm(owner, testsetup.Caller(owner), models.CreateFormInput{Title: "Feedback"})
 	require.NoError(t, err)
 	step, err := steps.New(steps.Deps{DB: w.DB, Authz: w.Authz}).CreateStep(owner, models.CreateFormStepInput{FormID: form.ID, Title: "One", PositionHint: 1})
 	require.NoError(t, err)
@@ -53,7 +53,7 @@ func TestStrangersDontLearnTheStatus(t *testing.T) {
 	w := testsetup.New(t)
 	owner, stranger := testsetup.As(uuid.New()), testsetup.As(uuid.New())
 	ops := forms.New(forms.Deps{DB: w.DB, Authz: w.Authz})
-	form, err := ops.CreateForm(owner, testsetup.Caller(owner), "Feedback", nil)
+	form, err := ops.CreateForm(owner, testsetup.Caller(owner), models.CreateFormInput{Title: "Feedback"})
 	require.NoError(t, err)
 
 	_, err = ops.CloseForm(stranger, form.ID)
@@ -66,7 +66,7 @@ func TestSameNewEmailAtOnce(t *testing.T) {
 	w := testsetup.New(t)
 	owner := testsetup.As(uuid.New())
 	formOps := forms.New(forms.Deps{DB: w.DB, Authz: w.Authz})
-	form, err := formOps.CreateForm(owner, testsetup.Caller(owner), "Feedback", nil)
+	form, err := formOps.CreateForm(owner, testsetup.Caller(owner), models.CreateFormInput{Title: "Feedback"})
 	require.NoError(t, err)
 	_, err = formOps.OpenForm(owner, form.ID)
 	require.NoError(t, err)

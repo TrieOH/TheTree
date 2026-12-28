@@ -1,9 +1,9 @@
 -- @not_found ErrNamespaceNotFound
 
 -- name: CreateNamespace :one
-INSERT INTO namespaces (owner_id, name)
-VALUES ($1, $2)
-    RETURNING *;
+INSERT INTO namespaces (owner_id, organization_id, external_id, name)
+VALUES (@owner_id, @organization_id, @external_id, @name)
+RETURNING *;
 
 -- name: GetNamespaceByID :one
 SELECT *
@@ -30,17 +30,20 @@ FROM namespace_members
 WHERE namespace_id = $1
 ORDER BY added_at, user_id;
 
--- name: ListOwnedNamespaces :many
-SELECT *
-FROM namespaces
-WHERE owner_id = $1
-ORDER BY name;
+-- name: ListNamespacesOf :many
+-- The ones a person is in, and those of the organizations they manage.
+SELECT n.* FROM namespaces n
+WHERE (EXISTS (SELECT 1 FROM namespace_members m WHERE m.namespace_id = n.id AND m.user_id = @user_id)
+    OR EXISTS (SELECT 1 FROM organization_members o WHERE o.organization_id = n.organization_id AND o.user_id = @user_id AND o.role IN ('admin', 'owner')))
+  AND (sqlc.narg(organization_id)::uuid IS NULL OR n.organization_id = sqlc.narg(organization_id)::uuid)
+  AND (sqlc.narg(external_id)::text IS NULL OR n.external_id = sqlc.narg(external_id)::text)
+ORDER BY n.name, n.id;
 
--- name: ListJoinedNamespaces :many
-SELECT ns.*
-FROM namespace_members nm
-INNER JOIN namespaces ns
-ON nm.namespace_id = ns.id
-WHERE nm.user_id = $1
-  AND ns.owner_id != $1
-ORDER BY ns.name, ns.id;
+-- name: PatchNamespace :one
+UPDATE namespaces
+SET name        = COALESCE(sqlc.narg(name), name),
+    external_id = CASE WHEN @set_external_id::bool THEN sqlc.narg(external_id)::text ELSE external_id END,
+    updated_at  = now()
+WHERE id = @id
+RETURNING *;
+

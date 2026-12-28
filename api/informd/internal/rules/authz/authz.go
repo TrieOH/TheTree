@@ -6,6 +6,7 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -73,7 +74,22 @@ func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minR
 	return s.checkNamespace(ctx, actorID, *form.NamespaceID, minRole)
 }
 
+// checkNamespace also lets the organization's admins and owner in, with the
+// same role.
 func (s *Service) checkNamespace(ctx context.Context, actorID, namespaceID uuid.UUID, minRole libauthz.Role) error {
+	namespace, err := s.db.GetNamespaceByID(ctx, namespaceID)
+	if err != nil {
+		return err
+	}
+	if namespace.OrganizationID != nil {
+		member, err := s.db.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{OrganizationID: *namespace.OrganizationID, UserID: actorID})
+		if err != nil {
+			return err
+		}
+		if member != nil && member.Role != models.OrganizationRoleMember && libauthz.AtLeast(member.Role, minRole) == nil {
+			return nil
+		}
+	}
 	member, err := s.db.GetNamespaceMember(ctx, db.GetNamespaceMemberParams{UserID: actorID, NamespaceID: namespaceID})
 	if err != nil {
 		return err

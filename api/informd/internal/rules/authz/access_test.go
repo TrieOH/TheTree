@@ -42,7 +42,7 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	e := newAccessEnv(t)
 	victim, attacker := testsetup.As(uuid.New()), testsetup.As(uuid.New())
 
-	vf, err := e.forms.CreateForm(victim, testsetup.Caller(victim), "victim", nil)
+	vf, err := e.forms.CreateForm(victim, testsetup.Caller(victim), models.CreateFormInput{Title: "victim"})
 	require.NoError(t, err)
 	vs, err := e.steps.CreateStep(victim, models.CreateFormStepInput{FormID: vf.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
@@ -55,7 +55,7 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	vfield, err := e.fields.CreateField(victim, input)
 	require.NoError(t, err)
 
-	af, err := e.forms.CreateForm(attacker, testsetup.Caller(attacker), "attacker", nil)
+	af, err := e.forms.CreateForm(attacker, testsetup.Caller(attacker), models.CreateFormInput{Title: "attacker"})
 	require.NoError(t, err)
 	as1, err := e.steps.CreateStep(attacker, models.CreateFormStepInput{FormID: af.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
@@ -104,7 +104,7 @@ func TestFormMembers(t *testing.T) {
 	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	owner, admin := testsetup.As(ownerID), testsetup.As(adminID)
 
-	f, err := e.forms.CreateForm(owner, testsetup.Caller(owner), "form", nil)
+	f, err := e.forms.CreateForm(owner, testsetup.Caller(owner), models.CreateFormInput{Title: "form"})
 	require.NoError(t, err)
 	add := func(ctx context.Context, userID uuid.UUID, role models.FormMemberRole) error {
 		return e.forms.AddFormMember(ctx, testsetup.Caller(ctx), models.AddFormMemberInput{FormID: f.ID, UserID: userID, Role: role})
@@ -135,7 +135,7 @@ func TestNamespaceMembers(t *testing.T) {
 	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	owner, admin := testsetup.As(ownerID), testsetup.As(adminID)
 
-	ns, err := e.ns.CreateNamespace(owner, testsetup.Caller(owner), "access-"+uuid.New().String())
+	ns, err := e.ns.CreateNamespace(owner, testsetup.Caller(owner), models.CreateNamespaceInput{Name: "access-" + uuid.New().String()})
 	require.NoError(t, err)
 	add := func(ctx context.Context, userID uuid.UUID, role models.NamespaceMemberRole) error {
 		return e.ns.AddNamespaceMember(ctx, testsetup.Caller(ctx), models.AddNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID, Role: role})

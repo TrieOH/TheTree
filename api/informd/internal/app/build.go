@@ -10,6 +10,7 @@ import (
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
+	"Informd/internal/features/groups"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/organizations"
 	"Informd/internal/features/responses"
@@ -31,6 +32,7 @@ func Build(cfg Config) backend.BuildFunc {
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
 			fields.New(fields.Deps{DB: queries, Authz: az, Audit: audit}),
 			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit}),
+			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
 			responses.New(responses.Deps{DB: queries}),

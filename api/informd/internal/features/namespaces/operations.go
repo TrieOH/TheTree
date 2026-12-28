@@ -33,18 +33,8 @@ func (o *Operations) ListNamespaceMembers(ctx context.Context, namespaceID uuid.
 	return o.DB.ListNamespaceMembers(ctx, namespaceID)
 }
 
-func (o *Operations) ListNamespaces(ctx context.Context, caller *idx.Identity) ([]models.Namespace, error) {
-	ownNamespaces, err := o.DB.ListOwnedNamespaces(ctx, caller.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	joinedNamespaces, err := o.DB.ListJoinedNamespaces(ctx, caller.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	return append(ownNamespaces, joinedNamespaces...), nil
+func (o *Operations) ListNamespaces(ctx context.Context, caller *idx.Identity, organizationID *uuid.UUID, externalID *string) ([]models.Namespace, error) {
+	return o.DB.ListNamespacesOf(ctx, db.ListNamespacesOfParams{UserID: caller.Sub.ID, OrganizationID: organizationID, ExternalID: externalID})
 }
 
 func (o *Operations) AddNamespaceMember(ctx context.Context, caller *idx.Identity, payload models.AddNamespaceMemberInput) error {
@@ -57,7 +47,7 @@ func (o *Operations) AddNamespaceMember(ctx context.Context, caller *idx.Identit
 		return err
 	}
 
-	if payload.UserID == namespace.OwnerID {
+	if namespace.OwnerID != nil && payload.UserID == *namespace.OwnerID {
 		return errs.ErrAddOwnerToNamespace
 	}
 
@@ -90,15 +80,27 @@ func (o *Operations) AddNamespaceMember(ctx context.Context, caller *idx.Identit
 	})
 }
 
-func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, name string) (*models.Namespace, error) {
-	event := audit_log.Event{Action: models.AuditNamespaceCreated, After: audit_log.Fields{"name": name}}
+func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, body models.CreateNamespaceInput) (*models.Namespace, error) {
+	namespace := db.CreateNamespaceParams{OrganizationID: body.OrganizationID, ExternalID: body.ExternalID, Name: body.Name}
+	if body.OrganizationID == nil {
+		namespace.OwnerID = &caller.Sub.ID
+	} else {
+		_, err := o.Authz.Organization(ctx, *body.OrganizationID, models.OrganizationRoleAdmin)
+		if err != nil {
+			return nil, err
+		}
+	}
+	event := audit_log.Event{Action: models.AuditNamespaceCreated, OrganizationID: body.OrganizationID, After: audit_log.Fields{"name": body.Name}}
 	var created *models.Namespace
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
-		created, err = o.DB.CreateNamespace(ctx, db.CreateNamespaceParams{OwnerID: caller.Sub.ID, Name: name})
+		created, err = o.DB.CreateNamespace(ctx, namespace)
 		if err != nil {
 			return err
 		}
 		event.NamespaceID, event.Target = &created.ID, &created.ID
+		if body.OrganizationID != nil {
+			return nil // its admins reach it through the organization
+		}
 		return o.DB.AddNamespaceMember(ctx, db.AddNamespaceMemberParams{
 			UserID:      caller.Sub.ID,
 			NamespaceID: created.ID,
@@ -108,6 +110,37 @@ func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, 
 		})
 	})
 	return created, err
+}
+
+func (o *Operations) GetNamespace(ctx context.Context, namespaceID uuid.UUID) (*models.Namespace, error) {
+	namespace, err := o.DB.GetNamespaceByID(ctx, namespaceID)
+	if err != nil {
+		return nil, err
+	}
+	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
+	return namespace, err
+}
+
+func (o *Operations) UpdateNamespace(ctx context.Context, namespaceID uuid.UUID, body models.UpdateNamespaceInput) (*models.Namespace, error) {
+	before, err := o.GetNamespace(ctx, namespaceID)
+	if err != nil {
+		return nil, err
+	}
+	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	event := audit_log.Event{Action: models.AuditNamespaceChanged, NamespaceID: &namespaceID, Target: &namespaceID, Before: audit_log.Fields{"name": before.Name, "external_id": before.ExternalID}}
+	var after *models.Namespace
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
+		after, err = o.DB.PatchNamespace(ctx, db.PatchNamespaceParams{ID: namespaceID, Name: body.Name, SetExternalID: body.ExternalID.Set, ExternalID: body.ExternalID.Value})
+		if err != nil {
+			return err
+		}
+		event.After = audit_log.Fields{"name": after.Name, "external_id": after.ExternalID}
+		return nil
+	})
+	return after, err
 }
 
 func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.RemoveNamespaceMemberInput) error {
@@ -121,7 +154,7 @@ func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.R
 		return err
 	}
 
-	if payload.UserID == namespace.OwnerID {
+	if namespace.OwnerID != nil && payload.UserID == *namespace.OwnerID {
 		return errs.ErrRemoveNamespaceOwner
 	}
 

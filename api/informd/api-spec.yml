@@ -82,8 +82,14 @@ tags:
   - name: system
     description: Reserved for system level operations such as /health
 
+  - name: organizations
+    description: Who owns namespaces together
+
   - name: namespaces
-    description: Tenant grouping for forms and membership
+    description: Where forms live, with their own people
+
+  - name: groups
+    description: Parts of a namespace, with their own forms
 
   - name: forms
     description: Form lifecycle, members, and public views
@@ -194,19 +200,7 @@ components:
     FormStatus: { x-go-type: models.FormStatus }
     Form: { x-go-type: models.Form }
 
-    CreateFormRequest:
-      type: object
-      description: Request body for form creation.
-      required: [title]
-      properties:
-        title:
-          example: "Registration Form"
-          x-oapi-codegen-extra-tags:
-            validate: "required,max=255"
-          type: string
-        namespace_id:
-          $ref: '#/components/schemas/NullableUUID'
-          description: Namespace to create the form in. Omit for a form of your own.
+    CreateFormRequest: { x-go-type: models.CreateFormInput }
 
     Step: { x-go-type: models.Step }
     FieldType: { x-go-type: models.FieldType }

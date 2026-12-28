@@ -29,6 +29,7 @@ type Event struct {
 	Action         models.AuditAction
 	Target         *uuid.UUID
 	FormID         *uuid.UUID
+	GroupID        *uuid.UUID
 	NamespaceID    *uuid.UUID
 	OrganizationID *uuid.UUID
 	// Before and After are the two sides of a change. With both, only what
@@ -44,7 +45,7 @@ func NewLog(queries *db.DB, jobs libjobs.Enqueuer) *Log {
 		return queries.AppendAuditEntry(ctx, db.AppendAuditEntryParams{
 			ID: e.ID, OccurredAt: e.OccurredAt, Action: e.Action, Important: e.Important, Failed: e.Failed,
 			ActorKind: e.ActorKind, ActorID: e.ActorID, Ip: e.IP, TargetID: e.TargetID,
-			FormID: e.FormID, NamespaceID: e.NamespaceID, OrganizationID: e.OrganizationID, Before: e.Before, After: e.After,
+			FormID: e.FormID, GroupID: e.GroupID, NamespaceID: e.NamespaceID, OrganizationID: e.OrganizationID, Before: e.Before, After: e.After,
 		})
 	}}
 }
@@ -55,7 +56,7 @@ var routine = []models.AuditAction{models.AuditFormEdited}
 
 // allowed are the only fields whose values are saved. Never list an answer, a
 // secret, an email or a CPF.
-var allowed = []string{"name", "role"}
+var allowed = []string{"external_id", "name", "role"}
 
 func entryOf(ctx context.Context, event Event, failed bool) (models.AuditEntry, error) {
 	before, after, err := kitaudit.Stored(event.Before, event.After, allowed)
@@ -64,7 +65,7 @@ func entryOf(ctx context.Context, event Event, failed bool) (models.AuditEntry, 
 	}
 	entry := models.AuditEntry{
 		ID: uuid.NewV7(), OccurredAt: time.Now(), Action: event.Action, Important: !slices.Contains(routine, event.Action), Failed: failed,
-		ActorKind: models.AuditActorInformd, TargetID: event.Target, FormID: event.FormID, NamespaceID: event.NamespaceID, OrganizationID: event.OrganizationID,
+		ActorKind: models.AuditActorInformd, TargetID: event.Target, FormID: event.FormID, GroupID: event.GroupID, NamespaceID: event.NamespaceID, OrganizationID: event.OrganizationID,
 		Before: before, After: after,
 	}
 	ident, err := idx.RequireIdentity(ctx)

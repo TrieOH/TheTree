@@ -31,7 +31,7 @@ func (o *Operations) ForgetOld(ctx context.Context) error { return o.DB.DeleteEx
 func (o *Operations) list(ctx context.Context, scope models.AuditScope, f models.AuditFilter) (*models.AuditEntryList, error) {
 	return models.NewPage(f.Limit, func(e *models.AuditEntry) uuid.UUID { return e.ID }, func(limit int) ([]models.AuditEntry, error) {
 		return o.DB.ListAuditEntries(ctx, db.ListAuditEntriesParams{
-			FormID: scope.FormID, NamespaceID: scope.NamespaceID, OrganizationID: scope.OrganizationID, ActorID: scope.ActorID,
+			FormID: scope.FormID, GroupID: scope.GroupID, NamespaceID: scope.NamespaceID, OrganizationID: scope.OrganizationID, ActorID: scope.ActorID,
 			Action: f.Action, TargetID: f.TargetID, Since: f.Since, Until: f.Until, Cursor: f.Cursor, MaxRows: limit,
 		})
 	})
@@ -66,4 +66,16 @@ func (o *Operations) ListOrganizationAuditLog(ctx context.Context, organizationI
 		return nil, err
 	}
 	return o.list(ctx, models.AuditScope{OrganizationID: &organizationID}, f)
+}
+
+func (o *Operations) ListGroupAuditLog(ctx context.Context, groupID uuid.UUID, f models.AuditFilter) (*models.AuditEntryList, error) {
+	group, err := o.DB.GetGroupByID(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	_, err = o.Authz.Namespace(ctx, group.NamespaceID, models.NamespaceMemberRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	return o.list(ctx, models.AuditScope{GroupID: &groupID}, f)
 }

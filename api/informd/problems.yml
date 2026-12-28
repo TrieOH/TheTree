@@ -45,24 +45,12 @@ components:
         detail: "a select field needs a select_config with at least one option"
 
     # constraints
-    FormNameTaken:
-      x-problem:
-        status: 409
-        description: "A form with this name already exists in this namespace."
-        constraints: [uniq_form_name_per_namespace]
-        detail: "this namespace already has a form with this name; choose a different name"
     FieldKeyTaken:
       x-problem:
         status: 409
         description: "A field with this key already exists in this step."
         constraints: [uniq_key_per_step]
         detail: "this step already has a field with this key, and keys are unique within a step; choose a different key"
-    NamespaceNameTaken:
-      x-problem:
-        status: 409
-        description: "A namespace with this name already exists."
-        constraints: [uniq_namespace_name_per_user]
-        detail: "a namespace with this name already exists; choose a different name"
     FieldAlreadyAnswered:
       x-problem:
         status: 409
@@ -77,6 +65,13 @@ components:
         constraints: [uniq_responder_email_on_system]
         detail: "someone with this email answered at the same moment; send the answers again"
 
+    ExternalIdTaken:
+      x-problem:
+        status: 409
+        description: "External id taken."
+        constraints: [uniq_namespaces_external_id_per_person, uniq_namespaces_external_id_per_organization, uniq_groups_external_id_per_namespace, uniq_groups_namespace]
+        detail: "something else here already has this external_id"
+
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into
 # gen/errs/errs.gen.go, and Mapper answers them.
@@ -90,7 +85,11 @@ x-shared-errors:
     ErrResponseNotFound: "response not found"
     ErrResponderNotFound: "responder not found"
     ErrOrganizationNotFound: "organization not found"
+    ErrGroupNotFound: "group not found"
   validation:
+    ErrOneOwner:
+      detail: "it belongs to a person or to what it's in, and never to both"
+      constraints: [chk_namespaces_one_owner, chk_forms_one_owner]
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
       constraints: [chk_forms_valid_status]

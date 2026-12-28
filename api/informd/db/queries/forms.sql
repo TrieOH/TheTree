@@ -1,8 +1,8 @@
 -- @not_found ErrFormNotFound
 
 -- name: CreateForm :one
-INSERT INTO forms (namespace_id, created_by, owner_id, name, status)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO forms (namespace_id, group_id, created_by, owner_id, name, status)
+VALUES (@namespace_id, @group_id, @created_by, @owner_id, @name, @status)
 RETURNING *;
 
 -- name: GetFormByID :one
@@ -29,32 +29,13 @@ FROM form_members
 WHERE form_id = $1
 ORDER BY added_at, user_id;
 
--- name: ListMyForms :many
-SELECT *
-FROM forms
-WHERE owner_id = $1
-  AND status != 'archived'
-ORDER BY created_at DESC, id DESC;
-
--- name: ListMyArchivedForms :many
-SELECT *
-FROM forms
-WHERE owner_id = $1
-  AND status = 'archived'
-ORDER BY created_at DESC, id DESC;
-
--- name: ListNamespaceForms :many
-SELECT *
-FROM forms
-WHERE namespace_id = $1
-  AND status != 'archived'
-ORDER BY created_at DESC, id DESC;
-
--- name: ListNamespaceArchivedForms :many
-SELECT *
-FROM forms
-WHERE namespace_id = $1
-  AND status = 'archived'
+-- name: ListForms :many
+-- Those of a group, of a namespace, or of a person: only one of them is set.
+SELECT * FROM forms
+WHERE (group_id = sqlc.narg(group_id)::uuid
+    OR namespace_id = sqlc.narg(namespace_id)::uuid
+    OR owner_id = sqlc.narg(owner_id)::uuid)
+  AND (status = 'archived') = @archived::bool
 ORDER BY created_at DESC, id DESC;
 
 -- name: CountFormResponses :one

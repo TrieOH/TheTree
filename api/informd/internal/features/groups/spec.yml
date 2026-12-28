@@ -1,0 +1,61 @@
+# The groups feature's operations, and the components and problems only
+# they use. ts gen bundles them into gen/api-spec.yml; ts add route adds an
+# operation.
+paths:
+  /namespaces/{namespace_id}/groups:
+    post:
+      tags: [groups]
+      operationId: createGroup
+      summary: Create a group
+      description: |
+        For the namespace's admins. Names can repeat.
+      parameters: !path
+      requestBody: !body CreateGroupRequest
+      x-problems: [external-id-taken, insufficient-role, not-found]
+      responses:
+        201: !json Group
+    get:
+      tags: [groups]
+      operationId: listGroups
+      summary: List a namespace's groups
+      description: |
+        By name. An app finds one by its own ID with `external_id`.
+      parameters:
+        - !path
+        - name: external_id
+          in: query
+          required: false
+          schema:
+            type: string
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !list Group
+
+  /groups/{group_id}:
+    get:
+      tags: [groups]
+      operationId: getGroup
+      summary: Get a group
+      description: |
+        For the namespace's members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Group
+    patch:
+      tags: [groups]
+      operationId: updateGroup
+      summary: Change a group
+      description: |
+        Its name, or your app's own ID for it. For the namespace's admins.
+      parameters: !path
+      requestBody: !body UpdateGroupRequest
+      x-problems: [external-id-taken, insufficient-role, not-found]
+      responses:
+        200: !json Group
+
+components:
+  schemas:
+    Group: { x-go-type: models.Group }
+    CreateGroupRequest: { x-go-type: models.CreateGroupInput }
+    UpdateGroupRequest: { x-go-type: models.UpdateGroupInput }

@@ -280,7 +280,10 @@ Who owns namespaces together. Its members are a member, an admin or an owner, an
 A survey made of steps, each with fields.
 
 **Namespace**:
-A group of forms with its own members.
+Where forms live, with their own members. It belongs to a person or an organization.
+
+**Group**:
+A part of a namespace with its own forms, like one event of a university.
 
 **Response**:
 One person's answers to a form.

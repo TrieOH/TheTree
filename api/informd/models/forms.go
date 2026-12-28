@@ -16,17 +16,37 @@ const (
 
 // @ A form.
 type Form struct {
-	ID          uuid.UUID  `json:"id"`
+	ID uuid.UUID `json:"id"`
+	// @ The namespace it's in. Null when it belongs to a person.
 	NamespaceID *uuid.UUID `json:"namespace_id"`
-	OwnerID     uuid.UUID  `json:"owner_id"     validate:"required"`
-	CreatedBy   uuid.UUID  `json:"created_by"   validate:"required"`
-	Title       string     `db:"name"           json:"title"        validate:"required,max=255"`
-	Status      FormStatus `json:"status"`
-	OpenedAt    *time.Time `json:"opened_at"`
-	ClosedAt    *time.Time `json:"closed_at"`
-	ArchivedAt  *time.Time `json:"archived_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	// @ The group it's in, one of the namespace's.
+	GroupID *uuid.UUID `json:"group_id"`
+	// @ The person it belongs to. Null when it's in a namespace.
+	OwnerID    *uuid.UUID `json:"owner_id"`
+	CreatedBy  uuid.UUID  `json:"created_by"`
+	Title      string     `db:"name"          json:"title" validate:"required,max=255"`
+	Status     FormStatus `json:"status"`
+	OpenedAt   *time.Time `json:"opened_at"`
+	ClosedAt   *time.Time `json:"closed_at"`
+	ArchivedAt *time.Time `json:"archived_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+// @ The body of createForm.
+type CreateFormInput struct {
+	Title string `json:"title" validate:"required,max=255" example:"Registration form"`
+	// @ The namespace to create it in. Left out, the form is yours.
+	NamespaceID *uuid.UUID `json:"namespace_id"`
+	// @ The group to create it in. Its namespace can be left out.
+	GroupID *uuid.UUID `json:"group_id"`
+}
+
+// FormFilter says whose forms to list: a group's, a namespace's, or, with
+// neither, the caller's own.
+type FormFilter struct {
+	NamespaceID *uuid.UUID
+	GroupID     *uuid.UUID
 }
 
 type FormMemberRole string

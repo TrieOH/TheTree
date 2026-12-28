@@ -20,6 +20,9 @@ const (
 	AuditFormMemberAdded           AuditAction = "form_member.added"
 	AuditFormMemberRemoved         AuditAction = "form_member.removed"
 	AuditNamespaceCreated          AuditAction = "namespace.created"
+	AuditNamespaceChanged          AuditAction = "namespace.changed"
+	AuditGroupCreated              AuditAction = "group.created"
+	AuditGroupChanged              AuditAction = "group.changed"
 	AuditNamespaceMemberAdded      AuditAction = "namespace_member.added"
 	AuditNamespaceMemberRemoved    AuditAction = "namespace_member.removed"
 	AuditOrganizationCreated       AuditAction = "organization.created"
@@ -51,6 +54,7 @@ type AuditEntry struct {
 	// @ What it was done to. The action says what kind of thing it is.
 	TargetID       *uuid.UUID `json:"target_id"`
 	FormID         *uuid.UUID `json:"form_id"`
+	GroupID        *uuid.UUID `json:"group_id"`
 	NamespaceID    *uuid.UUID `json:"namespace_id"`
 	OrganizationID *uuid.UUID `json:"organization_id"`
 	// @ What changed, as it was.
@@ -75,7 +79,7 @@ type AuditFilter struct {
 
 // AuditScope is whose entries to list: only one of them is set.
 type AuditScope struct {
-	FormID, NamespaceID, OrganizationID, ActorID *uuid.UUID
+	FormID, GroupID, NamespaceID, OrganizationID, ActorID *uuid.UUID
 }
 
 type AuditEntryList = Page[AuditEntry]

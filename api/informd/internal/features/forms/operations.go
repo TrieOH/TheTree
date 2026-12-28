@@ -41,7 +41,7 @@ func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, pa
 	if caller.Sub.ID == payload.UserID {
 		return errs.ErrAddSelfToForm
 	}
-	if payload.UserID == form.OwnerID {
+	if form.OwnerID != nil && payload.UserID == *form.OwnerID {
 		return errs.ErrFormOwnerAlreadyMember
 	}
 
@@ -111,21 +111,28 @@ func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.F
 	return o.changeStatus(ctx, formID, models.AuditFormClosed, o.DB.CloseForm)
 }
 
-func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title string, namespaceID *uuid.UUID) (*models.Form, error) {
-	form := db.CreateFormParams{OwnerID: caller.Sub.ID, CreatedBy: caller.Sub.ID, NamespaceID: namespaceID, Name: title, Status: models.FormStatusDraft}
-	if namespaceID != nil {
-		namespace, err := o.DB.GetNamespaceByID(ctx, *namespaceID)
+func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, body models.CreateFormInput) (*models.Form, error) {
+	form := db.CreateFormParams{CreatedBy: caller.Sub.ID, NamespaceID: body.NamespaceID, GroupID: body.GroupID, Name: body.Title, Status: models.FormStatusDraft}
+	if body.GroupID != nil {
+		group, err := o.DB.GetGroupByID(ctx, *body.GroupID)
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.Authz.Namespace(ctx, namespace.ID, models.NamespaceMemberRoleAdmin)
+		if body.NamespaceID != nil && *body.NamespaceID != group.NamespaceID {
+			return nil, errs.ErrGroupOfAnotherNamespace
+		}
+		form.NamespaceID = &group.NamespaceID
+	}
+	if form.NamespaceID == nil {
+		form.OwnerID = &caller.Sub.ID
+	} else {
+		_, err := o.Authz.Namespace(ctx, *form.NamespaceID, models.NamespaceMemberRoleAdmin)
 		if err != nil {
 			return nil, err
 		}
-		form.OwnerID = namespace.OwnerID
 	}
 
-	event := audit_log.Event{Action: models.AuditFormCreated, NamespaceID: namespaceID, After: audit_log.Fields{"name": title}}
+	event := audit_log.Event{Action: models.AuditFormCreated, NamespaceID: form.NamespaceID, GroupID: form.GroupID, After: audit_log.Fields{"name": body.Title}}
 	var created *models.Form
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateForm(ctx, form)
@@ -133,7 +140,7 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 			return err
 		}
 		event.FormID, event.Target = &created.ID, &created.ID
-		if namespaceID != nil {
+		if form.NamespaceID != nil {
 			return nil // its members reach the form through their namespace role
 		}
 		return o.DB.AddFormMember(ctx, db.AddFormMemberParams{
@@ -310,28 +317,37 @@ func (o *Operations) ListFormMembers(ctx context.Context, formID uuid.UUID) ([]m
 	return o.DB.ListDirectFormMembers(ctx, form.ID)
 }
 
-func (o *Operations) ListMyForms(ctx context.Context, caller *idx.Identity, namespaceID *uuid.UUID) ([]models.Form, error) {
-	if namespaceID != nil {
-		_, err := o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
-		if err != nil {
-			return nil, err
-		}
-		return o.DB.ListNamespaceForms(ctx, namespaceID)
-	}
-
-	return o.DB.ListMyForms(ctx, caller.Sub.ID)
+func (o *Operations) ListMyForms(ctx context.Context, caller *idx.Identity, f models.FormFilter) ([]models.Form, error) {
+	return o.list(ctx, caller, f, false)
 }
 
-func (o *Operations) ListMyArchivedForms(ctx context.Context, caller *idx.Identity, namespaceID *uuid.UUID) ([]models.Form, error) {
-	if namespaceID != nil {
-		_, err := o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
+func (o *Operations) ListMyArchivedForms(ctx context.Context, caller *idx.Identity, f models.FormFilter) ([]models.Form, error) {
+	return o.list(ctx, caller, f, true)
+}
+
+func (o *Operations) list(ctx context.Context, caller *idx.Identity, f models.FormFilter, archived bool) ([]models.Form, error) {
+	forms := db.ListFormsParams{Archived: archived}
+	switch {
+	case f.GroupID != nil:
+		group, err := o.DB.GetGroupByID(ctx, *f.GroupID)
 		if err != nil {
 			return nil, err
 		}
-		return o.DB.ListNamespaceArchivedForms(ctx, namespaceID)
+		_, err = o.Authz.Namespace(ctx, group.NamespaceID, models.NamespaceMemberRoleMember)
+		if err != nil {
+			return nil, err
+		}
+		forms.GroupID = f.GroupID
+	case f.NamespaceID != nil:
+		_, err := o.Authz.Namespace(ctx, *f.NamespaceID, models.NamespaceMemberRoleMember)
+		if err != nil {
+			return nil, err
+		}
+		forms.NamespaceID = f.NamespaceID
+	default:
+		forms.OwnerID = &caller.Sub.ID
 	}
-
-	return o.DB.ListMyArchivedForms(ctx, caller.Sub.ID)
+	return o.DB.ListForms(ctx, forms)
 }
 
 func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
@@ -391,7 +407,7 @@ func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity,
 	if caller.Sub.ID == payload.UserID {
 		return errs.ErrRemoveSelfFromForm
 	}
-	if payload.UserID == form.OwnerID {
+	if form.OwnerID != nil && payload.UserID == *form.OwnerID {
 		return errs.ErrRemoveFormOwner
 	}
 
