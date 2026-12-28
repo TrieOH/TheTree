@@ -8,35 +8,35 @@ import (
 
 	"univents/gen/errs"
 	events "univents/internal/features/events"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
-func newOps(w *testseed.World) *events.Operations {
+func newOps(w *testsetup.World) *events.Operations {
 	return events.New(events.Deps{DB: w.DB, Accounts: w.Accounts, Badges: w.Badges, Authz: w.Authz})
 }
 
 // member is a new member of event, signed in; an owner here is a co-owner.
-func member(w *testseed.World, event *models.Event, role models.EventMemberRole) (context.Context, uuid.UUID) {
+func member(w *testsetup.World, event *models.Event, role models.EventMemberRole) (context.Context, uuid.UUID) {
 	id := uuid.New()
 	w.Member(event, id, role)
-	return testseed.As(id), id
+	return testsetup.As(id), id
 }
 
 // roleOf is a user's role in event, "" when they aren't a member.
-func roleOf(w *testseed.World, event *models.Event, userID uuid.UUID) string {
-	return testseed.Read[string](w, "SELECT coalesce((SELECT role FROM event_members WHERE event_id = $1 AND user_id = $2 AND deleted_at IS NULL), '')", event.ID, userID)
+func roleOf(w *testsetup.World, event *models.Event, userID uuid.UUID) string {
+	return testsetup.Read[string](w, "SELECT coalesce((SELECT role FROM event_members WHERE event_id = $1 AND user_id = $2 AND deleted_at IS NULL), '')", event.ID, userID)
 }
 
 // ── Events ───────────────────────────────────────────────────────────────
 
 func TestCreateEvent(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ownerID := uuid.New()
 
-	event, err := newOps(w).CreateEvent(context.Background(), testseed.Person(ownerID), models.CreateEventInput{FullName: "Test Event", Slug: "test-event"})
+	event, err := newOps(w).CreateEvent(context.Background(), testsetup.Person(ownerID), models.CreateEventInput{FullName: "Test Event", Slug: "test-event"})
 	if err != nil {
 		t.Fatalf("CreateEvent: %v", err)
 	}
@@ -51,20 +51,20 @@ func TestCreateEvent(t *testing.T) {
 // TestCreateEvent_AllOrNothing pins the transaction: an event whose owner
 // can't be added as a member isn't created.
 func TestCreateEvent_AllOrNothing(t *testing.T) {
-	first := testseed.New(t)
+	first := testsetup.New(t)
 	boom := errors.New("connection lost")
 	w := first.Hook(func(sql string) error {
-		if testseed.IsQuery(sql, "AddEventMember") {
+		if testsetup.IsQuery(sql, "AddEventMember") {
 			return boom
 		}
 		return nil
 	})
 
-	_, err := newOps(w).CreateEvent(context.Background(), testseed.Person(uuid.New()), models.CreateEventInput{FullName: "Test Event", Slug: "test-event"})
+	_, err := newOps(w).CreateEvent(context.Background(), testsetup.Person(uuid.New()), models.CreateEventInput{FullName: "Test Event", Slug: "test-event"})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want %v", err, boom)
 	}
-	if n := testseed.Read[int64](first, "SELECT count(*) FROM events"); n != 0 {
+	if n := testsetup.Read[int64](first, "SELECT count(*) FROM events"); n != 0 {
 		t.Fatalf("events = %d, want 0", n)
 	}
 }
@@ -84,7 +84,7 @@ func TestAddEventMember(t *testing.T) {
 		"owner grants owner": {models.EventMemberRoleOwner, models.EventMemberRoleOwner, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := testseed.New(t)
+			w := testsetup.New(t)
 			event := w.Event()
 			edition := w.Edition(event)
 			ctx, _ := member(w, event, tc.caller)
@@ -102,7 +102,7 @@ func TestAddEventMember(t *testing.T) {
 			if got := roleOf(w, event, targetID); got != wantRole {
 				t.Errorf("role = %q, want %q", got, wantRole)
 			}
-			badges := testseed.Read[int64](w, "SELECT count(*) FROM badge_emissions WHERE user_id = $1 AND edition_id = $2 AND origin = 'staff'", targetID, edition.ID)
+			badges := testsetup.Read[int64](w, "SELECT count(*) FROM badge_emissions WHERE user_id = $1 AND edition_id = $2 AND origin = 'staff'", targetID, edition.ID)
 			if badges != wantBadges {
 				t.Errorf("staff badges = %d, want %d", badges, wantBadges)
 			}
@@ -126,7 +126,7 @@ func TestRemoveEventMember(t *testing.T) {
 		"co-owner removes the event owner": {models.EventMemberRoleOwner, theEventOwner, errs.ErrRemoveEventOwner},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := testseed.New(t)
+			w := testsetup.New(t)
 			event := w.Event()
 			ctx, _ := member(w, event, tc.caller)
 			targetID := event.OwnerID

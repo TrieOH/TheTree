@@ -3,25 +3,25 @@ package checkouts
 import (
 	"context"
 	"errors"
+	"uuid"
+
 	payssage "sdk/payssage"
 	"univents/gen/db"
 	"univents/gen/errs"
-	"univents/internal/accounts"
-	"univents/internal/authz"
+	"univents/gen/jobs"
 	"univents/internal/features/badges"
+	"univents/internal/features/purchases"
 	"univents/internal/features/ws"
-	"univents/internal/notify"
-	"univents/internal/purchasing"
+	"univents/internal/rules/authz"
 	"univents/models"
-	"uuid"
-
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type PayssageClient interface {
-	purchasing.IntentClient
+	purchases.IntentClient
 
 	Checkout(ctx context.Context, walletID uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error)
 	CancelIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
@@ -34,11 +34,11 @@ type Deps struct {
 	Authz    *authz.Service
 	Badges   *badges.Operations
 	Sockets  *ws.Operations
-	Accounts accounts.Finder
+	Accounts identityx.Accounts
 	Payssage PayssageClient
 	WalletID uuid.UUID
-	Jobs     libjobs.DelayedEnqueuer
-	Changes  notify.Publisher
+	Queue    *jobs.Queue
+	Changes  database.Publisher
 }
 
 type Operations struct{ Deps }
@@ -67,8 +67,8 @@ func (o *Operations) GetCheckout(ctx context.Context, caller *idx.Identity, purc
 		return nil, err
 	}
 	return &models.CheckoutView{
-		PurchaseView: purchasing.View(purchase, items),
-		IntentStatus: purchasing.IntentStatus(ctx, o.Payssage, purchase),
+		PurchaseView: purchases.View(purchase, items),
+		IntentStatus: purchases.IntentStatus(ctx, o.Payssage, purchase),
 	}, nil
 }
 
@@ -111,13 +111,13 @@ func (o *Operations) GetEditionMyTicket(ctx context.Context, caller *idx.Identit
 func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, userID uuid.UUID) (*models.Registration, error) {
 	actor, err := o.Accounts.GetByID(ctx, userID)
 	if err != nil {
-		if errors.Is(err, accounts.ErrNotFound) {
+		if errors.Is(err, identityx.ErrNoAccount) {
 			//nolint:nilnil // unknown actor — nothing to claim by
 			return nil, nil
 		}
 		return nil, err
 	}
-	email := accounts.VerifiedEmail(actor)
+	email := identityx.VerifiedEmail(actor)
 	if email == "" {
 		//nolint:nilnil // no verified email on the account — cannot match a gift
 		return nil, nil
@@ -137,11 +137,11 @@ func (o *Operations) ListEditionPurchases(ctx context.Context, editionID uuid.UU
 		return nil, err
 	}
 
-	purchases, err := o.DB.ListPurchasesByEdition(ctx, editionID)
+	list, err := o.DB.ListPurchasesByEdition(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
-	items, err := purchasing.Items(ctx, o.DB, purchases)
+	items, err := purchases.Items(ctx, o.DB, list)
 	if err != nil {
 		return nil, err
 	}
@@ -150,9 +150,9 @@ func (o *Operations) ListEditionPurchases(ctx context.Context, editionID uuid.UU
 		return nil, err
 	}
 
-	out := make([]models.EditionPurchaseView, 0, len(purchases))
-	for i := range purchases {
-		p := &purchases[i]
+	out := make([]models.EditionPurchaseView, 0, len(list))
+	for i := range list {
+		p := &list[i]
 		view := models.EditionPurchaseView{
 			PurchaseID:       p.ID,
 			EditionID:        p.EditionID,
@@ -165,7 +165,7 @@ func (o *Operations) ListEditionPurchases(ctx context.Context, editionID uuid.UU
 			PayssageIntentID: p.PayssageIntentID,
 			ExpiresAt:        p.ExpiresAt,
 			CreatedAt:        &p.CreatedAt,
-			Items:            purchasing.ItemViews(items[p.ID]),
+			Items:            purchases.ItemViews(items[p.ID]),
 			Attendees:        []models.PurchaseAttendeeView{},
 		}
 		for _, id := range registrationIDs(items[p.ID]) {
@@ -239,5 +239,5 @@ func (o *Operations) RefundPurchase(ctx context.Context, purchaseID uuid.UUID) (
 	if err != nil {
 		return nil, err
 	}
-	return new(purchasing.View(purchase, nil)), nil
+	return new(purchases.View(purchase, nil)), nil
 }

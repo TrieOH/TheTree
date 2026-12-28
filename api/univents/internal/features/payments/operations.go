@@ -3,14 +3,15 @@ package payments
 import (
 	"context"
 	"fmt"
-	payssage "sdk/payssage"
 	"slices"
 	"strings"
+	"uuid"
+
+	payssage "sdk/payssage"
 	"univents/gen/db"
 	"univents/gen/errs"
-	"univents/internal/authz"
+	"univents/internal/rules/authz"
 	"univents/models"
-	"uuid"
 )
 
 type PayssageClient interface {

@@ -6,13 +6,12 @@ import (
 	"testing"
 	"uuid"
 
-	"univents/internal/jobs"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
 func TestEmitForConfirmedRegistration_EmailsThroughTheQueue(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	userID := uuid.New()
 	reg := w.Registration(w.Ticket(w.Edition(w.Event()), 1000, nil), userID, models.RegistrationStatusConfirmed)
 
@@ -23,8 +22,8 @@ func TestEmitForConfirmedRegistration_EmailsThroughTheQueue(t *testing.T) {
 	if emission.RegistrationID == nil || *emission.RegistrationID != reg.ID {
 		t.Errorf("registration_id = %v, want %s", emission.RegistrationID, reg.ID)
 	}
-	want := []jobs.SendBadgeEmailArgs{{EmissionID: emission.ID, RegistrationID: reg.ID}}
-	if got := testseed.Enqueued[jobs.SendBadgeEmailArgs](w); !slices.Equal(got, want) {
+	want := []models.BadgeEmail{{EmissionID: emission.ID, RegistrationID: reg.ID}}
+	if got := testsetup.Queued[models.BadgeEmail](w, "badges.send_email"); !slices.Equal(got, want) {
 		t.Errorf("enqueued %+v, want %+v", got, want)
 	}
 }
@@ -33,7 +32,7 @@ func TestEmitForConfirmedRegistration_EmailsThroughTheQueue(t *testing.T) {
 // nobody paid for, and an email-only gift, whose attendee has no profile to
 // attach the badge to. Emission resumes once the recipient claims it.
 func TestEmitForConfirmedRegistration_Skips(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ticket := w.Ticket(w.Edition(w.Event()), 1000, nil)
 	for name, reg := range map[string]*models.Registration{
 		"pending":     w.Registration(ticket, uuid.New(), models.RegistrationStatusPending),
@@ -54,7 +53,7 @@ func TestEmitForConfirmedRegistration_Skips(t *testing.T) {
 // cleared so the new badge is emailed. A retry for the same ticket keeps
 // the mark, and sends no second email.
 func TestBadgeReemission_FollowsTheNewRegistration(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ctx := context.Background()
 	userID := uuid.New()
 	ticket := w.Ticket(w.Edition(w.Event()), 1000, nil)
@@ -65,7 +64,7 @@ func TestBadgeReemission_FollowsTheNewRegistration(t *testing.T) {
 			t.Fatalf("revoke: %v", err)
 		}
 	}
-	emails := func() int { return len(testseed.Enqueued[jobs.SendBadgeEmailArgs](w)) }
+	emails := func() int { return len(testsetup.Queued[models.BadgeEmail](w, "badges.send_email")) }
 
 	r1 := w.Registration(ticket, userID, models.RegistrationStatusConfirmed)
 	first := emit(t, w, r1)

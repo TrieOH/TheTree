@@ -4,7 +4,6 @@ import (
 	spec "univents"
 	"univents/gen/problems"
 	"univents/internal/app"
-	"univents/internal/config"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/email"
@@ -16,7 +15,7 @@ import (
 )
 
 func main() {
-	cfg := libconfig.Load[config.Config]()
+	cfg := libconfig.Load[app.Config]()
 	errx.Exit(backend.Run(backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,

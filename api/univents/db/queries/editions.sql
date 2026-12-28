@@ -22,6 +22,13 @@ SELECT *
 FROM editions
 WHERE id = @id;
 
+-- GetEditionNames is what an email about an edition calls it and its event.
+-- name: GetEditionNames :one
+SELECT editions.edition_name, events.full_name AS event_name, events.slug AS event_slug
+FROM editions
+JOIN events ON events.id = editions.event_id
+WHERE editions.id = @id;
+
 -- name: GetEditionBySlug :one
 SELECT *
 FROM editions

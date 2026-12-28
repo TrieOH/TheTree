@@ -3,16 +3,14 @@ package checkouts_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
 	"testing"
 	"uuid"
 
-	"net/http"
-
-	"univents/internal/testseed"
-	"univents/models"
-
 	"sdk/payssage"
+	"univents/internal/testsetup"
+	"univents/models"
 )
 
 // TestCheckout_HappyPathPix pins the full money path: a pix checkout
@@ -25,7 +23,7 @@ func TestCheckout_HappyPathPix(t *testing.T) {
 	purchaserID := uuid.New()
 	fs.Account("buyer@example.com", purchaserID)
 
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(purchaserID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(purchaserID)), productLine(fx.Variant.ID, 2)))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
@@ -155,7 +153,7 @@ func TestCheckout_CardStaysPending(t *testing.T) {
 	in.CardToken = token
 	in.PaymentMethodID = methodID
 
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, in)
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, in)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -181,7 +179,7 @@ func TestCheckout_FreeOrderConfirmsImmediately(t *testing.T) {
 	// A free ticket type: price 0, capacity 1.
 	freeTicket := fs.Ticket(fx.Edition, 0, new(1))
 
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(purchaserID), fx.Edition.ID,
 		pixInput(ticketLine(freeTicket.ID, selfAttendee(purchaserID))))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
@@ -221,7 +219,7 @@ func TestCheckout_OutOfStock409(t *testing.T) {
 	fx := fs.Store()
 	purchaserID := uuid.New()
 
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(purchaserID), fx.Edition.ID,
 		pixInput(productLine(fx.Variant.ID, 6))) // stock = 5
 	if err == nil || statusOf(err) != http.StatusConflict {
 		t.Fatalf("err = %v, want CONFLICT", err)
@@ -237,14 +235,14 @@ func TestCheckout_TicketValidation400(t *testing.T) {
 	// quantity 2 on a ticket line.
 	badQty := ticketLine(fx.Ticket.ID, selfAttendee(uuid.New()))
 	badQty.Quantity = 2
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(uuid.New()), fx.Edition.ID, pixInput(badQty))
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(uuid.New()), fx.Edition.ID, pixInput(badQty))
 	if err == nil || statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("qty=2: err = %v, want BAD_REQUEST", err)
 	}
 
 	// missing attendee.
 	noAttendee := ticketLine(fx.Ticket.ID, nil)
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(uuid.New()), fx.Edition.ID, pixInput(noAttendee))
+	_, err = ops.CreateEditionCheckout(context.Background(), testsetup.Person(uuid.New()), fx.Edition.ID, pixInput(noAttendee))
 	if err == nil || statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("no attendee: err = %v, want BAD_REQUEST", err)
 	}
@@ -258,13 +256,13 @@ func TestCheckout_SecondPending409(t *testing.T) {
 	purchaserID := uuid.New()
 	fs.Account("buyer@example.com", purchaserID)
 
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(purchaserID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(purchaserID))))
 	if err != nil {
 		t.Fatalf("first checkout: %v", err)
 	}
 
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
+	_, err = ops.CreateEditionCheckout(context.Background(), testsetup.Person(purchaserID), fx.Edition.ID,
 		pixInput(productLine(fx.Variant.ID, 1)))
 	if err == nil || statusOf(err) != http.StatusConflict {
 		t.Fatalf("second checkout: err = %v, want CONFLICT", err)
@@ -288,7 +286,7 @@ func TestCheckout_IntentFailureReverts(t *testing.T) {
 	purchaserID := uuid.New()
 	fs.Account("buyer@example.com", purchaserID)
 
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(purchaserID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(purchaserID))))
 	if err == nil || statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("err = %v, want BAD_REQUEST (payment failed)", err)
@@ -308,7 +306,7 @@ func TestCheckout_IntentFailureReverts(t *testing.T) {
 	}
 
 	// And a retry succeeds (no pending-409).
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(purchaserID), fx.Edition.ID,
+	_, err = ops.CreateEditionCheckout(context.Background(), testsetup.Person(purchaserID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(purchaserID))))
 	if err != nil {
 		t.Fatalf("retry after revert: %v", err)
@@ -320,8 +318,8 @@ func TestCheckout_IntentFailureReverts(t *testing.T) {
 // cancelled and the error surfaces.
 func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
 	broken := false
-	ops, fs := opsOn(t, testseed.New(t).Hook(func(sql string) error {
-		if broken && testseed.IsQuery(sql, "AttachIntentToPurchase") {
+	ops, fs := opsOn(t, testsetup.New(t).Hook(func(sql string) error {
+		if broken && testsetup.IsQuery(sql, "AttachIntentToPurchase") {
 			return errors.New("connection lost")
 		}
 		return nil
@@ -331,7 +329,7 @@ func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
 	fs.Account("buyer@example.com", buyerID)
 
 	broken = true
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(buyerID))))
 	if err == nil {
 		t.Fatal("Checkout: err = nil, want the failure to store the intent")
@@ -344,7 +342,7 @@ func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
 	broken = false
 	otherID := uuid.New()
 	fs.Account("other@example.com", otherID)
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(otherID), fx.Edition.ID,
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(otherID), fx.Edition.ID,
 		pixInput(productLine(fx.Variant.ID, 1)))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
@@ -369,14 +367,14 @@ func TestCheckout_AlreadyHoldsTicket409(t *testing.T) {
 
 	// Free order: approved + confirmed registration for the buyer.
 	freeTicket := fs.Ticket(fx.Edition, 0, new(1))
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID,
 		pixInput(ticketLine(freeTicket.ID, selfAttendee(buyerID))))
 	if err != nil {
 		t.Fatalf("free checkout: %v", err)
 	}
 
 	// Buying a paid ticket for themselves → 409 (they already hold one).
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID,
+	_, err = ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(buyerID))))
 	if err == nil || statusOf(err) != http.StatusConflict {
 		t.Fatalf("self re-buy: err = %v, want CONFLICT", err)
@@ -385,7 +383,7 @@ func TestCheckout_AlreadyHoldsTicket409(t *testing.T) {
 	// Gifting a ticket to someone who already holds one → 409 too (one
 	// ticket per person, regardless of who pays).
 	gifterID := uuid.New()
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(gifterID), fx.Edition.ID, pixInput(
+	_, err = ops.CreateEditionCheckout(context.Background(), testsetup.Person(gifterID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: &buyerID, Email: "buyer@example.com", Name: "Jane Doe"}),
 	))
 	if err == nil || statusOf(err) != http.StatusConflict {
@@ -405,7 +403,7 @@ func TestCheckout_PendingReservationBlocks409(t *testing.T) {
 	fs.Account("holder@example.com", holderID)
 
 	// The holder reserves a paid ticket (pending registration).
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(holderID), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(holderID), fx.Edition.ID,
 		pixInput(ticketLine(fx.Ticket.ID, selfAttendee(holderID))))
 	if err != nil {
 		t.Fatalf("reserve: %v", err)
@@ -413,7 +411,7 @@ func TestCheckout_PendingReservationBlocks409(t *testing.T) {
 
 	// Another purchaser cannot gift the holder a second ticket.
 	gifterID := uuid.New()
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(gifterID), fx.Edition.ID, pixInput(
+	_, err = ops.CreateEditionCheckout(context.Background(), testsetup.Person(gifterID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: &holderID, Email: "holder@example.com", Name: "Holder"}),
 	))
 	if err == nil || statusOf(err) != http.StatusConflict {
@@ -432,7 +430,7 @@ func TestCheckout_Gifting_TwoTicketsSameType(t *testing.T) {
 	fs.Account("buyer@example.com", buyerID)
 	fs.Account("friend@example.com", recipientID)
 
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, selfAttendee(buyerID)),
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{UserID: &recipientID, Email: "friend@example.com", Name: "John Doe"}),
 	))
@@ -481,7 +479,7 @@ func TestCheckout_SameTicketTypeTwoAttendeesLastUnit(t *testing.T) {
 	fs.Account("buyer@example.com", buyerID)
 	fs.Account("friend@example.com", friendID)
 
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(lastUnit.ID, selfAttendee(buyerID)),
 		ticketLine(lastUnit.ID, &models.CheckoutAttendee{UserID: &friendID, Email: "friend@example.com", Name: "Friend"}),
 	))
@@ -499,7 +497,7 @@ func TestCheckout_Concurrency_LastUnit(t *testing.T) {
 
 	// One unit left: stock 5, first checkout takes 4.
 	buyerA := uuid.New()
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerA), fx.Edition.ID,
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerA), fx.Edition.ID,
 		pixInput(productLine(fx.Variant.ID, 4)))
 	if err != nil {
 		t.Fatalf("pre-checkout: %v", err)
@@ -515,7 +513,7 @@ func TestCheckout_Concurrency_LastUnit(t *testing.T) {
 		go func(buyer uuid.UUID) {
 			defer wg.Done()
 			<-start
-			_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyer), fx.Edition.ID,
+			_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyer), fx.Edition.ID,
 				pixInput(productLine(fx.Variant.ID, 1)))
 			results <- err
 		}(buyer)

@@ -12,8 +12,7 @@ import (
 	"uuid"
 
 	ws "univents/internal/features/ws"
-	"univents/internal/notify"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 
 	"github.com/coder/websocket"
@@ -36,7 +35,7 @@ func TestIssueTokenOwnerOnly(t *testing.T) {
 		t.Fatalf("expiry = %v, want ~10min from now", expires)
 	}
 	// Only the hash is stored; the raw token must not be.
-	if stored := testseed.Read[string](w, "SELECT token_hash FROM ws_tokens"); stored == raw {
+	if stored := testsetup.Read[string](w, "SELECT token_hash FROM ws_tokens"); stored == raw {
 		t.Fatal("raw token stored — only the hash should persist")
 	}
 }
@@ -210,8 +209,8 @@ func TestServeWSRejectsBadTokens(t *testing.T) {
 // ── hub: fan-out + close-on-terminal ─────────────────────────────────────
 
 func approvedPayload(purchaseID uuid.UUID) string {
-	raw, _ := json.Marshal(notify.PurchaseNotification{
-		Kind:       notify.KindPurchase,
+	raw, _ := json.Marshal(models.PurchaseChange{
+		Kind:       models.ChangePurchase,
 		EditionID:  uuid.New(),
 		PurchaseID: purchaseID,
 		Status:     string(models.PurchaseStatusApproved),

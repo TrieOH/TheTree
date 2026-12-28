@@ -3,21 +3,20 @@ package signatures
 import (
 	"context"
 	"fmt"
-	"lib/crypto"
 	"time"
+	"uuid"
+
+	"lib/crypto"
 	"univents/assets"
 	"univents/gen/db"
 	"univents/gen/errs"
-	"univents/internal/authz"
+	"univents/internal/rules/authz"
 	"univents/models"
-	"uuid"
-
-	"github.com/TrieOH/ts/kit/values"
-
-	"github.com/TrieOH/ts/kit/email"
-	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/telemetry"
+	"github.com/TrieOH/ts/kit/types"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -197,7 +196,7 @@ func (o *Operations) DenySignatureRequest(ctx context.Context, token string, rea
 	return o.DB.CancelSignatureRequest(ctx, db.CancelSignatureRequestParams{ID: request.ID, StatusReason: reason})
 }
 
-func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, imageURL values.Image) (*models.Signature, error) {
+func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, imageURL types.Image) (*models.Signature, error) {
 	request, err := o.requestOf(ctx, token)
 	if err != nil {
 		return nil, err

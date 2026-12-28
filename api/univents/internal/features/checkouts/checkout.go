@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-	"univents/gen/db"
-	"univents/gen/errs"
-	"univents/internal/jobs"
-	"univents/internal/purchasing"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/fielderr"
-	"github.com/TrieOH/ts/kit/telemetry"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/features/purchases"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/fielderr"
+	"github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // reservationDuration is the hold window shared by purchase expires_at and the
@@ -55,10 +55,10 @@ func (o *Operations) CreateEditionCheckout(ctx context.Context, caller *idx.Iden
 	if err != nil {
 		return nil, err
 	}
-	o.Changes.Stock(ctx, editionID, purchasing.ItemIDs(res.items)...)
+	o.Changes.Publish(ctx, models.StockChanged(editionID, purchases.ItemIDs(res.items)...))
 
 	if res.free() {
-		o.Changes.Purchase(ctx, res.purchase)
+		o.Changes.Publish(ctx, models.PurchaseChanged(res.purchase))
 		return res.view(), nil
 	}
 	if event.PayssageSellerID == nil || event.PayssagePublicKey == nil {
@@ -112,7 +112,7 @@ func (r *reservation) free() bool { return r.purchase.TotalCents == 0 }
 
 func (r *reservation) view() *models.CheckoutResultView {
 	return &models.CheckoutResultView{
-		PurchaseView:     purchasing.View(r.purchase, r.items),
+		PurchaseView:     purchases.View(r.purchase, r.items),
 		WsToken:          r.wsToken,
 		WsTokenExpiresAt: &r.wsTokenExp,
 	}
@@ -130,10 +130,10 @@ func itemError(err error, line models.CheckoutItem) error {
 	return fielderr.On(err, fmt.Sprintf("items[].%s", line.ItemType), line.ItemID.String())
 }
 
-// enqueueExpiry schedules purchases.expire inside the checkout transaction,
-// delayed to the purchase's deadline.
+// enqueueExpiry queues purchases.expire for the purchase's deadline, without
+// waiting for the commit: a purchase that nothing would expire isn't made.
 func (o *Operations) enqueueExpiry(ctx context.Context, purchase *models.Purchase) error {
-	err := o.Jobs.EnqueueAfter(ctx, jobs.ExpirePurchaseArgs{PurchaseID: purchase.ID}, time.Until(purchase.ExpiresAt))
+	err := o.Queue.PurchasesExpire(ctx, models.PurchaseExpiry{PurchaseID: purchase.ID}, jobs.BeforeCommit(), jobs.After(time.Until(purchase.ExpiresAt)))
 	if err != nil {
 		return fmt.Errorf("checkout: enqueue expiry: %w", err)
 	}
@@ -150,7 +150,7 @@ func (o *Operations) revert(ctx context.Context, res *reservation) {
 		if err != nil || cancelled == nil {
 			return cancelled, err
 		}
-		_, err = purchasing.Move(ctx, o.DB, res.items, models.RegistrationStatusCancelled, models.ProductPurchaseStatusCancelled)
+		_, err = purchases.Move(ctx, o.DB, res.items, models.RegistrationStatusCancelled, models.ProductPurchaseStatusCancelled)
 		return cancelled, err
 	})
 	if err != nil {
@@ -162,6 +162,6 @@ func (o *Operations) revert(ctx context.Context, res *reservation) {
 	if cancelled == nil {
 		return
 	}
-	o.Changes.Stock(ctx, cancelled.EditionID, purchasing.ItemIDs(res.items)...)
-	o.Changes.Purchase(ctx, cancelled)
+	o.Changes.Publish(ctx, models.StockChanged(cancelled.EditionID, purchases.ItemIDs(res.items)...))
+	o.Changes.Publish(ctx, models.PurchaseChanged(cancelled))
 }

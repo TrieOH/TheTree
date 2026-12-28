@@ -3,12 +3,13 @@ package products
 import (
 	"context"
 	"encoding/json"
+	"uuid"
+
+	"univents/gen/cachetags"
 	"univents/gen/db"
 	"univents/gen/errs"
-	"univents/internal/authz"
-	"univents/internal/cachetags"
+	"univents/internal/rules/authz"
 	"univents/models"
-	"uuid"
 
 	"github.com/TrieOH/ts/kit/httpcache"
 )

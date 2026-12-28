@@ -1,15 +1,14 @@
-// Package purchasing is what checkout, Payssage's webhook, the expiry job and
-// the storefront do alike with a purchase and the stock it holds.
-package purchasing
+package purchases
 
 import (
 	"context"
 	"log/slog"
-	payssage "sdk/payssage"
 	"time"
+	"uuid"
+
+	payssage "sdk/payssage"
 	"univents/gen/db"
 	"univents/models"
-	"uuid"
 
 	"github.com/TrieOH/ts/kit/telemetry"
 )

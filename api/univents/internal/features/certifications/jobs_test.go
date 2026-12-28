@@ -1,4 +1,4 @@
-package jobs_test
+package certifications_test
 
 import (
 	"context"
@@ -8,8 +8,7 @@ import (
 	"uuid"
 
 	"univents/gen/db"
-	"univents/internal/jobs"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
@@ -20,22 +19,21 @@ import (
 // they only start once the transaction is over: on its connection they would
 // fail, and no email would go out.
 func TestGrantCerts_EmailMustNotShareTheTx(t *testing.T) {
-	first := testseed.New(t)
+	first := testsetup.New(t)
 	edition := first.Edition(first.Event())
 	first.Registration(first.Ticket(edition, 1000, nil), uuid.New(), models.RegistrationStatusConfirmed)
 
 	over := make(chan struct{})
 	w := first.Hook(func(sql string) error {
-		if testseed.IsQuery(sql, "GetEditionByID") { // the email's first read
+		if testsetup.IsQuery(sql, "GetEditionNames") { // the email's first read
 			<-over
 		}
 		return nil
 	})
-	sender, sent := newSender(t)
 
 	rollback := errors.New("roll back")
 	err := w.DB.WithTx(context.Background(), func(ctx context.Context) error {
-		err := w.WorkIn(ctx, sender, jobs.GrantCertsForEditionArgs{EditionID: edition.ID})
+		err := newOps(w).GrantEdition(ctx, models.EditionCertificates{EditionID: edition.ID})
 		if err != nil {
 			t.Errorf("Work: %v", err)
 		}
@@ -49,11 +47,11 @@ func TestGrantCerts_EmailMustNotShareTheTx(t *testing.T) {
 	if !errors.Is(err, rollback) {
 		t.Fatalf("tx: %v", err)
 	}
-	if n := testseed.Read[int64](w, "SELECT count(*) FROM certifications"); n != 0 {
+	if n := testsetup.Read[int64](w, "SELECT count(*) FROM certifications"); n != 0 {
 		t.Fatalf("setup broken: the job should have used the caller's tx, and %d certs outlived it", n)
 	}
 
-	for deadline := time.Now().Add(5 * time.Second); len(sent.Values()) == 0; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); len(w.Sent()) == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("no email: its reads ran on the caller's tx connection")
 		}
@@ -65,7 +63,7 @@ func TestGrantCerts_EmailMustNotShareTheTx(t *testing.T) {
 // second run grants nothing new.
 func TestGrantCerts_ProgramGrantsOncePerParticipant(t *testing.T) {
 	ctx := context.Background()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	edition := w.Edition(w.Event())
 	program := w.Program(edition, models.ProgramKindActivity)
 	occurrence := w.Occurrence(program, nil)
@@ -85,9 +83,8 @@ func TestGrantCerts_ProgramGrantsOncePerParticipant(t *testing.T) {
 		t.Fatalf("link template: %v", err)
 	}
 
-	sender, _ := newSender(t)
 	for range 2 {
-		err = w.Work(sender, jobs.GrantCertsForOccurrenceArgs{EditionID: edition.ID, ProgramID: program.ID})
+		err = newOps(w).GrantProgram(context.Background(), models.ProgramCertificates{EditionID: edition.ID, ProgramID: program.ID})
 		if err != nil {
 			t.Fatalf("Work: %v", err)
 		}

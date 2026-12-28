@@ -11,16 +11,14 @@ import (
 	"net/http"
 	"sync"
 	"time"
-	"univents/gen/db"
-	"univents/internal/notify"
-	"univents/internal/purchasing"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/telemetry"
+	"univents/gen/db"
+	"univents/internal/features/purchases"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-
+	"github.com/TrieOH/ts/kit/telemetry"
 	"github.com/coder/websocket"
 )
 
@@ -34,7 +32,7 @@ type Notifier interface {
 
 type Deps struct {
 	DB       *db.DB
-	Intents  purchasing.IntentClient
+	Intents  purchases.IntentClient
 	Notifier Notifier
 }
 
@@ -46,7 +44,7 @@ type Operations struct {
 
 func New(d Deps) *Operations {
 	o := &Operations{Deps: d, hub: newHub(d.DB, d.Intents)}
-	d.Notifier.Subscribe(notify.Channel, func(payload string) {
+	d.Notifier.Subscribe(models.ChangesChannel, func(payload string) {
 		go o.hub.handleNotification(payload)
 	})
 	return o
@@ -163,7 +161,7 @@ const (
 // sockets after delivering a terminal event (confirmed, expired, cancelled, failed, or rejected).
 type Hub struct {
 	db      *db.DB
-	intents purchasing.IntentClient
+	intents purchases.IntentClient
 
 	mu         sync.Mutex
 	clients    map[uuid.UUID]map[*client]struct{}
@@ -171,7 +169,7 @@ type Hub struct {
 	lastStatus map[uuid.UUID]string
 }
 
-func newHub(queries *db.DB, intents purchasing.IntentClient) *Hub {
+func newHub(queries *db.DB, intents purchases.IntentClient) *Hub {
 	return &Hub{
 		db:         queries,
 		intents:    intents,
@@ -287,8 +285,8 @@ func (h *Hub) keepalive(c *client) {
 }
 
 func (h *Hub) handleNotification(payload string) {
-	kind, _, purchase := notify.Parse(payload)
-	if kind != notify.KindPurchase || purchase == nil {
+	_, purchase := models.ParseChange(payload)
+	if purchase == nil {
 		return
 	}
 
@@ -465,8 +463,8 @@ func (o *Operations) snapshot(ctx context.Context, purchase *models.Purchase) ([
 		Currency:      purchase.Currency,
 		PaymentMethod: purchase.PaymentMethod,
 		IntentID:      purchase.PayssageIntentID,
-		IntentStatus:  purchasing.IntentStatus(ctx, o.Intents, purchase),
-		Items:         purchasing.ItemViews(items),
+		IntentStatus:  purchases.IntentStatus(ctx, o.Intents, purchase),
+		Items:         purchases.ItemViews(items),
 		QRCode:        purchase.QRCode,
 		QRCodeBase64:  purchase.QRCodeBase64,
 		ExpiresAt:     purchase.ExpiresAt,

@@ -5,7 +5,7 @@ import (
 	"regexp"
 )
 
-// Slug names an event or an edition in its URL. Unlike values.Slug it can have
+// Slug names an event or an edition in its URL. Unlike types.Slug it can have
 // capitals: SCTI has them.
 type Slug string
 

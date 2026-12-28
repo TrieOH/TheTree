@@ -3,24 +3,28 @@ package certifications
 import (
 	"context"
 	"encoding/json"
-	"univents/gen/db"
-	"univents/gen/errs"
-	"univents/internal/authz"
-	"univents/internal/cachetags"
-	"univents/internal/jobs"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/httpcache"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"univents/gen/cachetags"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/gen/jobs"
+	"univents/internal/rules/authz"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {
-	DB    *db.DB
-	Jobs  libjobs.Enqueuer
-	Authz *authz.Service
+	DB     *db.DB
+	Queue  *jobs.Queue
+	Email  email.Sender
+	AppURL string
+	// HmacSecret signs the code that verifies a certificate.
+	HmacSecret string
+	Authz      *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -99,7 +103,7 @@ func (o *Operations) EmitProgramCertifications(ctx context.Context, programID uu
 		return nil, err
 	}
 
-	err = o.Jobs.Enqueue(ctx, jobs.GrantCertsForOccurrenceArgs{
+	err = o.Queue.CertGrantOccurrence(ctx, models.ProgramCertificates{
 		EditionID: program.EditionID,
 		ProgramID: program.ID,
 	})

@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ Lifecycle of a purchase (D4). `pending` is a reservation; the webhook
@@ -140,8 +140,8 @@ type CheckoutItem struct {
 // @ Payer identity passed through to the provider (MercadoPago requires email +
 // @ CPF/CNPJ identification).
 type CheckoutPayer struct {
-	Email                values.Email `json:"email"                 validate:"required" example:"buyer@example.com"`
-	IdentificationNumber string       `json:"identification_number" validate:"required" example:"12345678900"`
+	Email                types.Email `json:"email"                 validate:"required" example:"buyer@example.com"`
+	IdentificationNumber string      `json:"identification_number" validate:"required" example:"12345678900"`
 	// @ e.g. CPF, CNPJ.
 	IdentificationType string `json:"identification_type" validate:"required" example:"CPF"`
 }
@@ -155,9 +155,9 @@ type CheckoutPayer struct {
 // @ account exists, otherwise the ticket stays email-only until the
 // @ recipient creates an account under that email.
 type CheckoutAttendee struct {
-	Email  values.Email `json:"email"   validate:"required"                            example:"buyer@example.com"`
-	Name   string       `json:"name"    validate:"required"                            example:"Jane Doe"`
-	UserID *uuid.UUID   `json:"user_id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	Email  types.Email `json:"email"   validate:"required"                            example:"buyer@example.com"`
+	Name   string      `json:"name"    validate:"required"                            example:"Jane Doe"`
+	UserID *uuid.UUID  `json:"user_id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 }
 
 // @ One line of a purchase — a reserved/ordered item; `purchase_items` is the

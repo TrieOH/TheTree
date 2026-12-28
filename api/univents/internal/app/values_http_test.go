@@ -7,13 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"univents/gen/server"
 	"uuid"
 
 	"univents/gen/db"
 	"univents/gen/openapi"
 	"univents/gen/problems"
-	"univents/internal/authz"
+	"univents/gen/server"
 	"univents/internal/features/badges"
 	"univents/internal/features/editions"
 	"univents/internal/features/events"
@@ -21,6 +20,7 @@ import (
 	"univents/internal/features/programs"
 	"univents/internal/features/signatures"
 	"univents/internal/features/ticket_types"
+	"univents/internal/rules/authz"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"

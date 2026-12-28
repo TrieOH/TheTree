@@ -7,9 +7,8 @@ import (
 	"univents/gen/db"
 	"univents/models"
 
-	libauthz "github.com/TrieOH/ts/kit/authz"
-
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Service struct {

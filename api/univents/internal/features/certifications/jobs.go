@@ -1,39 +1,38 @@
-package jobs
+package certifications
 
 import (
 	"context"
 	"fmt"
-	"lib/crypto"
 	"log/slog"
+	"uuid"
+
+	"lib/crypto"
 	"univents/assets"
 	"univents/gen/db"
 	"univents/models"
-	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-type GrantCertsForEditionArgs struct {
-	EditionID uuid.UUID `json:"edition_id"`
+func (o *Operations) Jobs() jobs.List {
+	return jobs.List{
+		// TODO: queue this one when an edition ends, and the other when an occurrence does.
+		jobs.On("cert.grant_edition", o.GrantEdition),
+		jobs.On("cert.grant_occurrence", o.GrantProgram),
+	}
 }
 
-func (GrantCertsForEditionArgs) Kind() string { return "cert.grant_edition" }
-
-type GrantCertsForOccurrenceArgs struct {
-	EditionID uuid.UUID `json:"edition_id"`
-	ProgramID uuid.UUID `json:"program_id"`
+// GrantEdition gives a certificate to everybody who had a ticket.
+func (o *Operations) GrantEdition(ctx context.Context, args models.EditionCertificates) error {
+	return granted(ctx, "edition "+args.EditionID.String(), o.emitEditionCerts(ctx, args.EditionID))
 }
 
-func (GrantCertsForOccurrenceArgs) Kind() string { return "cert.grant_occurrence" }
-
-func (d Deps) grantEditionCerts(ctx context.Context, args GrantCertsForEditionArgs) error {
-	return granted(ctx, "edition "+args.EditionID.String(), d.emitEditionCerts(ctx, args.EditionID))
-}
-
-func (d Deps) grantProgramCerts(ctx context.Context, args GrantCertsForOccurrenceArgs) error {
-	return granted(ctx, "program "+args.ProgramID.String(), d.emitProgramCerts(ctx, args.EditionID, args.ProgramID))
+// GrantProgram gives a certificate to every participant of a program.
+func (o *Operations) GrantProgram(ctx context.Context, args models.ProgramCertificates) error {
+	return granted(ctx, "program "+args.ProgramID.String(), o.emitProgramCerts(ctx, args.EditionID, args.ProgramID))
 }
 
 // granted is the job's error: what failed is logged one by one, and the job
@@ -56,10 +55,10 @@ type grantCertsError struct {
 	Error  string    `json:"error"`
 }
 
-func (d Deps) emitEditionCerts(ctx context.Context, editionID uuid.UUID) []grantCertsError {
-	template := d.findTemplate(ctx, editionID, nil)
+func (o *Operations) emitEditionCerts(ctx context.Context, editionID uuid.UUID) []grantCertsError {
+	template := o.findTemplate(ctx, editionID, nil)
 
-	attendees, err := d.DB.ListDistinctRegistrationsByEdition(ctx, editionID)
+	attendees, err := o.DB.ListDistinctRegistrationsByEdition(ctx, editionID)
 	if err != nil {
 		return []grantCertsError{{UserID: uuid.Nil(), Error: fmt.Sprintf("failed to list attendees: %v", err)}}
 	}
@@ -74,9 +73,9 @@ func (d Deps) emitEditionCerts(ctx context.Context, editionID uuid.UUID) []grant
 		if a.UserID == uuid.Nil() {
 			continue
 		}
-		hasCert, err := d.DB.HasCertForRegistration(ctx, db.HasCertForRegistrationParams{RegistrationID: a.RegistrationID, TemplateID: templateID})
+		hasCert, err := o.DB.HasCertForRegistration(ctx, db.HasCertForRegistrationParams{RegistrationID: a.RegistrationID, TemplateID: templateID})
 		if err != nil {
-			d.recordEmissionError(ctx, editionID, a.UserID, templateID, nil, fmt.Sprintf("failed to check existing cert: %v", err))
+			o.recordEmissionError(ctx, editionID, a.UserID, templateID, nil, fmt.Sprintf("failed to check existing cert: %v", err))
 			continue
 		}
 		if hasCert {
@@ -86,13 +85,13 @@ func (d Deps) emitEditionCerts(ctx context.Context, editionID uuid.UUID) []grant
 	}
 
 	// TODO: in the future, require check-in for edition attendance certs (not just confirmed registration)
-	return d.emitCerts(ctx, editionID, template, eligible, nil)
+	return o.emitCerts(ctx, editionID, template, eligible, nil)
 }
 
-func (d Deps) emitProgramCerts(ctx context.Context, editionID, programID uuid.UUID) []grantCertsError {
-	template := d.findTemplate(ctx, editionID, &programID)
+func (o *Operations) emitProgramCerts(ctx context.Context, editionID, programID uuid.UUID) []grantCertsError {
+	template := o.findTemplate(ctx, editionID, &programID)
 
-	participants, err := d.DB.ListDistinctParticipantsByProgram(ctx, programID)
+	participants, err := o.DB.ListDistinctParticipantsByProgram(ctx, programID)
 	if err != nil {
 		return []grantCertsError{{UserID: uuid.Nil(), Error: fmt.Sprintf("failed to list participants: %v", err)}}
 	}
@@ -102,9 +101,9 @@ func (d Deps) emitProgramCerts(ctx context.Context, editionID, programID uuid.UU
 		if p.UserID == uuid.Nil() {
 			continue
 		}
-		hasCert, err := d.DB.HasCertForProgram(ctx, db.HasCertForProgramParams{UserID: p.UserID, ProgramID: &programID})
+		hasCert, err := o.DB.HasCertForProgram(ctx, db.HasCertForProgramParams{UserID: p.UserID, ProgramID: &programID})
 		if err != nil {
-			d.recordEmissionError(ctx, editionID, p.UserID, nil, &programID, fmt.Sprintf("failed to check existing cert: %v", err))
+			o.recordEmissionError(ctx, editionID, p.UserID, nil, &programID, fmt.Sprintf("failed to check existing cert: %v", err))
 			continue
 		}
 		if hasCert {
@@ -113,11 +112,11 @@ func (d Deps) emitProgramCerts(ctx context.Context, editionID, programID uuid.UU
 		eligible = append(eligible, p)
 	}
 
-	return d.emitCerts(ctx, editionID, template, eligible, &programID)
+	return o.emitCerts(ctx, editionID, template, eligible, &programID)
 }
 
-func (d Deps) findTemplate(ctx context.Context, editionID uuid.UUID, programID *uuid.UUID) *models.CertificationTemplate {
-	templates, err := d.DB.ListCertificationTemplatesByEditionForEmission(ctx, editionID)
+func (o *Operations) findTemplate(ctx context.Context, editionID uuid.UUID, programID *uuid.UUID) *models.CertificationTemplate {
+	templates, err := o.DB.ListCertificationTemplatesByEditionForEmission(ctx, editionID)
 	if err != nil || len(templates) == 0 {
 		return nil
 	}
@@ -138,7 +137,7 @@ func (d Deps) findTemplate(ctx context.Context, editionID uuid.UUID, programID *
 			byID[t.ID] = t
 		}
 	}
-	links, err := d.DB.ListCertificationTemplateProgramsByTemplates(ctx, candidateIDs)
+	links, err := o.DB.ListCertificationTemplateProgramsByTemplates(ctx, candidateIDs)
 	if err != nil {
 		return nil
 	}
@@ -150,7 +149,7 @@ func (d Deps) findTemplate(ctx context.Context, editionID uuid.UUID, programID *
 	return nil
 }
 
-func (d Deps) emitCerts(ctx context.Context, editionID uuid.UUID, template *models.CertificationTemplate, attendees []models.CertEligibleAttendee, programID *uuid.UUID) []grantCertsError {
+func (o *Operations) emitCerts(ctx context.Context, editionID uuid.UUID, template *models.CertificationTemplate, attendees []models.CertEligibleAttendee, programID *uuid.UUID) []grantCertsError {
 	var errors []grantCertsError
 	var templateID *uuid.UUID
 	templateName := "Certificate"
@@ -160,31 +159,31 @@ func (d Deps) emitCerts(ctx context.Context, editionID uuid.UUID, template *mode
 	}
 
 	for _, a := range attendees {
-		cert, err := d.DB.CreateCertification(ctx, db.CreateCertificationParams{
+		cert, err := o.DB.CreateCertification(ctx, db.CreateCertificationParams{
 			EditionID:        editionID,
 			TemplateID:       templateID,
 			RegistrationID:   a.RegistrationID,
 			UserID:           a.UserID,
 			ProgramID:        programID,
-			VerificationHash: crypto.HashHMACSHA256(uuid.New().String(), []byte(d.HmacSecret)),
+			VerificationHash: crypto.HashHMACSHA256(uuid.New().String(), []byte(o.HmacSecret)),
 		})
 		if err != nil {
 			errors = append(errors, grantCertsError{UserID: a.UserID, Error: fmt.Sprintf("failed to emit cert: %v", err)})
-			d.recordEmissionError(ctx, editionID, a.UserID, templateID, programID, fmt.Sprintf("failed to emit cert: %v", err))
+			o.recordEmissionError(ctx, editionID, a.UserID, templateID, programID, fmt.Sprintf("failed to emit cert: %v", err))
 			continue
 		}
 
 		//nolint:gosec // Detach cancellation AND the caller's transaction before
 		// going async: the email goroutine's reads must fall back to the pool,
 		// never share the caller's tx connection (pgx "conn busy" race).
-		go d.sendCertEmail(database.WithoutTx(context.WithoutCancel(ctx)), cert, templateName, a.AttendeeEmail, a.AttendeeName)
+		go o.sendCertEmail(database.WithoutTx(context.WithoutCancel(ctx)), cert, templateName, a.AttendeeEmail, a.AttendeeName)
 	}
 
 	return errors
 }
 
-func (d Deps) sendCertEmail(ctx context.Context, cert *models.Certification, certName, toEmail, toName string) {
-	edition, event, err := d.eventOf(ctx, cert.EditionID)
+func (o *Operations) sendCertEmail(ctx context.Context, cert *models.Certification, certName, toEmail, toName string) {
+	names, err := o.DB.GetEditionNames(ctx, cert.EditionID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to get event for cert email", telemetry.Err(err))
 		return
@@ -192,20 +191,20 @@ func (d Deps) sendCertEmail(ctx context.Context, cert *models.Certification, cer
 
 	body, err := assets.Emails.Render("cert_granted.html", assets.CertGrantedEmailData{
 		AttendeeName: toName,
-		EventName:    event.FullName,
-		EditionName:  edition.Name,
+		EventName:    names.EventName,
+		EditionName:  names.EditionName,
 		CertName:     certName,
-		CertLink:     fmt.Sprintf("%s/certifications/%s", d.AppURL, cert.ID),
-		VerifyLink:   fmt.Sprintf("%s/verify/%s", d.AppURL, cert.VerificationHash),
+		CertLink:     fmt.Sprintf("%s/certifications/%s", o.AppURL, cert.ID),
+		VerifyLink:   fmt.Sprintf("%s/verify/%s", o.AppURL, cert.VerificationHash),
 	})
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to render cert email", telemetry.Err(err))
 		return
 	}
 
-	err = d.Email.Send(ctx, email.Message{
+	err = o.Email.Send(ctx, email.Message{
 		To:      []string{toEmail},
-		Subject: fmt.Sprintf("Your certificate for %s — %s", event.FullName, edition.Name),
+		Subject: fmt.Sprintf("Your certificate for %s — %s", names.EventName, names.EditionName),
 		Body:    body,
 		HTML:    true,
 	})
@@ -214,11 +213,11 @@ func (d Deps) sendCertEmail(ctx context.Context, cert *models.Certification, cer
 		return
 	}
 
-	_ = d.DB.MarkCertificationEmailSent(context.Background(), cert.ID)
+	_ = o.DB.MarkCertificationEmailSent(context.Background(), cert.ID)
 }
 
-func (d Deps) recordEmissionError(ctx context.Context, editionID, userID uuid.UUID, templateID *uuid.UUID, programID *uuid.UUID, errMsg string) {
-	_ = d.DB.RecordCertEmissionError(ctx, db.RecordCertEmissionErrorParams{
+func (o *Operations) recordEmissionError(ctx context.Context, editionID, userID uuid.UUID, templateID *uuid.UUID, programID *uuid.UUID, errMsg string) {
+	_ = o.DB.RecordCertEmissionError(ctx, db.RecordCertEmissionErrorParams{
 		EditionID:    editionID,
 		UserID:       userID,
 		TemplateID:   templateID,

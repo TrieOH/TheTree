@@ -6,27 +6,27 @@ import (
 	"time"
 	"uuid"
 
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
 // editions are a past, a current, a future and a draft edition of an event.
-func editions(w *testseed.World, event *models.Event) (past, current, future, draft *models.Edition) {
-	return w.Edition(event, testseed.Ending(time.Now().Add(-time.Hour))),
-		w.Edition(event, testseed.Ending(time.Now().Add(23*time.Hour))),
-		w.Edition(event, testseed.Ending(time.Now().Add(72*time.Hour))),
-		w.Draft(event, testseed.Ending(time.Now().Add(240*time.Hour)))
+func editions(w *testsetup.World, event *models.Event) (past, current, future, draft *models.Edition) {
+	return w.Edition(event, testsetup.Ending(time.Now().Add(-time.Hour))),
+		w.Edition(event, testsetup.Ending(time.Now().Add(23*time.Hour))),
+		w.Edition(event, testsetup.Ending(time.Now().Add(72*time.Hour))),
+		w.Draft(event, testsetup.Ending(time.Now().Add(240*time.Hour)))
 }
 
 // staffStatus is the status of a user's staff badge of an edition, "" when
 // they have none.
-func staffStatus(w *testseed.World, edition *models.Edition, userID uuid.UUID) string {
-	return testseed.Read[string](w, `SELECT coalesce((
+func staffStatus(w *testsetup.World, edition *models.Edition, userID uuid.UUID) string {
+	return testsetup.Read[string](w, `SELECT coalesce((
 		SELECT status FROM badge_emissions WHERE edition_id = $1 AND user_id = $2 AND origin = 'staff'), '')`, edition.ID, userID)
 }
 
 func TestAwardStaffBadgesForUser_OnlyPublishedCurrentOrFuture(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	userID := uuid.New()
 	past, current, future, draft := editions(w, event)
@@ -48,7 +48,7 @@ func TestAwardStaffBadgesForUser_OnlyPublishedCurrentOrFuture(t *testing.T) {
 }
 
 func TestRevokeStaffBadgesForUser_KeepsPast(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	userID := uuid.New()
 	past, current, _, _ := editions(w, event)
@@ -68,7 +68,7 @@ func TestRevokeStaffBadgesForUser_KeepsPast(t *testing.T) {
 }
 
 func TestAwardStaffBadgesForEdition_AllMembers(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	event := w.Event()
 	edition := w.Edition(event)
 	staff := uuid.New()

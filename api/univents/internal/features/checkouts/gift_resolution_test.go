@@ -3,13 +3,12 @@ package checkouts_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
-	"univents/gen/errs"
-	"univents/internal/jobs"
-	"univents/internal/testseed"
 	"uuid"
 
-	"net/http"
+	"univents/gen/errs"
+	"univents/internal/testsetup"
 	"univents/models"
 )
 
@@ -41,7 +40,7 @@ func TestCheckout_GiftEmailOnlyUnknownAccount(t *testing.T) {
 	buyerID := uuid.New()
 	fs.Account("buyer@example.com", buyerID)
 
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "Friend@Example.com ", Name: "John Doe"}),
 	))
 	if err != nil {
@@ -68,7 +67,7 @@ func TestCheckout_GiftEmailOnlyExistingAccount(t *testing.T) {
 	fs.Account("buyer@example.com", buyerID)
 	fs.Account("friend@example.com", recipientID)
 
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
 	))
 	if err != nil {
@@ -92,7 +91,7 @@ func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
 	fs.Account("buyer@example.com", buyerID)
 
 	// First gift: email-only reservation (paid path stays pending).
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
 	))
 	if err != nil {
@@ -104,7 +103,7 @@ func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
 	// slot is held), not a duplicate registration.
 	otherBuyerID := uuid.New()
 	fs.Account("buyer2@example.com", otherBuyerID)
-	_, err = ops.CreateEditionCheckout(context.Background(), testseed.Person(otherBuyerID), fx.Edition.ID, pixInput(
+	_, err = ops.CreateEditionCheckout(context.Background(), testsetup.Person(otherBuyerID), fx.Edition.ID, pixInput(
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
 	))
 	if err == nil || statusOf(err) != http.StatusConflict {
@@ -126,7 +125,7 @@ func TestCheckout_FreeTicketGift400(t *testing.T) {
 		}
 		freeTicket := fs.Ticket(fx.Edition, 0, new(1))
 
-		_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+		_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 			ticketLine(freeTicket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
 		))
 		if !errors.Is(err, errs.ErrFreeTicketGift) || statusOf(err) != http.StatusBadRequest {
@@ -149,7 +148,7 @@ func TestCheckout_FreeTicketWithPaidGift(t *testing.T) {
 	fs.Account("friend@example.com", friendID)
 	freeTicket := fs.Ticket(fx.Edition, 0, new(1))
 
-	_, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(
+	_, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(
 		ticketLine(freeTicket.ID, &models.CheckoutAttendee{Email: "buyer@example.com", Name: "Jane Doe"}),
 		ticketLine(fx.Ticket.ID, &models.CheckoutAttendee{Email: "friend@example.com", Name: "John Doe"}),
 	))
@@ -173,7 +172,7 @@ func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 		if free {
 			ticketID = fs.Ticket(fx.Edition, 0, new(1)).ID
 		}
-		res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(googleID), fx.Edition.ID, pixInput(
+		res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(googleID), fx.Edition.ID, pixInput(
 			ticketLine(ticketID, &models.CheckoutAttendee{Email: " Caio@Example.com ", Name: "Caio"}),
 		))
 		if err != nil {
@@ -183,7 +182,7 @@ func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 		if reg.AttendeeUserID == nil || *reg.AttendeeUserID != googleID {
 			t.Fatalf("attendee_user_id = %v (free: %v), want the purchaser %s", reg.AttendeeUserID, free, googleID)
 		}
-		if n := len(testseed.Enqueued[jobs.SendGiftEmailArgs](fs.World)); n != 0 {
+		if n := len(testsetup.Queued[models.GiftEmail](fs.World, "gifts.send_email")); n != 0 {
 			t.Fatalf("gift emails = %d, want 0 (not a gift)", n)
 		}
 	}
@@ -205,7 +204,7 @@ func TestCheckout_GiftToUnverifiedAccountStaysEmailOnly(t *testing.T) {
 		if sendID {
 			attendee.UserID = &squatterID
 		}
-		res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(ticketLine(fx.Ticket.ID, attendee)))
+		res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(ticketLine(fx.Ticket.ID, attendee)))
 		if err != nil {
 			t.Fatalf("Checkout (id sent: %v): %v", sendID, err)
 		}
@@ -224,7 +223,7 @@ func TestCheckout_UnverifiedPurchaserKeepsOwnTicket(t *testing.T) {
 	buyerID := uuid.New()
 	fs.UnverifiedAccount("buyer@example.com", buyerID)
 
-	res, err := ops.CreateEditionCheckout(context.Background(), testseed.Person(buyerID), fx.Edition.ID, pixInput(ticketLine(fx.Ticket.ID, selfAttendee(buyerID))))
+	res, err := ops.CreateEditionCheckout(context.Background(), testsetup.Person(buyerID), fx.Edition.ID, pixInput(ticketLine(fx.Ticket.ID, selfAttendee(buyerID))))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}

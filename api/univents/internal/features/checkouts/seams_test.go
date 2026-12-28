@@ -4,16 +4,14 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/v2/matchers"
-	"github.com/ovechkin-dm/mockio/v2/mock"
-
+	payssage "sdk/payssage"
 	checkouts "univents/internal/features/checkouts"
 	"univents/internal/features/ws"
-	"univents/internal/jobs"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 
-	payssage "sdk/payssage"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // walletID is the platform wallet the mocked payssage accepts (D6).
@@ -22,7 +20,7 @@ var walletID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 // seams are the world a checkout runs in, with a Mockio Payssage and captors
 // for what the tests assert on.
 type seams struct {
-	*testseed.World
+	*testsetup.World
 
 	payssage  checkouts.PayssageClient                        // canned Checkout per test
 	cancelled matchers.ArgumentCaptor[uuid.UUID]              // CancelIntent (the Tx-2-failure safety net)
@@ -36,10 +34,10 @@ type checkoutFn = func(walletID uuid.UUID, req payssage.CreateIntentRequest) (*p
 // behind a mocked Payssage.
 func newOps(t *testing.T, checkout checkoutFn) (*checkouts.Operations, *seams) {
 	t.Helper()
-	return opsOn(t, testseed.New(t), checkout)
+	return opsOn(t, testsetup.New(t), checkout)
 }
 
-func opsOn(t *testing.T, w *testseed.World, checkout checkoutFn) (*checkouts.Operations, *seams) {
+func opsOn(t *testing.T, w *testsetup.World, checkout checkoutFn) (*checkouts.Operations, *seams) {
 	t.Helper()
 	ctrl := mock.NewMockController(t)
 	s := &seams{
@@ -68,7 +66,7 @@ func opsOn(t *testing.T, w *testseed.World, checkout checkoutFn) (*checkouts.Ope
 	sockets := ws.New(ws.Deps{DB: w.DB, Intents: s.payssage, Notifier: mock.Mock[ws.Notifier](ctrl)})
 	return checkouts.New(checkouts.Deps{
 		DB: w.DB, Authz: w.Authz, Badges: w.Badges, Sockets: sockets, Accounts: w.Accounts,
-		Payssage: s.payssage, WalletID: walletID, Jobs: w.Jobs, Changes: w.Changes,
+		Payssage: s.payssage, WalletID: walletID, Queue: w.Queue, Changes: w.Changes,
 	}), s
 }
 
@@ -76,12 +74,16 @@ func (s *seams) cancelCount() int { return len(s.cancelled.Values()) }
 func (s *seams) refundCount() int { return len(s.refunded.Values()) }
 
 // emittedCount is how many times a badge was emitted: each time emails it.
-func (s *seams) emittedCount() int { return len(testseed.Enqueued[jobs.SendBadgeEmailArgs](s.World)) }
+func (s *seams) emittedCount() int {
+	return len(testsetup.Queued[models.BadgeEmail](s.World, "badges.send_email"))
+}
 
-func (s *seams) expiries() int { return len(testseed.Enqueued[jobs.ExpirePurchaseArgs](s.World)) }
+func (s *seams) expiries() int {
+	return len(testsetup.Queued[models.PurchaseExpiry](s.World, "purchases.expire"))
+}
 
 func (s *seams) issuedCount() int64 {
-	return testseed.Read[int64](s.World, "SELECT count(*) FROM ws_tokens")
+	return testsetup.Read[int64](s.World, "SELECT count(*) FROM ws_tokens")
 }
 
 // ── Intent builders ────────────────────────────────────────────────────────

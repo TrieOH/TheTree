@@ -5,12 +5,11 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/v2/mock"
-
-	"univents/internal/testseed"
+	"sdk/payssage"
+	"univents/internal/testsetup"
 	"univents/models"
 
-	"sdk/payssage"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // answer is one GetIntent result.
@@ -37,9 +36,9 @@ func TestGet_OwnerSeesFullState(t *testing.T) {
 	ops, fs := newOps(t, nil)
 	answering(fs, succeeded())
 	purchaserID := uuid.New()
-	order := fs.Order(fs.Store(), models.PurchaseStatusPending, testseed.By(purchaserID))
+	order := fs.Order(fs.Store(), models.PurchaseStatusPending, testsetup.By(purchaserID))
 
-	resume, err := ops.GetCheckout(context.Background(), testseed.Person(purchaserID), order.Purchase.ID)
+	resume, err := ops.GetCheckout(context.Background(), testsetup.Person(purchaserID), order.Purchase.ID)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}

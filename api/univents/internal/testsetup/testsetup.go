@@ -1,10 +1,11 @@
-// Package testseed is for tests only: a real database, the rows tests start
+// Package testsetup is for tests only: a real database, the rows tests start
 // from, and Mockio doubles of what Univents talks to outside of it. Nothing
 // outside tests imports it.
-package testseed
+package testsetup
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -15,20 +16,19 @@ import (
 	"uuid"
 
 	"univents/gen/db"
+	"univents/gen/jobs"
 	"univents/gen/problems"
-	"univents/internal/accounts"
-	"univents/internal/authz"
 	"univents/internal/features/badges"
-	"univents/internal/jobs"
-	"univents/internal/notify"
+	"univents/internal/rules/authz"
 	"univents/models"
 
-	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-	"github.com/TrieOH/ts/kit/testdb"
-
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/email"
+	kitjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/matchers"
@@ -48,15 +48,24 @@ type World struct {
 	Pool     *pgxpool.Pool
 	DB       *db.DB
 	Authz    *authz.Service
-	Accounts accounts.Finder // nobody has an account until Account gives them one
-	Jobs     libjobs.DelayedEnqueuer
-	Changes  notify.Publisher
+	Accounts identityx.Accounts // nobody has an account until Account gives them one
+	Queue    *jobs.Queue
+	Mail     Mailer // every email goes out, to Sent
+	Changes  database.Publisher
 	Badges   *badges.Operations
 
 	people    *people
-	enqueued  matchers.ArgumentCaptor[libjobs.Job]
+	queued    matchers.ArgumentCaptor[kitjobs.Job]
+	sent      matchers.ArgumentCaptor[email.Message]
 	published matchers.ArgumentCaptor[string]
 }
+
+// Notifier is the Postgres channel that says what changed.
+type Notifier interface {
+	Notify(ctx context.Context, channel, payload string) error
+}
+
+func normalized(address string) string { return string(types.Email(address).Normalize()) }
 
 // New is a world on the package's migrated Postgres, empty again after the
 // test. It skips the test in -short mode.
@@ -86,21 +95,24 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	ctrl := mock.NewMockController(tb)
-	queue := mock.Mock[libjobs.DelayedEnqueuer](ctrl)
-	notifier := mock.Mock[notify.Notifier](ctrl)
+	queue := mock.Mock[kitjobs.DelayedEnqueuer](ctrl)
+	notifier := mock.Mock[Notifier](ctrl)
+	mail := mock.Mock[Mailer](ctrl)
 	queries := db.NewDB(pool)
 	w := &World{
 		tb: tb, Pool: pool, DB: queries, Authz: authz.New(queries),
-		Jobs: queue, Changes: notify.Publisher{Notifier: notifier},
-		people:    &people{byEmail: map[string]*idx.Actor{}, byID: map[uuid.UUID]*idx.Actor{}},
-		enqueued:  mock.Captor[libjobs.Job](),
+		Queue: jobs.NewQueue(queue), Mail: mail, Changes: database.Publisher{Channel: models.ChangesChannel, To: notifier},
+		people: &people{byEmail: map[string]*idx.Actor{}, byID: map[uuid.UUID]*idx.Actor{}},
+		queued: mock.Captor[kitjobs.Job](), sent: mock.Captor[email.Message](),
 		published: mock.Captor[string](),
 	}
-	_ = mock.When(queue.Enqueue(mock.AnyContext(), w.enqueued.Capture())).ThenReturn(nil)
-	_ = mock.When(queue.EnqueueAfter(mock.AnyContext(), w.enqueued.Capture(), mock.Any[time.Duration]())).ThenReturn(nil)
-	_ = mock.When(notifier.Notify(mock.AnyContext(), mock.Equal(notify.Channel), w.published.Capture())).ThenReturn(nil)
+	_ = mock.When(queue.Enqueue(mock.AnyContext(), w.queued.Capture())).ThenReturn(nil)
+	_ = mock.When(queue.EnqueueAfter(mock.AnyContext(), w.queued.Capture(), mock.Any[time.Duration]())).ThenReturn(nil)
+	_ = mock.When(notifier.Notify(mock.AnyContext(), mock.Equal(models.ChangesChannel), w.published.Capture())).ThenReturn(nil)
+	_ = mock.When(mail.Send(mock.AnyContext(), w.sent.Capture())).ThenReturn(nil)
+	_ = mock.When(mail.SendWithInlineImage(mock.AnyContext(), w.sent.Capture(), mock.Any[email.InlineImage]())).ThenReturn(nil)
 	w.Accounts = w.people.finder(ctrl)
-	w.Badges = badges.New(badges.Deps{DB: queries, Accounts: w.Accounts, Jobs: queue, Authz: w.Authz, AppURL: AppURL})
+	w.Badges = badges.New(badges.Deps{DB: queries, Accounts: w.Accounts, Queue: w.Queue, Email: mail, Authz: w.Authz, AppURL: AppURL})
 	return w
 }
 
@@ -111,30 +123,32 @@ func migrations() string {
 
 // ── Outside the database ─────────────────────────────────────────────────
 
-// Enqueued are the jobs of type T handed over so far.
-func Enqueued[T libjobs.Job](w *World) []T {
+// Queued are what the jobs of that name were queued with so far, in order.
+func Queued[T any](w *World, name string) []T {
+	w.tb.Helper()
 	var out []T
-	for _, job := range w.enqueued.Values() {
-		if j, ok := job.(T); ok {
-			out = append(out, j)
+	for _, job := range w.queued.Values() {
+		if job.Kind() != name {
+			continue
 		}
+		var arg T
+		err := json.Unmarshal(must(kitjobs.Encode(context.Background(), job))(w.tb, "encode job").Args, &arg)
+		if err != nil {
+			w.tb.Fatalf("%s: %v", name, err)
+		}
+		out = append(out, arg)
 	}
 	return out
 }
 
-// Work runs a job the way its carrier would, with a sender for the emails.
-func (w *World) Work(sender jobs.EmailSender, job libjobs.Job) error {
-	return w.WorkIn(context.Background(), sender, job)
+// Mailer sends every kind of email Univents has.
+type Mailer interface {
+	email.Sender
+	badges.EmailSender
 }
 
-// WorkIn is Work with a context.
-func (w *World) WorkIn(ctx context.Context, sender jobs.EmailSender, job libjobs.Job) error {
-	w.tb.Helper()
-	envelope := must(libjobs.Encode(ctx, job))(w.tb, "encode job")
-	return jobs.Registry(jobs.Deps{
-		DB: w.DB, Email: sender, Changes: w.Changes, AppURL: AppURL, HmacSecret: HmacSecret,
-	}).Dispatch(ctx, envelope)
-}
+// Sent are the emails sent so far.
+func (w *World) Sent() []email.Message { return slices.Clone(w.sent.Values()) }
 
 // Published are the payloads sent to the WS hub and the SSE relay so far.
 func (w *World) Published() []string { return slices.Clone(w.published.Values()) }
@@ -145,16 +159,16 @@ type people struct {
 	byID    map[uuid.UUID]*idx.Actor
 }
 
-func (p *people) finder(ctrl *matchers.MockController) accounts.Finder { //nolint:ireturn // a mock
-	finder := mock.Mock[accounts.Finder](ctrl)
+func (p *people) finder(ctrl *matchers.MockController) identityx.Accounts { //nolint:ireturn // a mock
+	finder := mock.Mock[identityx.Accounts](ctrl)
 	answer := func(actor *idx.Actor, ok bool) []any {
 		if !ok {
-			return []any{nil, accounts.ErrNotFound}
+			return []any{nil, identityx.ErrNoAccount}
 		}
 		return []any{actor, nil}
 	}
 	_ = mock.When(finder.GetByEmail(mock.AnyContext(), mock.Any[string]())).ThenAnswer(func(args []any) []any {
-		actor, ok := p.byEmail[accounts.Email(args[1].(string))]
+		actor, ok := p.byEmail[normalized(args[1].(string))]
 		return answer(actor, ok)
 	})
 	_ = mock.When(finder.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenAnswer(func(args []any) []any {
@@ -172,7 +186,7 @@ func (w *World) Account(email string, id uuid.UUID) {
 
 // UnverifiedAccount gives email an account that never proved it owns it.
 func (w *World) UnverifiedAccount(email string, id uuid.UUID) {
-	actor := &idx.Actor{ID: id, Email: new(accounts.Email(email))}
+	actor := &idx.Actor{ID: id, Email: new(normalized(email))}
 	w.people.byEmail[*actor.Email], w.people.byID[id] = actor, actor
 }
 
@@ -414,7 +428,7 @@ func Read[T any](w *World, sql string, args ...any) T { //nolint:ireturn // T is
 func (w *World) ok(err error, doing string) {
 	w.tb.Helper()
 	if err != nil {
-		w.tb.Fatalf("testseed: %s: %v", doing, err)
+		w.tb.Fatalf("testsetup: %s: %v", doing, err)
 	}
 }
 
@@ -422,7 +436,7 @@ func must[T any](v T, err error) func(testing.TB, string) T {
 	return func(tb testing.TB, doing string) T {
 		tb.Helper()
 		if err != nil {
-			tb.Fatal(fmt.Errorf("testseed: %s: %w", doing, err))
+			tb.Fatal(fmt.Errorf("testsetup: %s: %w", doing, err))
 		}
 		return v
 	}

@@ -2,20 +2,21 @@ package programs
 
 import (
 	"context"
-	"univents/gen/db"
-	"univents/gen/errs"
-	"univents/internal/authz"
-	"univents/internal/notify"
-	"univents/models"
 	"uuid"
 
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/rules/authz"
+	"univents/models"
+
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
 	DB      *db.DB
 	Authz   *authz.Service
-	Changes notify.Publisher
+	Changes database.Publisher
 }
 
 type Operations struct{ Deps }
@@ -233,7 +234,7 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 		return nil, err
 	}
 
-	o.Changes.Stock(ctx, occ.EditionID, occurrenceID)
+	o.Changes.Publish(ctx, models.StockChanged(occ.EditionID, occurrenceID))
 	return part, nil
 }
 
@@ -323,7 +324,7 @@ func (o *Operations) DeregisterOccurrence(ctx context.Context, caller *idx.Ident
 		return nil, errs.ErrRegistrationLocked
 	}
 
-	o.Changes.Stock(ctx, occ.EditionID, occurrenceID)
+	o.Changes.Publish(ctx, models.StockChanged(occ.EditionID, occurrenceID))
 	return updated, nil
 }
 

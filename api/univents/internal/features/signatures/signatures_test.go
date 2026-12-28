@@ -10,7 +10,7 @@ import (
 
 	"univents/gen/errs"
 	signatures "univents/internal/features/signatures"
-	"univents/internal/testseed"
+	"univents/internal/testsetup"
 	"univents/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -21,7 +21,7 @@ import (
 
 // fixture is an edition whose owner asks for signatures by email.
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	ops     *signatures.Operations
 	event   *models.Event
@@ -31,19 +31,19 @@ type fixture struct {
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	fx := fixture{World: w, event: w.Event(), sent: mock.Captor[email.Message]()}
 	fx.edition = w.Edition(fx.event)
 	sender := mock.Mock[signatures.EmailSender](mock.NewMockController(t))
 	_ = mock.When(sender.Send(mock.AnyContext(), fx.sent.Capture())).ThenReturn(nil)
-	fx.ops = signatures.New(signatures.Deps{DB: w.DB, Email: sender, HmacSecret: testseed.HmacSecret, AppURL: testseed.AppURL, Authz: w.Authz})
+	fx.ops = signatures.New(signatures.Deps{DB: w.DB, Email: sender, HmacSecret: testsetup.HmacSecret, AppURL: testsetup.AppURL, Authz: w.Authz})
 	return fx
 }
 
 func (fx fixture) request(t *testing.T) *models.SignatureRequest {
 	t.Helper()
 	owner := fx.event.OwnerID
-	request, err := fx.ops.CreateSignatureRequest(testseed.As(owner), testseed.Person(owner), models.CreateSignatureRequestInput{
+	request, err := fx.ops.CreateSignatureRequest(testsetup.As(owner), testsetup.Person(owner), models.CreateSignatureRequestInput{
 		EditionID: fx.edition.ID, SignatoryName: "Ada", SignatoryEmail: "ada@example.com",
 	})
 	if err != nil {
@@ -122,7 +122,7 @@ func TestSignatureRequest_Closed(t *testing.T) {
 			return fx.ops.DenySignatureRequest(context.Background(), token, new("not me"))
 		}, models.SignatureRequestStatusCancelled},
 		"cancelled": {func(fx fixture, request *models.SignatureRequest, _ string) error {
-			return fx.ops.CancelSignatureRequest(testseed.As(fx.event.OwnerID), request.ID, nil)
+			return fx.ops.CancelSignatureRequest(testsetup.As(fx.event.OwnerID), request.ID, nil)
 		}, models.SignatureRequestStatusCancelled},
 		"expired": {func(fx fixture, _ *models.SignatureRequest, _ string) error {
 			fx.Exec("UPDATE signature_requests SET expires_at = now() - interval '1 minute'")
@@ -153,7 +153,7 @@ func TestSignatureRequest_Closed(t *testing.T) {
 func TestSignatures_Refused(t *testing.T) {
 	fx := newFixture(t)
 	request := fx.request(t)
-	stranger := testseed.As(uuid.New())
+	stranger := testsetup.As(uuid.New())
 
 	err := fx.ops.CancelSignatureRequest(stranger, request.ID, nil)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {

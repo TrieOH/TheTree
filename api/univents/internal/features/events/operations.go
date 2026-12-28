@@ -4,22 +4,22 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"univents/gen/db"
-	"univents/gen/errs"
-	"univents/internal/accounts"
-	"univents/internal/authz"
-	"univents/internal/features/badges"
-	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/telemetry"
+	"univents/gen/db"
+	"univents/gen/errs"
+	"univents/internal/features/badges"
+	"univents/internal/rules/authz"
+	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {
 	DB       *db.DB
-	Accounts accounts.Finder
+	Accounts identityx.Accounts
 	Badges   *badges.Operations
 	Authz    *authz.Service
 }
@@ -44,7 +44,7 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 	}
 
 	actor, err := o.Accounts.GetByEmail(ctx, string(payload.Email))
-	if errors.Is(err, accounts.ErrNotFound) {
+	if errors.Is(err, identityx.ErrNoAccount) {
 		return nil, errs.ErrMemberAccountNotFound
 	}
 	if err != nil {
