@@ -15,5 +15,9 @@ type Config struct {
 	LegalAcceptanceRequired bool `env:"LEGAL_ACCEPTANCE_REQUIRED" envDefault:"false"`
 
 	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
+	SMTP     libconfig.SMTP
 	Jobs     libconfig.Jobs
+
+	// AppURL is the website, where emails point to.
+	AppURL string `env:"APP_URL,required"`
 }

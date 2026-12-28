@@ -94,6 +94,9 @@ tags:
   - name: members
     description: The people of organizations, namespaces, groups and forms
 
+  - name: invitations
+    description: How people join them
+
   - name: forms
     description: Form lifecycle, members, and public views
 

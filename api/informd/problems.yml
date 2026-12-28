@@ -73,16 +73,20 @@ x-shared-errors:
     ErrOrganizationNotFound: "organization not found"
     ErrGroupNotFound: "group not found"
     ErrNotAMember: "that person isn't a member here"
+    ErrInvitationNotFound: "invitation not found, or it was answered or expired"
   validation:
     ErrOneOwner:
       detail: "it belongs to a person or to what it's in, and never to both"
       constraints: [chk_namespaces_one_owner, chk_forms_one_owner]
     ErrInvalidRole:
       detail: "role must be one of: member, admin, owner"
-      constraints: [chk_members_role]
+      constraints: [chk_members_role, chk_invitations_role]
+    ErrInvalidInvitationStatus:
+      detail: "status must be one of: pending, accepted, declined, revoked, expired"
+      constraints: [chk_invitations_status]
     ErrOnePlace:
       detail: "it's about one organization, namespace, group or form"
-      constraints: [chk_members_one_place]
+      constraints: [chk_members_one_place, chk_invitations_one_place]
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
       constraints: [chk_forms_valid_status]

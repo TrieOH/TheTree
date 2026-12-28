@@ -279,6 +279,10 @@ Who owns namespaces together. Its members are a member, an admin or an owner, an
 **Member**:
 Someone with a role in an organization, a namespace, a group or a form: member, admin or owner. A role reaches everything inside, never what is around it. An organization's plain members only see the organization.
 
+**Invitation**:
+An offer to join an organization, a namespace, a group or a form, for whoever has an email address. Nobody is in until they accept.
+_Avoid_: adding a member
+
 **Form**:
 A survey made of steps, each with fields.
 

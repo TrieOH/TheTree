@@ -76,6 +76,12 @@ func (o *Operations) setRole(ctx context.Context, at models.Place, userID uuid.U
 	}))
 	var member *models.Member
 	err = o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) (err error) {
+		if role != models.RoleAdmin {
+			err = o.revokeInvitations(ctx, at, userID)
+			if err != nil {
+				return err
+			}
+		}
 		member, err = o.DB.UpdateMemberRole(ctx, db.UpdateMemberRoleParams{
 			OrganizationID: at.OrganizationID, NamespaceID: at.NamespaceID, GroupID: at.GroupID, FormID: at.FormID, UserID: userID, Role: role,
 		})
@@ -101,8 +107,19 @@ func (o *Operations) remove(ctx context.Context, caller *idx.Identity, at models
 	}
 	event := new(audit_log.At(at, audit_log.Event{Action: models.AuditMemberRemoved, Target: &userID}))
 	return o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
+		err := o.revokeInvitations(ctx, at, userID)
+		if err != nil {
+			return err
+		}
 		return o.DB.DeleteMember(ctx, db.DeleteMemberParams{
 			OrganizationID: at.OrganizationID, NamespaceID: at.NamespaceID, GroupID: at.GroupID, FormID: at.FormID, UserID: userID,
 		})
+	})
+}
+
+// revokeInvitations takes back what someone offered while they could.
+func (o *Operations) revokeInvitations(ctx context.Context, at models.Place, userID uuid.UUID) error {
+	return o.DB.RevokeInvitationsBy(ctx, db.RevokeInvitationsByParams{
+		OrganizationID: at.OrganizationID, NamespaceID: at.NamespaceID, GroupID: at.GroupID, FormID: at.FormID, InvitedBy: userID,
 	})
 }

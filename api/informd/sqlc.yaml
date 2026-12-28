@@ -22,6 +22,8 @@ overrides:
       - { column: "forms.status", go_type: { import: "Informd/models", type: "FormStatus" } }
       - { column: "audit_log.action", go_type: { import: "Informd/models", type: "AuditAction" } }
       - { column: "audit_log.actor_kind", go_type: { import: "Informd/models", type: "AuditActorKind" } }
+      - { column: "invitations.role", go_type: { import: "Informd/models", type: "Role" } }
+      - { column: "invitations.status", go_type: { import: "Informd/models", type: "InvitationStatus" } }
       - { column: "members.role", go_type: { import: "Informd/models", type: "Role" } }
 
 sql:

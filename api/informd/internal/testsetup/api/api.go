@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	spec "Informd"
@@ -37,15 +38,22 @@ type API struct {
 	Handler http.Handler
 	Jobs    *backendtest.Jobs
 	Owner   uuid.UUID
+	// Unverified has an address nobody checked.
+	Unverified uuid.UUID
+
+	mail *mailbox
 }
 
 type Object = map[string]any
 
 func New(t *testing.T, settings ...func(*app.Config)) *API {
 	t.Helper()
-	w := &API{T: t, Pool: testsetup.New(t).Pool, Jobs: &backendtest.Jobs{}, Owner: uuid.NewV7()}
+	w := &API{T: t, Pool: testsetup.New(t).Pool, Jobs: &backendtest.Jobs{}, Owner: uuid.NewV7(), Unverified: uuid.NewV7()}
+	mailbox, sender := newMailbox(t)
+	w.mail = mailbox
 	cfg := app.Config{}
 	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "informd", url, "none", true, true
+	cfg.AppURL = "https://app.informd.test"
 	for _, set := range settings {
 		set(&cfg)
 	}
@@ -53,8 +61,8 @@ func New(t *testing.T, settings ...func(*app.Config)) *API {
 		Name: cfg.AppName, Spec: spec.OpenAPISpec, Operations: problems.Operations, Server: cfg.Server, CORS: cfg.CORS,
 		Errors: problems.Mapper(nil), Problems: problems.Docs,
 		Modules: []backend.Module{{Name: "test", Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
-			d.DB, d.Jobs = w.Pool, w.Jobs
-			d.IDX = &backend.IdentityX{Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()}
+			d.DB, d.Jobs, d.Email = w.Pool, w.Jobs, sender
+			d.IDX = &backend.IdentityX{Client: w.people(), Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()}
 			return backend.NoClose, nil
 		}}},
 		Build: app.Build(cfg),
@@ -77,6 +85,36 @@ func actor(ctx context.Context, token string) (context.Context, error) {
 	return idx.WithIdentity(ctx, &idx.Identity{
 		Sub: idx.Subject{ID: id, Type: idx.HumanActorType}, Cred: idx.Credential{Type: idx.TokenCredentialType},
 	}), nil
+}
+
+// AddressOf is someone's email address.
+func AddressOf(who uuid.UUID) string { return who.String() + "@people.test" }
+
+// people is an IdentityX that knows everyone.
+func (w *API) people() *idx.Client {
+	w.T.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /projects/{project}/actors/{actor}", func(rw http.ResponseWriter, r *http.Request) {
+		who, err := uuid.Parse(r.PathValue("actor"))
+		if err != nil {
+			rw.WriteHeader(http.StatusNotFound)
+			return
+		}
+		actor := Object{"id": who, "email": AddressOf(who)}
+		if who != w.Unverified {
+			actor["verified_at"] = time.Now()
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(actor)
+	})
+	srv := httptest.NewServer(mux)
+	w.T.Cleanup(srv.Close)
+	client, err := idx.NewClient(idx.Config{BaseURL: srv.URL, APIKey: "key", ProjectID: uuid.NewV7()})
+	if err != nil {
+		w.T.Fatal(err)
+	}
+	w.T.Cleanup(func() { _ = client.Close() })
+	return client
 }
 
 type Answer struct {

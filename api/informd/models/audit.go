@@ -25,6 +25,9 @@ const (
 	AuditOrganizationRenamed AuditAction = "organization.renamed"
 	AuditGroupMoved          AuditAction = "group.moved"
 	AuditFormMoved           AuditAction = "form.moved"
+	AuditMemberInvited       AuditAction = "member.invited"
+	AuditMemberUninvited     AuditAction = "member.uninvited"
+	AuditMemberJoined        AuditAction = "member.joined"
 	AuditMemberRole          AuditAction = "member.role_changed"
 	AuditMemberRemoved       AuditAction = "member.removed"
 )

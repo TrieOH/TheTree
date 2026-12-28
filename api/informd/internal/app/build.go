@@ -5,12 +5,14 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	queued "Informd/gen/jobs"
 	"Informd/gen/openapi"
 	"Informd/gen/server"
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/groups"
+	"Informd/internal/features/invitations"
 	"Informd/internal/features/members"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/organizations"
@@ -34,6 +36,10 @@ func Build(cfg Config) backend.BuildFunc {
 			fields.New(fields.Deps{DB: queries, Authz: az, Audit: audit}),
 			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
+			invitations.New(invitations.Deps{
+				DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors),
+				Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,
+			}),
 			members.New(members.Deps{DB: queries, Authz: az, Audit: audit}),
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
