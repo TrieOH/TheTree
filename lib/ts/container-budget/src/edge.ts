@@ -111,6 +111,32 @@ export function preflight(request: Request, env: CorsEnv): Response | null {
 	return new Response(null, { status: 204, headers });
 }
 
+// What any website may call from a browser: these paths, with these headers.
+export type AnySite = { paths: RegExp; headers: string[] };
+
+// Lets every website call some public paths, next to our own origins, which
+// `answer` handles as always. Another site gets no credentials: no cookie goes
+// with the call, and a header that isn't listed is refused.
+export async function forAnySite(request: Request, open: AnySite, answer: () => Promise<Response>): Promise<Response> {
+	const res = await answer();
+	const elsewhere = request.headers.has("Origin") && !res.headers.has("Access-Control-Allow-Origin");
+	if (!elsewhere || res.status === 101 || !open.paths.test(new URL(request.url).pathname)) return res;
+
+	const headers = new Headers(res.headers);
+	const method = request.headers.get("Access-Control-Request-Method")?.toUpperCase();
+	if (request.method === "OPTIONS" && method) {
+		const requested = csv(request.headers.get("Access-Control-Request-Headers") ?? "").map((h) => h.toLowerCase());
+		const allowed = open.headers.map((h) => h.toLowerCase());
+		if (!ALLOWED_METHODS.includes(method) || !requested.every((h) => allowed.includes(h))) return res;
+		headers.set("Access-Control-Allow-Methods", method);
+		if (requested.length) headers.set("Access-Control-Allow-Headers", requested.join(", "));
+		headers.set("Access-Control-Max-Age", String(PREFLIGHT_MAX_AGE_SECONDS));
+	}
+	headers.set("Access-Control-Allow-Origin", "*");
+	headers.append("Vary", "Origin");
+	return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 // Reads that may go through the cache: GETs only (the cache keys GET and
 // HEAD alike). Streams and upgrades go straight to the container: they are
 // never stored, and a loopback call is one more hop for a long-lived

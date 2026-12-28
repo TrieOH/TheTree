@@ -4,22 +4,55 @@ info:
   title: Informd API
   summary: Multi-tenant forms service for TrieOH
   description: |
-    Informd is TrieOH's forms service: namespaces (tenant grouping),
-    forms, steps (sections), fields (question definitions), and
-    responses (submissions).
+    Informd is TrieOH's forms service. Forms live in groups, groups in
+    namespaces, and namespaces belong to an organization or to a person. A
+    person can also have forms of their own.
 
     ## Authentication
 
-    | Scheme | Header | Notes |
+    | Scheme | Header | Who |
     |---|---|---|
-    | Bearer JWT | `Authorization: Bearer <token>` | IdentityX access token. |
-    | API key | `X-API-KEY: <key>` | IdentityX API key. |
+    | Token | `Authorization: Bearer <token>` | A person, with an IdentityX token. |
+    | App key | `X-API-KEY: <key>` | An app's server. |
 
-    `anyAuth` endpoints accept either. Namespace routes (`/namespaces...`)
-    require a JWT (`jwt` only). The following routes are public:
-    `GET /forms/{form_id}/asnwerable` (public answer view — note the
-    original spelling, part of the interface) and
-    `POST /forms/{form_id}/responses` (public submission).
+    An app key belongs to an organization, a namespace or a group, and
+    reaches only what is inside of it. There it builds and publishes forms,
+    makes namespaces and groups, and reads, corrects and deletes responses.
+    It can't touch people, invitations, other keys or the audit log. Keep it
+    on your server: whoever has it can read every answer.
+
+    If a user of yours is behind a call, send `X-Acting-User: <your user's
+    ID>`. The audit log keeps it, as what the app said.
+
+    Each operation says who can call it. The ones to answer a form are
+    public.
+
+    ## Answering
+
+    Answering is public. To answer as someone, send an `Authorization`
+    token, or a private link's token as `X-Form-Link`.
+
+    ## Forms inside your app
+
+    1. Your server creates a **form session** with its app key: the form, who
+       is going to answer, and what you know already.
+    2. Your page answers the form with the session's token, sent as
+       `X-Form-Session`. Ask for the form, check each page as the person goes,
+       and send the answers. The design is all yours.
+    3. The response says who it was, by your own ID for them.
+
+    To skip step 2, send the person to the session's `url`: it's Informd's
+    page for the form, and it sends them back to your `return_url`.
+
+    Any website can call the routes to answer a form. Give your app key the
+    `sites` you have, and its sessions work only on them.
+
+    ## Hearing what happened
+
+    Give an organization, a namespace or a group a **webhook**, and your app
+    gets a `POST` when a form is answered or changes. It has only IDs: ask for
+    the rest with your app key. Check `X-Informd-Signature` before you believe
+    one, and answer with a 2xx.
 
     ## Responses
 
@@ -49,13 +82,16 @@ info:
     lists the problems it can answer with; a 500 reads `Internal Server
     Error`.
 
-    ## Form model
+    ## Forms
 
-    A form has steps, each step has fields, each field may have a select
-    configuration (when `type` is `select`). The `full` view
-    (`GET /forms/{form_id}/full`) returns the form with steps, fields,
-    and their answers; the `asnwerable` view returns the same shape
-    without answers, for respondents.
+    A form is edited as one document, its **draft**: pages with their
+    questions, and selects with their options. Publishing makes a
+    **version**, which never changes, and people answer the newest one.
+    Pages, questions and options keep their IDs from one version to the
+    next, so their answers stay together.
+
+    An answer is a JSON value by the question's ID: a string, a number, a
+    boolean, an option's ID, or a list of option IDs.
 
     ## Rate limits
 
@@ -83,20 +119,62 @@ tags:
   - name: system
     description: Reserved for system level operations such as /health
 
+  - name: organizations
+    description: Who owns namespaces together
+
   - name: namespaces
-    description: Tenant grouping for forms and membership
+    description: Where forms live, with their own people
+
+  - name: groups
+    description: Parts of a namespace, with their own forms
+
+  - name: members
+    description: The people of organizations, namespaces, groups and forms
+
+  - name: invitations
+    description: How people join them
+
+  - name: keys
+    description: What an app uses Informd with
+
+  - name: webhooks
+    description: Telling your app what happened
 
   - name: forms
     description: Form lifecycle, members, and public views
 
-  - name: steps
-    description: Form sections
+  - name: tags
+    description: Labels to filter forms and responses by
 
-  - name: fields
-    description: Question definitions, including select configurations
+  - name: sessions
+    description: How an app's own people answer a form
+
+  - name: links
+    description: Private links to answer a form
+
+  - name: files
+    description: Files people answer with
+
+  - name: reports
+    description: Bad forms
 
   - name: responses
     description: Public form submissions
+
+  - name: transfers
+    description: Handing things over
+
+  - name: accounts
+    description: Closing your account
+
+  - name: deletion
+    description: Deleting and restoring things
+
+  - name: notifications
+    description: What you should know about your forms
+
+  - name: audit
+    description: Who did what, to what and when
 
 externalDocs:
   description: Full TrieOH documentation
@@ -109,7 +187,7 @@ externalDocs:
 x-before-handler:
   schemes:
     bearerAuth: [unauthenticated, invalid-token, token-expired, legal-acceptance-overdue]
-    apiKeyAuth: [unauthenticated, api-keys-not-accepted]
+    apiKeyAuth: [unauthenticated, invalid-app-key, rate-limited]
 
 security:
   - bearerAuth: []
@@ -171,7 +249,7 @@ components:
       type: apiKey
       in: header
       name: X-API-KEY
-      description: Static IdentityX API key
+      description: An app key of an organization, a namespace or a group, for server-to-server calls.
 
   schemas:
     UUID:
@@ -192,23 +270,34 @@ components:
     FormStatus: { x-go-type: models.FormStatus }
     Form: { x-go-type: models.Form }
 
-    CreateFormRequest:
-      type: object
-      description: Request body for form creation.
-      required: [title]
-      properties:
-        title:
-          example: "Registration Form"
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        namespace_id:
-          $ref: '#/components/schemas/NullableUUID'
-          description: Namespace to create the form in. Omit for a form of your own.
+    CreateFormRequest: { x-go-type: models.CreateFormInput }
 
-    Step: { x-go-type: models.Step }
-    FieldType: { x-go-type: models.FieldType }
-    Field: { x-go-type: models.Field }
-    SelectBehaviour: { x-go-type: models.SelectBehaviour }
-    SelectValueType: { x-go-type: models.SelectValueType }
-    FieldSelectConfig: { x-go-type: models.FieldSelectConfig }
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `next_cursor` of the page before.
+      schema:
+        $ref: '#/components/schemas/UUID'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: How many at most, 50 if left out, and up to 200.
+      schema:
+        type: integer
+    Since:
+      name: since
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    Until:
+      name: until
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time

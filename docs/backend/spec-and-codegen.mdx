@@ -12,20 +12,19 @@ Each backend's `api-spec.yml` holds what's shared: the API's description, its se
 The feature's `spec.yml` holds the real operation, next to the Go code that serves it (ADR-0021):
 
 ```yaml
-# api/informd/internal/features/steps/spec.yml
+# api/informd/internal/features/groups/spec.yml
 paths:
-  /forms/{form_id}/steps:
+  /namespaces/{namespace_id}/groups:
     post:
-      tags: [steps]
-      operationId: createStep
-      summary: Create a step
-      security:
-        - bearerAuth: []
+      tags: [groups]
+      operationId: createGroup
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Create a group
       parameters: !path
-      requestBody: !body CreateStepRequest
-      x-problems: [insufficient-role, not-found]
+      requestBody: !body CreateGroupRequest
+      x-problems: [external-id-taken, insufficient-role, not-found, deleted]
       responses:
-        201: !json Step
+        201: !json Group
 ```
 
 A feature's spec also holds the schemas and problems that only it uses. Problems used by several features of one backend go in that backend's `problems.yml`, and the ones every backend shares are in `api/problems.yml`.
@@ -36,10 +35,10 @@ A word that starts with `!` is ours, not OpenAPI's. It stands for a block we wou
 
 | Marker | What it stands for |
 | --- | --- |
-| `parameters: !path` | The URL's own parameters, like `{form_id}` |
-| `requestBody: !body CreateStepRequest` | A required JSON body with that schema |
-| `201: !json Step` | A JSON answer with that schema |
-| `200: !list Step` | `{ "items": [...] }`, each one with that schema |
+| `parameters: !path` | The URL's own parameters, like `{namespace_id}` |
+| `requestBody: !body CreateGroupRequest` | A required JSON body with that schema |
+| `201: !json Group` | A JSON answer with that schema |
+| `200: !list Group` | `{ "items": [...] }`, each one with that schema |
 | `204: !empty` | An answer with no body |
 
 `!path` stands for every `{name}` of the URL that isn't declared next to it. It takes the parameter that a spec declares with that name, the feature's own first. An `{..._id}` that no spec declares is a UUID. When a route has other parameters too, the marker is an item of the list:
@@ -62,24 +61,23 @@ The answer's description is the route's summary. When a route needs something el
 A type that clients see is a struct in `models/`. The spec only names it (ADR-0052):
 
 ```yaml
-CreateStepRequest: { x-go-type: models.CreateFormStepInput }
+CreateGroupRequest: { x-go-type: models.CreateGroupInput }
 ```
 
 `just gen` writes the rest of the schema from the struct:
 
 ```go
-// @ Request body for step creation.
-type CreateFormStepInput struct {
-	FormID       uuid.UUID `json:"-"`
-	Title        string    `json:"title"         validate:"required" example:"Personal Info"`
-	Description  *string   `json:"description"`
-	PositionHint Position  `json:"position_hint" validate:"required"`
+// @ The body of createGroup.
+type CreateGroupInput struct {
+	Name string `json:"name" validate:"required,max=255" example:"SECOMP"`
+	// @ Your app's own ID for it.
+	ExternalID *string `json:"external_id" validate:"omitempty,min=1,max=200" example:"event-34"`
 }
 ```
 
-- **The type and the `json` tag** give the field's type and name. A pointer can be null, and `omitempty` means it may be missing. A field with `json:"-"` never reaches clients. Here it's the path's ID, which the generated handler fills in.
+- **The type and the `json` tag** give the field's type and name. A pointer can be null, and `omitempty` means it may be missing. A field with `json:"-"` never reaches clients.
 - **The `validate` tag** gives the rules: `min`, `max`, `email`, `url`, `oneof` and our own `passwd`. Every request is checked against it before its handler runs.
-- **The type** can bring its own rules, like `Position` here, so its fields only say `required`. See [Types with rules](#types-with-rules).
+- **The type** can bring its own rules, like `types.Email`, so its fields only say `required`. See [Types with rules](#types-with-rules).
 - **`// @ text`** is the description clients read. Any other comment stays private.
 - **The `example` tag** is the example the docs show.
 - **`// @type` and `// @format`** say what the type and the tags can't.
@@ -101,10 +99,11 @@ Some values mean the same wherever they appear: an email is an email in every ro
 The kit has the ones every backend shares, in `kit/types`: `Email`, `URL`, `Image`, `Password` and `Slug`. A backend's own live in its `models/types.go`:
 
 ```go
-// Position is where a step or a field comes, from 1.
-type Position int
+// api/payssage/models/types.go
+// BasisPoints is a share: 100 are 1%.
+type BasisPoints int
 
-func (Position) Rules() string { return "min=1" }
+func (BasisPoints) Rules() string { return "min=0,max=10000" }
 ```
 
 Keep a one-off limit, like `max=200` on a name, in the field's tag.
@@ -121,7 +120,7 @@ The kit reads a few extensions that plain OpenAPI doesn't have:
 | `x-problems` | an operation | The problems its handler can answer, by slug, written by hand. The bundle adds the ones answered before the handler, marks those in the operation's own `x-before-handler` list, and turns them all into error responses. `just gen` fails when the list and the code disagree, and the harness warns about (or panics on, in tests) any problem it answers that isn't listed. See [Errors](/docs/backend/errors). |
 | `x-before-handler` | `api-spec.yml` | The problems answered before a handler runs: what each security scheme and `x-scope` answers, and what every operation answers (IdentityX's setup guard) |
 | `x-problem` | a schema | Declares a problem: its slug, status, title, and the Go error it comes from. See [Errors](/docs/backend/errors). |
-| `x-shared-errors` | a backend's `problems.yml` | Named errors answered with a shared problem, like `ErrStepNotFound` answered as `not-found` |
+| `x-shared-errors` | a backend's `problems.yml` | Named errors answered with a shared problem, like `ErrGroupNotFound` answered as `not-found` |
 | `x-scope` | an operation | Limits which kind of caller may use it |
 | `x-cache: shared` | a public GET | Lets the edge cache the response until a write purges it. See [Jobs, caching and telemetry](/docs/backend/jobs-caching-telemetry). |
 | `x-cache-tags`, `x-cache-purge` | an operation | What a cached response holds, and what a write changed. The generated handler sends them. |
@@ -162,7 +161,7 @@ flowchart LR
 
 Step by step:
 
-1. **sqlc** reads `db/migrations` as the schema and `db/queries/*.sql` as the queries, and writes typed Go into `gen/db`. sqlc then runs `ts` as its plugin, which writes `db.DB` in `db.gen.go`: the same queries, in the context's transaction, returning `models` types and named errors. A query named `-- name: CreateStep :one` becomes `db.CreateStep(ctx, db.CreateStepParams{...})`, which returns a `*models.Step`.
+1. **sqlc** reads `db/migrations` as the schema and `db/queries/*.sql` as the queries, and writes typed Go into `gen/db`. sqlc then runs `ts` as its plugin, which writes `db.DB` in `db.gen.go`: the same queries, in the context's transaction, returning `models` types and named errors. A query named `-- name: CreateGroup :one` becomes `db.CreateGroup(ctx, db.CreateGroupParams{...})`, which returns a `*models.Group`.
 2. **problemgen** writes the schemas that come from Go types, and merges `api-spec.yml`, every feature's `spec.yml` and both `problems.yml` files into one file, `gen/api-spec.yml`. It writes the problems package (one constructor per problem, `Docs` and the `Mapper`) and the named errors in `gen/errs`. It also writes the list of path prefixes the Worker checks before waking the container. That list is committed, and a test fails when it no longer matches the spec.
 3. **oapi-codegen** reads the bundle and writes the request and response types, the chi routes and the strict server interface into `gen/openapi`.
 4. **gluegen** writes the handlers that only translate into `gen/server`. For every operation in the feature's `spec.yml` without a hand-written handler, it calls the `Operations` method named after the operation (`createProject` → `CreateProject`), fills its arguments from the request by name and type, passes who is signed in to an argument named `caller`, and wraps the result in the one 2xx response. A read that can find nothing may also declare a 204, which the handler answers when the operation returns a nil pointer. When something doesn't map exactly (an unused input, two success responses, a cookie), it names the operation and why, and the build fails until you write that handler by hand. A hand-written handler always wins.

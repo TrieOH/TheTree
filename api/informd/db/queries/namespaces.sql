@@ -1,43 +1,32 @@
 -- @not_found ErrNamespaceNotFound
 
 -- name: CreateNamespace :one
-INSERT INTO namespaces (owner_id, name)
-VALUES ($1, $2)
-    RETURNING *;
+INSERT INTO namespaces (owner_id, organization_id, external_id, name)
+VALUES (@owner_id, @organization_id, @external_id, @name)
+RETURNING *;
 
 -- name: GetNamespaceByID :one
 SELECT *
 FROM namespaces
 WHERE id = $1;
 
--- name: AddNamespaceMember :exec
-INSERT INTO namespace_members (user_id, namespace_id, role, added_at, added_by)
-VALUES ($1, $2, $3, $4, $5);
+-- name: ListNamespacesOf :many
+-- The ones a person is in, and those of the organizations they manage. For an
+-- app key, its own or those of its organization.
+SELECT n.* FROM namespaces n
+WHERE (EXISTS (SELECT 1 FROM members m WHERE m.namespace_id = n.id AND m.user_id = @caller_id)
+    OR EXISTS (SELECT 1 FROM members o WHERE o.organization_id = n.organization_id AND o.user_id = @caller_id AND o.role IN ('admin', 'owner'))
+    OR EXISTS (SELECT 1 FROM app_keys k WHERE k.id = @caller_id AND (k.namespace_id = n.id OR k.organization_id = n.organization_id)))
+  AND n.deleted_at IS NULL
+  AND (sqlc.narg(organization_id)::uuid IS NULL OR n.organization_id = sqlc.narg(organization_id)::uuid)
+  AND (sqlc.narg(external_id)::text IS NULL OR n.external_id = sqlc.narg(external_id)::text)
+ORDER BY n.name, n.id;
 
--- name: RemoveNamespaceMember :exec
-DELETE FROM namespace_members
-WHERE user_id = $1 AND namespace_id = $2;
+-- name: PatchNamespace :one
+UPDATE namespaces
+SET name        = COALESCE(sqlc.narg(name), name),
+    external_id = CASE WHEN @set_external_id::bool THEN sqlc.narg(external_id)::text ELSE external_id END,
+    updated_at  = now()
+WHERE id = @id
+RETURNING *;
 
--- name: GetNamespaceMember :one
--- @optional
-SELECT *
-FROM namespace_members
-WHERE user_id = $1 AND namespace_id = $2;
-
--- name: ListNamespaceMembers :many
-SELECT *
-FROM namespace_members
-WHERE namespace_id = $1;
-
--- name: ListOwnedNamespaces :many
-SELECT *
-FROM namespaces
-WHERE owner_id = $1;
-
--- name: ListJoinedNamespaces :many
-SELECT ns.*
-FROM namespace_members nm
-INNER JOIN namespaces ns
-ON nm.namespace_id = ns.id
-WHERE nm.user_id = $1
-  AND ns.owner_id != $1;

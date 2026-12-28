@@ -1,0 +1,62 @@
+# Private links to answer a form.
+paths:
+  /forms/{form_id}/links:
+    get:
+      tags: [links]
+      operationId: listFormLinks
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: List a form's private links
+      description: The newest first. For the form's admins.
+      parameters:
+        - !path
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json FormLinkPage
+    post:
+      tags: [links]
+      operationId: createFormLinks
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Make private links to a form
+      description: |
+        One for each address, which answers as that person, or one that
+        anybody who has it can use. Someone who has a link already gets the
+        same one. Set the form's audience to `invited` for only these links
+        to work. For the form's admins.
+      parameters: !path
+      requestBody: !body CreateFormLinksRequest
+      x-problems: [insufficient-role, not-found, too-many-link-emails, link-being-made, deleted]
+      responses:
+        201: !list FormLink
+
+  /forms/{form_id}/links/{link_id}:
+    delete:
+      tags: [links]
+      operationId: deleteFormLink
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Delete a private link
+      description: It stops working. What was answered with it stays. For the form's admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    FormLink: { x-go-type: models.FormLink }
+    FormLinkPage: { x-go-type: models.FormLinkPage }
+    CreateFormLinksRequest: { x-go-type: models.CreateFormLinksInput }
+
+    TooManyLinkEmails:
+      x-problem:
+        status: 429
+        description: "You sent too many links by email today."
+        detail: "you can send 100 links by email in a day; make them without sending, or try again tomorrow"
+
+    LinkBeingMade:
+      x-problem:
+        status: 409
+        description: "Someone else made a link for the same address at the same moment."
+        constraints: [uniq_form_links_email]
+        detail: "a link for one of these addresses was made at the same moment; try again"

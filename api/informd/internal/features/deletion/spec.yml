@@ -1,0 +1,159 @@
+# Deleting things: off at once, restorable for 30 days, and then erased.
+paths:
+  /me/deleted:
+    get:
+      tags: [deletion]
+      operationId: listMyDeleted
+      summary: List what you can restore
+      description: |
+        The newest first. What was deleted together shows once, as the
+        outermost.
+      x-problems: []
+      responses:
+        200: !list DeletedThing
+
+  /organizations/{organization_id}/deletion:
+    get:
+      tags: [deletion]
+      operationId: previewOrganizationDeletion
+      summary: See what deleting an organization would erase
+      description: Also of a deleted one, with when it goes. For its owner.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Deletion
+    post:
+      tags: [deletion]
+      operationId: deleteOrganization
+      summary: Delete an organization
+      description: |
+        Turns it off at once. Everything inside of it goes with it: its forms can't be
+        answered, and its app keys stop. It can be restored
+        for 30 days, and then it's erased with its responses and files. Only
+        the audit log stays. For its owner.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+    delete:
+      tags: [deletion]
+      operationId: restoreOrganization
+      summary: Restore an deleted organization
+      description: |
+        As it was, with what was deleted together with it. For its owner.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, restore-outside]
+      responses:
+        204: !empty
+
+  /namespaces/{namespace_id}/deletion:
+    get:
+      tags: [deletion]
+      operationId: previewNamespaceDeletion
+      summary: See what deleting a namespace would erase
+      description: Also of a deleted one, with when it goes. For its owner, or its organization's.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Deletion
+    post:
+      tags: [deletion]
+      operationId: deleteNamespace
+      summary: Delete a namespace
+      description: |
+        Turns it off at once. Everything inside of it goes with it: its forms can't be
+        answered, and its app keys stop. It can be restored
+        for 30 days, and then it's erased with its responses and files. Only
+        the audit log stays. For its owner, or its organization's.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+    delete:
+      tags: [deletion]
+      operationId: restoreNamespace
+      summary: Restore a deleted namespace
+      description: |
+        As it was, with what was deleted together with it. For its owner, or its organization's.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, restore-outside]
+      responses:
+        204: !empty
+
+  /groups/{group_id}/deletion:
+    get:
+      tags: [deletion]
+      operationId: previewGroupDeletion
+      summary: See what deleting a group would erase
+      description: Also of a deleted one, with when it goes. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Deletion
+    post:
+      tags: [deletion]
+      operationId: deleteGroup
+      summary: Delete a group
+      description: |
+        Turns it off at once. Everything inside of it goes with it: its forms can't be
+        answered, and its app keys stop. It can be restored
+        for 30 days, and then it's erased with its responses and files. Only
+        the audit log stays. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+    delete:
+      tags: [deletion]
+      operationId: restoreGroup
+      summary: Restore a deleted group
+      description: |
+        As it was, with what was deleted together with it. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, restore-outside]
+      responses:
+        204: !empty
+
+  /forms/{form_id}/deletion:
+    get:
+      tags: [deletion]
+      operationId: previewFormDeletion
+      summary: See what deleting a form would erase
+      description: Also of a deleted one, with when it goes. For its owner, or for its admins when it's in a namespace.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json Deletion
+    post:
+      tags: [deletion]
+      operationId: deleteForm
+      summary: Delete a form
+      description: |
+        Turns it off at once. It can't be answered any more. It can be restored
+        for 30 days, and then it's erased with its responses and files. Only
+        the audit log stays. For its owner, or for its admins when it's in a namespace.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+    delete:
+      tags: [deletion]
+      operationId: restoreForm
+      summary: Restore a deleted form
+      description: |
+        As it was, with what was deleted together with it. For its owner, or for its admins when it's in a namespace.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, restore-outside]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    Deletion: { x-go-type: models.Deletion }
+    DeletedThing: { x-go-type: models.DeletedThing }
+
+    RestoreOutside:
+      x-problem:
+        status: 409
+        description: "What it's in was deleted too."
+        detail: "what this is in was deleted too; restore that first"

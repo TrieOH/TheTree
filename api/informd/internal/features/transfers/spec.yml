@@ -1,0 +1,123 @@
+# Handing things over. Whoever gets it has to accept, within 7 days.
+paths:
+  /organizations/{organization_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerOrganization
+      summary: Offer an organization to someone else
+      description: |
+        The old owner stays as an admin.
+        Nothing changes until they accept. For its owner.
+      parameters: !path
+      requestBody: !body OfferOrganizationRequest
+      x-problems: [insufficient-role, not-found, transfer-pending, too-many-transfers, deleted]
+      responses:
+        201: !json Transfer
+
+  /namespaces/{namespace_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerNamespace
+      summary: Offer a namespace to someone else
+      description: |
+        To a person or to an organization, whose admins can accept. A person who
+        owned it stays as an admin.
+        Nothing changes until they accept. For its owner.
+      parameters: !path
+      requestBody: !body OfferNamespaceRequest
+      x-problems: [insufficient-role, not-found, transfer-pending, too-many-transfers, deleted]
+      responses:
+        201: !json Transfer
+
+  /groups/{group_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerGroup
+      summary: Offer a group to someone else
+      description: |
+        To another namespace, whose admins can accept. Its forms and people go
+        with it. If you manage both, move it instead.
+        Nothing changes until they accept. For its owner.
+      parameters: !path
+      requestBody: !body OfferGroupRequest
+      x-problems: [insufficient-role, not-found, transfer-pending, too-many-transfers, deleted]
+      responses:
+        201: !json Transfer
+
+  /forms/{form_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerForm
+      summary: Offer a form to someone else
+      description: |
+        To a namespace or a group, whose admins can accept. A form of your own can
+        also go to a person. You stay as an admin of it. If you manage both
+        places, move it instead.
+        Nothing changes until they accept. For its owner.
+      parameters: !path
+      requestBody: !body OfferFormRequest
+      x-problems: [insufficient-role, not-found, transfer-pending, too-many-transfers, form-of-namespace, deleted]
+      responses:
+        201: !json Transfer
+
+  /me/transfers:
+    get:
+      tags: [transfers]
+      operationId: listMyTransfers
+      summary: List open offers
+      description: |
+        What you offered, and what you can accept: for yourself, or for a place
+        you are an admin of.
+      x-problems: []
+      responses:
+        200: !list Transfer
+
+  /me/transfers/{transfer_id}/accept:
+    post:
+      tags: [transfers]
+      operationId: acceptTransfer
+      summary: Accept an offer
+      description: |
+        Its app keys and webhooks come along and still work. Replace them: the
+        old owner may have them.
+      parameters: !path
+      x-problems: [not-found, external-id-taken, already-a-member, tag-taken, transfer-pending]
+      responses:
+        204: !empty
+
+  /me/transfers/{transfer_id}:
+    delete:
+      tags: [transfers]
+      operationId: endTransfer
+      summary: Decline an offer, or take yours back
+      parameters: !path
+      x-problems: [not-found, transfer-pending]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    Transfer: { x-go-type: models.Transfer }
+    OfferOrganizationRequest: { x-go-type: models.OfferOrganizationInput }
+    OfferNamespaceRequest: { x-go-type: models.OfferNamespaceInput }
+    OfferGroupRequest: { x-go-type: models.OfferGroupInput }
+    OfferFormRequest: { x-go-type: models.OfferFormInput }
+
+    TransferPending:
+      x-problem:
+        status: 409
+        description: "It was already offered to someone."
+        detail: "this was already offered to someone who hasn't answered; take that offer back first"
+        constraints: [uniq_transfers_pending]
+
+    TooManyTransfers:
+      x-problem:
+        status: 429
+        description: "Someone offered too many things today."
+        detail: "you can offer 20 things a day; try again tomorrow"
+
+    FormOfNamespace:
+      x-problem:
+        status: 409
+        description: "Only a form of someone's own can go to a person."
+        detail: "this form belongs to a namespace, so it can only go to another namespace or group"

@@ -1,44 +1,41 @@
-package app
+package app_test
 
 import (
+	"maps"
 	"net/http"
+	"strings"
 	"testing"
-	"uuid"
 
-	spec "Informd"
-	"Informd/gen/problems"
-
-	"github.com/TrieOH/ts/kit/backend"
-	"github.com/TrieOH/ts/kit/backend/backendtest"
-	"github.com/TrieOH/ts/kit/testdb"
+	"Informd/internal/testsetup/api"
 )
 
-// What people send is checked by its type, in every route, and so is each item
-// of a bulk edit.
+// What people send is checked by its type, however deep it is, and the answer
+// says where the problem is.
 func TestValuesOverHTTP(t *testing.T) {
-	cfg := Config{}
-	cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "http://informd.test", "none", true, true
-	pool := testdb.Postgres(t, "../../db/migrations")
-	handler := backendtest.Open(t, backend.App{
-		Name: "informd", Spec: spec.OpenAPISpec, Operations: problems.Operations, Server: cfg.Server, Errors: problems.Mapper(nil), Build: Build(cfg),
-	}, func(d *backend.Deps) {
-		d.DB, d.IDX = pool, backendtest.SignedInAs(t, uuid.New())
-	})
-	send := func(method, path, body string, status int, contains string) string {
-		t.Helper()
-		return backendtest.Send(t, handler, method, path, body, status, contains)
+	w := api.New(t)
+	form := "/forms/" + w.Call("POST", "/forms", api.Object{"title": "Form"}).ID()
+	question := func(change api.Object) api.Object {
+		q := api.Object{"key": "name", "title": "Name", "type": "text"}
+		maps.Copy(q, change)
+		return api.Object{"title": "Page", "questions": []api.Object{q}}
 	}
-	form := backendtest.IDOf(t, send(http.MethodPost, "/forms", `{"title":"Form"}`, http.StatusCreated, ""))
-	steps := "/forms/" + form + "/steps"
-	step := backendtest.IDOf(t, send(http.MethodPost, steps, `{"title":"Step","position_hint":1}`, http.StatusCreated, ""))
-
-	send(http.MethodPost, steps, `{"title":"Step","position_hint":-1}`, http.StatusBadRequest, `"field":"position_hint"`)
-	send(http.MethodPost, steps, `{"title":"Step"}`, http.StatusBadRequest, `"field":"position_hint"`)
-	send(http.MethodPut, steps, `[{"id":"`+step+`","title":"Step","position_hint":1},{"id":"`+step+`","title":"","position_hint":-1}]`,
-		http.StatusBadRequest, `"field":"[1].position_hint"`)
-	send(http.MethodPut, steps, `[{"id":"`+step+`","title":"New","position_hint":2}]`, http.StatusNoContent, "")
-	send(http.MethodPut, steps+"/"+step+"/fields", `[{"id":"`+step+`","key":"k","title":"T","type":"string","position_hint":-1}]`,
-		http.StatusBadRequest, `"field":"[0].position_hint"`)
-	send(http.MethodPost, "/forms/"+form+"/open", "", http.StatusOK, "")
-	send(http.MethodPost, "/forms/"+form+"/responses", `{"email":"nope","answers":[]}`, http.StatusBadRequest, `"field":"email"`)
+	for field, page := range map[string]api.Object{
+		"pages[0].title":                          {"questions": []any{}},
+		"pages[0].questions[0].title":             question(api.Object{"title": strings.Repeat("a", 1001)}),
+		"pages[0].questions[0].type":              question(api.Object{"type": "essay"}),
+		"pages[0].questions[0].key":               question(api.Object{"key": "Full Name"}),
+		"pages[0].questions[0].select":            question(api.Object{"type": "select"}),
+		"pages[0].questions[0].select.options":    question(api.Object{"type": "select", "select": api.Object{"display": "list", "options": []any{}}}),
+		"pages[0].questions[0].select.options[1]": question(api.Object{"type": "select", "select": api.Object{"display": "list", "options": []api.Object{{"id": "a", "label": "A"}, {"id": "a", "label": "B"}}}}),
+		"pages[0].questions[0].scale":             question(api.Object{"type": "rating"}),
+		"pages[0].questions[0].scale.min":         question(api.Object{"type": "rating", "scale": api.Object{"min": 0, "max": 5}}),
+	} {
+		answer := w.Call("PUT", form+"/draft", api.Object{"revision": 1, "pages": []api.Object{page}})
+		answer.Problem(http.StatusBadRequest, "validation")
+		if !strings.Contains(string(answer.Body), `"field":"`+field) {
+			t.Errorf("the problem isn't at %s: %s", field, answer.Body)
+		}
+	}
+	form = w.Form(api.Object{"key": "name"})
+	w.Anyone("POST", form+"/responses", api.Object{"email": "nope", "answers": api.Object{}}).Problem(http.StatusBadRequest, "validation")
 }

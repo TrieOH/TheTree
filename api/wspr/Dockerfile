@@ -13,6 +13,7 @@ RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
 COPY go.work go.work.sum ./
 COPY lib/go/go.mod lib/go/go.sum ./lib/go/
 COPY sdk/go/IdentityX/go.mod sdk/go/IdentityX/go.sum ./sdk/go/IdentityX/
+COPY sdk/go/Informd/go.mod sdk/go/Informd/go.sum ./sdk/go/Informd/
 COPY sdk/go/Payssage/go.mod sdk/go/Payssage/go.sum ./sdk/go/Payssage/
 COPY tools/go/go.mod tools/go/go.sum ./tools/go/
 COPY api/identityx/go.mod api/identityx/go.sum ./api/identityx/
@@ -26,6 +27,7 @@ RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
 # --- Source layer ---
 COPY lib/go/ ./lib/go/
 COPY sdk/go/IdentityX/ ./sdk/go/IdentityX/
+COPY sdk/go/Informd/ ./sdk/go/Informd/
 COPY sdk/go/Payssage/ ./sdk/go/Payssage/
 COPY tools/go/ ./tools/go/
 COPY cli/go/wspr/ ./cli/go/wspr/

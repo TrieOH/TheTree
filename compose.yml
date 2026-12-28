@@ -219,12 +219,15 @@ services:
     depends_on:
       informd-db:
         condition: service_healthy
+      rustfs:
+        condition: service_healthy
     env_file:
       - .env
     # From the terminal, or else from api/informd/.env (`just run informd`).
     environment:
       - APP_NAME
       - API_URL
+      - APP_URL
       - CORS_ALLOWED_ORIGINS
       - CORS_ALLOWED_HEADERS
       - DEBUG_MODE
@@ -233,6 +236,22 @@ services:
       - IDENTITY_X_PROJECT_ID
       - IDENTITY_X_URL
       - IDENTITY_X_API_KEY
+      - ENCRYPTION_KEY
+      - WEBHOOK_TRUSTED_HOSTS
+      - S3_ENDPOINT
+      - S3_PUBLIC_ENDPOINT
+      - S3_BUCKET
+      - S3_ACCESS_KEY_ID
+      - S3_SECRET_ACCESS_KEY
+      - STAFF_IDS
+      - STAFF_EMAIL
+      - JOBS_URL
+      - SMTP_FROM
+      - SMTP_HOST
+      - SMTP_PORT
+      - SMTP_USERNAME
+      - SMTP_PASSWORD
+      - SMTP_TLS
       - INFORMD_POSTGRES_HOST
       - INFORMD_POSTGRES_PORT
       - INFORMD_POSTGRES_DB

@@ -1,0 +1,112 @@
+# The keys apps use Informd with. The three kinds work the same, and no
+# operation here takes a key.
+paths:
+  /organizations/{organization_id}/keys:
+    get:
+      tags: [keys]
+      operationId: listOrganizationKeys
+      summary: List an organization's app keys
+      description: Also the revoked ones. The keys themselves are never shown again. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list AppKey
+    post:
+      tags: [keys]
+      operationId: createOrganizationKey
+      summary: Create an app key for an organization
+      description: |
+        The key reaches the organization and what is inside of it, and nothing
+        else. It's shown only in this answer. Up to 20 work at a time. For
+        its admins.
+      parameters: !path
+      requestBody: !body CreateAppKeyRequest
+      x-problems: [insufficient-role, not-found, too-many-keys, deleted]
+      responses:
+        201: !json CreatedAppKey
+
+  /namespaces/{namespace_id}/keys:
+    get:
+      tags: [keys]
+      operationId: listNamespaceKeys
+      summary: List a namespace's app keys
+      description: Also the revoked ones. The keys themselves are never shown again. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list AppKey
+    post:
+      tags: [keys]
+      operationId: createNamespaceKey
+      summary: Create an app key for a namespace
+      description: |
+        The key reaches the namespace and what is inside of it, and nothing
+        else. It's shown only in this answer. Up to 20 work at a time. For
+        its admins.
+      parameters: !path
+      requestBody: !body CreateAppKeyRequest
+      x-problems: [insufficient-role, not-found, too-many-keys, deleted]
+      responses:
+        201: !json CreatedAppKey
+
+  /groups/{group_id}/keys:
+    get:
+      tags: [keys]
+      operationId: listGroupKeys
+      summary: List a group's app keys
+      description: Also the revoked ones. The keys themselves are never shown again. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list AppKey
+    post:
+      tags: [keys]
+      operationId: createGroupKey
+      summary: Create an app key for a group
+      description: |
+        The key reaches the group and what is inside of it, and nothing
+        else. It's shown only in this answer. Up to 20 work at a time. For
+        its admins.
+      parameters: !path
+      requestBody: !body CreateAppKeyRequest
+      x-problems: [insufficient-role, not-found, too-many-keys, deleted]
+      responses:
+        201: !json CreatedAppKey
+
+  /keys/{key_id}:
+    patch:
+      tags: [keys]
+      operationId: updateKey
+      summary: Change an app key's name or websites
+      description: |
+        The key itself stays the same, and so does what it reaches. For the
+        admins of what it's for.
+      parameters: !path
+      requestBody: !body UpdateAppKeyRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json AppKey
+    delete:
+      tags: [keys]
+      operationId: revokeKey
+      summary: Revoke an app key
+      description: |
+        It stops working at once, for good. To change a key without stopping
+        the app, create the new one first. For the admins of what it's for.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    AppKey: { x-go-type: models.AppKey }
+    CreatedAppKey: { x-go-type: models.CreatedAppKey }
+    UpdateAppKeyRequest: { x-go-type: models.UpdateAppKeyInput }
+    CreateAppKeyRequest: { x-go-type: models.CreateAppKeyInput }
+
+    TooManyKeys:
+      x-problem:
+        status: 409
+        description: "There are too many keys here."
+        detail: "20 keys already work here; revoke one you don't use"

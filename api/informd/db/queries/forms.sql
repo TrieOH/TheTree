@@ -1,56 +1,26 @@
 -- @not_found ErrFormNotFound
 
 -- name: CreateForm :one
-INSERT INTO forms (namespace_id, created_by, owner_id, name, status)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO forms (namespace_id, group_id, created_by, owner_id, name, status, draft, settings)
+VALUES (@namespace_id, @group_id, @created_by, @owner_id, @name, @status, @draft, @settings)
 RETURNING *;
 
 -- name: GetFormByID :one
 SELECT * FROM forms
 WHERE id = $1;
 
--- name: GetFormMember :one
--- @optional
-SELECT *
-FROM form_members
-WHERE user_id = $1 AND form_id = $2;
-
--- name: AddFormMember :exec
-INSERT INTO form_members (user_id, form_id, role, added_at, added_by)
-VALUES ($1, $2, $3, $4, $5);
-
--- name: RemoveFormMember :exec
-DELETE FROM form_members
-WHERE user_id = $1 AND form_id = $2;
-
--- name: ListDirectFormMembers :many
-SELECT *
-FROM form_members
-WHERE form_id = $1;
-
--- name: ListMyForms :many
-SELECT *
-FROM forms
-WHERE owner_id = $1
-  AND status != 'archived';
-
--- name: ListMyArchivedForms :many
-SELECT *
-FROM forms
-WHERE owner_id = $1
-  AND status = 'archived';
-
--- name: ListNamespaceForms :many
-SELECT *
-FROM forms
-WHERE namespace_id = $1
-  AND status != 'archived';
-
--- name: ListNamespaceArchivedForms :many
-SELECT *
-FROM forms
-WHERE namespace_id = $1
-  AND status = 'archived';
+-- name: ListForms :many
+-- Those of a group, of a namespace, or of a person: only one of them is set.
+SELECT * FROM forms
+WHERE (group_id = sqlc.narg(group_id)::uuid
+    OR namespace_id = sqlc.narg(namespace_id)::uuid
+    OR owner_id = sqlc.narg(owner_id)::uuid)
+  AND deleted_at IS NULL
+  AND (status = 'archived') = @archived::bool
+  AND ((sqlc.narg(tag_id)::uuid IS NULL AND sqlc.narg(external_tag_id)::text IS NULL) OR EXISTS (
+    SELECT 1 FROM form_tags ft JOIN tags t ON t.id = ft.tag_id
+    WHERE ft.form_id = forms.id AND (t.id = sqlc.narg(tag_id)::uuid OR t.external_id = sqlc.narg(external_tag_id)::text)))
+ORDER BY created_at DESC, id DESC;
 
 -- name: CountFormResponses :one
 SELECT COUNT(*) FROM responses
@@ -59,35 +29,84 @@ WHERE form_id = $1;
 -- name: OpenForm :one
 UPDATE forms
 SET status = 'open',
-    opened_at = NOW(),
-    updated_at = NOW()
+    opened_at = now(),
+    updated_at = now()
 WHERE id = @id
-  AND status = 'draft'
 RETURNING *;
 
 -- name: CloseForm :one
 UPDATE forms
 SET status = 'closed',
-    closed_at = NOW(),
-    updated_at = NOW()
+    closed_at = now(),
+    updated_at = now()
 WHERE id = @id
-  AND status = 'open'
 RETURNING *;
 
 -- name: ArchiveForm :one
 UPDATE forms
 SET status = 'archived',
-    archived_at = NOW(),
-    updated_at = NOW()
+    archived_at = now(),
+    updated_at = now()
 WHERE id = @id
-  AND status = 'closed'
 RETURNING *;
 
--- name: DraftForm :one
+-- name: UpdateFormPlace :one
 UPDATE forms
-SET status = 'draft',
-    opened_at = NULL,
-    updated_at = NOW()
+SET namespace_id = @namespace_id,
+    group_id     = @group_id,
+    owner_id     = NULL,
+    updated_at   = now()
 WHERE id = @id
-  AND status = 'open'
+RETURNING *;
+
+-- name: GetDraft :one
+-- @returns row
+SELECT draft, draft_revision FROM forms
+WHERE id = @id;
+
+-- name: SaveDraft :one
+-- @optional
+-- Only on top of the revision it was made from.
+UPDATE forms
+SET draft          = @draft,
+    draft_revision = draft_revision + 1,
+    updated_at     = now()
+WHERE id = @id
+  AND draft_revision = @revision
+RETURNING draft_revision;
+
+-- name: SetFormSettings :one
+UPDATE forms
+SET settings   = @settings,
+    updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: LockForm :one
+-- So two people can't publish at once.
+SELECT * FROM forms
+WHERE id = @id
+FOR UPDATE;
+
+-- name: ShareForm :one
+-- Others can answer at the same time, and nobody can change it.
+SELECT * FROM forms
+WHERE id = @id
+FOR SHARE;
+
+-- name: SetFormVersion :one
+-- The first version opens the form.
+UPDATE forms
+SET version    = @version,
+    status     = CASE WHEN status = 'draft' THEN 'open' ELSE status END,
+    opened_at  = CASE WHEN status = 'draft' THEN now() ELSE opened_at END,
+    updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: UpdateFormTitle :one
+UPDATE forms
+SET name       = @name,
+    updated_at = now()
+WHERE id = @id
 RETURNING *;

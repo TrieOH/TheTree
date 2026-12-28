@@ -1,0 +1,82 @@
+# What people should know about their forms.
+paths:
+  /me/notifications:
+    get:
+      tags: [notifications]
+      operationId: listMyNotifications
+      summary: List your notifications
+      description: The newest first, for a year. A few are sent by email too.
+      parameters:
+        - name: unread
+          in: query
+          required: false
+          description: Only the ones not read yet.
+          schema:
+            type: boolean
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [not-found]
+      responses:
+        200: !json NotificationList
+
+  /me/notifications/read:
+    post:
+      tags: [notifications]
+      operationId: readAllNotifications
+      summary: Mark all your notifications as read
+      x-problems: []
+      responses:
+        204: !empty
+
+  /me/notifications/{notification_id}/read:
+    post:
+      tags: [notifications]
+      operationId: readNotification
+      summary: Mark a notification as read
+      parameters: !path
+      x-problems: [not-found]
+      responses:
+        204: !empty
+
+  /me/followed-forms:
+    get:
+      tags: [notifications]
+      operationId: listFollowedForms
+      summary: List the forms you follow
+      description: Their IDs.
+      x-problems: []
+      responses:
+        200: !list UUID
+
+  /forms/{form_id}/follow:
+    put:
+      tags: [notifications]
+      operationId: followForm
+      summary: Follow a form
+      description: |
+        Once a day, a notification says how many responses it got the day
+        before. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+    delete:
+      tags: [notifications]
+      operationId: unfollowForm
+      summary: Stop following a form
+      parameters: !path
+      x-problems: []
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    Notification: { x-go-type: models.Notification }
+    NotificationList: { x-go-type: models.NotificationList }
+
+    ToldAlready:
+      x-problem:
+        status: 409
+        description: "They were told about it already."
+        detail: "they were told about this already"
+        constraints: [uniq_notifications_occasion]

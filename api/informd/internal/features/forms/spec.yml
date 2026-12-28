@@ -6,6 +6,7 @@ paths:
     get:
       tags: [forms]
       operationId: listMyForms
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List forms
       description: |
         Lists forms, excluding archived ones. Without `namespace_id`,
@@ -14,20 +15,23 @@ paths:
         JWT or API key.
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
-      x-problems: [insufficient-role]
+        - $ref: '#/components/parameters/GroupIDQuery'
+        - $ref: '#/components/parameters/TagIDQuery'
+        - $ref: '#/components/parameters/ExternalTagIDQuery'
+      x-problems: [insufficient-role, not-found, deleted, identity-unavailable]
       responses:
         200: !list Form
     post:
       tags: [forms]
       operationId: createForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Create a form
       description: |
-        Creates a draft form owned by the authenticated actor. With
-        `namespace_id`, creates it inside that namespace instead: the
-        namespace's owner owns it, and the actor must be an admin of the
-        namespace.
+        Creates a draft form of your own. With `namespace_id` or
+        `group_id`, creates it there instead: it belongs to the namespace,
+        and you must be an admin of it. Titles can repeat.
       requestBody: !body CreateFormRequest
-      x-problems: [insufficient-role, not-found, form-name-taken]
+      x-problems: [insufficient-role, not-found, group-of-another-namespace, already-a-member, deleted]
       responses:
         201: !json Form
 
@@ -35,6 +39,7 @@ paths:
     get:
       tags: [forms]
       operationId: listMyArchivedForms
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: List archived forms
       description: |
         Without `namespace_id`, lists the archived forms owned by the
@@ -42,89 +47,248 @@ paths:
         and the actor must be a member of the namespace.
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
-      x-problems: [insufficient-role]
+        - $ref: '#/components/parameters/GroupIDQuery'
+        - $ref: '#/components/parameters/TagIDQuery'
+        - $ref: '#/components/parameters/ExternalTagIDQuery'
+      x-problems: [insufficient-role, not-found, deleted, identity-unavailable]
       responses:
         200: !list Form
 
-  /forms/{form_id}/asnwerable:
+  /forms/{form_id}:
+    get:
+      tags: [forms]
+      operationId: getForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Get a form
+      description: The form itself. What it asks is in its draft and its versions. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Form
+
+    patch:
+      tags: [forms]
+      operationId: renameForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Rename a form
+      description: Takes effect at once, also for who is answering it. For its admins.
+      parameters: !path
+      requestBody: !body RenameFormRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Form
+
+  /forms/{form_id}/tags:
+    put:
+      tags: [forms]
+      operationId: setFormTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Set a form's tags
+      description: |
+        The form has these tags and no others. The ones that don't exist yet
+        are made, in the form's group or namespace, or as your own. For its
+        admins.
+      parameters: !path
+      requestBody: !body SetFormTagsRequest
+      x-problems: [insufficient-role, not-found, tag-taken, deleted]
+      responses:
+        200: !json Form
+
+  /forms/{form_id}/settings:
+    put:
+      tags: [forms]
+      operationId: setFormSettings
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Change how a form is answered
+      description: |
+        Send all the settings. They count at once, without publishing. If a
+        form is anonymous can't change after its first response. For the
+        form's admins.
+      parameters: !path
+      requestBody: !body FormSettings
+      x-problems: [insufficient-role, not-found, anonymity-is-settled, form-reveals, deleted]
+      responses:
+        200: !json Form
+
+  /forms/{form_id}/prefill:
+    post:
+      tags: [forms]
+      operationId: prefillForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Make a link with answers in it
+      description: |
+        A link to the form's page that starts with some answers. Whoever
+        opens it can change them. For the form's members.
+      parameters: !path
+      requestBody: !body PrefillRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json PrefilledLink
+
+  /forms/{form_id}/duplicate:
+    post:
+      tags: [forms]
+      operationId: duplicateForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Duplicate a form
+      description: |
+        Copies its draft and its tags into a new form next to it, not
+        published yet. Responses and people aren't copied. For the admins of
+        where it is. A copy of someone's own form is yours.
+      parameters: !path
+      requestBody: !body DuplicateFormRequest
+      x-problems: [insufficient-role, not-found, tag-taken, already-a-member, deleted]
+      responses:
+        201: !json Form
+
+  /groups/{group_id}/duplicate-forms:
+    post:
+      tags: [forms]
+      operationId: duplicateGroupForms
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Duplicate a group's forms by tag
+      description: |
+        Copies every form with a tag, except archived ones, and gives the
+        copies another tag in its place. It's how one year's forms become the
+        next one's. All of them are copied, or none. For the group's admins.
+      parameters: !path
+      requestBody: !body DuplicateFormsRequest
+      x-problems: [insufficient-role, not-found, no-forms-with-tag, too-many-forms, tag-taken, already-a-member, deleted]
+      responses:
+        201: !list Form
+
+  /forms/{form_id}/unarchive:
+    post:
+      tags: [forms]
+      operationId: unarchiveForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Take a form out of the archive
+      description: It comes back closed. For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
+      responses:
+        200: !json Form
+
+  /forms/{form_id}/draft:
+    get:
+      tags: [forms]
+      operationId: getDraft
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Get a form's draft
+      description: What the form's people are working on. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Draft
+    put:
+      tags: [forms]
+      operationId: saveDraft
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Save a form's draft
+      description: |
+        Send the whole form: what isn't in it is removed. Keep the IDs of the
+        pages, questions and options that were already there, and leave them
+        out for new ones. Nobody who answers sees it until it's published. For
+        the form's admins.
+      parameters: !path
+      requestBody: !body SaveDraftRequest
+      x-problems: [insufficient-role, not-found, draft-changed, deleted]
+      responses:
+        200: !json Draft
+
+  /forms/{form_id}/draft/check:
+    post:
+      tags: [forms]
+      operationId: checkDraft
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Try a draft out
+      description: |
+        The same as checking answers to a published form, but with the draft.
+        Nothing is saved. For the form's members.
+      parameters: !path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../responses/spec.yml#/components/schemas/CheckAnswersRequest'
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        '200':
+          description: How the answers are doing.
+          content:
+            application/json:
+              schema:
+                $ref: '../responses/spec.yml#/components/schemas/AnswerCheck'
+
+  /forms/{form_id}/publish:
+    post:
+      tags: [forms]
+      operationId: publishForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Publish a form's draft
+      description: |
+        Makes the draft the version people answer from now on. The first one
+        opens the form. Answers to older versions stay as they were. Paths
+        only go forward, and every page has to be reachable. For the form's
+        admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, nothing-changed, nothing-to-ask, wrong-form-status, deleted]
+      responses:
+        200: !json Form
+
+  /forms/{form_id}/versions:
+    get:
+      tags: [forms]
+      operationId: listFormVersions
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: List a form's versions
+      description: The newest first. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list FormVersionSummary
+
+  /forms/{form_id}/versions/{number}:
+    get:
+      tags: [forms]
+      operationId: getFormVersion
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Get a version of a form
+      description: What it asked. For the form's members.
+      parameters:
+        - !path
+        - name: number
+          in: path
+          required: true
+          schema: { type: integer }
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json FormVersion
+
+  /forms/{form_id}/answerable:
     get:
       tags: [forms]
       operationId: getAnswerableForm
-      summary: Get the answerable view of a form
+      summary: Get a form to answer it
       description: |
-        Returns the form with its steps and fields (no answers) for
-        respondents to fill out. Public — this is the view embedded in
-        the public submission flow. NOTE: the path keeps the original
-        spelling `asnwerable`, which is part of the interface.
+        The version people answer now. Send a token to answer as someone.
+        Public.
       security: []
       parameters: !path
-      x-problems: [form-not-answerable, not-found]
+      x-problems: [form-not-open, form-blocked, form-took-all, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, site-not-approved]
       responses:
-        200: !json FormAnswerable
-
-  /forms/{form_id}/full:
-    get:
-      tags: [forms]
-      operationId: getFullForm
-      summary: Get the full form with answers
-      description: |
-        Returns the form with its steps, fields, and all submitted
-        answers — the editing/analytics view. The actor must be a member
-        of the form.
-      parameters: !path
-      x-problems: [insufficient-role, not-found]
-      responses:
-        200: !json FullForm
-
-  /forms/{form_id}/members:
-    get:
-      tags: [forms]
-      operationId: listFormMembers
-      summary: List form members
-      description: |
-        Lists the members of a form. The actor must be a member of the
-        form.
-      parameters: !path
-      x-problems: [insufficient-role, not-found]
-      responses:
-        200: !list FormMember
-    post:
-      tags: [forms]
-      operationId: addFormMember
-      summary: Add a form member
-      description: |
-        Adds an actor (by user ID) to the form with the given role. The
-        actor must be an admin or owner of the form, and an owner to
-        grant the `owner` role.
-      parameters: !path
-      requestBody: !body AddFormMemberRequest
-      x-problems: [add-self-to-form, already-form-member, form-owner-already-member, insufficient-role, not-found]
-      responses:
-        201: !empty
-    delete:
-      tags: [forms]
-      operationId: removeFormMember
-      summary: Remove a form member
-      description: |
-        Removes an actor (by user ID) from the form. The actor must be
-        an admin or owner of the form, and an owner to remove a member
-        with the `owner` role. The form's owner can't be removed.
-      parameters: !path
-      requestBody: !body RemoveFormMemberRequest
-      x-problems: [not-form-member, remove-form-owner, remove-self-from-form, insufficient-role, not-found]
-      responses:
-        204: !empty
+        200: !json AnswerableForm
 
   /forms/{form_id}/open:
     post:
       tags: [forms]
       operationId: openForm
-      summary: Open a form
-      description: |
-        Moves a draft form to `open`, allowing public submissions. The
-        actor must be an admin or owner of the form.
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Open a form again
+      description: For a closed form. Publishing opens it the first time. For its admins.
       parameters: !path
-      x-problems: [open-not-draft, insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
       responses:
         200: !json Form
 
@@ -132,12 +296,11 @@ paths:
     post:
       tags: [forms]
       operationId: closeForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Close a form
-      description: |
-        Moves an open form to `closed`, stopping submissions. The actor
-        must be an admin or owner of the form.
+      description: Nobody can answer it until it's opened again. For its admins.
       parameters: !path
-      x-problems: [close-not-open, insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
       responses:
         200: !json Form
 
@@ -145,25 +308,26 @@ paths:
     post:
       tags: [forms]
       operationId: archiveForm
-      summary: Archive a form
-      description: |
-        Archives a closed form, moving it out of active listings. The
-        actor must be an admin or owner of the form.
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Archive a closed form
+      description: Takes it out of the lists. For its admins.
       parameters: !path
-      x-problems: [archive-not-closed, insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
       responses:
         200: !json Form
 
-  /forms/{form_id}/redraft:
+  /forms/{form_id}/move:
     post:
       tags: [forms]
-      operationId: redraftForm
-      summary: Redraft a form
+      operationId: moveForm
+      summary: Move a form
       description: |
-        Moves an archived (or closed) form back to `draft` for editing.
-        The actor must be an admin or owner of the form.
+        Moves the form to another namespace or group, with its responses. You
+        must be an admin of both sides. Your own form then belongs to the
+        namespace, and you stay as one of the form's admins.
       parameters: !path
-      x-problems: [redraft-not-open, redraft-with-responses, insufficient-role, not-found]
+      requestBody: !body MoveFormRequest
+      x-problems: [insufficient-role, not-found, move-needs-one-place, tag-taken, deleted]
       responses:
         200: !json Form
 
@@ -171,12 +335,13 @@ paths:
     get:
       tags: [forms]
       operationId: getFormResponseCount
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
       summary: Count a form's responses
       description: |
         Returns the number of responses submitted to the form. The actor
         must be a member of the form.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         '200':
           description: Response count
@@ -189,92 +354,86 @@ paths:
 
 components:
   schemas:
-    FormMemberRole: { x-go-type: models.FormMemberRole }
-    FormMember: { x-go-type: models.FormMember }
-    AddFormMemberRequest: { x-go-type: models.AddFormMemberInput }
-    RemoveFormMemberRequest: { x-go-type: models.RemoveFormMemberInput }
-    FullForm: { x-go-type: models.FullForm }
-    FullStep: { x-go-type: models.FullStep }
-    FullField: { x-go-type: models.FullField }
-    FullAnswer: { x-go-type: models.FullAnswer }
-    FormAnswerable: { x-go-type: models.FormAnswerable }
-    StepAnswerable: { x-go-type: models.StepAnswerable }
-    FieldAnswerable: { x-go-type: models.FieldAnswerable }
-    Answer: { x-go-type: models.Answer }
+    MoveFormRequest: { x-go-type: models.MoveFormInput }
+    RenameFormRequest: { x-go-type: models.RenameFormInput }
+    SetFormTagsRequest: { x-go-type: models.SetFormTagsInput }
+    DuplicateFormRequest: { x-go-type: models.DuplicateFormInput }
+    DuplicateFormsRequest: { x-go-type: models.DuplicateFormsInput }
+    PrefillRequest: { x-go-type: models.PrefillInput }
+    PrefilledLink: { x-go-type: models.PrefilledLink }
+    Draft: { x-go-type: models.Draft }
+    SaveDraftRequest: { x-go-type: models.SaveDraftInput }
+    FormVersion: { x-go-type: models.FormVersion }
+    FormVersionSummary: { x-go-type: models.FormVersionSummary }
+    AnswerableForm: { x-go-type: models.AnswerableForm }
+
+    FormSettings: { x-go-type: models.FormSettings }
+
+    AnonymityIsSettled:
+      x-problem:
+        status: 409
+        description: "Someone answered already, so if the form is anonymous can't change."
+        detail: "someone answered this form already, so whether it's anonymous can't change; duplicate the form instead"
+
+    FormReveals:
+      x-problem:
+        status: 409
+        description: "The form asks who people are, so it can't be anonymous."
+        detail: "this form asks for an email, a CPF or a phone number; publish a version without them first"
 
     # form lifecycle
-    OpenNotDraft:
+    WrongFormStatus:
+      x-problem:
+        status: 409
+        description: "The form's status doesn't allow it."
+        detail: "this form is {form_status}, so that can't be done"
+      type: object
+      required: [form_status]
+      properties:
+        form_status: { type: string, description: "What the form is now." }
+
+    NoFormsWithTag:
+      x-problem:
+        status: 409
+        description: "No form in the group has that tag."
+        detail: "no form in this group has that tag, so there is nothing to copy"
+
+    TooManyForms:
+      x-problem:
+        status: 409
+        description: "Too many forms to copy at once."
+        detail: "up to 200 forms can be copied at once"
+
+    DraftChanged:
+      x-problem:
+        status: 409
+        description: "Someone saved another draft meanwhile."
+        detail: "someone saved this form after you opened it; get the draft again and make your changes on top of it"
+
+    NothingToAsk:
+      x-problem:
+        status: 409
+        description: "The draft has no questions."
+        detail: "add at least one question before publishing"
+
+    NothingChanged:
+      x-problem:
+        status: 409
+        description: "The draft is the same as the current version."
+        detail: "nothing changed since the current version, so there is nothing to publish"
+
+    GroupOfAnotherNamespace:
       x-problem:
         status: 400
-        description: "Cannot open a form not on draft."
-        detail: "only a draft form can be opened, and this one isn't a draft"
+        description: "The group isn't in that namespace."
+        detail: "that group is in another namespace; leave namespace_id out, or send the group's own"
 
-    CloseNotOpen:
+    MoveNeedsOnePlace:
       x-problem:
         status: 400
-        description: "Cannot close a form not on open."
-        detail: "only an open form can be closed, and this one isn't open"
+        description: "A form moves to a namespace or to a group."
+        detail: "send namespace_id or group_id, and only one of them"
 
-    RedraftNotOpen:
-      x-problem:
-        status: 400
-        description: "Cannot redraft a form not on open."
-        detail: "only an open form can go back to draft, and this one isn't open"
-
-    RedraftWithResponses:
-      x-problem:
-        status: 400
-        description: "Cannot redraft a form with responses."
-        detail: "this form already has responses, so it can't go back to draft: editing it would change what those responses answered; duplicate the form instead"
-
-    ArchiveNotClosed:
-      x-problem:
-        status: 400
-        description: "Cannot archive a form not on closed."
-        detail: "only a closed form can be archived; close the form first"
-
-    FormNotAnswerable:
-      x-problem:
-        status: 403
-        description: "Form is not open for answers."
-        detail: "this form isn't open, so it can't be answered; ask its owner to open it"
-
-    # membership
-    AddSelfToForm:
-      x-problem:
-        status: 400
-        description: "Users can't add themselves to forms."
-        detail: "you can't add yourself to a form; ask one of its admins or its owner to add you"
-
-    FormOwnerAlreadyMember:
-      x-problem:
-        status: 400
-        description: "Owner of the form is already a member of the form."
-        detail: "the form's owner is already part of it and can't be added as a member"
-
-    AlreadyFormMember:
-      x-problem:
-        status: 400
-        description: "User is already a member of the form."
-        detail: "that person is already a member of the form; to change their role, update their membership instead of adding them again"
-
-    RemoveSelfFromForm:
-      x-problem:
-        status: 400
-        description: "Users can't remove themselves from forms."
-        detail: "you can't remove yourself from a form; ask one of its admins or its owner to remove you"
-
-    RemoveFormOwner:
-      x-problem:
-        status: 400
-        description: "Cannot remove owner of the form."
-        detail: "the form's owner can't be removed; transfer ownership first"
-
-    NotFormMember:
-      x-problem:
-        status: 400
-        description: "User is not a member of the form."
-        detail: "that person is not a member of the form, so there is no membership to change or remove"
     FormResponseCount:
       type: object
       required: [count]
@@ -288,6 +447,27 @@ components:
       name: namespace_id
       in: query
       required: false
-      description: Namespace to scope the forms to. Omit for your own.
+      description: Only the forms of this namespace, its groups' included. Leave it and `group_id` out for your own.
       schema:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    GroupIDQuery:
+      name: group_id
+      in: query
+      required: false
+      description: Only the forms of this group.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    TagIDQuery:
+      name: tag_id
+      in: query
+      required: false
+      description: Only the forms with this tag.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    ExternalTagIDQuery:
+      name: external_tag_id
+      in: query
+      required: false
+      description: Only the forms with the tag that has this ID of your app's.
+      schema:
+        type: string

@@ -1,0 +1,153 @@
+# How people join organizations, namespaces, groups and forms. The four work
+# the same.
+paths:
+  /me/invitations:
+    get:
+      tags: [invitations]
+      operationId: listMyInvitations
+      summary: List your invitations
+      description: The open invitations for your email address, which has to be verified.
+      x-problems: [email-not-verified]
+      responses:
+        200: !list Invitation
+
+  /me/invitations/{invitation_id}/accept:
+    post:
+      tags: [invitations]
+      operationId: acceptInvitation
+      summary: Accept an invitation
+      parameters: !path
+      x-problems: [not-found, email-not-verified, invitation-pending, already-a-member]
+      responses:
+        204: !empty
+
+  /me/invitations/{invitation_id}/decline:
+    post:
+      tags: [invitations]
+      operationId: declineInvitation
+      summary: Decline an invitation
+      parameters: !path
+      x-problems: [not-found, email-not-verified, invitation-pending]
+      responses:
+        204: !empty
+
+  /invitations/{invitation_id}:
+    delete:
+      tags: [invitations]
+      operationId: revokeInvitation
+      summary: Take an invitation back
+      description: For the admins of what it's for.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, invitation-pending, deleted]
+      responses:
+        204: !empty
+
+  /organizations/{organization_id}/invitations:
+    get:
+      tags: [invitations]
+      operationId: listOrganizationInvitations
+      summary: List an organization's open invitations
+      description: For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list Invitation
+    post:
+      tags: [invitations]
+      operationId: inviteToOrganization
+      summary: Invite someone to an organization
+      description: |
+        Sends an email. Whoever has no account can accept after signing up
+        with the same address. It's good for 7 days. For its admins.
+      parameters: !path
+      requestBody: !body InviteRequest
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
+      responses:
+        201: !json Invitation
+
+  /namespaces/{namespace_id}/invitations:
+    get:
+      tags: [invitations]
+      operationId: listNamespaceInvitations
+      summary: List a namespace's open invitations
+      description: For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list Invitation
+    post:
+      tags: [invitations]
+      operationId: inviteToNamespace
+      summary: Invite someone to a namespace
+      description: |
+        Sends an email. Whoever has no account can accept after signing up
+        with the same address. It's good for 7 days. For its admins.
+      parameters: !path
+      requestBody: !body InviteRequest
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
+      responses:
+        201: !json Invitation
+
+  /groups/{group_id}/invitations:
+    get:
+      tags: [invitations]
+      operationId: listGroupInvitations
+      summary: List a group's open invitations
+      description: For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list Invitation
+    post:
+      tags: [invitations]
+      operationId: inviteToGroup
+      summary: Invite someone to a group
+      description: |
+        Sends an email. Whoever has no account can accept after signing up
+        with the same address. It's good for 7 days. For its admins.
+      parameters: !path
+      requestBody: !body InviteRequest
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
+      responses:
+        201: !json Invitation
+
+  /forms/{form_id}/invitations:
+    get:
+      tags: [invitations]
+      operationId: listFormInvitations
+      summary: List a form's open invitations
+      description: For its admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list Invitation
+    post:
+      tags: [invitations]
+      operationId: inviteToForm
+      summary: Invite someone to a form
+      description: |
+        Sends an email. Whoever has no account can accept after signing up
+        with the same address. It's good for 7 days. For its admins.
+      parameters: !path
+      requestBody: !body InviteRequest
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
+      responses:
+        201: !json Invitation
+
+components:
+  schemas:
+    Invitation: { x-go-type: models.Invitation }
+    InviteRequest: { x-go-type: models.InviteInput }
+
+    InvitationPending:
+      x-problem:
+        status: 409
+        description: "This address has an open invitation already."
+        constraints: [uniq_invitations_pending]
+        detail: "this address was already invited and hasn't answered; take that invitation back to send another"
+
+    TooManyInvitations:
+      x-problem:
+        status: 429
+        description: "You sent too many invitations today."
+        detail: "you sent 20 invitations in the last day; try again tomorrow"

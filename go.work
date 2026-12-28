@@ -9,6 +9,7 @@ use (
 	./cli/go/wspr
 	./lib/go
 	./sdk/go/IdentityX
+	./sdk/go/Informd
 	./sdk/go/Payssage
 	./tools/go
 )
