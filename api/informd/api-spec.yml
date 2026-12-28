@@ -20,6 +20,11 @@ info:
     `GET /forms/{form_id}/answerable` (public answer view) and
     `POST /forms/{form_id}/responses` (public submission).
 
+    ## Answering
+
+    Answering is public. To answer as someone, send an `Authorization`
+    token, or a private link's token as `X-Form-Link`.
+
     ## Responses
 
     A successful response's body is the operation's payload itself; an
@@ -105,6 +110,9 @@ tags:
 
   - name: tags
     description: Labels to filter forms by
+
+  - name: links
+    description: Private links to answer a form
 
   - name: files
     description: Files people answer with

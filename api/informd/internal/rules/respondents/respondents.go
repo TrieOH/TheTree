@@ -4,7 +4,10 @@ package respondents
 
 import (
 	"context"
+	"crypto/hmac"
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"lib/crypto"
@@ -21,6 +24,8 @@ import (
 // Operations are the public ones that look at who is calling.
 var Operations = []string{"getAnswerableForm", "submitResponse", "checkAnswers", "uploadFile"}
 
+type linkCtx struct{}
+
 // Guard signs in whoever sent a valid token to a public route, and lets
 // everyone else through as nobody. What needs a person says so itself.
 func Guard(signIn func(http.Handler) http.Handler) httpserver.Guard {
@@ -28,6 +33,9 @@ func Guard(signIn func(http.Handler) http.Handler) httpserver.Guard {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Authorization") != "" {
 				r = r.WithContext(signedIn(signIn, r))
+			}
+			if link := r.Header.Get("X-Form-Link"); link != "" {
+				r = r.WithContext(context.WithValue(r.Context(), linkCtx{}, link))
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -67,17 +75,57 @@ type Service struct {
 	Secret []byte
 }
 
-// Of is who is answering, nil when nobody knows.
-func (*Service) Of(ctx context.Context) *models.Respondent {
+// Of is who is answering, nil when nobody knows. link is their private link,
+// if they came with one that works.
+func (s *Service) Of(ctx context.Context, formID uuid.UUID) (who *models.Respondent, link *models.FormLink, err error) {
+	link, err = s.link(ctx, formID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if link != nil && link.Email != nil {
+		return &models.Respondent{Kind: models.RespondentInvited, ID: link.ID.String(), Email: link.Email}, link, nil
+	}
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
-		return nil
+		return nil, link, nil //nolint:nilerr // nobody has to be signed in
 	}
-	who := &models.Respondent{Kind: models.RespondentAccount, ID: ident.Sub.ID.String()}
+	who = &models.Respondent{Kind: models.RespondentAccount, ID: ident.Sub.ID.String()}
 	if ident.Sub.VerifiedAt != nil {
 		who.Email = ident.Sub.Email
 	}
-	return who
+	return who, link, nil
+}
+
+// LinkToken is what proves a private link. It's made from its ID, so it isn't
+// kept anywhere.
+func (s *Service) LinkToken(linkID uuid.UUID) string {
+	return linkID.String() + "." + crypto.HashHMACSHA256("form_link|"+linkID.String(), s.Secret)
+}
+
+// link is the private link in the request, nil without one. One that was
+// deleted, expired or is another form's is refused, and not ignored: whoever
+// has it should know.
+func (s *Service) link(ctx context.Context, formID uuid.UUID) (*models.FormLink, error) {
+	token, _ := ctx.Value(linkCtx{}).(string)
+	if token == "" {
+		return nil, nil //nolint:nilnil // most people have none
+	}
+	raw, _, _ := strings.Cut(token, ".")
+	id, err := uuid.Parse(raw)
+	if err != nil || !hmac.Equal([]byte(token), []byte(s.LinkToken(id))) {
+		return nil, errs.ErrLinkDoesntWork
+	}
+	link, err := s.DB.GetFormLink(ctx, id)
+	if errors.Is(err, errs.ErrFormLinkNotFound) {
+		return nil, errs.ErrLinkDoesntWork
+	}
+	if err != nil {
+		return nil, err
+	}
+	if link.FormID != formID || link.ExpiresAt != nil && link.ExpiresAt.Before(time.Now()) {
+		return nil, errs.ErrLinkDoesntWork
+	}
+	return link, nil
 }
 
 // Answering is a form that someone is answering, the version they see and who
@@ -103,9 +151,20 @@ func (s *Service) Answering(ctx context.Context, formID uuid.UUID, number *int) 
 
 // Allowed is who is answering a form, if its audience has them.
 func (s *Service) Allowed(ctx context.Context, form *models.Form) (*models.Respondent, error) {
-	who := s.Of(ctx)
-	if form.Settings.Audience == models.AudienceSignedIn && (who == nil || who.Kind != models.RespondentAccount) {
-		return nil, errs.ErrSignInToAnswer
+	who, link, err := s.Of(ctx, form.ID)
+	if err != nil {
+		return nil, err
+	}
+	switch form.Settings.Audience {
+	case models.AudienceSignedIn:
+		if who == nil || who.Kind != models.RespondentAccount {
+			return nil, errs.ErrSignInToAnswer
+		}
+	case models.AudienceInvited:
+		if link == nil {
+			return nil, errs.ErrLinkNeeded
+		}
+	case models.AudienceAnyone:
 	}
 	return who, nil
 }

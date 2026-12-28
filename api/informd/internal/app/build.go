@@ -10,6 +10,7 @@ import (
 	"Informd/gen/server"
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/files"
+	"Informd/internal/features/form_links"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/groups"
 	"Informd/internal/features/invitations"
@@ -41,6 +42,9 @@ func Build(cfg Config) backend.BuildFunc {
 		srv := server.New(
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
 			fileOps,
+			form_links.New(form_links.Deps{
+				DB: queries, Authz: az, Audit: audit, People: people, Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,
+			}),
 			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{

@@ -86,7 +86,7 @@
 		"APP_URL": "https://informd.trieoh.com",
 		"API_URL": "https://api.informd.trieoh.com",
 		"CORS_ALLOWED_ORIGINS": "https://informd.trieoh.com,https://portal.trieoh.com",
-		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-KEY",
+		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-KEY,X-Form-Link",
 		"S3_ENDPOINT": "https://fdc6590fe9b028c608005c515140ff74.r2.cloudflarestorage.com",
 		"S3_BUCKET": "informd-files",
 		"SMTP_FROM": "informd@trieoh.com",

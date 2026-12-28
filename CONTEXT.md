@@ -309,6 +309,10 @@ A way out of a page that depends on an answer. It only goes forward.
 **Respondent**:
 Who answers a form. They need no role in it, and may be nobody we know. Not the same as a member.
 
+**Private link**:
+A link to answer a form. With an address it's one person's, and without one anybody who has it can use it.
+_Avoid_: invitation, which is to join a form's people
+
 **Anonymous form**:
 A form that never says who answered, not even to its owner. It still tells if someone answered already.
 

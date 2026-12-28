@@ -38,6 +38,18 @@ components:
         description: "Only people with an Informd account can answer this form."
         detail: "sign in to answer this form"
 
+    LinkNeeded:
+      x-problem:
+        status: 403
+        description: "Only invited people can answer this form."
+        detail: "this form is only for who has a private link; open the one you were sent"
+
+    LinkDoesntWork:
+      x-problem:
+        status: 403
+        description: "The private link doesn't work."
+        detail: "this link expired, was deleted or is for another form; ask for a new one"
+
     ExternalIdTaken:
       x-problem:
         status: 409
@@ -60,6 +72,7 @@ x-shared-errors:
     ErrInvitationNotFound: "invitation not found, or it was answered or expired"
     ErrTagNotFound: "tag not found"
     ErrFileNotFound: "file not found"
+    ErrFormLinkNotFound: "form link not found"
   validation:
     ErrOneOwner:
       detail: "it belongs to a person or to what it's in, and never to both"

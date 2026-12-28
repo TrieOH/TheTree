@@ -3,6 +3,7 @@ package assets
 
 import (
 	"embed"
+	"time"
 
 	"github.com/TrieOH/ts/kit/email"
 )
@@ -12,6 +13,13 @@ var files embed.FS
 
 // Emails renders the email templates, by file name.
 var Emails = email.NewRenderer(files, "emails/*.html")
+
+// FormLinkEmail is what form_link.html shows.
+type FormLinkEmail struct {
+	Title     string
+	Link      string
+	ExpiresAt *time.Time
+}
 
 // InvitationEmail is what invitation.html shows.
 type InvitationEmail struct {
