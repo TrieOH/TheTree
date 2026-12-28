@@ -8,7 +8,7 @@ import (
 	"testing"
 	"uuid"
 
-	"univents/errs"
+	"univents/gen/errs"
 	signatures "univents/internal/features/signatures"
 	"univents/internal/testseed"
 	"univents/models"

@@ -8,12 +8,12 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/accounts"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
 	"univents/internal/jobs"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -23,7 +23,7 @@ import (
 )
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Accounts accounts.Finder
 	Jobs     libjobs.DelayedEnqueuer
 	Authz    *authz.Service
@@ -49,7 +49,7 @@ func (o *Operations) AwardStaffBadgesForEdition(ctx context.Context, editionID u
 	}
 
 	for _, member := range members {
-		_, err = o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{
+		_, err = o.DB.UpsertBadgeEmission(ctx, db.UpsertBadgeEmissionParams{
 			EditionID: edition.ID,
 			UserID:    member.UserID,
 			Origin:    models.BadgeEmissionOriginStaff,
@@ -76,7 +76,7 @@ func (o *Operations) AwardStaffBadgesForUser(ctx context.Context, eventID, userI
 		if edition.EndsAt.Before(now) {
 			continue
 		}
-		_, err = o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
+		_, err = o.DB.UpsertBadgeEmission(ctx, db.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
 		if err != nil {
 			return err
 		}
@@ -97,7 +97,7 @@ func (o *Operations) CreateBadgeTemplate(ctx context.Context, input models.Creat
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateBadgeTemplate(ctx, sqlc.CreateBadgeTemplateParams{
+	return o.DB.CreateBadgeTemplate(ctx, db.CreateBadgeTemplateParams{
 		EditionID:    input.EditionID,
 		TicketTypeID: input.TicketTypeID,
 		Origin:       input.Origin,
@@ -138,7 +138,7 @@ func (o *Operations) UpdateBadgeTemplate(ctx context.Context, input models.Updat
 		return nil, err
 	}
 
-	params := sqlc.UpdateBadgeTemplateParams{ID: template.ID, Name: template.Name, DesignData: template.DesignData}
+	params := db.UpdateBadgeTemplateParams{ID: template.ID, Name: template.Name, DesignData: template.DesignData}
 	if input.Name != nil {
 		params.Name = *input.Name
 	}
@@ -190,7 +190,7 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 		return nil, nil
 	}
 
-	emission, err := o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{
+	emission, err := o.DB.UpsertBadgeEmission(ctx, db.UpsertBadgeEmissionParams{
 		EditionID:      reg.EditionID,
 		UserID:         *reg.AttendeeUserID,
 		Origin:         models.BadgeEmissionOriginParticipant,
@@ -305,7 +305,7 @@ func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 		return
 	}
 
-	claimed, err := o.DB.ClaimAllByAttendeeEmail(ctx, sqlc.ClaimAllByAttendeeEmailParams{AttendeeEmail: email, AttendeeUserID: &userID})
+	claimed, err := o.DB.ClaimAllByAttendeeEmail(ctx, db.ClaimAllByAttendeeEmailParams{AttendeeEmail: email, AttendeeUserID: &userID})
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "badge claim: gift claim failed",
 			slog.String("user_id", userID.String()), telemetry.Err(err))
@@ -376,7 +376,7 @@ func (o *Operations) profileURL(userID uuid.UUID) string {
 // RevokeForRegistration revokes a participant badge when its registration is
 // cancelled or expires. Called by the checkout feature.
 func (o *Operations) RevokeForRegistration(ctx context.Context, registrationID uuid.UUID, reason string) error {
-	return o.DB.RevokeBadgeEmissionByRegistration(ctx, sqlc.RevokeBadgeEmissionByRegistrationParams{RegistrationID: new(registrationID), Reason: new(reason)})
+	return o.DB.RevokeBadgeEmissionByRegistration(ctx, db.RevokeBadgeEmissionByRegistrationParams{RegistrationID: new(registrationID), Reason: new(reason)})
 }
 
 // RevokeStaffBadgesForUser revokes the user's staff badges on current and
@@ -392,7 +392,7 @@ func (o *Operations) RevokeStaffBadgesForUser(ctx context.Context, eventID, user
 		if edition.EndsAt.Before(now) {
 			continue
 		}
-		err = o.DB.RevokeBadgeEmission(ctx, sqlc.RevokeBadgeEmissionParams{
+		err = o.DB.RevokeBadgeEmission(ctx, db.RevokeBadgeEmissionParams{
 			EditionID: edition.ID,
 			UserID:    userID,
 			Origin:    models.BadgeEmissionOriginStaff,

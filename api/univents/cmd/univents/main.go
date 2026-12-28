@@ -2,9 +2,9 @@ package main
 
 import (
 	spec "univents"
+	"univents/gen/problems"
 	"univents/internal/app"
 	"univents/internal/config"
-	"univents/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/email"

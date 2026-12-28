@@ -7,8 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"univents/gen/server"
 	"uuid"
 
+	"univents/gen/db"
+	"univents/gen/openapi"
+	"univents/gen/problems"
 	"univents/internal/authz"
 	"univents/internal/features/badges"
 	"univents/internal/features/editions"
@@ -17,9 +21,6 @@ import (
 	"univents/internal/features/programs"
 	"univents/internal/features/signatures"
 	"univents/internal/features/ticket_types"
-	"univents/internal/openapi"
-	"univents/internal/problems"
-	"univents/internal/sqlc"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
@@ -47,22 +48,22 @@ func newRequests(t *testing.T, owner uuid.UUID) request {
 	mux, handler := httpserver.NewRouter(httpserver.Config{
 		AppName: "univents", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
 	})
-	db := sqlc.NewDB(pool)
-	az := authz.New(db)
-	badgesOps := badges.New(badges.Deps{DB: db, Authz: az})
-	openapi.Mount(mux, newServer(
+	queries := db.NewDB(pool)
+	az := authz.New(queries)
+	badgesOps := badges.New(badges.Deps{DB: queries, Authz: az})
+	openapi.Mount(mux, server.New(
 		nil, // badges
 		nil, // certifications
 		nil, // checkouts
-		editions.NewHandlers(editions.New(editions.Deps{DB: db, Authz: az, Badges: badgesOps})),
-		events.NewHandlers(events.New(events.Deps{DB: db, Authz: az, Badges: badgesOps})),
+		editions.New(editions.Deps{DB: queries, Authz: az, Badges: badgesOps}),
+		events.New(events.Deps{DB: queries, Authz: az, Badges: badgesOps}),
 		nil, // payments
-		products.NewHandlers(products.New(products.Deps{DB: db, Authz: az})),
-		programs.NewHandlers(programs.New(programs.Deps{DB: db, Authz: az})),
+		products.New(products.Deps{DB: queries, Authz: az}),
+		programs.New(programs.Deps{DB: queries, Authz: az}),
 		nil, // purchases
-		signatures.NewHandlers(signatures.New(signatures.Deps{DB: db, Authz: az})),
+		signatures.New(signatures.Deps{DB: queries, Authz: az}),
 		nil, // store
-		ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{DB: db, Authz: az})),
+		ticket_types.New(ticket_types.Deps{DB: queries, Authz: az}),
 		nil, // webhooks
 		nil, // ws
 	), chains)

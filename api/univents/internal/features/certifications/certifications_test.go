@@ -6,9 +6,9 @@ import (
 	"testing"
 	"uuid"
 
+	"univents/gen/db"
 	certifications "univents/internal/features/certifications"
 	"univents/internal/jobs"
-	"univents/internal/sqlc"
 	"univents/internal/testseed"
 	"univents/models"
 
@@ -63,11 +63,11 @@ func TestListAuthz(t *testing.T) {
 	edition := w.Edition(event)
 	reg := w.Registration(w.Ticket(edition, 0, nil), uuid.New(), models.RegistrationStatusConfirmed)
 	ctx := testseed.As(event.OwnerID)
-	_, err := w.DB.CreateCertification(ctx, sqlc.CreateCertificationParams{EditionID: edition.ID, RegistrationID: reg.ID, UserID: *reg.AttendeeUserID, VerificationHash: "hash"})
+	_, err := w.DB.CreateCertification(ctx, db.CreateCertificationParams{EditionID: edition.ID, RegistrationID: reg.ID, UserID: *reg.AttendeeUserID, VerificationHash: "hash"})
 	if err != nil {
 		t.Fatalf("certify: %v", err)
 	}
-	err = w.DB.RecordCertEmissionError(ctx, sqlc.RecordCertEmissionErrorParams{EditionID: edition.ID, UserID: uuid.New(), ErrorMessage: "boom"})
+	err = w.DB.RecordCertEmissionError(ctx, db.RecordCertEmissionErrorParams{EditionID: edition.ID, UserID: uuid.New(), ErrorMessage: "boom"})
 	if err != nil {
 		t.Fatalf("record emission error: %v", err)
 	}

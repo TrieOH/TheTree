@@ -7,8 +7,8 @@ import (
 	"time"
 	"uuid"
 
+	"univents/gen/db"
 	"univents/internal/jobs"
-	"univents/internal/sqlc"
 	"univents/internal/testseed"
 	"univents/models"
 )
@@ -70,17 +70,17 @@ func TestGrantCerts_ProgramGrantsOncePerParticipant(t *testing.T) {
 	program := w.Program(edition, models.ProgramKindActivity)
 	occurrence := w.Occurrence(program, nil)
 	reg := w.Registration(w.Ticket(edition, 1000, nil), uuid.New(), models.RegistrationStatusConfirmed)
-	_, err := w.DB.UpsertParticipationAttended(ctx, sqlc.UpsertParticipationAttendedParams{EditionID: edition.ID, OccurrenceID: occurrence.ID, RegistrationID: reg.ID})
+	_, err := w.DB.UpsertParticipationAttended(ctx, db.UpsertParticipationAttendedParams{EditionID: edition.ID, OccurrenceID: occurrence.ID, RegistrationID: reg.ID})
 	if err != nil {
 		t.Fatalf("attend: %v", err)
 	}
-	template, err := w.DB.CreateCertificationTemplate(ctx, sqlc.CreateCertificationTemplateParams{
+	template, err := w.DB.CreateCertificationTemplate(ctx, db.CreateCertificationTemplateParams{
 		EditionID: edition.ID, Kind: models.CertificationTemplateKindProgramAttendance, Name: "Workshop", DesignData: []byte(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("create template: %v", err)
 	}
-	err = w.DB.CreateCertificationTemplateProgram(ctx, sqlc.CreateCertificationTemplateProgramParams{TemplateID: template.ID, ProgramID: program.ID})
+	err = w.DB.CreateCertificationTemplateProgram(ctx, db.CreateCertificationTemplateProgramParams{TemplateID: template.ID, ProgramID: program.ID})
 	if err != nil {
 		t.Fatalf("link template: %v", err)
 	}

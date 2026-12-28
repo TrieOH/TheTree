@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/jobs"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -78,7 +78,7 @@ func (o *Operations) CreateEditionCheckout(ctx context.Context, caller *idx.Iden
 	}
 
 	qr, qrBase64 := pixQR(intent)
-	res.purchase, err = o.DB.AttachIntentToPurchase(ctx, sqlc.AttachIntentToPurchaseParams{
+	res.purchase, err = o.DB.AttachIntentToPurchase(ctx, db.AttachIntentToPurchaseParams{
 		ID:               res.purchase.ID,
 		PayssageSellerID: &intent.SellerID,
 		PayssageIntentID: &intent.ID,
@@ -144,7 +144,7 @@ func (o *Operations) enqueueExpiry(ctx context.Context, purchase *models.Purchas
 // freeing its stock.
 func (o *Operations) revert(ctx context.Context, res *reservation) {
 	cancelled, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Purchase, error) {
-		cancelled, err := o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+		cancelled, err := o.DB.UpdatePurchaseStatusIf(ctx, db.UpdatePurchaseStatusIfParams{
 			ID: res.purchase.ID, FromStatus: models.PurchaseStatusPending, ToStatus: models.PurchaseStatusCancelled,
 		})
 		if err != nil || cancelled == nil {

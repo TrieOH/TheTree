@@ -200,7 +200,7 @@ security:
 
 # Only the routes served outside the features live here. Every feature's
 # internal/features/<name>/spec.yml declares its own paths, and
-# tools/problemgen adds them to the bundle (api-spec.gen.yml).
+# tools/problemgen adds them to the bundle (gen/api-spec.yml).
 paths:
   /docs/openapi.yml:
     get:

@@ -14,9 +14,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"univents/gen/db"
 	"univents/internal/notify"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -28,7 +28,7 @@ type Notifier interface {
 }
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Notifier Notifier
 }
 
@@ -54,8 +54,8 @@ func (o *Operations) ListEditionStoreStock(ctx context.Context, editionID uuid.U
 
 // stockOf is an edition's stock, as the storefront reads it and the SSE
 // stream sends it.
-func stockOf(ctx context.Context, db *sqlc.DB, editionID uuid.UUID) ([]models.StoreStockItem, error) {
-	availability, err := purchasing.Availability(ctx, db, editionID)
+func stockOf(ctx context.Context, queries *db.DB, editionID uuid.UUID) ([]models.StoreStockItem, error) {
+	availability, err := purchasing.Availability(ctx, queries, editionID)
 	if err != nil {
 		return nil, err
 	}
@@ -116,16 +116,16 @@ func (o *Operations) writeSnapshot(ctx context.Context, stream *sseStream, editi
 
 // RelayManager fans out stock notifications to one lazily created Relay per edition.
 type RelayManager struct {
-	db       *sqlc.DB
+	db       *db.DB
 	notifier Notifier
 
 	mu     sync.Mutex
 	relays map[uuid.UUID]*Relay
 }
 
-func newRelayManager(db *sqlc.DB, notifier Notifier) *RelayManager {
+func newRelayManager(queries *db.DB, notifier Notifier) *RelayManager {
 	m := &RelayManager{
-		db:       db,
+		db:       queries,
 		notifier: notifier,
 		relays:   make(map[uuid.UUID]*Relay),
 	}
@@ -172,7 +172,7 @@ func (m *RelayManager) drop(relay *Relay) {
 // Relay broadcasts stock deltas to all SSE streams subscribed to an edition.
 type Relay struct {
 	editionID uuid.UUID
-	db        *sqlc.DB
+	db        *db.DB
 	manager   *RelayManager
 
 	mu    sync.Mutex

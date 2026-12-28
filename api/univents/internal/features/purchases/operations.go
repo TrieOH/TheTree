@@ -2,15 +2,15 @@ package purchases
 
 import (
 	"context"
+	"univents/gen/db"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
-	DB *sqlc.DB
+	DB *db.DB
 }
 
 type Operations struct{ Deps }

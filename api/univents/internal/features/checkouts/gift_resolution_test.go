@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"univents/errs"
+	"univents/gen/errs"
 	"univents/internal/jobs"
 	"univents/internal/testseed"
 	"uuid"

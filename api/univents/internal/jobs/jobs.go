@@ -13,9 +13,9 @@ import (
 	"uuid"
 
 	"univents/assets"
+	"univents/gen/db"
 	"univents/internal/notify"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -33,7 +33,7 @@ type EmailSender interface {
 }
 
 type Deps struct {
-	DB         *sqlc.DB
+	DB         *db.DB
 	Email      EmailSender
 	Changes    notify.Publisher
 	AppURL     string
@@ -87,7 +87,7 @@ func (d Deps) expirePurchase(ctx context.Context, args ExpirePurchaseArgs) error
 		return err
 	}
 	expired, err := d.DB.InTx(ctx, func(ctx context.Context) (*models.Purchase, error) {
-		expired, err := d.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+		expired, err := d.DB.UpdatePurchaseStatusIf(ctx, db.UpdatePurchaseStatusIfParams{
 			ID: purchase.ID, FromStatus: models.PurchaseStatusPending, ToStatus: models.PurchaseStatusExpired,
 		})
 		if err != nil || expired == nil {

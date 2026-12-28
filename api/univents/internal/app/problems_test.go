@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"univents/internal/problems"
+	"univents/gen/problems"
 
 	kit "github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/database"

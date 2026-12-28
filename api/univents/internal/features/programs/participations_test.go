@@ -9,11 +9,11 @@ import (
 	"time"
 	"uuid"
 
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	programs "univents/internal/features/programs"
 	"univents/internal/notify"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/internal/testseed"
 	"univents/models"
 )
@@ -383,7 +383,7 @@ func TestAttendance_KeepsTheFirstTime(t *testing.T) {
 		t.Fatal("the first mark has no time")
 	}
 	marked := fx.mustMarkAttended(t, part.ID)
-	scanned, err := fx.DB.UpsertParticipationAttended(context.Background(), sqlc.UpsertParticipationAttendedParams{
+	scanned, err := fx.DB.UpsertParticipationAttended(context.Background(), db.UpsertParticipationAttendedParams{
 		EditionID: fx.edition.ID, OccurrenceID: fx.occurrence.ID, RegistrationID: fx.regs[fx.a],
 	})
 	if err != nil {

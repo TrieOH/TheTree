@@ -14,13 +14,13 @@ import (
 	"time"
 	"uuid"
 
+	"univents/gen/db"
+	"univents/gen/problems"
 	"univents/internal/accounts"
 	"univents/internal/authz"
 	"univents/internal/features/badges"
 	"univents/internal/jobs"
 	"univents/internal/notify"
-	"univents/internal/problems"
-	"univents/internal/sqlc"
 	"univents/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -46,7 +46,7 @@ const HmacSecret = "test-secret"
 type World struct {
 	tb       testing.TB
 	Pool     *pgxpool.Pool
-	DB       *sqlc.DB
+	DB       *db.DB
 	Authz    *authz.Service
 	Accounts accounts.Finder // nobody has an account until Account gives them one
 	Jobs     libjobs.DelayedEnqueuer
@@ -88,9 +88,9 @@ func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	ctrl := mock.NewMockController(tb)
 	queue := mock.Mock[libjobs.DelayedEnqueuer](ctrl)
 	notifier := mock.Mock[notify.Notifier](ctrl)
-	db := sqlc.NewDB(pool)
+	queries := db.NewDB(pool)
 	w := &World{
-		tb: tb, Pool: pool, DB: db, Authz: authz.New(db),
+		tb: tb, Pool: pool, DB: queries, Authz: authz.New(queries),
 		Jobs: queue, Changes: notify.Publisher{Notifier: notifier},
 		people:    &people{byEmail: map[string]*idx.Actor{}, byID: map[uuid.UUID]*idx.Actor{}},
 		enqueued:  mock.Captor[libjobs.Job](),
@@ -100,7 +100,7 @@ func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	_ = mock.When(queue.EnqueueAfter(mock.AnyContext(), w.enqueued.Capture(), mock.Any[time.Duration]())).ThenReturn(nil)
 	_ = mock.When(notifier.Notify(mock.AnyContext(), mock.Equal(notify.Channel), w.published.Capture())).ThenReturn(nil)
 	w.Accounts = w.people.finder(ctrl)
-	w.Badges = badges.New(badges.Deps{DB: db, Accounts: w.Accounts, Jobs: queue, Authz: w.Authz, AppURL: AppURL})
+	w.Badges = badges.New(badges.Deps{DB: queries, Accounts: w.Accounts, Jobs: queue, Authz: w.Authz, AppURL: AppURL})
 	return w
 }
 
@@ -190,9 +190,9 @@ func slug(name string) string {
 
 // Event creates an active event and its owner, who is a member of it. Each
 // edit changes what is created.
-func (w *World) Event(edits ...func(*sqlc.CreateEventParams)) *models.Event {
+func (w *World) Event(edits ...func(*db.CreateEventParams)) *models.Event {
 	w.tb.Helper()
-	in := sqlc.CreateEventParams{OwnerID: uuid.New(), FullName: "Test Event", Slug: slug("event"), Status: models.EventStatusActive}
+	in := db.CreateEventParams{OwnerID: uuid.New(), FullName: "Test Event", Slug: slug("event"), Status: models.EventStatusActive}
 	for _, edit := range edits {
 		edit(&in)
 	}
@@ -204,14 +204,14 @@ func (w *World) Event(edits ...func(*sqlc.CreateEventParams)) *models.Event {
 // Member gives a user a role in event.
 func (w *World) Member(event *models.Event, userID uuid.UUID, role models.EventMemberRole) {
 	w.tb.Helper()
-	must(w.DB.AddEventMember(context.Background(), sqlc.AddEventMemberParams{EventID: event.ID, UserID: userID, Role: role}))(w.tb, "add event member")
+	must(w.DB.AddEventMember(context.Background(), db.AddEventMemberParams{EventID: event.ID, UserID: userID, Role: role}))(w.tb, "add event member")
 }
 
 // Draft creates an edition of event nobody can see yet. It is going on now;
 // each edit changes what is created.
-func (w *World) Draft(event *models.Event, edits ...func(*sqlc.CreateEditionParams)) *models.Edition {
+func (w *World) Draft(event *models.Event, edits ...func(*db.CreateEditionParams)) *models.Edition {
 	w.tb.Helper()
-	in := sqlc.CreateEditionParams{
+	in := db.CreateEditionParams{
 		EventID: event.ID, EditionName: "Test Edition", Slug: slug("edition"), CreatedBy: event.OwnerID,
 		StartsAt: time.Now().Add(-time.Hour), EndsAt: time.Now().Add(24 * time.Hour),
 	}
@@ -222,7 +222,7 @@ func (w *World) Draft(event *models.Event, edits ...func(*sqlc.CreateEditionPara
 }
 
 // Edition is Draft, published.
-func (w *World) Edition(event *models.Event, edits ...func(*sqlc.CreateEditionParams)) *models.Edition {
+func (w *World) Edition(event *models.Event, edits ...func(*db.CreateEditionParams)) *models.Edition {
 	w.tb.Helper()
 	edition := w.Draft(event, edits...)
 	w.ok(w.DB.PublishEdition(context.Background(), edition.ID), "publish edition")
@@ -231,14 +231,14 @@ func (w *World) Edition(event *models.Event, edits ...func(*sqlc.CreateEditionPa
 }
 
 // Ending makes an edition end (and start, before that) at a time.
-func Ending(at time.Time) func(*sqlc.CreateEditionParams) {
-	return func(in *sqlc.CreateEditionParams) { in.StartsAt, in.EndsAt = at.Add(-24*time.Hour), at }
+func Ending(at time.Time) func(*db.CreateEditionParams) {
+	return func(in *db.CreateEditionParams) { in.StartsAt, in.EndsAt = at.Add(-24*time.Hour), at }
 }
 
 // Ticket creates a ticket type; a nil maximum is unlimited.
-func (w *World) Ticket(edition *models.Edition, priceCents int64, maximum *int, edits ...func(*sqlc.CreateTicketTypeParams)) *models.TicketType {
+func (w *World) Ticket(edition *models.Edition, priceCents int64, maximum *int, edits ...func(*db.CreateTicketTypeParams)) *models.TicketType {
 	w.tb.Helper()
-	in := sqlc.CreateTicketTypeParams{EditionID: edition.ID, Name: "Standard", Price: priceCents, MaxQuantity: maximum}
+	in := db.CreateTicketTypeParams{EditionID: edition.ID, Name: "Standard", Price: priceCents, MaxQuantity: maximum}
 	for _, edit := range edits {
 		edit(&in)
 	}
@@ -248,16 +248,16 @@ func (w *World) Ticket(edition *models.Edition, priceCents int64, maximum *int, 
 // Variant creates a product with one variant; a nil stock is unlimited.
 func (w *World) Variant(edition *models.Edition, priceCents int64, stock *int) *models.ProductVariant {
 	w.tb.Helper()
-	product := must(w.DB.CreateProduct(context.Background(), sqlc.CreateProductParams{EditionID: edition.ID, VendorCode: slug("p")}))(w.tb, "create product")
-	return must(w.DB.CreateProductVariant(context.Background(), sqlc.CreateProductVariantParams{
+	product := must(w.DB.CreateProduct(context.Background(), db.CreateProductParams{EditionID: edition.ID, VendorCode: slug("p")}))(w.tb, "create product")
+	return must(w.DB.CreateProductVariant(context.Background(), db.CreateProductVariantParams{
 		EditionID: edition.ID, ProductID: product.ID, VendorCode: slug("v"), Name: "T-Shirt", Price: priceCents, Stock: stock,
 	}))(w.tb, "create product variant")
 }
 
 // Program creates a program of a kind. Each edit changes what is created.
-func (w *World) Program(edition *models.Edition, kind models.ProgramKind, edits ...func(*sqlc.CreateProgramParams)) *models.Program {
+func (w *World) Program(edition *models.Edition, kind models.ProgramKind, edits ...func(*db.CreateProgramParams)) *models.Program {
 	w.tb.Helper()
-	in := sqlc.CreateProgramParams{EditionID: edition.ID, Kind: kind, Name: "Workshop"}
+	in := db.CreateProgramParams{EditionID: edition.ID, Kind: kind, Name: "Workshop"}
 	for _, edit := range edits {
 		edit(&in)
 	}
@@ -267,7 +267,7 @@ func (w *World) Program(edition *models.Edition, kind models.ProgramKind, edits 
 // Occurrence creates an occurrence of program; a nil capacity is unlimited.
 func (w *World) Occurrence(program *models.Program, capacity *int) *models.ProgramOccurrence {
 	w.tb.Helper()
-	return must(w.DB.CreateProgramOccurrence(context.Background(), sqlc.CreateProgramOccurrenceParams{
+	return must(w.DB.CreateProgramOccurrence(context.Background(), db.CreateProgramOccurrenceParams{
 		ProgramID: program.ID, EditionID: program.EditionID, MaxCapacity: capacity,
 		StartsAt: time.Now().Add(2 * time.Hour), EndsAt: time.Now().Add(3 * time.Hour),
 	}))(w.tb, "create program occurrence")
@@ -287,7 +287,7 @@ func (w *World) Gift(ticket *models.TicketType, email string, status models.Regi
 
 func (w *World) registration(ticket *models.TicketType, purchaserID, attendeeID uuid.UUID, email string, status models.RegistrationStatus) *models.Registration {
 	w.tb.Helper()
-	made := must(w.DB.CreateRegistrations(context.Background(), sqlc.CreateRegistrationsParams{
+	made := must(w.DB.CreateRegistrations(context.Background(), db.CreateRegistrationsParams{
 		EditionID: ticket.EditionID, PurchaserID: purchaserID, Status: status,
 		TicketTypeIds: []uuid.UUID{ticket.ID}, AttendeeUserIds: []uuid.UUID{attendeeID},
 		AttendeeEmails: []string{email}, AttendeeNames: []string{"Attendee"},
@@ -307,7 +307,7 @@ type Store struct {
 func (w *World) Store() Store {
 	w.tb.Helper()
 	event := w.Event()
-	event = must(w.DB.SetEventPaymentsConfig(context.Background(), sqlc.SetEventPaymentsConfigParams{
+	event = must(w.DB.SetEventPaymentsConfig(context.Background(), db.SetEventPaymentsConfigParams{
 		ID: event.ID, PayssageSellerID: new(uuid.New()), PayssagePublicKey: new("TEST-PUBLIC-KEY"),
 	}))(w.tb, "configure payments")
 	edition := w.Edition(event)
@@ -324,7 +324,7 @@ type Order struct {
 
 // Order buys a ticket and one of the product, for a buyer with an account.
 // Each edit changes the purchase.
-func (w *World) Order(s Store, status models.PurchaseStatus, edits ...func(*sqlc.CreatePurchaseParams)) Order {
+func (w *World) Order(s Store, status models.PurchaseStatus, edits ...func(*db.CreatePurchaseParams)) Order {
 	w.tb.Helper()
 	purchase := w.Purchase(s.Edition, status, edits...)
 	registration, product := models.RegistrationStatusCancelled, models.ProductPurchaseStatusCancelled
@@ -337,7 +337,7 @@ func (w *World) Order(s Store, status models.PurchaseStatus, edits ...func(*sqlc
 		registration, product = models.RegistrationStatusExpired, models.ProductPurchaseStatusExpired
 	}
 	reg := w.Registration(s.Ticket, purchase.PurchaserID, registration)
-	products := must(w.DB.CreateProductPurchases(context.Background(), sqlc.CreateProductPurchasesParams{
+	products := must(w.DB.CreateProductPurchases(context.Background(), db.CreateProductPurchasesParams{
 		EditionID: s.Edition.ID, PurchaserID: purchase.PurchaserID, RegistrationID: &reg.ID, Status: product,
 		VariantIds: []uuid.UUID{s.Variant.ID}, Quantities: []int{1},
 	}))(w.tb, "create product purchase")
@@ -349,9 +349,9 @@ func (w *World) Order(s Store, status models.PurchaseStatus, edits ...func(*sqlc
 
 // Purchase creates a purchase with a Payssage intent and nothing in it. Each
 // edit changes what is created.
-func (w *World) Purchase(edition *models.Edition, status models.PurchaseStatus, edits ...func(*sqlc.CreatePurchaseParams)) *models.Purchase {
+func (w *World) Purchase(edition *models.Edition, status models.PurchaseStatus, edits ...func(*db.CreatePurchaseParams)) *models.Purchase {
 	w.tb.Helper()
-	in := sqlc.CreatePurchaseParams{
+	in := db.CreatePurchaseParams{
 		EditionID: edition.ID, PurchaserID: uuid.New(), Status: status, TotalCents: 6000, Currency: "BRL", PaymentMethod: new("pix"),
 		PayssageIntentID: new(uuid.New()), ExpiresAt: time.Now().Add(10 * time.Minute),
 	}
@@ -362,17 +362,17 @@ func (w *World) Purchase(edition *models.Edition, status models.PurchaseStatus, 
 }
 
 // By makes a user the buyer.
-func By(userID uuid.UUID) func(*sqlc.CreatePurchaseParams) {
-	return func(in *sqlc.CreatePurchaseParams) { in.PurchaserID = userID }
+func By(userID uuid.UUID) func(*db.CreatePurchaseParams) {
+	return func(in *db.CreatePurchaseParams) { in.PurchaserID = userID }
 }
 
 // WithoutIntent is a purchase nobody paid for.
-func WithoutIntent(in *sqlc.CreatePurchaseParams) { in.PayssageIntentID = nil }
+func WithoutIntent(in *db.CreatePurchaseParams) { in.PayssageIntentID = nil }
 
 // Items adds lines to a purchase.
 func (w *World) Items(purchase *models.Purchase, items ...models.PurchaseItem) []models.PurchaseItem {
 	w.tb.Helper()
-	in := sqlc.CreatePurchaseItemsParams{PurchaseID: purchase.ID}
+	in := db.CreatePurchaseItemsParams{PurchaseID: purchase.ID}
 	id := func(id *uuid.UUID) uuid.UUID {
 		if id == nil {
 			return uuid.UUID{}

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	spec "univents"
-	"univents/internal/problems"
+	"univents/gen/problems"
 
 	"github.com/TrieOH/ts/kit/openapispec"
 )

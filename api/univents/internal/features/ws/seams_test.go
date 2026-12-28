@@ -4,9 +4,9 @@ import (
 	"testing"
 	"uuid"
 
+	"univents/gen/db"
 	ws "univents/internal/features/ws"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/internal/testseed"
 	"univents/models"
 
@@ -43,7 +43,7 @@ func newOpsWithIntent(t *testing.T, intent *payssage.Intent, err error) (ops *ws
 
 // seedPending creates the canonical test purchase: pending, with an intent.
 func seedPending(w *testseed.World) *models.Purchase {
-	p := w.Purchase(w.Edition(w.Event()), models.PurchaseStatusPending, func(in *sqlc.CreatePurchaseParams) { in.TotalCents = 1234 })
+	p := w.Purchase(w.Edition(w.Event()), models.PurchaseStatusPending, func(in *db.CreatePurchaseParams) { in.TotalCents = 1234 })
 	w.Items(p, models.PurchaseItem{ItemType: models.PurchaseItemTypeTicket, ItemID: uuid.New(), Quantity: 2, UnitPriceCents: 617})
 	return p
 }

@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"univents/gen/server"
 
+	"univents/gen/db"
+	"univents/gen/openapi"
 	"univents/internal/accounts"
 	"univents/internal/authz"
 	"univents/internal/config"
@@ -22,8 +25,6 @@ import (
 	"univents/internal/features/ws"
 	"univents/internal/jobs"
 	"univents/internal/notify"
-	"univents/internal/openapi"
-	"univents/internal/sqlc"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/database"
@@ -48,41 +49,41 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		changes := notify.Publisher{Notifier: notifier}
 
-		db := sqlc.NewDB(d.DB)
-		az := authz.New(db)
+		queries := db.NewDB(d.DB)
+		az := authz.New(queries)
 		people := accounts.New(d.IDX.Client.Actors)
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			DB: db, Email: d.Email, Changes: changes, AppURL: cfg.AppURL, HmacSecret: cfg.HmacSecret,
+			DB: queries, Email: d.Email, Changes: changes, AppURL: cfg.AppURL, HmacSecret: cfg.HmacSecret,
 		}))
 
-		badgesOps := badges.New(badges.Deps{DB: db, Accounts: people, Jobs: d.Jobs, Authz: az, AppURL: cfg.AppURL})
-		wsOps := ws.New(ws.Deps{DB: db, Intents: pay, Notifier: notifier})
+		badgesOps := badges.New(badges.Deps{DB: queries, Accounts: people, Jobs: d.Jobs, Authz: az, AppURL: cfg.AppURL})
+		wsOps := ws.New(ws.Deps{DB: queries, Intents: pay, Notifier: notifier})
 
-		srv := newServer(
-			badges.NewHandlers(badgesOps),
-			certifications.NewHandlers(certifications.New(certifications.Deps{DB: db, Jobs: d.Jobs, Authz: az})),
-			checkouts.NewHandlers(checkouts.New(checkouts.Deps{
-				DB: db, Authz: az, Badges: badgesOps, Sockets: wsOps, Accounts: people,
+		srv := server.New(
+			badgesOps,
+			certifications.New(certifications.Deps{DB: queries, Jobs: d.Jobs, Authz: az}),
+			checkouts.New(checkouts.Deps{
+				DB: queries, Authz: az, Badges: badgesOps, Sockets: wsOps, Accounts: people,
 				Payssage: pay, WalletID: cfg.PayssageWalletID, Jobs: d.Jobs, Changes: changes,
-			})),
-			editions.NewHandlers(editions.New(editions.Deps{DB: db, Authz: az, Badges: badgesOps})),
-			events.NewHandlers(events.New(events.Deps{DB: db, Accounts: people, Authz: az, Badges: badgesOps})),
-			payments.NewHandlers(payments.New(payments.Deps{
-				DB: db, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,
-			})),
-			products.NewHandlers(products.New(products.Deps{DB: db, Authz: az})),
-			programs.NewHandlers(programs.New(programs.Deps{DB: db, Authz: az, Changes: changes})),
-			purchases.NewHandlers(purchases.New(purchases.Deps{DB: db})),
-			signatures.NewHandlers(signatures.New(signatures.Deps{
-				DB: db, Email: d.Email, HmacSecret: cfg.HmacSecret, Authz: az, AppURL: cfg.AppURL,
-			})),
-			store.NewHandlers(store.New(store.Deps{DB: db, Notifier: notifier})),
-			ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{DB: db, Authz: az})),
-			webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-				DB: db, Badges: badgesOps, Changes: changes, Jobs: d.Jobs, Secret: cfg.PayssageWebhookSecret,
-			})),
-			ws.NewHandlers(wsOps),
+			}),
+			editions.New(editions.Deps{DB: queries, Authz: az, Badges: badgesOps}),
+			events.New(events.Deps{DB: queries, Accounts: people, Authz: az, Badges: badgesOps}),
+			payments.New(payments.Deps{
+				DB: queries, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,
+			}),
+			products.New(products.Deps{DB: queries, Authz: az}),
+			programs.New(programs.Deps{DB: queries, Authz: az, Changes: changes}),
+			purchases.New(purchases.Deps{DB: queries}),
+			signatures.New(signatures.Deps{
+				DB: queries, Email: d.Email, HmacSecret: cfg.HmacSecret, Authz: az, AppURL: cfg.AppURL,
+			}),
+			store.New(store.Deps{DB: queries, Notifier: notifier}),
+			ticket_types.New(ticket_types.Deps{DB: queries, Authz: az}),
+			webhooks.New(webhooks.Deps{
+				DB: queries, Badges: badgesOps, Changes: changes, Jobs: d.Jobs, Secret: cfg.PayssageWebhookSecret,
+			}),
+			wsOps,
 		)
 
 		chains, err := d.Chains(d.IDX.Auth)

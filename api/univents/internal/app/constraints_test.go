@@ -3,7 +3,7 @@ package app_test
 import (
 	"context"
 	"testing"
-	"univents/internal/problems"
+	"univents/gen/problems"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"

@@ -1,7 +1,7 @@
 package payments_test
 
 import (
-	"univents/internal/problems"
+	"univents/gen/problems"
 )
 
 // statusOf is the HTTP status Univents answers err with — what a client

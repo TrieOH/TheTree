@@ -6,7 +6,7 @@ import (
 	"lib/crypto"
 	"log/slog"
 	"univents/assets"
-	"univents/internal/sqlc"
+	"univents/gen/db"
 	"univents/models"
 	"uuid"
 
@@ -74,7 +74,7 @@ func (d Deps) emitEditionCerts(ctx context.Context, editionID uuid.UUID) []grant
 		if a.UserID == uuid.Nil() {
 			continue
 		}
-		hasCert, err := d.DB.HasCertForRegistration(ctx, sqlc.HasCertForRegistrationParams{RegistrationID: a.RegistrationID, TemplateID: templateID})
+		hasCert, err := d.DB.HasCertForRegistration(ctx, db.HasCertForRegistrationParams{RegistrationID: a.RegistrationID, TemplateID: templateID})
 		if err != nil {
 			d.recordEmissionError(ctx, editionID, a.UserID, templateID, nil, fmt.Sprintf("failed to check existing cert: %v", err))
 			continue
@@ -102,7 +102,7 @@ func (d Deps) emitProgramCerts(ctx context.Context, editionID, programID uuid.UU
 		if p.UserID == uuid.Nil() {
 			continue
 		}
-		hasCert, err := d.DB.HasCertForProgram(ctx, sqlc.HasCertForProgramParams{UserID: p.UserID, ProgramID: &programID})
+		hasCert, err := d.DB.HasCertForProgram(ctx, db.HasCertForProgramParams{UserID: p.UserID, ProgramID: &programID})
 		if err != nil {
 			d.recordEmissionError(ctx, editionID, p.UserID, nil, &programID, fmt.Sprintf("failed to check existing cert: %v", err))
 			continue
@@ -160,7 +160,7 @@ func (d Deps) emitCerts(ctx context.Context, editionID uuid.UUID, template *mode
 	}
 
 	for _, a := range attendees {
-		cert, err := d.DB.CreateCertification(ctx, sqlc.CreateCertificationParams{
+		cert, err := d.DB.CreateCertification(ctx, db.CreateCertificationParams{
 			EditionID:        editionID,
 			TemplateID:       templateID,
 			RegistrationID:   a.RegistrationID,
@@ -218,7 +218,7 @@ func (d Deps) sendCertEmail(ctx context.Context, cert *models.Certification, cer
 }
 
 func (d Deps) recordEmissionError(ctx context.Context, editionID, userID uuid.UUID, templateID *uuid.UUID, programID *uuid.UUID, errMsg string) {
-	_ = d.DB.RecordCertEmissionError(ctx, sqlc.RecordCertEmissionErrorParams{
+	_ = d.DB.RecordCertEmissionError(ctx, db.RecordCertEmissionErrorParams{
 		EditionID:    editionID,
 		UserID:       userID,
 		TemplateID:   templateID,

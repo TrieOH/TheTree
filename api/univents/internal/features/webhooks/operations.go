@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/features/badges"
 	"univents/internal/jobs"
 	"univents/internal/notify"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -22,7 +22,7 @@ import (
 )
 
 type Deps struct {
-	DB      *sqlc.DB
+	DB      *db.DB
 	Badges  *badges.Operations
 	Changes notify.Publisher
 	Jobs    libjobs.DelayedEnqueuer
@@ -172,7 +172,7 @@ func (o *Operations) change(ctx context.Context, purchase *models.Purchase, appl
 // badges and gift emails, and anything else cancels it. A refund also revokes
 // the badges.
 func (o *Operations) settle(ctx context.Context, purchase *models.Purchase, items []models.PurchaseItem, to models.PurchaseStatus, reason *string) (*models.Purchase, error) {
-	updated, err := o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+	updated, err := o.DB.UpdatePurchaseStatusIf(ctx, db.UpdatePurchaseStatusIfParams{
 		ID: purchase.ID, FromStatus: purchase.Status, ToStatus: to, StatusReason: reason,
 	})
 	if err != nil || updated == nil {
@@ -232,7 +232,7 @@ func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase)
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.Any("intent_id", purchase.PayssageIntentID),
 			slog.String("edition_id", purchase.EditionID.String()))
-		return o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+		return o.DB.UpdatePurchaseStatusIf(ctx, db.UpdatePurchaseStatusIfParams{
 			ID: purchase.ID, FromStatus: models.PurchaseStatusExpired, ToStatus: models.PurchaseStatusExpired,
 			StatusReason: new(statusReasonRefundedAfterExpiry),
 		})

@@ -2,14 +2,14 @@ package ticket_types
 
 import (
 	"context"
+	"univents/gen/db"
 	"univents/internal/authz"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -22,7 +22,7 @@ func (o *Operations) CreateTicketType(ctx context.Context, payload models.Create
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateTicketType(ctx, sqlc.CreateTicketTypeParams{
+	return o.DB.CreateTicketType(ctx, db.CreateTicketTypeParams{
 		EditionID:   payload.EditionID,
 		Name:        payload.Name,
 		Description: payload.Description,
@@ -51,7 +51,7 @@ func (o *Operations) PatchTicketType(ctx context.Context, payload models.PatchTi
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.PatchTicketType(ctx, sqlc.PatchTicketTypeParams{
+	return o.DB.PatchTicketType(ctx, db.PatchTicketTypeParams{
 		ID:   payload.TicketTypeID,
 		Name: payload.Name, AccessLevel: (*int)(payload.AccessLevel), Price: (*int64)(payload.PriceCents),
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,

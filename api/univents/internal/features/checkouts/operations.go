@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	payssage "sdk/payssage"
-	"univents/errs"
+	"univents/gen/db"
+	"univents/gen/errs"
 	"univents/internal/accounts"
 	"univents/internal/authz"
 	"univents/internal/features/badges"
 	"univents/internal/features/ws"
 	"univents/internal/notify"
 	"univents/internal/purchasing"
-	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -30,7 +30,7 @@ type PayssageClient interface {
 }
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Authz    *authz.Service
 	Badges   *badges.Operations
 	Sockets  *ws.Operations
@@ -58,7 +58,7 @@ func (o *Operations) GetEditionAttendeeCount(ctx context.Context, editionID uuid
 // GetCheckout returns the caller's own purchase, its items, and (while
 // pending with an intent) the current Payssage intent status.
 func (o *Operations) GetCheckout(ctx context.Context, caller *idx.Identity, purchaseID uuid.UUID) (*models.CheckoutView, error) {
-	purchase, err := o.DB.GetPurchaseByIDForOwner(ctx, sqlc.GetPurchaseByIDForOwnerParams{ID: purchaseID, PurchaserID: caller.Sub.ID})
+	purchase, err := o.DB.GetPurchaseByIDForOwner(ctx, db.GetPurchaseByIDForOwnerParams{ID: purchaseID, PurchaserID: caller.Sub.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (o *Operations) GetEditionMyTicket(ctx context.Context, caller *idx.Identit
 		return nil, err
 	}
 
-	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: editionID, AttendeeUserID: &caller.Sub.ID})
+	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, db.GetActiveByEditionAndAttendeeParams{EditionID: editionID, AttendeeUserID: &caller.Sub.ID})
 	if err == nil && reg == nil {
 		reg, err = o.claimGiftByAccountEmail(ctx, editionID, caller.Sub.ID)
 	}
@@ -123,7 +123,7 @@ func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, use
 		return nil, nil
 	}
 
-	claimed, err := o.DB.ClaimRegistrationByEmail(ctx, sqlc.ClaimRegistrationByEmailParams{EditionID: editionID, AttendeeEmail: email, AttendeeUserID: &userID})
+	claimed, err := o.DB.ClaimRegistrationByEmail(ctx, db.ClaimRegistrationByEmailParams{EditionID: editionID, AttendeeEmail: email, AttendeeUserID: &userID})
 	if err != nil || claimed == nil {
 		return nil, err
 	}
