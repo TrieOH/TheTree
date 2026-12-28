@@ -10,7 +10,7 @@ paths:
         Public.
       security: []
       parameters: !path
-      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work]
       responses:
         200: !json UnfinishedForm
     put:
@@ -25,7 +25,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body SaveUnfinishedRequest
-      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, rate-limited, saved-meanwhile]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, rate-limited, saved-meanwhile]
       responses:
         200: !json UnfinishedForm
     delete:
@@ -35,7 +35,7 @@ paths:
       description: Deletes what was saved. Public.
       security: []
       parameters: !path
-      x-problems: [link-doesnt-work]
+      x-problems: [link-doesnt-work, session-doesnt-work]
       responses:
         204: !empty
 

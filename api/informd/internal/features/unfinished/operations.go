@@ -40,7 +40,7 @@ func (o *Operations) shown(ctx context.Context, saved *models.Unfinished, versio
 }
 
 func (o *Operations) SaveUnfinished(ctx context.Context, formID uuid.UUID, body models.SaveUnfinishedInput) (*models.UnfinishedForm, error) {
-	if !o.Limit.Take(ctx, formID) {
+	if !o.People.Take(ctx, o.Limit, formID) {
 		return nil, httpserver.ErrRateLimited
 	}
 	_, version, who, err := o.People.Answering(ctx, formID, body.Version)
@@ -55,7 +55,7 @@ func (o *Operations) SaveUnfinished(ctx context.Context, formID uuid.UUID, body 
 	}
 	var saved *models.Unfinished
 	id := o.People.Unfinished(ctx)
-	if id != nil && who == nil {
+	if id != nil && who.Person == nil {
 		saved, err = o.DB.UpdateUnfinished(ctx, db.UpdateUnfinishedParams{ID: *id, FormID: formID, Version: version.Number, Answers: body.Answers, PageID: body.PageID})
 		if err != nil {
 			return nil, err
@@ -63,7 +63,7 @@ func (o *Operations) SaveUnfinished(ctx context.Context, formID uuid.UUID, body 
 	}
 	if saved == nil {
 		saved, err = o.DB.SaveUnfinished(ctx, db.SaveUnfinishedParams{
-			ID: uuid.New(), FormID: formID, Version: version.Number, Person: o.People.Person(formID, who), Answers: body.Answers, PageID: body.PageID,
+			ID: uuid.New(), FormID: formID, Version: version.Number, Person: who.Person, Topic: who.Topic, Answers: body.Answers, PageID: body.PageID,
 		})
 		if err != nil {
 			return nil, err
@@ -77,11 +77,11 @@ func (o *Operations) GetUnfinished(ctx context.Context, formID uuid.UUID) (*mode
 	if err != nil {
 		return nil, err
 	}
-	id, person := o.People.Unfinished(ctx), o.People.Person(formID, who)
-	if id == nil && person == nil {
+	id := o.People.Unfinished(ctx)
+	if id == nil && who.Person == nil {
 		return nil, errs.ErrUnfinishedNotFound
 	}
-	saved, err := o.DB.GetUnfinished(ctx, db.GetUnfinishedParams{FormID: formID, ID: id, Person: person})
+	saved, err := o.DB.GetUnfinished(ctx, db.GetUnfinishedParams{FormID: formID, ID: id, Person: who.Person, Topic: who.Topic})
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +93,9 @@ func (o *Operations) GetUnfinished(ctx context.Context, formID uuid.UUID) (*mode
 }
 
 func (o *Operations) DeleteUnfinished(ctx context.Context, formID uuid.UUID) error {
-	who, _, err := o.People.Of(ctx, formID)
+	who, err := o.People.Of(ctx, formID)
 	if err != nil {
 		return err
 	}
-	return o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: formID, ID: o.People.Unfinished(ctx), Person: o.People.Person(formID, who)})
+	return o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: formID, ID: o.People.Unfinished(ctx), Person: who.Person, Topic: who.Topic})
 }

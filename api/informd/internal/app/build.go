@@ -12,6 +12,7 @@ import (
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/files"
 	"Informd/internal/features/form_links"
+	"Informd/internal/features/form_sessions"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/groups"
 	"Informd/internal/features/invitations"
@@ -56,6 +57,7 @@ func Build(cfg Config) backend.BuildFunc {
 			form_links.New(form_links.Deps{
 				DB: queries, Authz: az, Audit: audit, People: people, Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,
 			}),
+			form_sessions.New(form_sessions.Deps{DB: queries, Authz: az, People: people}),
 			forms.New(forms.Deps{DB: queries, Authz: az, Audit: audit, People: people, Files: fileOps, AppURL: cfg.AppURL}),
 			groups.New(groups.Deps{DB: queries, Authz: az, Audit: audit}),
 			invitations.New(invitations.Deps{

@@ -14,7 +14,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body UploadFileRequest
-      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, form-is-full, rate-limited]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, form-is-full, rate-limited]
       responses:
         201: !json FileUpload
 

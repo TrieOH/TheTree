@@ -72,6 +72,18 @@ components:
         description: "Only people with an Informd account can answer this form."
         detail: "sign in to answer this form"
 
+    AppNeeded:
+      x-problem:
+        status: 403
+        description: "Only an app's own people can answer this form."
+        detail: "this form can only be answered inside of the app that uses it"
+
+    SessionDoesntWork:
+      x-problem:
+        status: 403
+        description: "The form session doesn't work."
+        detail: "this session expired or is for another form; go back to the app and open the form again"
+
     LinkNeeded:
       x-problem:
         status: 403
@@ -110,7 +122,9 @@ x-shared-errors:
     ErrFileNotFound: "file not found"
     ErrFormLinkNotFound: "form link not found"
     ErrAppKeyNotFound: "app key not found"
+    ErrFormSessionNotFound: "form session not found"
   validation:
+    ErrSessionNeedsUser: "this form takes one response from each person, so the session has to say who the user is"
     ErrKeyNeedsPlace: "an app key has nothing of its own: say where, with organization_id, namespace_id or group_id"
     ErrOneOwner:
       detail: "it belongs to a person or to what it's in, and never to both"

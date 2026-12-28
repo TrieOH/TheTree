@@ -12,8 +12,9 @@ import (
 type FormSettings struct {
 	// @ Who may answer. `anyone` proves nothing about who they are.
 	// @ `signed_in` needs an Informd account, and `invited` one of the form's
-	// @ private links.
-	Audience Audience `json:"audience" validate:"required,oneof=anyone signed_in invited" example:"anyone"`
+	// @ private links. With `app`, only an app with an app key can let people
+	// @ answer, with a form session for each.
+	Audience Audience `json:"audience" validate:"required,oneof=anyone signed_in invited app" example:"anyone"`
 	// @ If each person answers only once. Not for `anyone`, because nothing
 	// @ tells them apart. A link that isn't for one person can be used by many.
 	Once bool `json:"once"`
@@ -45,6 +46,7 @@ const (
 	AudienceAnyone   Audience = "anyone"
 	AudienceSignedIn Audience = "signed_in"
 	AudienceInvited  Audience = "invited"
+	AudienceApp      Audience = "app"
 )
 
 // Problems are what doesn't go together in the settings.

@@ -21,6 +21,8 @@ Sign in as a user of the Informd project in IdentityX, and send the token as `Au
 
 An app uses an app key instead, as `X-API-KEY`: `POST /organizations/{organization_id}/keys`, or the same for a namespace or a group. It reaches only what is inside of it. Operations that take one say so under `security`.
 
+To let an app's own people answer, its server creates a session with `POST /forms/{form_id}/sessions`, and their browser sends its `token` as `X-Form-Session`.
+
 ## Easy to get wrong
 
 - `PUT /draft` takes the whole form: what you leave out is removed. Keep the `id` of what was there, or its answers are no longer put together.

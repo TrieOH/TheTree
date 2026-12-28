@@ -9,6 +9,7 @@ import (
 	"Informd/internal/features/audit_log"
 	"Informd/models"
 
+	"github.com/TrieOH/ts/kit/fielderr"
 	"github.com/TrieOH/ts/kit/validator"
 )
 
@@ -30,6 +31,9 @@ func (o *Operations) SetFormSettings(ctx context.Context, formID uuid.UUID, body
 		form, err = o.DB.LockForm(ctx, formID)
 		if err != nil {
 			return err
+		}
+		if body.Audience == models.AudienceApp && form.NamespaceID == nil {
+			return &validator.Error{Fields: []fielderr.Field{{Field: "audience", Message: "no app reaches a form of your own; move it to a namespace first"}}}
 		}
 		if body.Anonymous != form.Settings.Anonymous {
 			err = o.mayChangeAnonymity(ctx, form, body.Anonymous)

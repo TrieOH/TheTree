@@ -3,8 +3,8 @@
 -- name: CreateResponse :one
 -- @optional
 -- Nothing comes back when the key was used already.
-INSERT INTO responses (id, form_id, version, email, respondent, person, once, answers, hidden, idempotency_key, started_at, finished_at)
-VALUES (@id, @form_id, @version, @email, @respondent, @person, @once, @answers, @hidden, @idempotency_key, @at, @at)
+INSERT INTO responses (id, form_id, version, email, respondent, person, topic, once, answers, hidden, idempotency_key, started_at, finished_at)
+VALUES (@id, @form_id, @version, @email, @respondent, @person, @topic, @once, @answers, @hidden, @idempotency_key, @at, @at)
 ON CONFLICT (form_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -36,13 +36,13 @@ ORDER BY id DESC
 LIMIT sqlc.arg(max_rows)::int;
 
 -- name: HasAnswered :one
-SELECT EXISTS (SELECT 1 FROM responses WHERE form_id = @form_id AND person = @person);
+SELECT EXISTS (SELECT 1 FROM responses WHERE form_id = @form_id AND person = @person AND topic = @topic);
 
 -- name: GetMyResponse :one
 -- By its ID, or the newest one of whoever is asking.
 SELECT * FROM responses
 WHERE form_id = @form_id
-  AND (id = sqlc.narg(id)::uuid OR sqlc.narg(id)::uuid IS NULL AND person = sqlc.narg(person)::text)
+  AND (id = sqlc.narg(id)::uuid OR sqlc.narg(id)::uuid IS NULL AND person = sqlc.narg(person)::text AND topic = @topic)
 ORDER BY finished_at DESC, id DESC
 LIMIT 1;
 

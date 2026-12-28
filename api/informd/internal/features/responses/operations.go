@@ -13,6 +13,7 @@ import (
 	"Informd/gen/jobs"
 	"Informd/internal/features/audit_log"
 	"Informd/internal/features/files"
+	"Informd/internal/features/tags"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
@@ -43,22 +44,22 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // CheckAnswers says how someone is doing while they answer: what is wrong so
 // far, what shows and which page comes next.
 func (o *Operations) CheckAnswers(ctx context.Context, formID uuid.UUID, body models.CheckAnswersInput) (*models.AnswerCheck, error) {
-	_, version, _, err := o.People.Answering(ctx, formID, body.Version)
+	_, version, who, err := o.People.Answering(ctx, formID, body.Version)
 	if err != nil {
 		return nil, err
 	}
-	return new(version.Definition.Check(body.Answers, body.PageID)), nil
+	return new(version.Definition.Check(who.Session.Fill(&version.Definition, body.Answers), body.PageID)), nil
 }
 
 func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body models.SubmitResponseInput) (*models.SentResponse, error) {
-	if !o.Limit.Take(ctx, formID) {
+	if !o.People.Take(ctx, o.Limit, formID) {
 		return nil, httpserver.ErrRateLimited
 	}
 	form, version, who, err := o.People.Answering(ctx, formID, body.Version)
 	if err != nil {
 		return nil, err
 	}
-	way, problems := version.Definition.CheckAnswers(body.Answers)
+	way, problems := version.Definition.CheckAnswers(who.Session.Fill(&version.Definition, body.Answers))
 	if form.Settings.Anonymous && body.Email != nil {
 		problems = append(problems, fielderr.Field{Field: "email", Message: "this form is anonymous, so it doesn't take an email"})
 	}
@@ -67,8 +68,8 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 	}
 
 	response := db.CreateResponseParams{
-		ID: uuid.NewV7(), At: time.Now(), FormID: formID, Version: version.Number, Answers: way.Answers, Hidden: version.Definition.HiddenValues(body.Hidden),
-		Email: (*string)(body.Email), Respondent: who, Person: o.People.Person(formID, who), Once: form.Settings.Once,
+		ID: uuid.NewV7(), At: time.Now(), FormID: formID, Version: version.Number, Answers: way.Answers, Hidden: version.Definition.HiddenValues(who.Session.FillHidden(body.Hidden)),
+		Email: (*string)(body.Email), Respondent: who.Who, Person: who.Person, Topic: who.Topic, Once: form.Settings.Once,
 	}
 	if form.Settings.Anonymous {
 		// Neither the ID nor the time may say who it was: both could be put
@@ -83,7 +84,7 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 			return o.sent(saved), err
 		}
 	}
-	created, err := o.create(ctx, form, response, way)
+	created, err := o.create(ctx, form, response, way, who.Session)
 	if err != nil {
 		return nil, err
 	}
@@ -91,13 +92,13 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 		created, err = o.repeated(ctx, &response) // the same one arrived at the same moment
 		return o.sent(created), err
 	}
-	o.queueCopy(ctx, form, who, created)
+	o.queueCopy(ctx, form, who.Who, created)
 	return o.sent(created), nil
 }
 
 // create saves a response with its files. Nothing comes back when its key was
 // used already.
-func (o *Operations) create(ctx context.Context, form *models.Form, response db.CreateResponseParams, way models.Way) (*models.Response, error) {
+func (o *Operations) create(ctx context.Context, form *models.Form, response db.CreateResponseParams, way models.Way, session *models.FormSession) (*models.Response, error) {
 	files, problems, err := o.Files.Sent(ctx, form.ID, nil, way)
 	if err != nil {
 		return nil, err
@@ -114,12 +115,33 @@ func (o *Operations) create(ctx context.Context, form *models.Form, response db.
 		if err != nil || created == nil {
 			return created, err
 		}
-		err = o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: form.ID, ID: o.People.Unfinished(ctx), Person: response.Person})
+		err = o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: form.ID, ID: o.People.Unfinished(ctx), Person: response.Person, Topic: response.Topic})
+		if err == nil && session != nil {
+			err = o.finish(ctx, form, session, created)
+		}
 		if err != nil || len(files) == 0 {
 			return created, err
 		}
 		return created, o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: files, ResponseID: &created.ID})
 	})
+}
+
+// finish marks an app's session as used, and gives the response its tags. Two
+// sends of one session can't both get here.
+func (o *Operations) finish(ctx context.Context, form *models.Form, session *models.FormSession, created *models.Response) error {
+	use := db.UseFormSessionParams{ID: session.ID, UsedAt: created.FinishedAt, ResponseID: &created.ID}
+	if form.Settings.Anonymous {
+		use.ResponseID = nil // the session says who it was for
+	}
+	err := o.DB.UseFormSession(ctx, use)
+	if err != nil || len(session.Tags) == 0 {
+		return err
+	}
+	_, ids, err := tags.Make(ctx, o.DB, form, session.Tags)
+	if err != nil {
+		return err
+	}
+	return o.DB.AddResponseTags(ctx, db.AddResponseTagsParams{ResponseID: created.ID, TagIds: ids})
 }
 
 // still holds the form until the response is saved, and checks that it takes

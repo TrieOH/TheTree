@@ -52,4 +52,6 @@ type AnswerableForm struct {
 	Settings FormSettings `json:"settings"`
 	// @ If whoever is asking answered already, and can't again.
 	AlreadyAnswered bool `json:"already_answered"`
+	// @ What the app prepared. Null without a form session.
+	Prepared *PreparedAnswers `json:"prepared"`
 }

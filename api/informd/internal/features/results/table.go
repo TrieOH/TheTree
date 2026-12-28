@@ -20,7 +20,7 @@ type table struct {
 }
 
 // fixed are the columns every form has.
-var fixed = []string{"id", "version", "sent_at", "edited_at", "corrected_at", "respondent_kind", "respondent_id", "respondent_email", "email", "tags"}
+var fixed = []string{"id", "version", "sent_at", "edited_at", "corrected_at", "respondent_kind", "respondent_id", "respondent_name", "respondent_email", "email", "tags"}
 
 func newTable(questions []*models.Question, hidden []string) *table {
 	t := &table{questions: questions, hidden: hidden}
@@ -49,7 +49,7 @@ func (t *table) response(r *models.Response, answered *models.Definition, tagged
 	}
 	row := []string{
 		r.ID.String(), strconv.Itoa(r.Version), date(r.FinishedAt), date(r.EditedAt), date(r.CorrectedAt),
-		string(who.Kind), safe(who.ID), safe(text(who.Email)), safe(text(r.Email)), safe(strings.Join(names, ", ")),
+		string(who.Kind), safe(who.ID), safe(text(who.Name)), safe(text(who.Email)), safe(text(r.Email)), safe(strings.Join(names, ", ")),
 	}
 	for _, key := range t.hidden {
 		row = append(row, safe(r.Hidden[key]))

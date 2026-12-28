@@ -22,10 +22,11 @@ func (o *Operations) Jobs() jobs.List {
 }
 
 // queueCopy sends whoever answered a copy, if the form does that and their
-// address is proven to be theirs: a typed one could be anybody's. The address
+// address is proven to be theirs: a typed one could be anybody's, and so could
+// the one an app gives, which can send its own emails. The address
 // goes with the job and is kept nowhere, for an anonymous form too.
 func (o *Operations) queueCopy(ctx context.Context, form *models.Form, who *models.Respondent, response *models.Response) {
-	if !form.Settings.EmailCopy || who == nil || who.Email == nil {
+	if !form.Settings.EmailCopy || who == nil || who.Email == nil || who.Kind == models.RespondentAppUser {
 		return
 	}
 	if !o.Copies.Take(ctx, form.ID) {

@@ -37,7 +37,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body SubmitRequest
-      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, already-answered, form-took-all, settings-changed, idempotency-key-used, rate-limited]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, already-answered, session-used, form-took-all, settings-changed, idempotency-key-used, rate-limited, tag-taken]
       responses:
         201: !json SentResponse
 
@@ -51,7 +51,7 @@ paths:
         what the version they answered asks. Public.
       security: []
       parameters: !path
-      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work]
       responses:
         200: !json MyResponse
     put:
@@ -64,7 +64,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body EditMyResponseRequest
-      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, not-editable]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, not-editable]
       responses:
         200: !json SentResponse
 
@@ -80,7 +80,7 @@ paths:
       security: []
       parameters: !path
       requestBody: !body CheckAnswersRequest
-      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work]
       responses:
         200: !json AnswerCheck
 

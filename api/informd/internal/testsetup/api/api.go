@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -270,6 +271,26 @@ func (w *API) Form(questions ...Object) string {
 	form := "/forms/" + w.Call("POST", "/forms", Object{"title": "Feedback"}).ID()
 	w.Publish(form, Object{"title": "Page", "questions": Questions(questions...)})
 	return form
+}
+
+// AppForm is Form in a namespace, for only the people of an app, and the app's
+// key. more are settings to add.
+func (w *API) AppForm(more Object, questions ...Object) (form, key string) {
+	w.T.Helper()
+	namespace := w.Call("POST", "/namespaces", Object{"name": "Univents"}).ID()
+	form = "/forms/" + w.Call("POST", "/forms", Object{"title": "Feedback", "namespace_id": namespace}).ID()
+	w.Publish(form, Object{"title": "Page", "questions": Questions(questions...)})
+	settings := Object{"audience": "app"}
+	maps.Copy(settings, more)
+	w.Call("PUT", form+"/settings", settings).Is(http.StatusOK)
+	return form, w.Key("/namespaces/" + namespace).Key
+}
+
+// Session starts one for a form, and is what to send with it.
+func (w *API) Session(key, form string, body Object) (session models.FormSession, header http.Header) {
+	w.T.Helper()
+	w.CallKey(key, "POST", form+"/sessions", body).Into(http.StatusCreated, &session)
+	return session, http.Header{"X-Form-Session": {session.Token}}
 }
 
 // Questions fills in what the questions leave out.

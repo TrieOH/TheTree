@@ -32,6 +32,15 @@ info:
     Answering is public. To answer as someone, send an `Authorization`
     token, or a private link's token as `X-Form-Link`.
 
+    ## Forms inside your app
+
+    1. Your server creates a **form session** with its app key: the form, who
+       is going to answer, and what you know already.
+    2. Your page answers the form with the session's token, sent as
+       `X-Form-Session`. Ask for the form, check each page as the person goes,
+       and send the answers. The design is all yours.
+    3. The response says who it was, by your own ID for them.
+
     ## Responses
 
     A successful response's body is the operation's payload itself; an
@@ -120,6 +129,9 @@ tags:
 
   - name: tags
     description: Labels to filter forms and responses by
+
+  - name: sessions
+    description: How an app's own people answer a form
 
   - name: links
     description: Private links to answer a form

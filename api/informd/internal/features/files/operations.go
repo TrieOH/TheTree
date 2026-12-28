@@ -40,7 +40,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 // UploadFile says where to send a file, before anything is answered.
 func (o *Operations) UploadFile(ctx context.Context, formID uuid.UUID, body models.UploadFileInput) (*models.FileUpload, error) {
-	if !o.Limit.Take(ctx, formID) {
+	if !o.People.Take(ctx, o.Limit, formID) {
 		return nil, httpserver.ErrRateLimited
 	}
 	_, version, _, err := o.People.Answering(ctx, formID, body.Version)

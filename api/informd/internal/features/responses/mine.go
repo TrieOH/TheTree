@@ -7,31 +7,35 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/internal/rules/respondents"
 	"Informd/models"
 
 	"github.com/TrieOH/ts/kit/validator"
 )
 
 // mine is the response of whoever is asking, and the version they answered.
-func (o *Operations) mine(ctx context.Context, formID uuid.UUID) (*models.Form, *models.Response, *models.FormVersion, error) {
+func (o *Operations) mine(ctx context.Context, formID uuid.UUID) (*models.Form, *models.Response, *models.FormVersion, *respondents.Answerer, error) {
 	form, _, who, err := o.People.Answering(ctx, formID, nil)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
-	id, person := o.People.Response(ctx), o.People.Person(formID, who)
-	if id == nil && person == nil {
-		return nil, nil, nil, errs.ErrResponseNotFound
+	id := o.People.Response(ctx)
+	if id == nil && who.Session != nil {
+		id = who.Session.ResponseID
 	}
-	response, err := o.DB.GetMyResponse(ctx, db.GetMyResponseParams{FormID: formID, ID: id, Person: person})
+	if id == nil && who.Person == nil {
+		return nil, nil, nil, nil, errs.ErrResponseNotFound
+	}
+	response, err := o.DB.GetMyResponse(ctx, db.GetMyResponseParams{FormID: formID, ID: id, Person: who.Person, Topic: who.Topic})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: response.Version})
-	return form, response, version, err
+	return form, response, version, who, err
 }
 
 func (o *Operations) GetMyResponse(ctx context.Context, formID uuid.UUID) (*models.MyResponse, error) {
-	_, response, version, err := o.mine(ctx, formID)
+	_, response, version, _, err := o.mine(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,14 +44,14 @@ func (o *Operations) GetMyResponse(ctx context.Context, formID uuid.UUID) (*mode
 }
 
 func (o *Operations) EditMyResponse(ctx context.Context, formID uuid.UUID, body models.EditMyResponseInput) (*models.SentResponse, error) {
-	form, response, version, err := o.mine(ctx, formID)
+	form, response, version, who, err := o.mine(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
 	if !form.Settings.Editable {
 		return nil, errs.ErrNotEditable
 	}
-	way, problems := version.Definition.CheckAnswers(body.Answers)
+	way, problems := version.Definition.CheckAnswers(who.Session.Fill(&version.Definition, body.Answers))
 	if len(problems) > 0 {
 		return nil, &validator.Error{Fields: problems}
 	}

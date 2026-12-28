@@ -61,7 +61,9 @@ func NewCopyLimit() *Limit {
 }
 
 // Take counts one more for a form, false when there were too many.
-func (l *Limit) Take(ctx context.Context, formID uuid.UUID) bool {
+func (l *Limit) Take(ctx context.Context, formID uuid.UUID) bool { return l.take(ctx, formID, true) }
+
+func (l *Limit) take(ctx context.Context, formID uuid.UUID, byClient bool) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
@@ -74,7 +76,7 @@ func (l *Limit) Take(ctx context.Context, formID uuid.UUID) bool {
 	}
 	// Our own website doesn't say who it calls for: then only the form counts.
 	client := httpserver.ClientFrom(ctx).Address("")
-	if client != "" && l.clients != nil && !l.clients.Take(clientOfForm{client, formID}, now) {
+	if byClient && client != "" && l.clients != nil && !l.clients.Take(clientOfForm{client, formID}, now) {
 		return false
 	}
 	return l.forms.Take(formID, now)

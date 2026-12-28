@@ -116,13 +116,20 @@ func Make(ctx context.Context, queries *db.DB, form *models.Form, refs []models.
 	}
 	tags, ids := make([]models.Tag, 0, len(refs)), make([]uuid.UUID, 0, len(refs))
 	for _, ref := range refs {
-		var tag *models.Tag
-		var err error
-		if ref.ExternalID != nil {
+		// Most of the time it's there already, and reading holds nobody back.
+		tag, err := queries.FindTag(ctx, db.FindTagParams{
+			OwnerID: place.OwnerID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, ExternalID: ref.ExternalID, Name: ref.Name,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		switch {
+		case tag != nil && (ref.Name == "" || ref.Name == tag.Name):
+		case ref.ExternalID != nil:
 			tag, err = queries.UpsertTagByExternalID(ctx, db.UpsertTagByExternalIDParams{
 				OwnerID: place.OwnerID, NamespaceID: place.NamespaceID, GroupID: place.GroupID, ExternalID: *ref.ExternalID, Name: ref.Name,
 			})
-		} else {
+		default:
 			place.Name = ref.Name
 			tag, err = queries.UpsertTagByName(ctx, place)
 		}

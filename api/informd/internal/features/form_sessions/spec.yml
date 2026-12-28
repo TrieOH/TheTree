@@ -1,0 +1,51 @@
+# How an app lets its own people answer a form, in its own design or on
+# Informd's page.
+paths:
+  /forms/{form_id}/sessions:
+    post:
+      tags: [sessions]
+      operationId: createFormSession
+      security: [{ apiKeyAuth: [] }]
+      summary: Let one of your people answer a form
+      description: |
+        Your server calls it, with an app key, and gives the `token` to
+        whoever answers, who sends it as `X-Form-Session`. The session says
+        who they are, and can answer what your app knows already. It's good
+        for one response.
+      parameters: !path
+      requestBody: !body CreateFormSessionRequest
+      x-problems: [insufficient-role, not-found, form-not-open, form-blocked, opens-later, not-for-apps]
+      responses:
+        201: !json FormSession
+
+  /forms/{form_id}/sessions/{session_id}:
+    get:
+      tags: [sessions]
+      operationId: getFormSession
+      security: [{ apiKeyAuth: [] }]
+      summary: See if a session was used
+      description: |
+        With the response it made, unless the form is anonymous. A session is
+        deleted a day after it expires.
+      parameters: !path
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json FormSession
+
+components:
+  schemas:
+    FormSession: { x-go-type: models.FormSession }
+    AppUser: { x-go-type: models.AppUser }
+    CreateFormSessionRequest: { x-go-type: models.CreateFormSessionInput }
+
+    NotForApps:
+      x-problem:
+        status: 409
+        description: "The form's audience leaves out the people of an app."
+        detail: "this form is for people with an Informd account or a private link; change its audience to `app` or `anyone`"
+
+    SessionUsed:
+      x-problem:
+        status: 409
+        description: "The form session was used already."
+        detail: "this session already sent a response; start a new one for another"

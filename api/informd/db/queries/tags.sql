@@ -1,5 +1,13 @@
 -- @not_found ErrTagNotFound
 
+-- name: FindTag :one
+-- @optional
+-- By your app's own ID for it, or by its name when it has none.
+SELECT * FROM tags
+WHERE (group_id = sqlc.narg(group_id)::uuid OR namespace_id = sqlc.narg(namespace_id)::uuid OR owner_id = sqlc.narg(owner_id)::uuid)
+  AND CASE WHEN sqlc.narg(external_id)::text IS NULL THEN external_id IS NULL AND name = @name::text
+      ELSE external_id = sqlc.narg(external_id)::text END;
+
 -- name: UpsertTagByExternalID :one
 -- A new name renames it. Without one, the one it has stays.
 INSERT INTO tags (owner_id, namespace_id, group_id, external_id, name)

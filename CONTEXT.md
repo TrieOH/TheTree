@@ -316,6 +316,13 @@ Who answers a form. They need no role in it, and may be nobody we know. Not the 
 What an app's server uses Informd with. It belongs to an organization, a namespace or a group, reaches only what is inside of it, and acts for no person.
 _Avoid_: API key, token
 
+**Form session**:
+What an app's server starts so one of its people can answer a form. It says who they are and what the app knows already, and makes one response.
+_Avoid_: session on its own, which is a sign-in
+
+**App user**:
+Someone an app knows by its own ID. Informd takes the app's word for who they are.
+
 **Private link**:
 A link to answer a form. With an address it's one person's, and without one anybody who has it can use it.
 _Avoid_: invitation, which is to join a form's people

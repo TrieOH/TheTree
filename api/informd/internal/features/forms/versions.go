@@ -183,7 +183,7 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 	if full {
 		return nil, errs.ErrFormTookAll
 	}
-	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *form.Version})
+	version, err := o.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *who.Version(form)})
 	if err != nil {
 		return nil, err
 	}
@@ -192,8 +192,12 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 		return nil, err
 	}
 	shown := &models.AnswerableForm{Definition: version.Definition, ID: form.ID, Title: form.Title, Version: version.Number, Settings: form.Settings}
-	if form.Settings.Once {
-		shown.AlreadyAnswered, err = o.DB.HasAnswered(ctx, db.HasAnsweredParams{FormID: formID, Person: o.People.Person(formID, who)})
+	if who.Session != nil {
+		shown.Prepared = &models.PreparedAnswers{Answers: who.Session.Answers, Locked: who.Session.Locked, ExpiresAt: who.Session.ExpiresAt}
+		shown.AlreadyAnswered = who.Session.UsedAt != nil
+	}
+	if form.Settings.Once && !shown.AlreadyAnswered {
+		shown.AlreadyAnswered, err = o.DB.HasAnswered(ctx, db.HasAnsweredParams{FormID: formID, Person: who.Person, Topic: who.Topic})
 	}
 	return shown, err
 }

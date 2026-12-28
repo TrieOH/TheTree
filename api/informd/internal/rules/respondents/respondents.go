@@ -7,6 +7,7 @@ import (
 	"crypto/hmac"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ type (
 	linkCtx       struct{}
 	unfinishedCtx struct{}
 	responseCtx   struct{}
+	sessionCtx    struct{}
 )
 
 // Guard signs in whoever sent a valid token to a public route, and lets
@@ -46,6 +48,9 @@ func Guard(signIn func(http.Handler) http.Handler) httpserver.Guard {
 			}
 			if token := r.Header.Get("X-Response-Token"); token != "" {
 				r = r.WithContext(context.WithValue(r.Context(), responseCtx{}, token))
+			}
+			if token := r.Header.Get("X-Form-Session"); token != "" {
+				r = r.WithContext(context.WithValue(r.Context(), sessionCtx{}, token))
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -85,25 +90,69 @@ type Service struct {
 	Secret []byte
 }
 
-// Of is who is answering, nil when nobody knows. link is their private link,
-// if they came with one that works.
-func (s *Service) Of(ctx context.Context, formID uuid.UUID) (who *models.Respondent, link *models.FormLink, err error) {
-	link, err = s.link(ctx, formID)
+// Answerer is whoever is answering a form.
+type Answerer struct {
+	// Who is nil when nobody knows.
+	Who *models.Respondent
+	// Person is their code in this form, nil when nobody knows who they are.
+	Person *string
+	// Topic is what their app says it's about: "once" is once for each.
+	Topic string
+	// Link is their private link and Session the one their app started, if they
+	// came with one that works.
+	Link    *models.FormLink
+	Session *models.FormSession
+}
+
+func (s *Service) answerer(formID uuid.UUID, a Answerer) *Answerer {
+	if a.Who != nil {
+		a.Person = new(crypto.HashHMACSHA256(a.Who.Key(formID), s.Secret))
+	}
+	return &a
+}
+
+// Of is who is answering. An app's session comes first: it says who it's for.
+func (s *Service) Of(ctx context.Context, formID uuid.UUID) (*Answerer, error) {
+	session, err := s.session(ctx, formID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
+	}
+	if session != nil {
+		return s.answerer(formID, Answerer{Who: session.Respondent(), Topic: s.topic(session.Tags), Session: session}), nil
+	}
+	link, err := s.link(ctx, formID)
+	if err != nil {
+		return nil, err
 	}
 	if link != nil && link.Email != nil {
-		return &models.Respondent{Kind: models.RespondentInvited, ID: link.ID.String(), Email: link.Email}, link, nil
+		return s.answerer(formID, Answerer{Who: &models.Respondent{Kind: models.RespondentInvited, ID: link.ID.String(), Email: link.Email}, Link: link}), nil
 	}
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
-		return nil, link, nil //nolint:nilerr // nobody has to be signed in
+		return &Answerer{Link: link}, nil //nolint:nilerr // nobody has to be signed in
 	}
-	who = &models.Respondent{Kind: models.RespondentAccount, ID: ident.Sub.ID.String()}
+	who := &models.Respondent{Kind: models.RespondentAccount, ID: ident.Sub.ID.String()}
 	if ident.Sub.VerifiedAt != nil {
 		who.Email = ident.Sub.Email
 	}
-	return who, link, nil
+	return s.answerer(formID, Answerer{Who: who, Link: link}), nil
+}
+
+// topic is a code for a set of tags, the same in any order. It goes by what
+// the app calls them, so it stays when the form moves.
+func (s *Service) topic(tags []models.TagRef) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	names := make([]string, len(tags))
+	for i, tag := range tags {
+		names[i] = "name:" + tag.Name
+		if tag.ExternalID != nil {
+			names[i] = "id:" + *tag.ExternalID
+		}
+	}
+	slices.Sort(names)
+	return crypto.HashHMACSHA256("topic|"+strings.Join(slices.Compact(names), "\n"), s.Secret)
 }
 
 // token proves an ID was given by Informd. It's made from the ID, so it isn't
@@ -130,6 +179,45 @@ func (s *Service) UnfinishedToken(id uuid.UUID) string { return s.token("unfinis
 
 // ResponseToken is what lets whoever sent a response change it.
 func (s *Service) ResponseToken(id uuid.UUID) string { return s.token("response", id) }
+
+// SessionToken is what lets an app's person answer.
+func (s *Service) SessionToken(id uuid.UUID) string { return s.token("form_session", id) }
+
+func (s *Service) sessionID(ctx context.Context) (id *uuid.UUID, sent bool) {
+	token, _ := ctx.Value(sessionCtx{}).(string)
+	return s.proven("form_session", token), token != ""
+}
+
+// session is the app's session in the request, nil without one. Like a link,
+// one that doesn't work is refused.
+func (s *Service) session(ctx context.Context, formID uuid.UUID) (*models.FormSession, error) {
+	id, sent := s.sessionID(ctx)
+	if !sent {
+		return nil, nil //nolint:nilnil // most people have none
+	}
+	if id == nil {
+		return nil, errs.ErrSessionDoesntWork
+	}
+	session, err := s.DB.GetFormSession(ctx, *id)
+	if errors.Is(err, errs.ErrFormSessionNotFound) {
+		return nil, errs.ErrSessionDoesntWork
+	}
+	if err != nil {
+		return nil, err
+	}
+	if session.FormID != formID || session.ExpiresAt.Before(time.Now()) {
+		return nil, errs.ErrSessionDoesntWork
+	}
+	return session, nil
+}
+
+// Take counts one more call for a form in a limit. Whoever comes with an app's
+// session isn't counted by their address: the app's server may be the one
+// calling, for all of its people.
+func (s *Service) Take(ctx context.Context, limit *Limit, formID uuid.UUID) bool {
+	id, _ := s.sessionID(ctx)
+	return limit.take(ctx, formID, id == nil)
+}
 
 // Response is the ID of the response in the request, nil without one.
 func (s *Service) Response(ctx context.Context) *uuid.UUID {
@@ -195,7 +283,7 @@ func (s *Service) Full(ctx context.Context, form *models.Form) (bool, error) {
 
 // Answering is a form that someone is answering, the version they see and who
 // they are. Whoever started before a new version finishes the one they saw.
-func (s *Service) Answering(ctx context.Context, formID uuid.UUID, number *int) (*models.Form, *models.FormVersion, *models.Respondent, error) {
+func (s *Service) Answering(ctx context.Context, formID uuid.UUID, number *int) (*models.Form, *models.FormVersion, *Answerer, error) {
 	form, err := s.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -209,36 +297,44 @@ func (s *Service) Answering(ctx context.Context, formID uuid.UUID, number *int) 
 		return nil, nil, nil, err
 	}
 	if number == nil {
-		number = form.Version
+		number = who.Version(form)
 	}
 	version, err := s.DB.GetFormVersion(ctx, db.GetFormVersionParams{FormID: formID, Number: *number})
 	return form, version, who, err
 }
 
+// Version is the one to show whoever is answering: a session keeps the one it
+// was made for.
+func (a *Answerer) Version(form *models.Form) *int {
+	if a.Session != nil {
+		return &a.Session.Version
+	}
+	return form.Version
+}
+
 // Allowed is who is answering a form, if its audience has them.
-func (s *Service) Allowed(ctx context.Context, form *models.Form) (*models.Respondent, error) {
-	who, link, err := s.Of(ctx, form.ID)
+func (s *Service) Allowed(ctx context.Context, form *models.Form) (*Answerer, error) {
+	a, err := s.Of(ctx, form.ID)
 	if err != nil {
 		return nil, err
 	}
 	switch form.Settings.Audience {
 	case models.AudienceSignedIn:
-		if who == nil || who.Kind != models.RespondentAccount {
+		if a.Who == nil || a.Who.Kind != models.RespondentAccount {
 			return nil, errs.ErrSignInToAnswer
 		}
 	case models.AudienceInvited:
-		if link == nil {
+		if a.Link == nil {
 			return nil, errs.ErrLinkNeeded
+		}
+	case models.AudienceApp:
+		if a.Session == nil {
+			return nil, errs.ErrAppNeeded
+		}
+		if form.Settings.Once && a.Person == nil {
+			return nil, errs.ErrSessionNeedsUser
 		}
 	case models.AudienceAnyone:
 	}
-	return who, nil
-}
-
-// Person is someone's code in a form, nil when nobody knows who they are.
-func (s *Service) Person(formID uuid.UUID, who *models.Respondent) *string {
-	if who == nil {
-		return nil
-	}
-	return new(crypto.HashHMACSHA256(who.Key(formID), s.Secret))
+	return a, nil
 }
