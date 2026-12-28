@@ -28,6 +28,7 @@ const (
 	AuditResponseDeleted     AuditAction = "response.deleted"
 	AuditResponsesExported   AuditAction = "responses.exported"
 	AuditKeyCreated          AuditAction = "key.created"
+	AuditKeyChanged          AuditAction = "key.changed"
 	AuditKeyRevoked          AuditAction = "key.revoked"
 	AuditFormPublished       AuditAction = "form.published"
 	AuditNamespaceCreated    AuditAction = "namespace.created"

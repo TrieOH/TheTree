@@ -15,6 +15,7 @@ import (
 	"lib/apikeys"
 
 	"github.com/TrieOH/ts/kit/telemetry"
+	"github.com/TrieOH/ts/kit/validator"
 )
 
 // maxKeys is how many keys of one place work at a time.
@@ -38,6 +39,10 @@ func (o *Operations) create(ctx context.Context, at models.Place, body models.Cr
 	if err != nil {
 		return nil, err
 	}
+	sites, problems := models.Sites(body.Sites)
+	if len(problems) > 0 {
+		return nil, &validator.Error{Fields: problems}
+	}
 	count, err := o.DB.CountAppKeysAt(ctx, db.CountAppKeysAtParams{OrganizationID: at.OrganizationID, NamespaceID: at.NamespaceID, GroupID: at.GroupID})
 	if err != nil {
 		return nil, err
@@ -49,12 +54,12 @@ func (o *Operations) create(ctx context.Context, at models.Place, body models.Cr
 	if err != nil {
 		return nil, err
 	}
-	event := new(audit_log.At(at, audit_log.Event{Action: models.AuditKeyCreated, After: audit_log.Fields{"name": body.Name}}))
+	event := new(audit_log.At(at, audit_log.Event{Action: models.AuditKeyCreated, After: audit_log.Fields{"name": body.Name, "sites": sites}}))
 	var key *models.AppKey
 	err = o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
 		key, err = o.DB.CreateAppKey(ctx, db.CreateAppKeyParams{
 			OrganizationID: at.OrganizationID, NamespaceID: at.NamespaceID, GroupID: at.GroupID,
-			Name: body.Name, Prefix: generated.DisplayPrefix, Hash: generated.Hash, CreatedBy: caller.ID,
+			Name: body.Name, Prefix: generated.DisplayPrefix, Hash: generated.Hash, CreatedBy: caller.ID, Sites: sites,
 		})
 		if err != nil {
 			return err
@@ -76,17 +81,50 @@ func (o *Operations) list(ctx context.Context, at models.Place) ([]models.AppKey
 	return o.DB.ListAppKeysAt(ctx, db.ListAppKeysAtParams{OrganizationID: at.OrganizationID, NamespaceID: at.NamespaceID, GroupID: at.GroupID})
 }
 
-func (o *Operations) RevokeKey(ctx context.Context, keyID uuid.UUID) error {
+// managed is a key of a place the caller is an admin of.
+func (o *Operations) managed(ctx context.Context, keyID uuid.UUID) (*models.AppKey, error) {
 	key, err := o.DB.GetAppKey(ctx, keyID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	at := key.Place()
-	_, err = o.Authz.At(ctx, at, models.RoleAdmin)
+	_, err = o.Authz.At(ctx, key.Place(), models.RoleAdmin)
+	return key, err
+}
+
+func (o *Operations) UpdateKey(ctx context.Context, keyID uuid.UUID, body models.UpdateAppKeyInput) (*models.AppKey, error) {
+	before, err := o.managed(ctx, keyID)
+	if err != nil {
+		return nil, err
+	}
+	change := db.PatchAppKeyParams{ID: keyID, Name: body.Name, SetSites: body.Sites != nil, Sites: []string{}}
+	if body.Sites != nil {
+		sites, problems := models.Sites(*body.Sites)
+		if len(problems) > 0 {
+			return nil, &validator.Error{Fields: problems}
+		}
+		change.Sites = sites
+	}
+	event := new(audit_log.At(before.Place(), audit_log.Event{
+		Action: models.AuditKeyChanged, Target: &keyID, Before: audit_log.Fields{"name": before.Name, "sites": before.Sites},
+	}))
+	var after *models.AppKey
+	err = o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
+		after, err = o.DB.PatchAppKey(ctx, change)
+		if err != nil {
+			return err
+		}
+		event.After = audit_log.Fields{"name": after.Name, "sites": after.Sites}
+		return nil
+	})
+	return after, err
+}
+
+func (o *Operations) RevokeKey(ctx context.Context, keyID uuid.UUID) error {
+	key, err := o.managed(ctx, keyID)
 	if err != nil {
 		return err
 	}
-	event := new(audit_log.At(at, audit_log.Event{Action: models.AuditKeyRevoked, Target: &keyID, After: audit_log.Fields{"name": key.Name}}))
+	event := new(audit_log.At(key.Place(), audit_log.Event{Action: models.AuditKeyRevoked, Target: &keyID, After: audit_log.Fields{"name": key.Name}}))
 	return o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
 		return o.DB.RevokeAppKey(ctx, keyID)
 	})

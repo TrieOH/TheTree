@@ -106,6 +106,39 @@ func TestAnonymousSession(t *testing.T) {
 	w.Send("POST", form+"/responses", api.Object{"answers": api.Object{}}, header).Problem(http.StatusConflict, "already-answered")
 }
 
+func TestWhereASessionWorks(t *testing.T) {
+	w := api.New(t)
+	form, _ := w.AppForm(nil, api.Object{"key": "name"})
+	var shown models.Form
+	w.Call("GET", form, nil).Into(http.StatusOK, &shown)
+	key := w.Key("/namespaces/" + shown.NamespaceID.String())
+	_, header := w.Session(key.Key, form, api.Object{})
+	from := func(site string) api.Answer {
+		at := header.Clone()
+		at.Set("Origin", site)
+		return w.Send("GET", form+"/answerable", nil, at)
+	}
+	from("https://anywhere.test").Is(http.StatusOK)
+
+	update := func(sites ...string) api.Answer {
+		return w.Call("PATCH", "/keys/"+key.ID.String(), api.Object{"sites": sites})
+	}
+	for _, wrong := range []string{"example.com", "http://example.com", "https://example.com/page", "https://a@example.com", "*"} {
+		update(wrong).Problem(http.StatusBadRequest, "validation")
+	}
+	update("https://Example.com:443/", "http://localhost:3000").Is(http.StatusOK)
+	from("https://example.com").Is(http.StatusOK)
+	from("http://localhost:3000").Is(http.StatusOK)
+	from("https://app.informd.test").Is(http.StatusOK) // Informd's own page
+	from("https://anywhere.test").Problem(http.StatusForbidden, "site-not-approved")
+	from("https://example.com.anywhere.test").Problem(http.StatusForbidden, "site-not-approved")
+	w.Send("GET", form+"/answerable", nil, header).Is(http.StatusOK) // the app's server
+	entry := api.Entry(t, w.AuditLog(w.Owner, "/namespaces/"+shown.NamespaceID.String()+"/audit-log"), models.AuditKeyChanged)
+	if entry.After == nil || !strings.Contains(string(*entry.After), "https://example.com") {
+		t.Errorf("entry = %+v", entry)
+	}
+}
+
 func TestSessionsThatAreRefused(t *testing.T) {
 	w := api.New(t)
 	form, key := w.AppForm(nil, api.Object{"key": "age", "type": "integer"})

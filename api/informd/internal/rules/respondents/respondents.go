@@ -30,6 +30,7 @@ type (
 	unfinishedCtx struct{}
 	responseCtx   struct{}
 	sessionCtx    struct{}
+	siteCtx       struct{}
 )
 
 // Guard signs in whoever sent a valid token to a public route, and lets
@@ -51,6 +52,7 @@ func Guard(signIn func(http.Handler) http.Handler) httpserver.Guard {
 			}
 			if token := r.Header.Get("X-Form-Session"); token != "" {
 				r = r.WithContext(context.WithValue(r.Context(), sessionCtx{}, token))
+				r = r.WithContext(context.WithValue(r.Context(), siteCtx{}, r.Header.Get("Origin")))
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -88,6 +90,8 @@ type Service struct {
 	// Secret goes into every person's code, so nobody can work out who is
 	// behind one.
 	Secret []byte
+	// AppURL is Informd's own website.
+	AppURL string
 }
 
 // Answerer is whoever is answering a form.
@@ -208,7 +212,25 @@ func (s *Service) session(ctx context.Context, formID uuid.UUID) (*models.FormSe
 	if session.FormID != formID || session.ExpiresAt.Before(time.Now()) {
 		return nil, errs.ErrSessionDoesntWork
 	}
-	return session, nil
+	return session, s.onItsSite(ctx, session)
+}
+
+// onItsSite refuses a session on a website its app doesn't have. Only a
+// browser says where it is: anything else could say what it wants, and needs
+// the token all the same.
+func (s *Service) onItsSite(ctx context.Context, session *models.FormSession) error {
+	site, _ := ctx.Value(siteCtx{}).(string)
+	if site == "" || site == s.AppURL {
+		return nil
+	}
+	key, err := s.DB.GetAppKey(ctx, session.KeyID) // also a revoked one: what it started goes on
+	if err != nil {
+		return err
+	}
+	if len(key.Sites) > 0 && !slices.Contains(key.Sites, strings.ToLower(site)) {
+		return errs.ErrSiteNotApproved
+	}
+	return nil
 }
 
 // Take counts one more call for a form in a limit. Whoever comes with an app's

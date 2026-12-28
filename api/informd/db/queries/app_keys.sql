@@ -1,8 +1,8 @@
 -- @not_found ErrAppKeyNotFound
 
 -- name: CreateAppKey :one
-INSERT INTO app_keys (organization_id, namespace_id, group_id, name, prefix, hash, created_by)
-VALUES (@organization_id, @namespace_id, @group_id, @name, @prefix, @hash, @created_by)
+INSERT INTO app_keys (organization_id, namespace_id, group_id, name, prefix, hash, created_by, sites)
+VALUES (@organization_id, @namespace_id, @group_id, @name, @prefix, @hash, @created_by, @sites)
 RETURNING *;
 
 -- name: ListAppKeysAt :many
@@ -27,6 +27,13 @@ WHERE id = @id;
 SELECT * FROM app_keys
 WHERE prefix = @prefix
   AND revoked_at IS NULL;
+
+-- name: PatchAppKey :one
+UPDATE app_keys
+SET name  = COALESCE(sqlc.narg(name), name),
+    sites = CASE WHEN @set_sites::bool THEN @sites::text[] ELSE sites END
+WHERE id = @id
+RETURNING *;
 
 -- name: RevokeAppKey :exec
 UPDATE app_keys

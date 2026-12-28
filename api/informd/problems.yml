@@ -84,6 +84,12 @@ components:
         description: "The form session doesn't work."
         detail: "this session expired or is for another form; go back to the app and open the form again"
 
+    SiteNotApproved:
+      x-problem:
+        status: 403
+        description: "The app didn't approve the website."
+        detail: "this form session doesn't work on this website; the app's owner can add it to the app key's `sites`"
+
     LinkNeeded:
       x-problem:
         status: 403

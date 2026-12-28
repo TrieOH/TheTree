@@ -37,7 +37,7 @@ import (
 func Build(cfg Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
 		queries := db.NewDB(d.DB)
-		people := &respondents.Service{DB: queries, Secret: []byte(cfg.EncryptionKey)}
+		people := &respondents.Service{DB: queries, Secret: []byte(cfg.EncryptionKey), AppURL: cfg.AppURL}
 		az, audit := authz.New(queries), audit_log.NewLog(queries, d.Jobs)
 
 		keys := app_keys.New(app_keys.Deps{DB: queries, Authz: az, Audit: audit, Secret: []byte(cfg.EncryptionKey)})

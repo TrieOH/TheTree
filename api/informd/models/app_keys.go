@@ -1,8 +1,14 @@
 package models
 
 import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/fielderr"
 )
 
 // @ A key that lets an app use one organization, namespace or group, and what
@@ -13,6 +19,8 @@ type AppKey struct {
 	NamespaceID    *uuid.UUID `json:"namespace_id"`
 	GroupID        *uuid.UUID `json:"group_id"`
 	Name           string     `json:"name"`
+	// @ The websites its form sessions work on. Empty for any.
+	Sites []string `json:"sites"`
 	// @ The start of the key, to recognize it by.
 	Prefix string `json:"prefix"`
 	Hash   []byte `json:"-"`
@@ -42,4 +50,51 @@ type CreatedAppKey struct {
 type CreateAppKeyInput struct {
 	// @ What it's for, so you know which one to revoke.
 	Name string `json:"name" validate:"required,max=100" example:"Shop server"`
+	// @ The websites your app has, like `https://example.com`. Its form
+	// @ sessions work only there, and on any website if this is left out.
+	Sites []string `json:"sites" validate:"max=20" example:"[\"https://example.com\"]"`
+}
+
+// @ The body of updateKey. What is left out stays as it is.
+type UpdateAppKeyInput struct {
+	Name *string `json:"name" validate:"omitempty,min=1,max=100" example:"Shop server"`
+	// @ All of them. Empty for any website.
+	Sites *[]string `json:"sites" validate:"omitempty,max=20" example:"[\"https://example.com\"]"`
+}
+
+// Sites writes the addresses of websites the way a browser does, and says what
+// is wrong with them.
+func Sites(sent []string) ([]string, []fielderr.Field) {
+	sites := make([]string, 0, len(sent))
+	var problems []fielderr.Field
+	for i, raw := range sent {
+		site, ok := siteOf(raw)
+		at, err := url.Parse(raw)
+		if !ok || err != nil || at.User != nil || strings.Trim(at.Path, "/") != "" || at.RawQuery != "" || at.Fragment != "" {
+			problems = append(problems, fielderr.Field{Field: fmt.Sprintf("sites[%d]", i), Message: "send only a website's address, like https://example.com; http is only for localhost"})
+			continue
+		}
+		if !slices.Contains(sites, site) {
+			sites = append(sites, site)
+		}
+	}
+	return sites, problems
+}
+
+// siteOf is the website an address is on, as a browser says it. Only
+// localhost goes without https.
+func siteOf(address string) (string, bool) {
+	at, err := url.Parse(strings.ToLower(strings.TrimSpace(address)))
+	if err != nil || at.Hostname() == "" {
+		return "", false
+	}
+	local := at.Hostname() == "localhost" || at.Hostname() == "127.0.0.1"
+	if at.Scheme != "https" && (at.Scheme != "http" || !local) {
+		return "", false
+	}
+	host := at.Host
+	if at.Port() == map[string]string{"https": "443", "http": "80"}[at.Scheme] {
+		host = at.Hostname()
+	}
+	return at.Scheme + "://" + host, true
 }

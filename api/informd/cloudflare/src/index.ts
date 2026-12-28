@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
-import { CachedEntrypoint, fromWebsite, gateway } from "@trieoh/container-budget/edge";
+import { type AnySite, CachedEntrypoint, forAnySite, fromWebsite, gateway } from "@trieoh/container-budget/edge";
 import { type Job, containerEnv, deliver, jobsOutbound, jobsSecret, runJobs, tick } from "@trieoh/container-budget/jobs";
 import { ROUTES } from "./routes";
 
@@ -19,6 +19,13 @@ const DEAD_LETTER_QUEUE = "informd-jobs-dlq";
 // How often each cron of wrangler.jsonc is. The container knows which jobs run
 // then, so a new one changes nothing here.
 const SCHEDULE: Record<string, string> = { "45 3 * * *": "24h" };
+
+// Answering a form, which any website can do from its own pages. Sign-ins and
+// app keys only work from our own sites and from servers.
+const ANSWERING: AnySite = {
+	paths: /^\/forms\/[^/]+\/(answerable|check|files|my-response|reports|responses|unfinished)$/,
+	headers: ["Content-Type", "X-Request-ID", "X-Form-Link", "X-Form-Session", "X-Unfinished-Token", "X-Response-Token"],
+};
 
 function instance(env: Env) {
 	return env.INFORMD.get(env.INFORMD.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });
@@ -60,7 +67,7 @@ export class Website extends WorkerEntrypoint<Env> {
 
 async function serve(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	if (!isRoute(new URL(request.url).pathname, ROUTES)) return notFound();
-	return gateway("informd", request, env, ctx, async () => instance(env).fetch(request));
+	return forAnySite(request, ANSWERING, () => gateway("informd", request, env, ctx, async () => instance(env).fetch(request)));
 }
 
 export default {

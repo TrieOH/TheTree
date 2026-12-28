@@ -74,6 +74,18 @@ paths:
         201: !json CreatedAppKey
 
   /keys/{key_id}:
+    patch:
+      tags: [keys]
+      operationId: updateKey
+      summary: Change an app key's name or websites
+      description: |
+        The key itself stays the same, and so does what it reaches. For the
+        admins of what it's for.
+      parameters: !path
+      requestBody: !body UpdateAppKeyRequest
+      x-problems: [insufficient-role, not-found]
+      responses:
+        200: !json AppKey
     delete:
       tags: [keys]
       operationId: revokeKey
@@ -90,6 +102,7 @@ components:
   schemas:
     AppKey: { x-go-type: models.AppKey }
     CreatedAppKey: { x-go-type: models.CreatedAppKey }
+    UpdateAppKeyRequest: { x-go-type: models.UpdateAppKeyInput }
     CreateAppKeyRequest: { x-go-type: models.CreateAppKeyInput }
 
     TooManyKeys:
