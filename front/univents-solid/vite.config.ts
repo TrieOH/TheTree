@@ -31,9 +31,8 @@ export default defineConfig(({ command, mode }) => {
       // entry doesn't perform — see the README's SSR note.
       solid({ start: true, diagnostics: true }),
     ],
-    server: {
-      port: 3002,
-    },
+    server: { port: 3001, strictPort: true },
+    preview: { port: 3001, strictPort: true },
     test: {
       environment: "jsdom",
       environmentOptions: {

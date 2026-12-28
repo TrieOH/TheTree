@@ -6,6 +6,7 @@
     "identityx": "bun run --filter identityx",
     "informd": "bun run --filter informd",
     "payssage": "bun run --filter payssage",
+    "payssage-solid": "bun run --filter payssage-solid",
     "univents": "bun run --filter univents",
     "dev": "bun run --filter '*' dev",
     "build": "bun run --filter '*' build",

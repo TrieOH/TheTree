@@ -4,6 +4,7 @@ import { Input, type InputProps } from "./input";
 import { cn } from "./lib/cn";
 
 export interface SearchInputProps {
+  ref?: InputProps["ref"];
   shape?: InputProps["shape"];
   disabled?: boolean;
   required?: boolean;
@@ -25,6 +26,7 @@ export function SearchInput(props: SearchInputProps) {
         aria-hidden="true"
       />
       <Input
+        ref={props.ref}
         type="search"
         shape={props.shape}
         disabled={props.disabled}
