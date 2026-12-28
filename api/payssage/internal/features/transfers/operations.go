@@ -3,11 +3,11 @@ package transfers
 import (
 	"context"
 	"errors"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/notify"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"time"
 	"uuid"
@@ -20,7 +20,7 @@ import (
 const offerTTL = 7 * 24 * time.Hour
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Jobs  libjobs.Enqueuer
 	Audit *audit.Log
@@ -87,7 +87,7 @@ func (o *Operations) OfferWallet(ctx context.Context, walletID uuid.UUID, organi
 }
 
 func (o *Operations) isMember(ctx context.Context, actorID, organizationID uuid.UUID) error {
-	_, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{MemberID: actorID, OrganizationID: organizationID})
+	_, err := o.DB.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{MemberID: actorID, OrganizationID: organizationID})
 	if errors.Is(err, database.ErrNotFound) {
 		return errs.ErrNotOrgMember
 	}
@@ -117,7 +117,7 @@ func (o *Operations) offer(ctx context.Context, event audit.Event, offered model
 		if err != nil {
 			return err
 		}
-		created, err := o.DB.CreateTransfer(ctx, sqlc.CreateTransferParams{
+		created, err := o.DB.CreateTransfer(ctx, db.CreateTransferParams{
 			OrganizationID: offered.OrganizationID, WalletID: offered.WalletID, ToActorID: offered.ToActorID, ToOrganizationID: offered.ToOrganizationID,
 			OfferedBy: offered.OfferedBy, ExpiresAt: offered.ExpiresAt,
 		})
@@ -171,14 +171,14 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, t
 		return err
 	}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferAccepted})
+		err := o.DB.AnswerTransfer(ctx, db.AnswerTransferParams{ID: transferID, Status: models.TransferAccepted})
 		if err != nil {
 			return err
 		}
 		if transfer.OrganizationID != nil {
-			err = o.DB.HandOverOrganization(ctx, sqlc.HandOverOrganizationParams{ID: *transfer.OrganizationID, OldOwner: transfer.OfferedBy, NewOwner: caller.Sub.ID})
+			err = o.DB.HandOverOrganization(ctx, db.HandOverOrganizationParams{ID: *transfer.OrganizationID, OldOwner: transfer.OfferedBy, NewOwner: caller.Sub.ID})
 		} else {
-			err = o.DB.HandOverWallet(ctx, sqlc.HandOverWalletParams{
+			err = o.DB.HandOverWallet(ctx, db.HandOverWalletParams{
 				ID: *transfer.WalletID, OfferedBy: transfer.OfferedBy, ToActor: transfer.ToActorID, ToOrganization: transfer.ToOrganizationID,
 			})
 		}
@@ -219,9 +219,9 @@ func (o *Operations) EndTransfer(ctx context.Context, caller *idx.Identity, tran
 	}
 	switch {
 	case caller.Sub.ID == transfer.OfferedBy:
-		return o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferCancelled})
+		return o.DB.AnswerTransfer(ctx, db.AnswerTransferParams{ID: transferID, Status: models.TransferCancelled})
 	case o.receives(ctx, transfer, caller.Sub.ID):
-		return o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferDeclined})
+		return o.DB.AnswerTransfer(ctx, db.AnswerTransferParams{ID: transferID, Status: models.TransferDeclined})
 	}
 	return errs.ErrTransferNotFound
 }

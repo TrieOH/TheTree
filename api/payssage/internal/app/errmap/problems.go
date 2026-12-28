@@ -6,9 +6,9 @@ package errmap
 import (
 	"errors"
 	"net/http"
+	"payssage/models"
 
-	"payssage/errs"
-	"payssage/internal/problems"
+	"payssage/gen/problems"
 
 	fp "github.com/MintzyG/problematic"
 )
@@ -17,9 +17,9 @@ import (
 // nil for errors handled directly by problems.Mapper.
 func Problem(err error) *fp.Problem {
 	var (
-		provider     *errs.ProviderError
-		revoked      *errs.SellerRevokedError
-		missingParam *errs.MissingParamError
+		provider     *models.ProviderError
+		revoked      *models.SellerRevokedError
+		missingParam *models.MissingParamError
 	)
 	switch {
 	case errors.As(err, &provider):
@@ -34,7 +34,7 @@ func Problem(err error) *fp.Problem {
 	return nil
 }
 
-func providerProblem(e *errs.ProviderError) *fp.Problem {
+func providerProblem(e *models.ProviderError) *fp.Problem {
 	detail := e.Error()
 	switch {
 	case e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden:

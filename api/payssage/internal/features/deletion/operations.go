@@ -5,11 +5,11 @@ package deletion
 import (
 	"context"
 	"errors"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/notify"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"time"
 	"uuid"
@@ -20,7 +20,7 @@ import (
 const keepFor = 30 * 24 * time.Hour // as in db/queries/deletion.sql
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Audit *audit.Log
 	Jobs  libjobs.Enqueuer
@@ -61,7 +61,7 @@ func (o *Operations) PreviewOrganizationDeletion(ctx context.Context, organizati
 }
 
 func (o *Operations) preview(ctx context.Context, walletID, orgID *uuid.UUID, deletedAt *time.Time) (*models.Deletion, error) {
-	deletion, err := o.DB.CountContents(ctx, sqlc.CountContentsParams{WalletID: walletID, OrganizationID: orgID})
+	deletion, err := o.DB.CountContents(ctx, db.CountContentsParams{WalletID: walletID, OrganizationID: orgID})
 	if err != nil {
 		return nil, err
 	}
@@ -116,11 +116,11 @@ func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid
 
 func (o *Operations) delete(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.LockWallets(ctx, sqlc.LockWalletsParams{WalletID: walletID, OrganizationID: orgID})
+		err := o.DB.LockWallets(ctx, db.LockWalletsParams{WalletID: walletID, OrganizationID: orgID})
 		if err != nil {
 			return err
 		}
-		contents, err := o.DB.CountContents(ctx, sqlc.CountContentsParams{WalletID: walletID, OrganizationID: orgID})
+		contents, err := o.DB.CountContents(ctx, db.CountContentsParams{WalletID: walletID, OrganizationID: orgID})
 		if err != nil {
 			return err
 		}
@@ -156,9 +156,9 @@ func (o *Operations) restore(ctx context.Context, event audit.Event, walletID, o
 // setDeleted turns a wallet or an organization off, or on again when at is nil.
 func (o *Operations) setDeleted(ctx context.Context, walletID, orgID *uuid.UUID, at *time.Time) error {
 	if orgID != nil {
-		return o.DB.SetOrganizationDeleted(ctx, sqlc.SetOrganizationDeletedParams{ID: *orgID, DeletedAt: at})
+		return o.DB.SetOrganizationDeleted(ctx, db.SetOrganizationDeletedParams{ID: *orgID, DeletedAt: at})
 	}
-	return o.DB.SetWalletDeleted(ctx, sqlc.SetWalletDeletedParams{ID: *walletID, DeletedAt: at})
+	return o.DB.SetWalletDeleted(ctx, db.SetWalletDeletedParams{ID: *walletID, DeletedAt: at})
 }
 
 // EraseJob erases what was deleted 30 days ago, except its audit log.

@@ -5,9 +5,9 @@ package apps
 import (
 	"context"
 
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/seal"
-	"payssage/internal/sqlc"
 	"payssage/models"
 )
 
@@ -17,7 +17,7 @@ const (
 )
 
 type Apps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Vault *seal.Vault
 
 	// Providers build an app's provider, by name.

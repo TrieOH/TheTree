@@ -8,6 +8,7 @@ import (
 	"context"
 	"time"
 
+	"payssage/gen/db"
 	"payssage/internal/audit"
 	"payssage/internal/features/accounts"
 	"payssage/internal/features/deletion"
@@ -16,13 +17,12 @@ import (
 	"payssage/internal/features/sellers"
 	webhooks "payssage/internal/features/webhooks/jobs"
 	"payssage/internal/notify"
-	"payssage/internal/sqlc"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 type Deps struct {
-	DB       *sqlc.DB
+	DB       *db.DB
 	Webhooks webhooks.Deps
 	Payments *intents.Operations
 	Sandbox  *sandbox.Store

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"uuid"
 
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/testdb"
@@ -119,7 +119,7 @@ func (s *mpServer) to(path string) []request {
 
 // mpDB is a real database, with only what the test saved in it.
 type mpDB struct {
-	*sqlc.DB
+	*db.DB
 
 	t    *testing.T
 	pool *pgxpool.Pool
@@ -128,53 +128,53 @@ type mpDB struct {
 func newDB(t *testing.T, sellers ...*models.Seller) *mpDB {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../../db/migrations")
-	db := &mpDB{DB: sqlc.NewDB(pool), t: t, pool: pool}
+	queries := &mpDB{DB: db.NewDB(pool), t: t, pool: pool}
 	for _, seller := range sellers {
-		db.addSeller(seller)
+		queries.addSeller(seller)
 	}
-	return db
+	return queries
 }
 
-func (db *mpDB) exec(sql string, args ...any) {
-	db.t.Helper()
-	_, err := db.pool.Exec(db.t.Context(), sql, args...)
+func (queries *mpDB) exec(sql string, args ...any) {
+	queries.t.Helper()
+	_, err := queries.pool.Exec(queries.t.Context(), sql, args...)
 	if err != nil {
-		db.t.Fatal(err)
+		queries.t.Fatal(err)
 	}
 }
 
 // addSeller saves a seller connected to the test's app, and their wallet.
-func (db *mpDB) addSeller(s *models.Seller) {
-	db.t.Helper()
-	db.exec(`INSERT INTO wallets (id, owner_id, name) VALUES ($1, $1, 'w') ON CONFLICT DO NOTHING`, s.WalletID)
-	db.exec(`INSERT INTO sellers (id, wallet_id, provider) VALUES ($1, $2, $3)`, s.ID, s.WalletID, s.Provider)
-	db.exec(`INSERT INTO seller_connections (seller_id, sandbox, wallet_id, provider_user_id, credentials, revoked_at) VALUES ($1, false, $2, $3, $4, $5)`,
+func (queries *mpDB) addSeller(s *models.Seller) {
+	queries.t.Helper()
+	queries.exec(`INSERT INTO wallets (id, owner_id, name) VALUES ($1, $1, 'w') ON CONFLICT DO NOTHING`, s.WalletID)
+	queries.exec(`INSERT INTO sellers (id, wallet_id, provider) VALUES ($1, $2, $3)`, s.ID, s.WalletID, s.Provider)
+	queries.exec(`INSERT INTO seller_connections (seller_id, sandbox, wallet_id, provider_user_id, credentials, revoked_at) VALUES ($1, false, $2, $3, $4, $5)`,
 		s.ID, s.WalletID, cmp.Or(s.ProviderUserID, "mp-1"), s.Credentials, s.RevokedAt)
 }
 
 // credentials are the ones saved for a seller.
-func (db *mpDB) credentials(sellerID uuid.UUID) json.RawMessage {
-	db.t.Helper()
-	seller, err := db.GetSeller(db.t.Context(), sqlc.GetSellerParams{ID: sellerID})
+func (queries *mpDB) credentials(sellerID uuid.UUID) json.RawMessage {
+	queries.t.Helper()
+	seller, err := queries.GetSeller(queries.t.Context(), db.GetSellerParams{ID: sellerID})
 	if err != nil {
-		db.t.Fatal(err)
+		queries.t.Fatal(err)
 	}
 	return seller.Credentials
 }
 
 // replaceCredentials is something else saving a seller's tokens.
-func (db *mpDB) replaceCredentials(sellerID uuid.UUID, credentials json.RawMessage) {
-	db.t.Helper()
-	db.exec(`UPDATE seller_connections SET credentials = $2 WHERE seller_id = $1`, sellerID, credentials)
+func (queries *mpDB) replaceCredentials(sellerID uuid.UUID, credentials json.RawMessage) {
+	queries.t.Helper()
+	queries.exec(`UPDATE seller_connections SET credentials = $2 WHERE seller_id = $1`, sellerID, credentials)
 }
 
 // newProvider is a Provider whose MercadoPago is mp.
-func newProvider(t *testing.T, mp *mpServer, db *mpDB) *Provider {
+func newProvider(t *testing.T, mp *mpServer, queries *mpDB) *Provider {
 	t.Helper()
 	return &Provider{
 		APIURL:     mp.url,
 		app:        models.ProviderApp{ClientID: "cid", CollectorSecrets: models.CollectorSecrets{ClientSecret: "csecret"}},
-		db:         db.DB,
+		db:         queries.DB,
 		httpClient: resty.New(),
 		vault:      testVault(t),
 	}

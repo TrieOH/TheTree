@@ -4,10 +4,10 @@ import (
 	"context"
 	"lib/apikeys"
 	"log/slog"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 
@@ -15,7 +15,7 @@ import (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 	Audit *audit.Log
 	// Secret goes into every key's hash, so a copy of the database can't be
@@ -40,7 +40,7 @@ func (o *Operations) CreateWalletKey(ctx context.Context, walletID uuid.UUID, na
 	event := audit.Event{Action: models.AuditKeyCreated, WalletID: &walletID, After: audit.Fields{"name": name, "can_refund": refunds}}
 	var key *models.WalletKey
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		key, err = o.DB.CreateWalletKey(ctx, sqlc.CreateWalletKeyParams{
+		key, err = o.DB.CreateWalletKey(ctx, db.CreateWalletKeyParams{
 			WalletID: walletID, Name: name, Prefix: generated.DisplayPrefix, Hash: generated.Hash, CanRefund: refunds, CreatedBy: ident.Sub.ID,
 		})
 		if err != nil {
@@ -71,7 +71,7 @@ func (o *Operations) UpdateWalletKey(ctx context.Context, walletID, keyID uuid.U
 	event := audit.Event{Action: models.AuditKeyChanged, WalletID: &walletID, Target: &keyID, After: audit.Fields{"can_refund": canRefund}}
 	var key *models.WalletKey
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		key, err = o.DB.SetWalletKeyRefunds(ctx, sqlc.SetWalletKeyRefundsParams{WalletID: walletID, ID: keyID, CanRefund: canRefund})
+		key, err = o.DB.SetWalletKeyRefunds(ctx, db.SetWalletKeyRefundsParams{WalletID: walletID, ID: keyID, CanRefund: canRefund})
 		return err
 	})
 	return key, err
@@ -84,7 +84,7 @@ func (o *Operations) RevokeWalletKey(ctx context.Context, walletID, keyID uuid.U
 	}
 	event := audit.Event{Action: models.AuditKeyRevoked, WalletID: &walletID, Target: &keyID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		return o.DB.RevokeWalletKey(ctx, sqlc.RevokeWalletKeyParams{WalletID: walletID, ID: keyID})
+		return o.DB.RevokeWalletKey(ctx, db.RevokeWalletKeyParams{WalletID: walletID, ID: keyID})
 	})
 }
 

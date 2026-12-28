@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/models"
 	"strconv"
 
@@ -25,7 +25,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, refund *mo
 		return nil, fmt.Errorf("resolve seller: %w", err)
 	}
 	if seller.RevokedAt != nil {
-		return nil, &errs.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
+		return nil, &models.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
 	}
 
 	accessToken, err := p.sellerAccessToken(ctx, seller)

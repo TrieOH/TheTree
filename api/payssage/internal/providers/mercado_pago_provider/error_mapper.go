@@ -5,8 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-
-	"payssage/errs"
+	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/telemetry"
 )
@@ -26,7 +25,7 @@ type mpErrorBody struct {
 
 // knownMPErrorCodes maps MercadoPago's internal cause codes to a stable,
 // actionable message for callers/support. Extend as new codes are hit in
-// production — check CauseCode on logged errs.ProviderError values.
+// production — check CauseCode on logged models.ProviderError values.
 var knownMPErrorCodes = map[int]string{
 	2067:  "the buyer's CPF or CNPJ doesn't exist; ask them to check it",
 	3003:  "the card token was already used or expired; load the card form again",
@@ -39,7 +38,7 @@ var knownMPErrors = map[string]string{
 	"insufficient_money_for_refund": "the seller doesn't have enough money on MercadoPago for this refund",
 }
 
-// mapMPError converts a MercadoPago error response into an errs.ProviderError
+// mapMPError converts a MercadoPago error response into an models.ProviderError
 // (mapped to a problem by internal/app/errmap). Logs error metadata only —
 // never the raw body, because MP echoes payer PII back.
 func mapMPError(ctx context.Context, op string, statusCode int, resultErr any, attrs ...any) error {
@@ -54,7 +53,7 @@ func mapMPError(ctx context.Context, op string, statusCode int, resultErr any, a
 		msg = "mercadopago request failed"
 	}
 
-	perr := &errs.ProviderError{
+	perr := &models.ProviderError{
 		Provider: "mercadopago",
 		Status:   statusCode,
 		Message:  msg,

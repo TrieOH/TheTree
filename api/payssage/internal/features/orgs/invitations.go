@@ -2,10 +2,10 @@ package orgs
 
 import (
 	"context"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/audit"
 	"payssage/internal/notify"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"strings"
 	"time"
@@ -44,7 +44,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 		if err != nil {
 			return err
 		}
-		invitation, err = o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
+		invitation, err = o.DB.CreateInvitation(ctx, db.CreateInvitationParams{
 			OrganizationID: organizationID, Email: string(email), Role: role,
 			InvitedBy: ident.Sub.ID, ExpiresAt: time.Now().Add(invitationTTL),
 		})
@@ -72,7 +72,7 @@ func (o *Operations) ListInvitations(ctx context.Context, organizationID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &organizationID, Email: nil})
+	return o.DB.ListInvitations(ctx, db.ListInvitationsParams{OrganizationID: &organizationID, Email: nil})
 }
 
 func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invitationID uuid.UUID) error {
@@ -89,7 +89,7 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 	}
 	event := audit.Event{Action: models.AuditMemberUninvited, OrganizationID: &organizationID, Target: &invitationID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		return o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
+		return o.DB.AnswerInvitation(ctx, db.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
 	})
 }
 
@@ -111,7 +111,7 @@ func (o *Operations) ListMyInvitations(ctx context.Context, caller *idx.Identity
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{Email: &email})
+	return o.DB.ListInvitations(ctx, db.ListInvitationsParams{Email: &email})
 }
 
 // mine finds an invitation of the caller's. Anyone else's doesn't exist.
@@ -137,11 +137,11 @@ func (o *Operations) AcceptInvitation(ctx context.Context, caller *idx.Identity,
 	}
 	event := audit.Event{Action: models.AuditMemberJoined, OrganizationID: &invitation.OrganizationID, Target: &me, After: audit.Fields{"role": invitation.Role}}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
+		err := o.DB.AnswerInvitation(ctx, db.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
 		if err != nil {
 			return err
 		}
-		return o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
+		return o.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
 	})
 	if err != nil {
 		return err
@@ -158,5 +158,5 @@ func (o *Operations) DeclineInvitation(ctx context.Context, caller *idx.Identity
 	if err != nil {
 		return err
 	}
-	return o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationDeclined})
+	return o.DB.AnswerInvitation(ctx, db.AnswerInvitationParams{ID: invitationID, Status: models.InvitationDeclined})
 }

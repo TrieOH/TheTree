@@ -2,10 +2,10 @@ package main
 
 import (
 	spec "payssage"
+	"payssage/gen/problems"
 	"payssage/internal/app"
 	"payssage/internal/app/errmap"
 	"payssage/internal/config"
-	"payssage/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/email"

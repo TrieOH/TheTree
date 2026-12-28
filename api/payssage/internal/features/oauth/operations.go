@@ -8,13 +8,13 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
 	"payssage/internal/seal"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"slices"
 	"strings"
@@ -27,7 +27,7 @@ import (
 )
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	Authz  *authz.Service
 	Apps   *apps.Apps
 	Vault  *seal.Vault
@@ -91,7 +91,7 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		if state.SellerID != nil {
 			connection.ID = *state.SellerID
-			current, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: connection.ID, Sandbox: connection.Sandbox, CollectorID: connection.CollectorID})
+			current, err := o.DB.GetSeller(ctx, db.GetSellerParams{ID: connection.ID, Sandbox: connection.Sandbox, CollectorID: connection.CollectorID})
 			if err != nil {
 				return err
 			}
@@ -99,7 +99,7 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 				return errs.ErrSellerHasAnotherAccount
 			}
 		} else {
-			known, err := o.DB.FindSellerAccount(ctx, sqlc.FindSellerAccountParams{
+			known, err := o.DB.FindSellerAccount(ctx, db.FindSellerAccountParams{
 				WalletID: connection.WalletID, Sandbox: connection.Sandbox, CollectorID: connection.CollectorID, ProviderUserID: connection.ProviderUserID,
 			})
 			if err != nil {
@@ -131,20 +131,20 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 // needs a transaction.
 func (o *Operations) connect(ctx context.Context, seller models.Seller) (*models.Seller, error) {
 	if seller.ID == uuid.Nil() {
-		id, err := o.DB.CreateSeller(ctx, sqlc.CreateSellerParams{WalletID: seller.WalletID, Provider: seller.Provider})
+		id, err := o.DB.CreateSeller(ctx, db.CreateSellerParams{WalletID: seller.WalletID, Provider: seller.Provider})
 		if err != nil {
 			return nil, err
 		}
 		seller.ID = id
 	}
-	err := o.DB.SaveSellerConnection(ctx, sqlc.SaveSellerConnectionParams{
+	err := o.DB.SaveSellerConnection(ctx, db.SaveSellerConnectionParams{
 		SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID, WalletID: seller.WalletID, ProviderUserID: seller.ProviderUserID,
 		Credentials: seller.Credentials, PublicKey: seller.PublicKey, Ready: seller.Ready, Methods: append([]models.PaymentMethod{}, seller.Methods...),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID})
+	return o.DB.GetSeller(ctx, db.GetSellerParams{ID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID})
 }
 
 // ConnectProvider starts a seller's connection to the app its wallet uses, on
@@ -173,7 +173,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 	}
 	var started string // the account of a seller who left halfway
 	if payload.SellerID != nil {
-		seller, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: *payload.SellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
+		seller, err := o.DB.GetSeller(ctx, db.GetSellerParams{ID: *payload.SellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 		if err != nil {
 			return "", err
 		}
@@ -221,7 +221,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 			return "", err
 		}
 	}
-	_, err = o.DB.CreateOAuthState(ctx, sqlc.CreateOAuthStateParams{
+	_, err = o.DB.CreateOAuthState(ctx, db.CreateOAuthStateParams{
 		State: state.State, WalletID: state.WalletID, OrganizationID: state.OrganizationID, OwnerID: state.OwnerID, Provider: state.Provider,
 		Flow: state.Flow, FinalRedirectUrl: state.FinalRedirectURL, Sandbox: state.Sandbox, SellerID: state.SellerID, CollectorID: state.CollectorID,
 		Reference: state.Reference, ProviderAccount: state.ProviderAccount, ExpiresAt: state.ExpiresAt,
@@ -272,7 +272,7 @@ func (o *Operations) Return(w http.ResponseWriter, r *http.Request) {
 // AccountChanged is the provider telling that a seller can sell now, or can't
 // any more.
 func (o *Operations) AccountChanged(ctx context.Context, app models.ProviderApp, account *models.ProviderAccount) error {
-	sellers, err := o.DB.ListActiveSellersByProviderUserID(ctx, sqlc.ListActiveSellersByProviderUserIDParams{
+	sellers, err := o.DB.ListActiveSellersByProviderUserID(ctx, db.ListActiveSellersByProviderUserIDParams{
 		Provider: app.Provider, Sandbox: app.Sandbox, CollectorID: app.CollectorID, ProviderUserID: account.ID,
 	})
 	if err != nil {
@@ -315,7 +315,7 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 	if input.Flow != models.OAuthFlowSeller {
 		return errs.ErrInvalidFlow
 	}
-	seller, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: input.ID})
+	seller, err := o.DB.GetSeller(ctx, db.GetSellerParams{ID: input.ID})
 	if err != nil {
 		return err
 	}
@@ -334,7 +334,7 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 	if err != nil {
 		return err
 	}
-	seller, err = o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: input.ID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
+	seller, err = o.DB.GetSeller(ctx, db.GetSellerParams{ID: input.ID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 	if err != nil || !seller.Linked() {
 		return err
 	}
@@ -342,7 +342,7 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 }
 
 func (o *Operations) sameAccount(ctx context.Context, app models.ProviderApp, providerUserID string) ([]models.Seller, error) {
-	return o.DB.ListAccountConnections(ctx, sqlc.ListAccountConnectionsParams{
+	return o.DB.ListAccountConnections(ctx, db.ListAccountConnectionsParams{
 		Provider: app.Provider, Sandbox: app.Sandbox, ProviderUserID: providerUserID, SharedClientID: o.Apps.Shared(app.Sandbox).ClientID, ClientID: app.ClientID,
 	})
 }
@@ -383,7 +383,7 @@ func (o *Operations) LeaveWallet(ctx context.Context, walletID uuid.UUID) error 
 		if failed != nil {
 			telemetry.Log().ErrorContext(ctx, "seller not disconnected at the provider", slog.String("seller_id", seller.ID.String()), telemetry.Err(failed))
 		}
-		err = errors.Join(err, o.DB.RevokeSeller(ctx, sqlc.RevokeSellerParams{SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID}))
+		err = errors.Join(err, o.DB.RevokeSeller(ctx, db.RevokeSellerParams{SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID}))
 	}
 	return err
 }
@@ -418,7 +418,7 @@ func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atPr
 	var outbox events.Outbox
 	event := audit.Event{Action: models.AuditSellerDisconnected, WalletID: &seller.WalletID, Target: &seller.ID, After: audit.Fields{"provider": seller.Provider, "sandbox": seller.Sandbox}}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.RevokeSeller(ctx, sqlc.RevokeSellerParams{SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID})
+		err := o.DB.RevokeSeller(ctx, db.RevokeSellerParams{SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID})
 		if err != nil {
 			return err
 		}

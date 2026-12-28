@@ -2,7 +2,7 @@ package intents
 
 import (
 	"context"
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/models"
 )
 

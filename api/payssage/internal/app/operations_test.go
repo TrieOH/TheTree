@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	spec "payssage"
-	"payssage/internal/problems"
+	"payssage/gen/problems"
 
 	"github.com/TrieOH/ts/kit/openapispec"
 )

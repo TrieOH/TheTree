@@ -9,10 +9,10 @@ import (
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 
+	"payssage/gen/db"
 	"payssage/internal/audit"
 	"payssage/internal/features/accounts"
 	"payssage/internal/features/deletion"
-	"payssage/internal/sqlc"
 	"payssage/models"
 )
 
@@ -128,8 +128,8 @@ func TestClosing_UnknownToIdentityX(t *testing.T) {
 	w.closed.Store(other, time.Now())
 
 	people, _ := w.newPeople()
-	db := sqlc.NewDB(w.pool)
-	err := accounts.New(accounts.Deps{DB: db, IDX: people, Audit: audit.New(db, w.jobs)}).Check(t.Context())
+	queries := db.NewDB(w.pool)
+	err := accounts.New(accounts.Deps{DB: queries, IDX: people, Audit: audit.New(queries, w.jobs)}).Check(t.Context())
 	if err == nil {
 		t.Error("nobody is told that an account is unknown")
 	}

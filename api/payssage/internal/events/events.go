@@ -8,10 +8,10 @@ import (
 	"log/slog"
 	"uuid"
 
+	"payssage/gen/db"
 	"payssage/internal/alerts"
 	"payssage/internal/features/webhooks/jobs"
 	"payssage/internal/notify"
-	"payssage/internal/sqlc"
 	"payssage/models"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -23,7 +23,7 @@ import (
 func Internal(doing string, err error) error { return errors.New(doing + ": " + err.Error()) }
 
 type Emitter struct {
-	DB   *sqlc.DB
+	DB   *db.DB
 	Jobs libjobs.Enqueuer
 }
 
@@ -110,7 +110,7 @@ func (e *Emitter) Test(ctx context.Context, endpoint *models.WebhookEndpoint) (*
 		if err != nil {
 			return nil, Internal("save test event", err)
 		}
-		delivery, err := e.DB.CreateWebhookDelivery(ctx, sqlc.CreateWebhookDeliveryParams{
+		delivery, err := e.DB.CreateWebhookDelivery(ctx, db.CreateWebhookDeliveryParams{
 			EndpointID: endpoint.ID, EventID: event.ID, Status: models.WebhookDeliveryStatusPending,
 		})
 		if err != nil {
@@ -134,7 +134,7 @@ var notices = map[string]models.NotificationKind{
 
 // create saves an event, or answers nil when it was saved before.
 func (e *Emitter) create(ctx context.Context, event models.WebhookEvent) (*models.WebhookEvent, error) {
-	return e.DB.CreateWebhookEvent(ctx, sqlc.CreateWebhookEventParams{
+	return e.DB.CreateWebhookEvent(ctx, db.CreateWebhookEventParams{
 		WalletID: event.WalletID, IntentID: event.IntentID, Sandbox: event.Sandbox, Provider: event.Provider,
 		ExternalID: &event.ExternalID, EventType: event.EventType, StatusDetail: event.StatusDetail, Payload: event.Payload,
 	})
@@ -159,7 +159,7 @@ func (e *Emitter) Save(ctx context.Context, outbox *Outbox, event models.Webhook
 		if !endpoint.Wants(event.EventType) {
 			continue
 		}
-		delivery, err := e.DB.CreateWebhookDelivery(ctx, sqlc.CreateWebhookDeliveryParams{
+		delivery, err := e.DB.CreateWebhookDelivery(ctx, db.CreateWebhookDeliveryParams{
 			EndpointID: endpoint.ID, EventID: created.ID, Status: models.WebhookDeliveryStatusPending,
 		})
 		if err != nil {

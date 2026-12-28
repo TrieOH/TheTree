@@ -14,7 +14,7 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
 	"payssage/models"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -35,7 +35,7 @@ func (DeliverWebhookArgs) Kind() string { return "webhook.deliver" }
 
 // Deps is what the jobs of the apps' webhooks need.
 type Deps struct {
-	DB         *sqlc.DB
+	DB         *db.DB
 	HTTPClient *resty.Client
 	Jobs       libjobs.Enqueuer
 }
@@ -170,7 +170,7 @@ func (d Deps) recordSuccess(
 	responseStatus int,
 	responseBody string,
 ) error {
-	_, err := d.DB.UpdateWebhookDelivery(ctx, sqlc.UpdateWebhookDeliveryParams{
+	_, err := d.DB.UpdateWebhookDelivery(ctx, db.UpdateWebhookDeliveryParams{
 		ID:              delivery.ID,
 		Status:          models.WebhookDeliveryStatusDelivered,
 		Attempts:        attempts,
@@ -201,7 +201,7 @@ func (d Deps) recordAttempt(
 		respStatusPtr = &responseStatus
 	}
 
-	_, updateErr := d.DB.UpdateWebhookDelivery(ctx, sqlc.UpdateWebhookDeliveryParams{
+	_, updateErr := d.DB.UpdateWebhookDelivery(ctx, db.UpdateWebhookDeliveryParams{
 		ID:              delivery.ID,
 		Status:          models.WebhookDeliveryStatusPending,
 		Attempts:        attempts,
@@ -219,7 +219,7 @@ func (d Deps) recordAttempt(
 // giveUp marks a delivery failed immediately for non-retryable errors.
 func (d Deps) giveUp(ctx context.Context, delivery *models.WebhookDelivery, responseStatus int, responseBody, reason string) {
 	telemetry.Log().ErrorContext(ctx, "webhook delivery: giving up", slog.String("delivery_id", delivery.ID.String()), slog.String("reason", reason))
-	_, _ = d.DB.UpdateWebhookDelivery(ctx, sqlc.UpdateWebhookDeliveryParams{
+	_, _ = d.DB.UpdateWebhookDelivery(ctx, db.UpdateWebhookDeliveryParams{
 		ID:              delivery.ID,
 		Status:          models.WebhookDeliveryStatusFailed,
 		Attempts:        delivery.Attempts + 1,

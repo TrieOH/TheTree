@@ -3,10 +3,10 @@ package orgs
 import (
 	"context"
 	"errors"
-	"payssage/errs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 
@@ -17,7 +17,7 @@ import (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Jobs  libjobs.Enqueuer
 	IDX   *idx.Client
 	Authz *authz.Service
@@ -32,13 +32,13 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *idx.Identit
 	event := audit.Event{Action: models.AuditOrganizationCreated, After: audit.Fields{"name": in.Name}}
 	var created *models.Organization
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
-		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{OwnerID: caller.Sub.ID, Name: in.Name, Slug: string(in.Slug)})
+		created, err = o.DB.CreateOrganization(ctx, db.CreateOrganizationParams{OwnerID: caller.Sub.ID, Name: in.Name, Slug: string(in.Slug)})
 		if err != nil {
 			return err
 		}
 		event.Target, event.OrganizationID = &created.ID, &created.ID
 
-		return o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+		return o.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
 			MemberID: caller.Sub.ID, OrganizationID: created.ID, Role: models.OrganizationRoleOwner,
 		})
 	})
@@ -60,7 +60,7 @@ func (o *Operations) GetOrganizationMemberByEmail(ctx context.Context, memberEma
 		return nil, err
 	}
 
-	member, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{MemberID: actor.ID, OrganizationID: organizationID})
+	member, err := o.DB.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{MemberID: actor.ID, OrganizationID: organizationID})
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func (o *Operations) GetOrganizationMemberByID(ctx context.Context, memberID, or
 		return nil, err
 	}
 
-	member, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{MemberID: actor.ID, OrganizationID: organizationID})
+	member, err := o.DB.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{MemberID: actor.ID, OrganizationID: organizationID})
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID
 // deleted ones, which they can still restore.
 func (o *Operations) ListOrganizations(ctx context.Context, caller *idx.Identity, deleted *bool) ([]models.Organization, error) {
 	onlyDeleted := deleted != nil && *deleted
-	ownOrgs, err := o.DB.ListOwnedOrganizations(ctx, sqlc.ListOwnedOrganizationsParams{OwnerID: caller.Sub.ID, Deleted: onlyDeleted})
+	ownOrgs, err := o.DB.ListOwnedOrganizations(ctx, db.ListOwnedOrganizationsParams{OwnerID: caller.Sub.ID, Deleted: onlyDeleted})
 	if err != nil || onlyDeleted {
 		return ownOrgs, err
 	}
@@ -144,7 +144,7 @@ func (o *Operations) otherMember(ctx context.Context, organizationID, memberID u
 	if ident.Sub.ID == memberID {
 		return nil, errs.ErrRemoveSelfFromOrg
 	}
-	member, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{MemberID: memberID, OrganizationID: organizationID})
+	member, err := o.DB.GetOrganizationMember(ctx, db.GetOrganizationMemberParams{MemberID: memberID, OrganizationID: organizationID})
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, errs.ErrNotOrgMember
 	}
@@ -165,11 +165,11 @@ func (o *Operations) otherMember(ctx context.Context, organizationID, memberID u
 func (o *Operations) removeMember(ctx context.Context, organizationID, memberID uuid.UUID) error {
 	event := audit.Event{Action: models.AuditMemberRemoved, OrganizationID: &organizationID, Target: &memberID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		err := o.DB.RevokeInvitationsBy(ctx, sqlc.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
+		err := o.DB.RevokeInvitationsBy(ctx, db.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
 		if err != nil {
 			return err
 		}
-		return o.DB.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{MemberID: memberID, OrganizationID: organizationID})
+		return o.DB.RemoveOrganizationMember(ctx, db.RemoveOrganizationMemberParams{MemberID: memberID, OrganizationID: organizationID})
 	})
 }
 
@@ -185,12 +185,12 @@ func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organization
 	var member *models.OrganizationMember
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		if role != models.OrganizationRoleAdmin {
-			err := o.DB.RevokeInvitationsBy(ctx, sqlc.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
+			err := o.DB.RevokeInvitationsBy(ctx, db.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
 			if err != nil {
 				return err
 			}
 		}
-		member, err = o.DB.SetOrganizationMemberRole(ctx, sqlc.SetOrganizationMemberRoleParams{MemberID: memberID, OrganizationID: organizationID, Role: role})
+		member, err = o.DB.SetOrganizationMemberRole(ctx, db.SetOrganizationMemberRoleParams{MemberID: memberID, OrganizationID: organizationID, Role: role})
 		return err
 	})
 	return member, err

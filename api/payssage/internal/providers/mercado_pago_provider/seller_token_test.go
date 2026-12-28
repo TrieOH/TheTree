@@ -10,7 +10,7 @@ import (
 	"time"
 	"uuid"
 
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/internal/seal"
 	"payssage/models"
 )

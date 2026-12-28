@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"payssage/models"
 	"strings"
 	"testing"
 	"time"
 	"uuid"
 
-	"payssage/errs"
-	"payssage/internal/problems"
+	"payssage/gen/problems"
 
 	kit "github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/database"
@@ -49,11 +49,11 @@ func TestDataDependentStatuses(t *testing.T) {
 		err  error
 		want int
 	}{
-		{"provider outage", &errs.ProviderError{Provider: "mercadopago", Status: 503}, http.StatusBadGateway},
-		{"provider rejects", &errs.ProviderError{Provider: "mercadopago", Status: 400}, http.StatusBadRequest},
-		{"provider auth", &errs.ProviderError{Provider: "mercadopago", Status: 403}, http.StatusUnauthorized},
-		{"revoked at checkout", &errs.SellerRevokedError{SellerID: uuid.New(), Op: "checkout"}, http.StatusForbidden},
-		{"revoked at refund", &errs.SellerRevokedError{SellerID: uuid.New(), Op: "refund"}, http.StatusConflict},
+		{"provider outage", &models.ProviderError{Provider: "mercadopago", Status: 503}, http.StatusBadGateway},
+		{"provider rejects", &models.ProviderError{Provider: "mercadopago", Status: 400}, http.StatusBadRequest},
+		{"provider auth", &models.ProviderError{Provider: "mercadopago", Status: 403}, http.StatusUnauthorized},
+		{"revoked at checkout", &models.SellerRevokedError{SellerID: uuid.New(), Op: "checkout"}, http.StatusForbidden},
+		{"revoked at refund", &models.SellerRevokedError{SellerID: uuid.New(), Op: "refund"}, http.StatusConflict},
 	}
 	for _, tc := range cases {
 		if got := m(tc.err).Status; got != tc.want {

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/models"
 	"slices"
 	"strconv"
@@ -181,7 +181,7 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 		return err
 	}
 	if !seller.Linked() {
-		return &errs.SellerRevokedError{SellerID: seller.ID, Op: "cancel"}
+		return &models.SellerRevokedError{SellerID: seller.ID, Op: "cancel"}
 	}
 	var cancelled paymentIntent
 	err = p.call(ctx, request{
@@ -205,7 +205,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, r *models.
 		return nil, err
 	}
 	if !seller.Linked() {
-		return nil, &errs.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
+		return nil, &models.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
 	}
 	params := url.Values{"payment_intent": {id}, "amount": {strconv.FormatInt(r.AmountCents, 10)}, "metadata[refund_id]": {r.ID.String()}}
 	if intent.FeeCents > 0 {
@@ -221,16 +221,16 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, r *models.
 		// answer, so how it ended is read apart.
 		err = p.call(ctx, request{method: http.MethodGet, url: p.APIURL + "/v1/refunds/" + url.PathEscape(made.ID), account: seller.ProviderUserID}, &made)
 		if err != nil {
-			return nil, errs.ErrRefundNotDone
+			return nil, models.ErrRefundNotDone
 		}
 	}
 	switch made.Status {
 	case "succeeded":
 		return &models.ProviderRefund{ID: made.ID, AmountCents: made.Amount}, nil
 	case "failed", "canceled":
-		return nil, &errs.ProviderError{Provider: Name, Status: http.StatusBadRequest, Message: "the refund failed at Stripe"}
+		return nil, &models.ProviderError{Provider: Name, Status: http.StatusBadRequest, Message: "the refund failed at Stripe"}
 	}
-	return nil, errs.ErrRefundNotDone
+	return nil, models.ErrRefundNotDone
 }
 
 // apply copies a payment, as Stripe tells it, onto its intent.

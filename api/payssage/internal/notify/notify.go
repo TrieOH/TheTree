@@ -12,7 +12,7 @@ import (
 	"time"
 	"uuid"
 
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -30,7 +30,7 @@ const (
 )
 
 type Deps struct {
-	DB     *sqlc.DB
+	DB     *db.DB
 	IDX    *idx.Client
 	Email  email.Sender
 	Jobs   libjobs.Enqueuer
@@ -81,7 +81,7 @@ func (n *Notifier) Wallet(ctx context.Context, args WalletArgs) error {
 
 // Person saves a notification and queues its email, once per occasion.
 func (n *Notifier) Person(ctx context.Context, notification models.Notification) error {
-	created, err := n.DB.CreateNotification(ctx, sqlc.CreateNotificationParams{
+	created, err := n.DB.CreateNotification(ctx, db.CreateNotificationParams{
 		ActorID: notification.ActorID, Kind: notification.Kind, ReferenceID: notification.ReferenceID, Details: notification.Details, Occasion: notification.Occasion,
 	})
 	if err != nil || created == nil { // they were told already

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -26,7 +26,7 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 		return fmt.Errorf("resolve seller: %w", err)
 	}
 	if seller.RevokedAt != nil {
-		return &errs.SellerRevokedError{SellerID: seller.ID, Op: "cancel"}
+		return &models.SellerRevokedError{SellerID: seller.ID, Op: "cancel"}
 	}
 
 	accessToken, err := p.sellerAccessToken(ctx, seller)

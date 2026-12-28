@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"payssage/internal/sqlc"
+	"payssage/gen/db"
 	"time"
 
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -26,7 +26,7 @@ const (
 
 // Redrive enqueues the unsent deliveries again.
 func (d Deps) Redrive(ctx context.Context) error {
-	unsent, err := d.DB.ListUnsentWebhookDeliveries(ctx, sqlc.ListUnsentWebhookDeliveriesParams{
+	unsent, err := d.DB.ListUnsentWebhookDeliveries(ctx, db.ListUnsentWebhookDeliveriesParams{
 		CreatedBefore: time.Now().Add(-redriveAfter), MaxRows: redriveBatch,
 	})
 	if err != nil {

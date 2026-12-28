@@ -1,7 +1,7 @@
 package intents
 
 import (
-	"payssage/errs"
+	"payssage/gen/errs"
 	"payssage/models"
 	"time"
 )

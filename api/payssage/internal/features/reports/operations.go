@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"payssage/gen/db"
 	"payssage/internal/authz"
-	"payssage/internal/sqlc"
 	"payssage/models"
 	"strconv"
 	"strings"
@@ -14,7 +14,7 @@ import (
 )
 
 type Deps struct {
-	DB    *sqlc.DB
+	DB    *db.DB
 	Authz *authz.Service
 }
 
@@ -30,7 +30,7 @@ func (o *Operations) ReportSellers(ctx context.Context, walletID uuid.UUID, filt
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ReportSellers(ctx, sqlc.ReportSellersParams{
+	return o.DB.ReportSellers(ctx, db.ReportSellersParams{
 		WalletID: walletID, Sandbox: filter.OnSandbox(), GroupID: filter.GroupID, Since: filter.Since, Until: filter.Until,
 	})
 }
@@ -63,7 +63,7 @@ func (o *Operations) ExportPayments(ctx context.Context, walletID uuid.UUID, fil
 		"net_received_cents", "created_at", "paid_at", "released_at")
 	after := uuid.UUID{}
 	for {
-		page, err := o.DB.ExportPayments(ctx, sqlc.ExportPaymentsParams{
+		page, err := o.DB.ExportPayments(ctx, db.ExportPaymentsParams{
 			WalletID: walletID, Sandbox: filter.OnSandbox(), GroupID: filter.GroupID, Since: filter.Since, Until: filter.Until,
 			After: after, MaxRows: exportPage,
 		})
