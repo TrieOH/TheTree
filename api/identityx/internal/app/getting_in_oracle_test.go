@@ -68,7 +68,7 @@ package app
 //   - Requests go one at a time: two at once aren't modelled.
 //   - The limits on users and on login attempts, and legal deadlines, are
 //     other topics. A project closed for its agreement is only "late" here.
-//   - Tokens have their own oracle (internal/tokens): here a session only
+//   - Tokens have their own oracle (features/sessions): here a session only
 //     works or doesn't.
 //   - The gates in front of the operations, like the one that asks for a
 //     first password, belong to the routes.
@@ -91,27 +91,25 @@ import (
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
 	"IdentityX/gen/problems"
-	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/emails"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/emails"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/oauth_providers"
+	"IdentityX/internal/features/sessions"
 	"IdentityX/internal/jobs"
-	"IdentityX/internal/sessiongate"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/rules/signin"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 	"lib/crypto"
 	"lib/oauth"
 
 	"github.com/TrieOH/ts/kit/httpserver"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
-	"github.com/TrieOH/ts/kit/values"
+	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 	"pgregory.net/rapid"
@@ -305,7 +303,7 @@ func (p *person) takeOver(step int) {
 // house is the operations every history calls. Each history has its own
 // projects and emails.
 type house struct {
-	*testseed.World
+	*testsetup.World
 
 	clock  *testdb.Clock
 	offset time.Duration // how far the clock is ahead, whole seconds
@@ -316,10 +314,11 @@ type house struct {
 	actors     *actors.Operations
 	moderation *moderation.Operations
 	keys       *api_keys.Operations
-	action     *tokens.ActionTokenManager
+	action     *sessions.ActionTokenManager
 	sessions   httpserver.Authenticators
+	renewals   *sessions.Operations
 	openData   dataAccessAuthenticator
-	jobs       *libjobs.Registry
+	eraser     *jobs.Eraser
 
 	lateNow map[uuid.UUID]bool // projects late with the agreement
 	admin   *models.Actor      // of the platform, and of every project
@@ -334,46 +333,46 @@ func (w *house) now() time.Time { return time.Now().Add(w.offset) }
 func newHouse(t *testing.T) *house {
 	t.Helper()
 	w := &house{lateNow: map[uuid.UUID]bool{}, hashes: map[string]int{}, tally: map[string]*[2]int{}}
-	w.World, w.clock = testseed.At(t, time.Now())
+	w.World, w.clock = testsetup.At(t, time.Now())
 	ctrl := mock.NewMockController(t)
-	agreement := mock.Mock[sessiongate.ProjectChecker](ctrl)
+	agreement := mock.Mock[signin.ProjectChecker](ctrl)
 	_ = mock.When(agreement.ProjectClosed(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenAnswer(func(args []any) []any {
 		return []any{w.lateNow[args[1].(uuid.UUID)], nil}
 	})
-	action := tokens.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"),
-		tokens.ActionTokenConfig{VerifyTTL: 24 * time.Hour, ResetTTL: 24 * time.Hour}, tokens.WithActionTokenClock(w.now))
-	gate := sessiongate.New(sessiongate.Deps{
-		Projects: agreement, Limit: mock.Mock[sessiongate.SignUpLimit](ctrl), DB: w.DB, Hasher: testseed.Hasher, Tokens: action,
-	})
-	manager := tokens.NewManager(w.DB, tokens.Config{Issuer: "https://idx.test", AccessTTL: 24 * time.Hour, RefreshTTL: 48 * time.Hour, Vault: testseed.Vault},
-		tokens.WithClock(w.now), tokens.WithSessionGate(gate))
-	legal, sender := testops.Legal(w.World), emails.NewSender(action, "https://idx.test", "IdentityX", w.Jobs)
-	invites := invitations.New(invitations.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: w.Jobs})
+	action := sessions.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"),
+		sessions.ActionTokenConfig{VerifyTTL: 24 * time.Hour, ResetTTL: 24 * time.Hour}, sessions.WithActionTokenClock(w.now))
+	signIn := signin.New(signin.Deps{Projects: agreement, DB: w.DB, Hasher: testsetup.Hasher})
+	gate := sessions.NewGate(signIn, action)
+	manager := sessions.NewManager(w.DB, sessions.Config{Issuer: "https://idx.test", AccessTTL: 24 * time.Hour, RefreshTTL: 48 * time.Hour, Vault: testsetup.Vault},
+		sessions.WithClock(w.now), sessions.WithSessionGate(gate))
+	legal, sender := ops.Legal(w.World), emails.NewSender(action, "https://idx.test", "IdentityX", w.Queue)
+	invites := invitations.New(invitations.Deps{Members: ops.Members(w.World), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: w.Queue})
 	keys := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	w.keys, w.action = keys, action
 	w.provider = newFakeProvider(t)
 	w.authn = authn.New(authn.Deps{
-		DB: w.DB, Tokens: manager, ActionTokens: action, EmailSender: sender, Legal: legal, Gate: gate, Invitations: invites, Audit: w.Audit,
-		Now: w.now, DisableLoginLimit: true, APIKeys: keys,
+		DB: w.DB, Tokens: manager, ActionTokens: action, EmailSender: sender, Legal: legal, Gate: gate, SignIn: signIn, Invitations: invites, Audit: w.Audit,
+		Now: w.now, DisableLoginLimit: true,
 	})
 	w.oauth = oauth_providers.New(oauth_providers.Deps{
-		DB: w.DB, Authz: w.Authz, Tokens: manager, Gate: gate, Invitations: invites, Audit: w.Audit,
-		Client: resty.New(), Meta: w.provider.meta(), Vault: testseed.Vault,
+		DB: w.DB, Authz: w.Authz, Tokens: manager, Gate: gate, SignIn: signIn, Invitations: invites, Audit: w.Audit,
+		Client: resty.New(), Meta: w.provider.meta(), Vault: testsetup.Vault,
 		PlatformCreds: map[string]oauth.Credentials{"google": {ClientID: "g", ClientSecret: "s"}, "github": {ClientID: "h", ClientSecret: "s"}},
 	})
-	w.actors = actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Gate: gate})
+	w.actors = actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, SignIn: signIn})
 	w.moderation = moderation.New(moderation.Deps{
-		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Transfers: testops.Transfers(w.World, legal), Invitations: invites, APIKeys: keys,
-		Audit: w.Audit, Jobs: w.Jobs, AppName: "IdentityX",
+		DB: w.DB, Authz: w.Authz, Hasher: testsetup.Hasher, Transfers: ops.Transfers(w.World, legal), Invitations: invites,
+		Audit: w.Audit, Queue: w.Queue, AppName: "IdentityX",
 	})
+	w.renewals = sessions.New(sessions.Deps{DB: w.DB, Tokens: manager, Legal: legal, Audit: w.Audit, Now: w.now})
 	w.sessions = authenticators(manager, keys)
 	w.openData = dataAccessOpener(action, manager, w.DB)
-	w.jobs = jobs.Registry(jobs.Deps{DB: w.DB, Audit: w.Audit, Hasher: testseed.Hasher, Jobs: w.Jobs})
+	w.eraser = jobs.NewEraser(jobs.Deps{DB: w.DB, Audit: w.Audit, Hasher: testsetup.Hasher, Queue: w.Queue})
 
 	w.SigningKey(nil)
-	w.admin = w.Actor("admin@trieoh.com", testseed.Verified)
+	w.admin = w.Actor("admin@trieoh.com", testsetup.Verified)
 	w.PlatformRole(w.admin, models.PlatformRoleAdmin)
-	w.org = w.Org(w.Actor("owner@trieoh.com", testseed.Verified), "org")
+	w.org = w.Org(w.Actor("owner@trieoh.com", testsetup.Verified), "org")
 	return w
 }
 
@@ -386,18 +385,18 @@ type entry struct {
 	joins int // accounts made
 }
 
-func (h *entry) address(email int) values.Email {
-	return values.Email(fmt.Sprintf("e%d@s%d.test", email, h.story))
+func (h *entry) address(email int) types.Email {
+	return types.Email(fmt.Sprintf("e%d@s%d.test", email, h.story))
 }
 
-func secret(password int) values.Password {
-	return values.Password(fmt.Sprintf("Passw0rd-%d!", password))
+func secret(password int) types.Password {
+	return types.Password(fmt.Sprintf("Passw0rd-%d!", password))
 }
 
 // whatever is a refusal whose reason no law gives.
 const whatever = "whatever"
 
-var problemOf = problems.Mapper(errmap.Problem)
+var problemOf = problems.Mapper(Problem)
 
 // do makes a request that the laws answer with want: a problem, or "" when
 // they allow it. It reports whether it was done.
@@ -439,7 +438,7 @@ func (h *entry) opened(t *rapid.T, p *person, out *models.UserTokensOutput) {
 	if err != nil {
 		t.Fatalf("a new session of %s doesn't work: %v", p.name, err)
 	}
-	me := testseed.Caller(ctx)
+	me := testsetup.Caller(ctx)
 	if me.Sub.ID != p.id {
 		t.Fatalf("G2: a key of %s opened another account, %v", p.name, me.Sub.ID)
 	}
@@ -488,12 +487,7 @@ func (h *entry) joined(t *rapid.T, p *person) {
 // verify its email, one to reset its password, or none.
 func (h *entry) post(t *rapid.T, p *person, want bool, reset bool) {
 	t.Helper()
-	var sent []emails.SendAuthEmailArgs
-	for _, job := range h.Jobs.Take() {
-		if m, ok := job.(emails.SendAuthEmailArgs); ok {
-			sent = append(sent, m)
-		}
-	}
+	sent := testsetup.Args[models.AuthEmail](t, h.Jobs.Take(), "auth_email.send")
 	if !want {
 		if len(sent) != 0 {
 			t.Fatalf("sent %d emails, want none", len(sent))
@@ -573,7 +567,7 @@ func (h *entry) as(t *rapid.T, s *session, name, what, want string, request func
 		if err != nil {
 			return err
 		}
-		return request(ctx, testseed.Caller(ctx))
+		return request(ctx, testsetup.Caller(ctx))
 	})
 }
 
@@ -949,7 +943,7 @@ func (h *entry) refresh(t *rapid.T) {
 	var out *models.UserTokensOutput
 	var err error
 	if h.do(t, "refresh", s.of.name, want, func(ctx context.Context) error {
-		out, err = h.authn.PostRefresh(ctx, s.refresh)
+		out, err = h.renewals.PostRefresh(ctx, s.refresh)
 		return err
 	}) {
 		s.ended = true
@@ -1146,13 +1140,9 @@ func (h *entry) startChange(t *rapid.T, s *session, to int) *change {
 		return nil
 	}
 	c := &change{of: p, to: to}
-	for _, job := range h.Jobs.Take() {
-		sent, ok := job.(emails.SendEmailChangeArgs)
-		if !ok {
-			continue
-		}
+	for _, sent := range testsetup.Args[models.EmailChangeEmail](t, h.Jobs.Take(), "email_change.send") {
 		side, address := 0, p.email
-		if sent.Target == emails.EmailChangeTargetNew {
+		if sent.Target == models.EmailChangeTargetNew {
 			side, address = 1, to
 		}
 		if sent.ToEmail != string(h.address(address)) {
@@ -1226,7 +1216,7 @@ func (h *entry) leave(t *rapid.T) {
 		if err != nil {
 			return err
 		}
-		me := testseed.Caller(ctx)
+		me := testsetup.Caller(ctx)
 		if me.Sub.ID != d.of.id {
 			t.Fatalf("G10: a data access token of %s is of another account", d.of.name)
 		}
@@ -1278,11 +1268,11 @@ func (h *entry) ban(t *rapid.T) {
 		want = whatever
 	}
 	if !h.do(t, "ban", p.name, want, func(context.Context) (err error) {
-		ctx := testseed.As(h.admin)
+		ctx := testsetup.As(h.admin)
 		if p.in.id == nil {
-			_, err = h.moderation.BanPlatformUser(ctx, testseed.Caller(ctx), p.id, "Broke the rules.")
+			_, err = h.moderation.BanPlatformUser(ctx, testsetup.Caller(ctx), p.id, "Broke the rules.")
 		} else {
-			_, err = h.moderation.BanProjectUser(ctx, testseed.Caller(ctx), *p.in.id, p.id, "Broke the rules.")
+			_, err = h.moderation.BanProjectUser(ctx, testsetup.Caller(ctx), *p.in.id, p.id, "Broke the rules.")
 		}
 		return err
 	}) {
@@ -1338,11 +1328,11 @@ func (h *entry) lift(t *rapid.T, b *ban) {
 		want = whatever
 	}
 	if !h.do(t, "lift", b.of.name, want, func(context.Context) error {
-		ctx := testseed.As(h.admin)
+		ctx := testsetup.As(h.admin)
 		if b.in.id == nil {
-			return h.moderation.UnbanPlatformUser(ctx, testseed.Caller(ctx), b.id)
+			return h.moderation.UnbanPlatformUser(ctx, testsetup.Caller(ctx), b.id)
 		}
-		return h.moderation.UnbanProjectUser(ctx, testseed.Caller(ctx), *b.in.id, b.id)
+		return h.moderation.UnbanProjectUser(ctx, testsetup.Caller(ctx), *b.in.id, b.id)
 	}) {
 		return
 	}
@@ -1373,13 +1363,13 @@ func (h *entry) closeProject(t *rapid.T) {
 		h.lateNow[*r.id] = r.late
 		return
 	}
-	ctx, want := testseed.As(h.admin), ""
+	ctx, want := testsetup.As(h.admin), ""
 	if r.banned {
 		if r.gone {
 			want = whatever
 		}
 		if h.do(t, "unbanProject", r.name, want, func(context.Context) error {
-			return h.moderation.UnbanProject(ctx, testseed.Caller(ctx), *r.id)
+			return h.moderation.UnbanProject(ctx, testsetup.Caller(ctx), *r.id)
 		}) {
 			r.banned, r.since = false, h.step
 		}
@@ -1389,7 +1379,7 @@ func (h *entry) closeProject(t *rapid.T) {
 		want = whatever
 	}
 	if h.do(t, "banProject", r.name, want, func(context.Context) error {
-		_, err := h.moderation.BanProject(ctx, testseed.Caller(ctx), *r.id, "Broke the rules.")
+		_, err := h.moderation.BanProject(ctx, testsetup.Caller(ctx), *r.id, "Broke the rules.")
 		return err
 	}) {
 		r.banned = true
@@ -1454,8 +1444,8 @@ func (h *entry) closedFor(t *rapid.T, p *person, over bool) {
 // purge erases the accounts closed for more than 30 days, with their
 // projects. What a ban knew of them still keeps them out.
 func (h *entry) purge(t *rapid.T) {
-	h.do(t, "purge", "", "", func(ctx context.Context) error {
-		return h.jobs.Dispatch(ctx, libjobs.Envelope{Kind: jobs.PurgeDeactivatedActors})
+	h.do(t, "purge", "", "", func(context.Context) error {
+		return testsetup.Run(t, h.eraser, "purge_deactivated_actors", nil)
 	})
 	for _, p := range h.m.people {
 		if !p.over {
@@ -1588,7 +1578,7 @@ func (h *entry) project(name string, owner *person) {
 	h.ProjectMember(made, h.admin, models.ProjectRoleAdmin)
 	h.SigningKey(&made.ID)
 	h.Exec(`UPDATE projects SET domain = 'app.test', domain_token = 'token' WHERE id = $1`, made.ID)
-	sealed, err := testseed.Vault.EncryptPrivateKey([]byte("secret"))
+	sealed, err := testsetup.Vault.EncryptPrivateKey([]byte("secret"))
 	if err != nil {
 		panic(err)
 	}

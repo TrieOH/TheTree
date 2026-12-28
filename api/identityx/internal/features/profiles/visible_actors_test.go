@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -15,7 +15,7 @@ import (
 // for. A small change to the function, like VOLATILE or a second statement,
 // would make it list every visible actor first, and nothing else would tell.
 func TestVisibleActorsIsInlined(t *testing.T) {
-	pool := testseed.New(t).Pool
+	pool := testsetup.New(t).Pool
 	rows, err := pool.Query(t.Context(),
 		`EXPLAIN SELECT v.id FROM visible_actors($1, NULL, 'human') v WHERE v.id = $2`, uuid.New(), uuid.New())
 	if err != nil {

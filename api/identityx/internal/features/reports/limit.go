@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"IdentityX/internal/ratebucket"
+	"github.com/TrieOH/ts/kit/ratelimit"
 )
 
 // Each address sends reportBurst reports, then one more every reportEvery.
@@ -18,12 +18,12 @@ const (
 // it's in memory, but nothing turns it off: there may be no bot check.
 type limit struct {
 	mu        sync.Mutex
-	clients   *ratebucket.Buckets[string]
+	clients   *ratelimit.Buckets[string]
 	lastSweep time.Time
 }
 
 func newLimit() *limit {
-	return &limit{clients: ratebucket.New[string](reportBurst, reportEvery)}
+	return &limit{clients: ratelimit.New[string](reportBurst, reportEvery)}
 }
 
 func (l *limit) take(client string) bool {

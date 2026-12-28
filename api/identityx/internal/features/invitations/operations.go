@@ -16,15 +16,14 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/emails"
-	"IdentityX/internal/members"
+	"IdentityX/gen/jobs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/rules/members"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -38,10 +37,11 @@ const (
 )
 
 type Deps struct {
+	Members *members.Rules
 	DB      *db.DB
 	Authz   *authz.Service
-	Audit   *audit.Log
-	Jobs    libjobs.Enqueuer
+	Audit   *audit_log.Log
+	Queue   *jobs.Queue
 	AppURL  string
 	AppName string
 	// MaxPending overrides MaxPendingInvitations when > 0 (used in tests).
@@ -53,8 +53,6 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
-
-func (o *Operations) members() *members.Service { return members.New(o.DB, o.Authz, o.Audit) }
 
 func (o *Operations) now() time.Time {
 	if o.Now != nil {
@@ -143,7 +141,7 @@ func (o *Operations) CreateOrganizationInvitation(ctx context.Context, caller *m
 		return nil, err
 	}
 	if invitee != nil {
-		err = o.members().Org(org.ID).CheckOutside(ctx, invitee.ID)
+		err = o.Members.Org(org.ID).CheckOutside(ctx, invitee.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -167,7 +165,7 @@ func (o *Operations) CreateProjectInvitation(ctx context.Context, caller *models
 		return nil, err
 	}
 	if invitee != nil {
-		err = o.members().Project(project).CheckOutside(ctx, invitee.ID)
+		err = o.Members.Project(project).CheckOutside(ctx, invitee.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -177,7 +175,7 @@ func (o *Operations) CreateProjectInvitation(ctx context.Context, caller *models
 
 // checkSender is who may invite somebody to t as role.
 func (o *Operations) checkSender(ctx context.Context, senderID uuid.UUID, t target, role models.InvitationRole) error {
-	m := o.members()
+	m := o.Members
 	if t.project != nil {
 		return members.CheckSender(ctx, m, senderID, m.Project(t.project), role)
 	}
@@ -273,13 +271,13 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 
 // invitationEvent is something done with an invitation. The invited email
 // isn't among the values: the entry names the invitation.
-func invitationEvent(action models.AuditAction, inv *models.Invitation) audit.Event {
-	return audit.Event{
+func invitationEvent(action models.AuditAction, inv *models.Invitation) audit_log.Event {
+	return audit_log.Event{
 		Action:         action,
 		Target:         &inv.ID,
 		ProjectID:      inv.ProjectID,
 		OrganizationID: inv.OrganizationID,
-		After:          audit.Fields{"role": inv.Role},
+		After:          audit_log.Fields{"role": inv.Role},
 	}
 }
 
@@ -311,7 +309,7 @@ func (o *Operations) resolveNotifications(ctx context.Context, kind models.Invit
 }
 
 func (o *Operations) enqueueInvitationEmail(ctx context.Context, t target, inv *models.Invitation, rawToken string, inviterID uuid.UUID) {
-	if o.Jobs == nil {
+	if o.Queue == nil {
 		return
 	}
 	var inviterHandle string
@@ -319,7 +317,7 @@ func (o *Operations) enqueueInvitationEmail(ctx context.Context, t target, inv *
 	if err == nil && profile != nil && profile.Handle != nil {
 		inviterHandle = *profile.Handle
 	}
-	err = o.Jobs.Enqueue(ctx, emails.SendInvitationEmailArgs{
+	err = o.Queue.InvitationSend(ctx, models.InvitationEmail{
 		TargetKind:    t.kind,
 		TargetName:    t.name,
 		Role:          inv.Role,
@@ -495,9 +493,9 @@ func (o *Operations) accept(ctx context.Context, caller *models.Identity, inv *m
 		return nil, err
 	}
 	if t.project != nil {
-		err = o.members().Project(t.project).CheckOutside(ctx, caller.Sub.ID)
+		err = o.Members.Project(t.project).CheckOutside(ctx, caller.Sub.ID)
 	} else {
-		err = o.members().Org(t.id).CheckOutside(ctx, caller.Sub.ID)
+		err = o.Members.Org(t.id).CheckOutside(ctx, caller.Sub.ID)
 	}
 	if err != nil {
 		return nil, err
@@ -508,9 +506,11 @@ func (o *Operations) accept(ctx context.Context, caller *models.Identity, inv *m
 			return nil, err
 		}
 		if t.project != nil {
-			err = o.members().Project(t.project).Add(ctx, caller.Sub.ID, inv.Role)
+			err = o.DB.AddProjectMember(ctx, db.AddProjectMemberParams{
+				ProjectID: t.project.ID, ActorID: caller.Sub.ID, Role: models.ProjectRole(inv.Role), Metadata: json.RawMessage("{}"),
+			})
 		} else {
-			err = o.members().Org(t.id).Add(ctx, caller.Sub.ID, inv.Role)
+			err = o.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{OrganizationID: t.id, ActorID: caller.Sub.ID, Role: models.OrganizationRole(inv.Role)})
 		}
 		if err != nil {
 			return nil, err

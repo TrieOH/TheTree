@@ -10,14 +10,12 @@ import (
 	"uuid"
 
 	spec "IdentityX"
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
 	"IdentityX/gen/openapi"
 	"IdentityX/gen/problems"
-	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
@@ -34,7 +32,7 @@ type orgHandleHTTPFixture struct {
 
 func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	owner, outsider := w.Actor("http-owner@trieoh.com"), w.Actor("http-outsider@trieoh.com")
 	pubOrg, privOrg := w.Org(owner, "public-co"), w.Org(owner, "private-co")
 	w.Exec(`UPDATE profiles SET visibility = 'private' WHERE organization_id = $1`, privOrg.ID)
@@ -57,7 +55,7 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	if err != nil {
 		t.Fatalf("parse spec: %v", err)
 	}
-	httpserver.UseProblems(problems.Mapper(errmap.Problem), "https://api.identityx.trieoh.com/problems")
+	httpserver.UseProblems(problems.Mapper(Problem), "https://api.identityx.trieoh.com/problems")
 	httpserver.UseOperationProblems(specOps, false)
 
 	tokens := map[string]uuid.UUID{
@@ -90,7 +88,7 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	r := chi.NewRouter()
 	r.Use(httpcache.Middleware)
 	openapi.Mount(r, serverFrom(operations{
-		profiles: profiles.New(profiles.Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz}),
+		profiles: profiles.New(profiles.Deps{DB: w.DB, Authz: w.Authz}),
 	}), chains)
 	return &orgHandleHTTPFixture{router: r, pubOrg: pubOrg, privOrg: privOrg}
 }

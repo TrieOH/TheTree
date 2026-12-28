@@ -5,14 +5,14 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
-	"IdentityX/internal/keyedhash"
+	"lib/crypto"
 )
 
 // KeepIdentities gives a ban the keyed hashes of every email and linked
 // sign-in known of the banned account, so that they stay out once it's gone.
 // It runs when the ban is made, and again right before the account is
 // deleted, for whatever changed in between.
-func KeepIdentities(ctx context.Context, queries *db.DB, hasher *keyedhash.Hasher, banID, actorID uuid.UUID) error {
+func KeepIdentities(ctx context.Context, queries *db.DB, hasher *crypto.Hasher, banID, actorID uuid.UUID) error {
 	emails, err := queries.ListActorEmails(ctx, actorID)
 	if err != nil {
 		return err

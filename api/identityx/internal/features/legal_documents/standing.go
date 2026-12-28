@@ -1,16 +1,17 @@
 package legal_documents
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/models"
 	"bytes"
 	"context"
 	"encoding/csv"
 	"strings"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/xslices"
 )
@@ -223,8 +224,8 @@ func (o *Operations) export(ctx context.Context, kind models.LegalDocumentKind, 
 		return nil, err
 	}
 	// It takes everybody's email out of IdentityX, so it leaves a trace.
-	o.Audit.Observe(ctx, audit.Event{
-		Action: models.AuditLegalAcceptancesExported, ProjectID: projectID, After: audit.Fields{"kind": kind, "rows": len(list)},
+	o.Audit.Observe(ctx, audit_log.Event{
+		Action: models.AuditLegalAcceptancesExported, ProjectID: projectID, After: audit_log.Fields{"kind": kind, "rows": len(list)},
 	})
 	return buf.Bytes(), nil
 }

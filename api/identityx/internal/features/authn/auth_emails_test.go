@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"IdentityX/gen/errs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -20,7 +20,7 @@ func (f *fixture) resetPassword(token string) error {
 
 func TestResetPasswordRejectsExpiredToken(t *testing.T) {
 	f := newFixture(t)
-	actor := f.Actor("actor@trieoh.com", testseed.WithHash("old"))
+	actor := f.Actor("actor@trieoh.com", testsetup.WithHash("old"))
 	token := f.mint(t, actor, models.PasswordResetActionTokenPurpose)
 	// The claim is still valid, but the anti-replay record has expired —
 	// the record is the authority the token module checks.

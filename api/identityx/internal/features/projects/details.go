@@ -6,16 +6,15 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/cachetags"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/legal_documents"
-	"IdentityX/internal/plaintext"
-	"IdentityX/internal/taxid"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 const maxDescription = 500
@@ -26,7 +25,7 @@ type details struct {
 	description  string
 	supportEmail *string
 	legalName    string
-	taxID        *taxid.ID // nil when none was sent
+	taxID        *types.TaxID // nil when none was sent
 }
 
 func (o *Operations) checkDetails(in models.CreateProjectInput) (details, error) {
@@ -76,18 +75,18 @@ func checkDescription(s string) (string, error) {
 }
 
 func checkSupportEmail(s string) (*string, error) {
-	s, ok := plaintext.EmailAddress(s)
+	email, ok := types.ParseEmail(s)
 	if !ok {
 		return nil, errs.ErrInvalidSupportEmail
 	}
-	return &s, nil
+	return new(string(email)), nil
 }
 
-func checkLegalIdentity(legalName, taxID *string) (string, *taxid.ID, error) {
+func checkLegalIdentity(legalName, taxID *string) (string, *types.TaxID, error) {
 	if legalName == nil || taxID == nil || strings.TrimSpace(*legalName) == "" {
 		return "", nil, errs.ErrLegalIdentityIncomplete
 	}
-	id, err := taxid.Parse(*taxID)
+	id, err := types.ParseTaxID(*taxID)
 	if err != nil {
 		return "", nil, errs.ErrInvalidTaxID
 	}
@@ -172,8 +171,8 @@ func (o *Operations) checkUpdate(ctx context.Context, project *models.Project, i
 
 // publicFields are what an update can change, for the audit log. The support
 // email shows only as changed.
-func publicFields(p *models.Project) audit.Fields {
-	return audit.Fields{
+func publicFields(p *models.Project) audit_log.Fields {
+	return audit_log.Fields{
 		"name": p.Name, "logo_url": p.LogoURL, "description": p.Description,
 		"support_email": p.SupportEmail, "show_on_profile": p.ShowOnProfile,
 	}
@@ -227,7 +226,7 @@ func (o *Operations) SetProjectLegalIdentity(ctx context.Context, in models.SetP
 
 // storeLegalIdentity seals and stores the identity with its audit entry,
 // which has neither of its values, in the caller's transaction.
-func (o *Operations) storeLegalIdentity(ctx context.Context, projectID uuid.UUID, legalName string, id taxid.ID) (*models.StoredLegalIdentity, error) {
+func (o *Operations) storeLegalIdentity(ctx context.Context, projectID uuid.UUID, legalName string, id types.TaxID) (*models.StoredLegalIdentity, error) {
 	sealed, err := o.Vault.EncryptPrivateKey([]byte(id.Reveal()))
 	if err != nil {
 		return nil, err
@@ -241,8 +240,8 @@ func (o *Operations) storeLegalIdentity(ctx context.Context, projectID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	return stored, o.Audit.Record(ctx, audit.Event{
-		Action: models.AuditProjectLegalIdentitySet, Target: &projectID, After: audit.Fields{"type": id.Type()},
+	return stored, o.Audit.Record(ctx, audit_log.Event{
+		Action: models.AuditProjectLegalIdentitySet, Target: &projectID, After: audit_log.Fields{"type": id.Type()},
 	})
 }
 
@@ -251,7 +250,7 @@ func (o *Operations) openLegalIdentity(stored *models.StoredLegalIdentity) (*mod
 	if err != nil {
 		return nil, err
 	}
-	id, err := taxid.Parse(string(raw))
+	id, err := types.ParseTaxID(string(raw))
 	if err != nil {
 		return nil, err
 	}

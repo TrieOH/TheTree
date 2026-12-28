@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"IdentityX/gen/errs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 )
 
 // Two first setups can both pass the handler's check. The one that takes
@@ -19,7 +19,7 @@ func TestSetupRefusesWhenAnActorAppearedUnderTheLock(t *testing.T) {
 	if !errors.Is(err, errs.ErrSetupComplete) {
 		t.Fatalf("want setup complete, got %v", err)
 	}
-	if n := testseed.Read[int](f.World, `SELECT count(*) FROM actors`); n != 1 {
+	if n := testsetup.Read[int](f.World, `SELECT count(*) FROM actors`); n != 1 {
 		t.Fatalf("there are %d actors, want only the first", n)
 	}
 }

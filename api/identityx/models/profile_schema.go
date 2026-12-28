@@ -1,11 +1,11 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 type ProfileSchemaScope string
@@ -52,7 +52,7 @@ type UpsertProfileInput struct {
 	Handle *Handle `json:"handle"`
 	// @ Profile picture URL, first-class column. Sending null or omitting the field
 	// @ leaves it unchanged.
-	PfpURL *values.Image `json:"pfp_url"`
+	PfpURL *types.Image `json:"pfp_url"`
 	// @ Optional profile visibility (`public` or `private`). When omitted on insert,
 	// @ defaults to `private` for platform actors and `public` for project actors.
 	// @ When omitted on update, preserves the existing visibility.

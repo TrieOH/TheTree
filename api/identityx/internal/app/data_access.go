@@ -9,7 +9,7 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/features/sessions"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/openapispec"
@@ -17,7 +17,7 @@ import (
 
 // dataAccessOperations are the only routes that take a data access token,
 // which an account of a closed project gets instead of a session
-// (internal/sessiongate): taking its data and leaving.
+// (sessions.Gate): taking its data and leaving.
 var dataAccessOperations = []string{"getMyDataExport", "postDeactivate"}
 
 // dataAccessAuthenticator puts the account a data access token proves in the
@@ -27,7 +27,7 @@ type dataAccessAuthenticator func(ctx context.Context, token string) (context.Co
 // dataAccessOpener checks the token as a session is checked: not for an
 // account that was deactivated or banned, nor one whose sessions were ended
 // since (a new password, say).
-func dataAccessOpener(actionTokens *tokens.ActionTokenManager, sessions *tokens.Manager, queries *db.DB) dataAccessAuthenticator {
+func dataAccessOpener(actionTokens *sessions.ActionTokenManager, sessions *sessions.Manager, queries *db.DB) dataAccessAuthenticator {
 	return func(ctx context.Context, token string) (context.Context, error) {
 		actorID, provenAt, err := actionTokens.OpenDataAccess(token)
 		if err != nil {

@@ -1,15 +1,17 @@
 package actors
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/sessiongate"
-	"IdentityX/models"
 	"context"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/verification"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/rules/signin"
+	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/xslices"
 )
@@ -17,10 +19,12 @@ import (
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
-	Audit *audit.Log
-	// Gate refuses the email of a banned person, and one person too many in a
-	// project that isn't verified. Nil lets everybody through.
-	Gate *sessiongate.Gate
+	Audit *audit_log.Log
+	// SignIn refuses the email of a banned person. Nil lets everybody through.
+	SignIn *signin.Rules
+	// Verification refuses one person too many in a project that isn't
+	// verified. Nil lets everybody in.
+	Verification *verification.Operations
 }
 
 type Operations struct{ Deps }
@@ -46,7 +50,7 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		return nil, errs.ErrPasswordOnlyForHumans
 	}
 	if payload.Type == models.HumanActorType && payload.Email != nil {
-		err = o.Gate.CheckEmail(ctx, payload.ProjectID, string(*payload.Email))
+		err = o.SignIn.CheckEmail(ctx, payload.ProjectID, string(*payload.Email))
 		if err != nil {
 			return nil, err
 		}
@@ -63,25 +67,25 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		return nil, err
 	}
 	place.Taken(ctx)
-	o.Audit.Observe(ctx, audit.Event{
+	o.Audit.Observe(ctx, audit_log.Event{
 		Action:    models.AuditUserCreated,
 		Target:    &created.ID,
 		ProjectID: created.ProjectID,
-		After:     audit.Fields{"type": created.Type, "method": created.AuthMethod},
+		After:     audit_log.Fields{"type": created.Type, "method": created.AuthMethod},
 	})
 	return created, nil
 }
 
 // register creates the account. A person takes one of the project's places;
 // services and machines don't.
-func (o *Operations) register(ctx context.Context, actor db.RegisterActorParams) (created *models.Actor, place sessiongate.Place, err error) {
+func (o *Operations) register(ctx context.Context, actor db.RegisterActorParams) (created *models.Actor, place verification.Place, err error) {
 	if actor.Type != models.HumanActorType {
 		created, err = o.DB.RegisterActor(ctx, actor)
 		return created, place, err
 	}
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
-		place, err = o.Gate.TakePlace(ctx, actor.ProjectID)
+		place, err = o.Verification.Take(ctx, actor.ProjectID)
 		if err != nil {
 			return err
 		}

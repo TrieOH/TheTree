@@ -1,11 +1,11 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ A top-level tenant.
@@ -67,7 +67,7 @@ type CreateOrganizationInput struct {
 	Name string `json:"name" validate:"required,min=3" example:"TrieOH Labs"`
 	Slug Handle `json:"slug" validate:"required"       example:"trieoh-labs"`
 	// @ Optional profile picture URL.
-	PfpURL *values.Image `json:"pfp_url"`
+	PfpURL *types.Image `json:"pfp_url"`
 	// @ Optional initial visibility (defaults to `private`).
 	Visibility *ProfileVisibility `json:"visibility"`
 }
@@ -78,13 +78,13 @@ type UpdateOrganizationInput struct {
 	Name           *string            `json:"name"       validate:"omitempty,min=3"`
 	Slug           *Handle            `json:"slug"`
 	Visibility     *ProfileVisibility `json:"visibility"`
-	PfpURL         *values.Image      `json:"pfp_url"`
+	PfpURL         *types.Image       `json:"pfp_url"`
 }
 
 // @ Request body for updating an organization's profile document.
 type UpsertOrganizationProfileInput struct {
 	OrganizationID uuid.UUID       `json:"-"`
-	PfpURL         *values.Image   `json:"pfp_url"`
+	PfpURL         *types.Image    `json:"pfp_url"`
 	Profile        json.RawMessage `json:"profile" validate:"required"`
 }
 
@@ -112,8 +112,8 @@ type MyOrganization struct {
 
 // @ Request body for removing an organization member.
 type RemoveOrganizationMemberInput struct {
-	ActorEmail     values.Email `json:"actor_email" validate:"required" example:"user@example.com"`
-	OrganizationID uuid.UUID    `json:"-"`
+	ActorEmail     types.Email `json:"actor_email" validate:"required" example:"user@example.com"`
+	OrganizationID uuid.UUID   `json:"-"`
 	// @ Also revokes the API keys they made for the services and machines of
 	// @ the organization's projects. Default false.
 	RevokeAPIKeys *bool `json:"revoke_api_keys"`

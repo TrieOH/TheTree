@@ -1,19 +1,18 @@
 package profiles
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
-	"IdentityX/internal/handles"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/models"
 	"context"
 	"encoding/json"
 	"fmt"
-	"lib/jsonschema"
 	"time"
 	"uuid"
+
+	"IdentityX/gen/cachetags"
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/models"
+	"lib/jsonschema"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
@@ -21,9 +20,8 @@ import (
 )
 
 type Deps struct {
-	DB      *db.DB
-	Schemas *profileschemas.Store
-	Authz   *authz.Service
+	DB    *db.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -45,7 +43,7 @@ func tag(ctx context.Context, visibility models.ProfileVisibility, tags ...strin
 	if visibility == models.ProfileVisibilityPublic {
 		httpcache.Tag(ctx, tags...)
 	} else {
-		cachetags.NoStore(ctx)
+		httpcache.NoStore(ctx)
 	}
 }
 
@@ -163,7 +161,7 @@ func appendPublicProject(items []models.PublicProject, id *uuid.UUID, name, bran
 // CheckHandleAvailability reports whether handle is valid, not reserved, and
 // not currently claimed by any profile (public or private).
 func (o *Operations) CheckHandleAvailability(ctx context.Context, handle string) (*models.HandleAvailability, error) {
-	if !handles.IsValid(handle) {
+	if !models.IsValid(handle) {
 		return &models.HandleAvailability{Available: false}, nil
 	}
 	exists, err := o.DB.HandleExists(ctx, &handle)
@@ -222,7 +220,7 @@ func (o *Operations) GetProjectProfile(ctx context.Context, actorID, projectID u
 // exists or the existing one is inactive. Profiles in that scope are stored
 // unvalidated and have no version to migrate to.
 func (o *Operations) loadActiveSchema(ctx context.Context, scope models.ProfileSchemaScope, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
-	s, err := o.Schemas.Get(ctx, scope, projectID)
+	s, err := o.DB.GetProfileSchema(ctx, db.GetProfileSchemaParams{Scope: scope, ProjectID: projectID})
 	if err != nil || s == nil || !s.Active {
 		return nil, err
 	}

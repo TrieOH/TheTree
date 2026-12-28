@@ -6,7 +6,7 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/internal/features/api_keys"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/apikeys"
 )
@@ -16,7 +16,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 		t.Skip("skipping real DB cache invalidation test in -short mode")
 	}
 
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ctx := context.Background()
 
 	email := new("revoke-cache@acme.test")
@@ -39,7 +39,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
-	service := w.Actor("svc@acme.test", testseed.InProject(proj.ID), testseed.OfType(models.ServiceActorType))
+	service := w.Actor("svc@acme.test", testsetup.InProject(proj.ID), testsetup.OfType(models.ServiceActorType))
 
 	secret := []byte("benchmark-hmac-secret-32-bytes!!")
 	gen, err := apikeys.GenerateAPIKey("cacheproj", "prod", secret)
@@ -70,7 +70,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	}
 
 	w.ProjectMember(proj, actor, models.ProjectRoleOwner)
-	err = ops.RevokeAPIKey(testseed.As(actor), proj.ID, created.ID, nil)
+	err = ops.RevokeAPIKey(testsetup.As(actor), proj.ID, created.ID, nil)
 	if err != nil {
 		t.Fatalf("RevokeAPIKey: %v", err)
 	}

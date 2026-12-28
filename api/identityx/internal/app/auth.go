@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 
-	"IdentityX/internal/authz"
 	"IdentityX/internal/features/api_keys"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/features/sessions"
+	"IdentityX/internal/rules/authz"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -18,7 +18,7 @@ func authPrimitives(auths httpserver.Authenticators, authzSvc *authz.Service) ht
 	return p
 }
 
-func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) httpserver.Authenticators {
+func authenticators(tokensMgr *sessions.Manager, apiKeys *api_keys.Operations) httpserver.Authenticators {
 	jwtAuth := func(ctx context.Context, token string) (context.Context, error) {
 		claims := &models.AccessClaims{}
 		err := tokensMgr.Verify(ctx, token, claims)

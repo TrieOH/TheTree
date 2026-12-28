@@ -5,11 +5,10 @@ import {
 	type Job,
 	containerEnv,
 	deliver,
-	enqueue,
 	jobsOutbound,
 	jobsSecret,
-	periodicJobs,
 	runJobs,
+	tick,
 } from "@trieoh/container-budget/jobs";
 import { ROUTES } from "./routes";
 
@@ -29,7 +28,7 @@ const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 // is dropped then. Project creation also drops it, as a backstop. Otherwise
 // the copy lives as long as a key does; a boot alone changes nothing.
 const JWKS_PATH = "/.well-known/jwks.json";
-// Matches JWKSChangedArgs.Kind() in internal/jobs.
+// Matches KeysChanged.Kind() in internal/features/keys.
 const JWKS_CHANGED = "jwks.changed";
 const JWKS_EDGE_TTL_SECONDS = 300;
 const JWKS_KV_TTL_SECONDS = 7 * 24 * 3600;
@@ -38,12 +37,9 @@ const JWKS_KV_PREFIX = "jwks:";
 // Routes that create a project, and with it the project's keys.
 const CREATES_PROJECT = /^(\/organizations\/[^/]+)?\/projects$/;
 
-// Periodic jobs by cron, mirroring jobs.Periodic in internal/jobs/jobs.go.
-// Keep these crons and wrangler.jsonc's triggers in step with it.
-const PERIODIC: Record<string, string[]> = {
-	// One daily run, so the cron wakes the container once a day.
-	"0 3 * * *": ["cleanup_blacklist", "cleanup_action_tokens", "cleanup_invitations", "cleanup_audit_log", "cleanup_legal_acceptances", "cleanup_moderation", "legal_documents.daily", "purge_deactivated_actors", "erase_deleted", "keys.rotate", "domains.recheck", "verifications.check"],
-};
+// How often each cron of wrangler.jsonc is. The container knows which jobs run
+// then, so a new one changes nothing here. One daily run wakes it once a day.
+const SCHEDULE: Record<string, string> = { "0 3 * * *": "24h" };
 
 // Reads, with Workers Caching in front (ADR-0020).
 export class Cached extends CachedEntrypoint<Env> {
@@ -159,6 +155,6 @@ export default {
 	},
 
 	async scheduled(controller, env) {
-		await enqueue(env.JOBS, periodicJobs(PERIODIC, controller.cron));
+		await tick(env.JOBS, SCHEDULE, controller.cron);
 	},
 } satisfies ExportedHandler<Env, Job>;

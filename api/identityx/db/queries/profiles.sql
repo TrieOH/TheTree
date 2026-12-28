@@ -235,6 +235,7 @@ WHERE p.actor_id IS NOT NULL
 ORDER BY p.updated_at ASC;
 
 -- name: GetProfileSchema :one
+-- @cache 60s ProfileSchema(project_id)
 -- @optional
 SELECT *
 FROM project_profile_schemas
@@ -249,6 +250,7 @@ FROM project_profile_schemas
 WHERE project_id IS NULL;
 
 -- name: UpsertProfileSchema :one
+-- @purge ProfileSchema(project_id)
 -- @returns models.ProjectProfileSchema
 -- @queue
 -- Idempotent, versioned upsert: setting the same schema again keeps the

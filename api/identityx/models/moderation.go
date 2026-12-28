@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // BanKind is what a ban is of.
@@ -141,7 +141,7 @@ type ReportProjectInput struct {
 	// @ What happened, in plain text.
 	Details *string `json:"details" validate:"omitempty,max=4000" example:"They took my payment and never answered."`
 	// @ Where IdentityX may ask for more. Only its admins see it.
-	ContactEmail *values.Email `json:"contact_email"`
+	ContactEmail *types.Email `json:"contact_email"`
 	// @ The token of the Cloudflare Turnstile widget.
 	BotCheckToken *string `json:"bot_check_token" validate:"omitempty,max=2048"`
 }
@@ -162,3 +162,7 @@ const (
 	NotificationProjectWarned   = "project_warning"
 	NotificationProjectReported = "project_report"
 )
+
+// PersonHashLabel is whose hashes a ban keeps of a person (crypto.NewHasher). It
+// never changes: the stored ones would match nobody.
+const PersonHashLabel = "identityx/keyedhash/v1"

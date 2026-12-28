@@ -1,6 +1,7 @@
 -- @not_found ErrCryptoKeyNotFound
 
 -- name: CreateCryptoKey :one
+-- @purge SigningKeys
 INSERT INTO crypto_keys (project_id, type, status, public_key, encrypted_private_key, algorithm, expires_at) VALUES (
     @project_id,
     @type,
@@ -19,7 +20,10 @@ WHERE type = @type
   AND (project_id = @project_id OR (project_id IS NULL AND @project_id IS NULL));
 
 -- name: GetCryptoKeyByID :one
--- @optional
+-- A key made by another process may not be here yet, and an error is never
+-- kept, so the next token asks again.
+-- @not_found ErrOutdatedToken
+-- @cache 5m SigningKeys
 SELECT *
 FROM crypto_keys
 WHERE id = @id;
@@ -34,6 +38,7 @@ WHERE (project_id = @project_id OR (project_id IS NULL AND @project_id IS NULL))
   AND status IN ('active', 'retiring');
 
 -- name: RetireCryptoKey :execrows
+-- @purge SigningKeys
 -- Moves the active key to retiring. When a concurrent rotation already retired
 -- it, no row matches: the caller then skips creating a replacement, so
 -- overlapping workers can't create two.
@@ -43,6 +48,7 @@ WHERE id = @id
   AND status = 'active';
 
 -- name: SweepRetiringCryptoKeys :execrows
+-- @purge SigningKeys
 -- Retires the scope's keys whose grace period has elapsed: one RefreshTTL
 -- after rotation nothing valid is signed by them anymore.
 UPDATE crypto_keys
@@ -60,6 +66,7 @@ FROM crypto_keys
 WHERE status = 'active';
 
 -- name: SweepAllRetiringCryptoKeys :execrows
+-- @purge SigningKeys
 -- @queue
 UPDATE crypto_keys
 SET status = 'retired'

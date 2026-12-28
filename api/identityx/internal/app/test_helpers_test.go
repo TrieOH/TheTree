@@ -1,20 +1,18 @@
 package app
 
 import (
-	"IdentityX/gen/server"
 	"net/http"
 	"testing"
 
 	spec "IdentityX"
 	"IdentityX/gen/openapi"
 	"IdentityX/gen/problems"
-	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/setup"
+	"IdentityX/gen/server"
+	"IdentityX/internal/features/authn"
+	"IdentityX/internal/rules/authz"
 
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
-
 	"github.com/go-chi/chi/v5"
 )
 
@@ -31,8 +29,8 @@ func testScopeCheckers() map[string]httpserver.ScopeChecker {
 }
 
 // completedSetup is a setup state that has already completed.
-func completedSetup() *setup.State {
-	st := setup.NewState(nil)
+func completedSetup() *authn.State {
+	st := authn.NewState(nil)
 	st.MarkComplete()
 	return st
 }
@@ -40,7 +38,7 @@ func completedSetup() *setup.State {
 // newTestRouter mounts the strict server with the real middleware stack
 // (validation + auth dispatch + setup guard + fun-envelope error handlers)
 // on a fresh chi router.
-func newTestRouter(t *testing.T, h *server.Server, primitives httpserver.Primitives, st *setup.State) *chi.Mux {
+func newTestRouter(t *testing.T, h *server.Server, primitives httpserver.Primitives, st *authn.State) *chi.Mux {
 	t.Helper()
 	ops, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {
@@ -56,7 +54,7 @@ func newTestRouter(t *testing.T, h *server.Server, primitives httpserver.Primiti
 	}
 	// Boot installs the problems before serving; the router under test
 	// answers errors through the same mapper.
-	httpserver.UseProblems(problems.Mapper(errmap.Problem), "http://identityx.test")
+	httpserver.UseProblems(problems.Mapper(Problem), "http://identityx.test")
 	httpserver.UseOperationProblems(ops, true)
 	r := chi.NewRouter()
 	openapi.Mount(r, h, chains)

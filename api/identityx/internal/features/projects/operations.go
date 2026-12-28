@@ -1,31 +1,32 @@
 package projects
 
 import (
+	"context"
+	"encoding/json"
+	"uuid"
+
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/domains"
-	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/domains"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/features/verification"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/members"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/rules/members"
 	"IdentityX/models"
-	"context"
-	"encoding/json"
 	"lib/crypto"
-	"uuid"
 
 	"github.com/TrieOH/ts/kit/validator"
 )
 
 type Deps struct {
-	Keys  *keys.Manager
-	DB    *db.DB
-	Authz *authz.Service
-	Audit *audit.Log
+	Members *members.Rules
+	Keys    *keys.Manager
+	DB      *db.DB
+	Authz   *authz.Service
+	Audit   *audit_log.Log
 	// Legal says whether a project's owner has accepted the project
 	// agreement, and records that they did.
 	Legal *legal_documents.Operations
@@ -33,19 +34,13 @@ type Deps struct {
 	Transfers *transfers.Operations
 	// Vault seals the tax id of whoever answers for a project.
 	Vault *crypto.Vault
-	DNS   domains.Resolver
 	// Verification hears of every change to what a project is verified by.
 	Verification *verification.Operations
-	// APIKeys forgets the keys that go with a removed member or a deleted
-	// project.
-	APIKeys *api_keys.Operations
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
-
-func (o *Operations) members() *members.Service { return members.New(o.DB, o.Authz, o.Audit) }
 
 func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity, in models.CreateProjectInput) (*models.Project, error) {
 	// A project inside an organization belongs to the organization's
@@ -97,7 +92,7 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 		return nil, err
 	}
 
-	event := audit.Event{Action: models.AuditProjectCreated}
+	event := audit_log.Event{Action: models.AuditProjectCreated}
 	var created *models.Project
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		created, err = o.DB.CreateProject(ctx, db.CreateProjectParams{
@@ -121,7 +116,7 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 			return err
 		}
 
-		event.Target, event.After = &created.ID, audit.Fields{
+		event.Target, event.After = &created.ID, audit_log.Fields{
 			"name": created.Name, "brand_slug": created.BrandSlug,
 			"domain": created.Domain, "owner_id": created.OwnerID,
 		}
@@ -185,7 +180,7 @@ func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectI
 	if err != nil {
 		return nil, err
 	}
-	o.Audit.Observe(ctx, audit.Event{
+	o.Audit.Observe(ctx, audit_log.Event{
 		Action: models.AuditProjectUpdated,
 		Target: &updated.ID,
 		Before: publicFields(before),
@@ -220,93 +215,13 @@ func (o *Operations) ListProjects(ctx context.Context, caller *models.Identity, 
 	return append(ownProjects, joinedProjects...), nil
 }
 
-func (o *Operations) ListProjectMembers(ctx context.Context, projectID uuid.UUID) ([]models.ProjectMember, error) {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	members, err := o.DB.ListProjectMembers(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-
-	project, err := o.DB.GetProjectByID(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	if project.OrganizationID == nil {
-		return members, nil
-	}
-
-	orgMembers, err := o.DB.ListOrganizationMembers(ctx, *project.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	direct := make(map[uuid.UUID]int, len(members))
-	for i, m := range members {
-		direct[m.ActorID] = i
-	}
-	for _, m := range orgMembers {
-		if i, ok := direct[m.ActorID]; ok {
-			members[i].Role = authz.HigherRole(&members[i].Role, m.Role)
-			continue
-		}
-		members = append(members, models.ProjectMember{
-			ProjectID: projectID,
-			ActorID:   m.ActorID,
-			Role:      models.ProjectRole(m.Role),
-			Metadata:  json.RawMessage("{}"),
-			JoinedAt:  m.JoinedAt,
-			Inherited: true,
-			Email:     m.Email,
-			Handle:    m.Handle,
-			PfpURL:    m.PfpURL,
-		})
-	}
-
-	return members, nil
-}
-
-func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Identity, in models.RemoveProjectMemberInput) error {
-	project, err := o.DB.GetProjectByID(ctx, in.ProjectID)
-	if err != nil {
-		return err
-	}
-	m := o.members()
-	revokeKeys := in.RevokeAPIKeys != nil && *in.RevokeAPIKeys
-	err = members.Remove(ctx, m, caller, m.Project(project), string(in.ActorEmail), revokeKeys)
-	if err == nil && revokeKeys {
-		o.APIKeys.Forget()
-	}
-	return err
-}
-
-func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models.Identity, in models.UpdateProjectMemberRoleInput) (*models.ProjectMember, error) {
-	project, err := o.DB.GetProjectByID(ctx, in.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	m := o.members()
-	return members.ChangeRole(ctx, m, caller, m.Project(project), in.ActorID, in.Role)
-}
-
-func (o *Operations) LeaveProject(ctx context.Context, caller *models.Identity, projectID uuid.UUID) error {
-	project, err := o.DB.GetProjectByID(ctx, projectID)
-	if err != nil {
-		return err
-	}
-	m := o.members()
-	return members.Leave(ctx, m, caller, m.Project(project))
-}
-
 // ownedBy gives the project to its main owner, and refuses anybody else.
 func (o *Operations) ownedBy(ctx context.Context, caller *models.Identity, projectID uuid.UUID) (*models.Project, error) {
 	project, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	return project, members.CheckMainOwner(ctx, caller, o.members().Project(project))
+	return project, members.CheckMainOwner(ctx, caller, o.Members.Project(project))
 }
 
 // TransferProject moves the project, or offers it to its new owner when they
@@ -371,10 +286,10 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 		return err
 	}
 
-	event := audit.Event{
+	event := audit_log.Event{
 		Action: models.AuditProjectDeleted,
 		Target: &project.ID,
-		Before: audit.Fields{"name": project.Name, "brand_slug": project.BrandSlug, "owner_id": project.OwnerID},
+		Before: audit_log.Fields{"name": project.Name, "brand_slug": project.BrandSlug, "owner_id": project.OwnerID},
 	}
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.SoftDeleteProject(ctx, projectID)
@@ -387,7 +302,6 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 		return err
 	}
 
-	o.APIKeys.Forget()
 	purgePublic(ctx, project)
 	return nil
 }

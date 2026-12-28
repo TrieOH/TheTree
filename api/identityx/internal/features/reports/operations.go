@@ -11,15 +11,13 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/botcheck"
-	"IdentityX/internal/clientinfo"
-	"IdentityX/internal/domains"
-	"IdentityX/internal/plaintext"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/domains"
+	"IdentityX/internal/rules/authz"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 const (
@@ -30,9 +28,9 @@ const (
 type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
-	Audit *audit.Log
+	Audit *audit_log.Log
 	// BotCheck is nil without a Turnstile secret.
-	BotCheck *botcheck.Turnstile
+	BotCheck *Turnstile
 }
 
 type Operations struct {
@@ -48,7 +46,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d, limit: newLimit()} }
 func (o *Operations) ReportProject(ctx context.Context, in models.ReportProjectInput) error {
 	report := db.CreateProjectReportParams{ID: uuid.NewV7(), ProjectID: in.ProjectID, Reason: in.Reason, ContactEmail: (*string)(in.ContactEmail)}
 	if in.Details != nil {
-		report.Details = plaintext.Clean(*in.Details)
+		report.Details = types.Clean(*in.Details)
 	}
 	if report.ContactEmail != nil && *report.ContactEmail == "" {
 		report.ContactEmail = nil
@@ -64,7 +62,7 @@ func (o *Operations) ReportProject(ctx context.Context, in models.ReportProjectI
 		return errs.ErrReportTargetRequired
 	}
 	// The scope is the platform's, where no server can name the user's address.
-	if !o.limit.take(clientinfo.LimitKey(ctx, nil)) {
+	if !o.limit.take(models.LimitKey(ctx, nil)) {
 		return httpserver.ErrRateLimited
 	}
 	err := o.BotCheck.Check(ctx, in.BotCheckToken)
@@ -93,8 +91,8 @@ func (o *Operations) ReportProject(ctx context.Context, in models.ReportProjectI
 			return err
 		}
 		// As the system: the reporter's address isn't kept.
-		return o.Audit.Record(audit.AsSystem(ctx), audit.Event{
-			Action: models.AuditReportReceived, Target: &report.ID, After: audit.Fields{"reason": report.Reason},
+		return o.Audit.Record(audit_log.AsSystem(ctx), audit_log.Event{
+			Action: models.AuditReportReceived, Target: &report.ID, After: audit_log.Fields{"reason": report.Reason},
 		})
 	})
 }
@@ -161,9 +159,9 @@ func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, 
 		return nil, err
 	}
 	if note != nil {
-		note = new(plaintext.Clean(*note))
+		note = new(types.Clean(*note))
 	}
-	event := audit.Event{Action: models.AuditReportHandled, Target: &reportID}
+	event := audit_log.Event{Action: models.AuditReportHandled, Target: &reportID}
 	var after *models.Report
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		before, err := o.DB.GetProjectReport(ctx, reportID)
@@ -178,8 +176,8 @@ func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, 
 		if err != nil {
 			return err
 		}
-		event.Before = audit.Fields{"status": before.Status, "note": before.Note}
-		event.After = audit.Fields{"status": after.Status, "note": after.Note}
+		event.Before = audit_log.Fields{"status": before.Status, "note": before.Note}
+		event.After = audit_log.Fields{"status": after.Status, "note": after.Note}
 		return nil
 	})
 	return after, err

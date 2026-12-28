@@ -1,10 +1,10 @@
 package models
 
 import (
-	"github.com/TrieOH/ts/kit/values"
-
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ The mechanism used to authenticate this identity.
@@ -18,9 +18,9 @@ const (
 // @ Request body for `/auth/register`.
 type IDXRegisterInput struct {
 	// @ User's email address.
-	Email values.Email `json:"email" validate:"required" example:"user@example.com"`
+	Email types.Email `json:"email" validate:"required" example:"user@example.com"`
 	// @ User's password.
-	Password values.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
+	Password types.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
 	// Documents are the checkboxes of the scope's legal documents.
 	// @ The checkboxes of the scope's legal documents, one per document.
 	Documents []DocumentTick `json:"documents,omitempty" validate:"omitempty,max=10"`
@@ -31,10 +31,10 @@ type IDXRegisterInput struct {
 // @ `/auth/login`.
 type IDXLoginInput struct {
 	// @ User's email address.
-	Email values.Email `json:"email" validate:"required" example:"admin@trieoh.com"`
+	Email types.Email `json:"email" validate:"required" example:"admin@trieoh.com"`
 	// @ User's password.
-	Password  values.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
-	ProjectID *uuid.UUID      `json:"-"`
+	Password  types.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
+	ProjectID *uuid.UUID     `json:"-"`
 }
 
 // @ Request body for `POST /auth/verify-email`.
@@ -46,7 +46,7 @@ type VerifyEmailInput struct {
 // @ Request body for `POST /auth/resend-verification`.
 type ResendVerificationInput struct {
 	// @ Email address to (re)send the verification link to.
-	Email values.Email `json:"email" validate:"required" example:"user@example.com"`
+	Email types.Email `json:"email" validate:"required" example:"user@example.com"`
 	// @ Project the actor belongs to. Omit for IdentityX itself.
 	ProjectID *uuid.UUID `json:"project_id"`
 }
@@ -54,7 +54,7 @@ type ResendVerificationInput struct {
 // @ Request body for `POST /auth/forgot-password`.
 type ForgotPasswordInput struct {
 	// @ Email address to send the reset link to.
-	Email values.Email `json:"email" validate:"required" example:"user@example.com"`
+	Email types.Email `json:"email" validate:"required" example:"user@example.com"`
 	// @ Project the actor belongs to. Omit for IdentityX itself.
 	ProjectID *uuid.UUID `json:"project_id"`
 }
@@ -64,7 +64,7 @@ type ResetPasswordInput struct {
 	// @ The HMAC JWT from the reset link.
 	Token string `json:"token" validate:"required" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
 	// @ New password.
-	Password values.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
+	Password types.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
 	// @ Also revokes the account's API keys. Default false.
 	RevokeAPIKeys *bool `json:"revoke_api_keys"`
 }
@@ -77,7 +77,7 @@ type ChangePasswordInput struct {
 	// @ The actor's current password.
 	CurrentPassword string `json:"current_password" validate:"required"`
 	// @ The new password to set.
-	NewPassword values.Password `json:"new_password" validate:"required"`
+	NewPassword types.Password `json:"new_password" validate:"required"`
 	// @ Also revokes the account's API keys. Default false.
 	RevokeAPIKeys *bool `json:"revoke_api_keys"`
 }
@@ -85,7 +85,7 @@ type ChangePasswordInput struct {
 // @ Request body for `POST /auth/set-password`.
 type SetPasswordInput struct {
 	// @ The password to set.
-	Password values.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
+	Password types.Password `json:"password" validate:"required" example:"S3curePassw0rd!"`
 	// Documents are the checkboxes of the scope's legal documents. Only
 	// what the account hasn't accepted yet needs one.
 	// @ The checkboxes of the scope's legal documents, one per document.
@@ -95,7 +95,7 @@ type SetPasswordInput struct {
 // @ Request body for `POST /auth/change-email`.
 type ChangeEmailInput struct {
 	// @ The new email address to change to.
-	NewEmail values.Email `json:"new_email" validate:"required" example:"new@example.com"`
+	NewEmail types.Email `json:"new_email" validate:"required" example:"new@example.com"`
 }
 
 // @ Request body for `POST /auth/change-email:confirm`.

@@ -141,6 +141,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: SoftDeleteProject :exec
+-- @purge ApiKeys
 -- Nobody can join it anymore either, and nobody answers for it.
 WITH project AS (
     UPDATE projects
@@ -161,6 +162,7 @@ WHERE i.project_id = @id::uuid
   AND i.status = 'pending';
 
 -- name: DeactivatePersonalProjectsByOwner :exec
+-- @purge ApiKeys
 UPDATE projects
 SET deactivated_at = NOW()
 WHERE owner_id = @owner_id

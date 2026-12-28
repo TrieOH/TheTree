@@ -13,14 +13,14 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/verification"
-	"IdentityX/internal/members"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/rules/members"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -37,7 +37,7 @@ type Deps struct {
 	// and records that they did.
 	Legal *legal_documents.Operations
 	Authz *authz.Service
-	Audit *audit.Log
+	Audit *audit_log.Log
 	// Verification looks at a project again once it has another owner: who
 	// answers for it and the agreement were the last one's.
 	Verification *verification.Operations
@@ -155,7 +155,7 @@ func (o *Operations) offer(ctx context.Context, in db.CreateOwnershipTransferPar
 	err := o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
 		// One nobody answered must not stand in the way until the daily
 		// cleanup.
-		err := ExpirePending(ctx, o.DB)
+		err := o.ExpirePending(ctx)
 		if err != nil {
 			return err
 		}
@@ -208,17 +208,17 @@ func (o *Operations) moveProject(ctx context.Context, project *models.Project, t
 	if err != nil {
 		return nil, err
 	}
-	after := audit.Fields{"owner_id": moved.OwnerID, "organization_id": moved.OrganizationID}
+	after := audit_log.Fields{"owner_id": moved.OwnerID, "organization_id": moved.OrganizationID}
 	if accepted != nil {
 		after["agreement_version"] = accepted.Version.String()
 	}
 	// The entry belongs to the organization the project leaves, if any; the
 	// one it joins sees it as part of the project.
-	return moved, o.Audit.Record(ctx, audit.Event{
+	return moved, o.Audit.Record(ctx, audit_log.Event{
 		Action:         models.AuditProjectTransferred,
 		Target:         &project.ID,
 		OrganizationID: project.OrganizationID,
-		Before:         audit.Fields{"owner_id": project.OwnerID, "organization_id": project.OrganizationID},
+		Before:         audit_log.Fields{"owner_id": project.OwnerID, "organization_id": project.OrganizationID},
 		After:          after,
 	})
 }
@@ -237,14 +237,14 @@ func (o *Operations) moveOrganization(ctx context.Context, org *models.Organizat
 	if err != nil {
 		return nil, err
 	}
-	after := audit.Fields{"owner_id": newOwnerID}
+	after := audit_log.Fields{"owner_id": newOwnerID}
 	if accepted != nil {
 		after["agreement_version"] = accepted.Version.String()
 	}
-	return moved, o.Audit.Record(ctx, audit.Event{
+	return moved, o.Audit.Record(ctx, audit_log.Event{
 		Action: models.AuditOrganizationTransferred,
 		Target: &org.ID,
-		Before: audit.Fields{"owner_id": org.OwnerID},
+		Before: audit_log.Fields{"owner_id": org.OwnerID},
 		After:  after,
 	})
 }
@@ -449,7 +449,7 @@ func (o *Operations) CancelOrganizationTransfer(ctx context.Context, caller *mod
 	if err != nil {
 		return err
 	}
-	err = members.CheckMainOwner(ctx, caller, members.New(o.DB, o.Authz, o.Audit).Org(organizationID))
+	err = members.CheckMainOwner(ctx, caller, members.New(o.DB, o.Authz).Org(organizationID))
 	if err != nil {
 		return err
 	}
@@ -490,16 +490,6 @@ func (o *Operations) CancelOfBanned(ctx context.Context, actorID uuid.UUID) erro
 		return err
 	}
 	return resolveOffers(ctx, o.DB, ids, models.TransferCancelled)
-}
-
-// ExpirePending ends the transfers nobody answered in time. The daily cleanup
-// runs it too.
-func ExpirePending(ctx context.Context, queries *db.DB) error {
-	ids, err := queries.ExpireOwnershipTransfers(ctx)
-	if err != nil {
-		return err
-	}
-	return resolveOffers(ctx, queries, ids, models.TransferExpired)
 }
 
 func resolveOffers(ctx context.Context, queries *db.DB, ids []uuid.UUID, status models.TransferStatus) error {
@@ -546,12 +536,12 @@ func (o *Operations) notify(ctx context.Context, t *models.OwnershipTransfer, to
 }
 
 // transferEvent names who the project or the organization was offered to.
-func transferEvent(t *models.OwnershipTransfer, ofProject, ofOrganization models.AuditAction) audit.Event {
+func transferEvent(t *models.OwnershipTransfer, ofProject, ofOrganization models.AuditAction) audit_log.Event {
 	if t.ProjectID == nil {
-		return audit.Event{Action: ofOrganization, Target: t.OrganizationID, After: audit.Fields{"owner_id": t.ToOwnerID}}
+		return audit_log.Event{Action: ofOrganization, Target: t.OrganizationID, After: audit_log.Fields{"owner_id": t.ToOwnerID}}
 	}
-	return audit.Event{
+	return audit_log.Event{
 		Action: ofProject, Target: t.ProjectID,
-		After: audit.Fields{"owner_id": t.ToOwnerID, "organization_id": t.ToOrganizationID},
+		After: audit_log.Fields{"owner_id": t.ToOwnerID, "organization_id": t.ToOrganizationID},
 	}
 }

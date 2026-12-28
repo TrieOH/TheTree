@@ -11,12 +11,8 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
-	"IdentityX/internal/emails"
-	"IdentityX/internal/jobs"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
-
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 const banBody = `{"reason":"Broke the rules."}`
@@ -30,10 +26,10 @@ func (f *unifiedFixture) platformAdmin(t *testing.T, email string, role models.P
 	return actor, token
 }
 
-// runJob runs one of the periodic jobs.
+// runJob runs one of the daily jobs.
 func (f *unifiedFixture) runJob(t *testing.T, name string) error {
 	t.Helper()
-	return jobs.Registry(jobs.Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.NoQueue, Verification: f.verifications}).Dispatch(t.Context(), libjobs.Envelope{Kind: name})
+	return testsetup.Run(t, f.jobs, name, nil)
 }
 
 func (f *unifiedFixture) want(t *testing.T, method, path, bearer, body string, status int, contains string) *httptest.ResponseRecorder {
@@ -46,18 +42,12 @@ func (f *unifiedFixture) want(t *testing.T, method, path, bearer, body string, s
 }
 
 // mail is the emails about moderation queued since the last call.
-func (f *unifiedFixture) mail(t *testing.T) []emails.SendModerationEmailArgs {
+func (f *unifiedFixture) mail(t *testing.T) []models.ModerationEmail {
 	t.Helper()
-	var out []emails.SendModerationEmailArgs
-	for _, job := range f.Jobs.Take() {
-		if m, ok := job.(emails.SendModerationEmailArgs); ok {
-			out = append(out, m)
-		}
-	}
-	return out
+	return testsetup.Args[models.ModerationEmail](t, f.Jobs.Take(), "moderation_email.send")
 }
 
-func (f *unifiedFixture) wantMail(t *testing.T, notice emails.ModerationNotice, to, contact string) emails.SendModerationEmailArgs {
+func (f *unifiedFixture) wantMail(t *testing.T, notice models.ModerationNotice, to, contact string) models.ModerationEmail {
 	t.Helper()
 	sent := f.mail(t)
 	if len(sent) != 1 || sent[0].Notice != notice || sent[0].ToEmail != to || sent[0].ContactEmail != contact {
@@ -208,7 +198,7 @@ func TestBannedUserRealDB(t *testing.T) {
 	session := decodeTokens(t, f.login(t, "user@example.com", legalTestPassword, project), http.StatusOK)
 
 	f.want(t, http.MethodPost, f.userBan(user.ID), ownerToken, banBody, http.StatusCreated, "")
-	sent := f.wantMail(t, emails.AccountBanned, "user@example.com", "contact@idx.test")
+	sent := f.wantMail(t, models.AccountBanned, "user@example.com", "contact@idx.test")
 	if sent.Scope != f.project.Name || sent.Reason != "Broke the rules." || sent.Platform {
 		t.Errorf("mail: %+v", sent)
 	}
@@ -235,7 +225,7 @@ func TestBannedUserRealDB(t *testing.T) {
 
 	nextSecond()
 	f.want(t, http.MethodDelete, f.userBan(user.ID), ownerToken, "", http.StatusNoContent, "")
-	f.wantMail(t, emails.AccountUnbanned, "user@example.com", "help@app.example")
+	f.wantMail(t, models.AccountUnbanned, "user@example.com", "help@app.example")
 	if n := f.scalar(t, `SELECT COUNT(*)::text FROM ban_identities`); n != "0" {
 		t.Errorf("lifting the ban kept %s hashes", n)
 	}
@@ -327,7 +317,7 @@ func TestBanEvasionRealDB(t *testing.T) {
 	f.Exec(`UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, bad.ID)
 	// Something they managed to link after the ban goes in the hashes too.
 	f.Exec(`INSERT INTO actor_external_identities (actor_id, provider, subject, email) VALUES ($1, 'github', 'gh-bad', 'hub@example.com')`, bad.ID)
-	mustNoErrApp(t, "purge", f.runJob(t, jobs.PurgeDeactivatedActors))
+	mustNoErrApp(t, "purge", f.runJob(t, "purge_deactivated_actors"))
 	if f.countHumans(t, "bad@example.com", project) != 0 {
 		t.Fatal("a ban must not hold back the purge")
 	}
@@ -423,7 +413,7 @@ func TestBannedProjectRealDB(t *testing.T) {
 	}
 	path := "/projects/" + f.project.ID.String() + "/ban"
 	f.want(t, http.MethodPost, path, admin, banBody, http.StatusCreated, "")
-	f.wantMail(t, emails.ProjectBanned, "owner@example.com", "contact@idx.test")
+	f.wantMail(t, models.ProjectBanned, "owner@example.com", "contact@idx.test")
 	f.want(t, http.MethodGet, "/me/notifications?kind=project_banned", ownerToken, "", http.StatusOK, `"reason":"Broke the rules."`)
 	if keyWorks() || listed() || shown() {
 		t.Errorf("banned: key %v, listed %v, shown %v", keyWorks(), listed(), shown())
@@ -461,7 +451,7 @@ func TestBannedProjectRealDB(t *testing.T) {
 
 	f.mail(t)
 	f.want(t, http.MethodDelete, path, admin, "", http.StatusNoContent, "")
-	f.wantMail(t, emails.ProjectUnbanned, "owner@example.com", "contact@idx.test")
+	f.wantMail(t, models.ProjectUnbanned, "owner@example.com", "contact@idx.test")
 	if !keyWorks() || !listed() || !shown() {
 		t.Errorf("lifted: key %v, listed %v, shown %v", keyWorks(), listed(), shown())
 	}
@@ -499,7 +489,7 @@ func TestBannedOwnerRealDB(t *testing.T) {
 	received := decodeAs[models.Invitation](t, f.do(t, http.MethodPost, "/projects/"+theirs.ID.String()+"/invitations", otherToken, `{"email":"owner@example.com","role":"admin"}`), http.StatusCreated)
 
 	f.want(t, http.MethodPost, actorBan(owner.ID), admin, banBody, http.StatusCreated, "")
-	if sent := f.wantMail(t, emails.AccountBanned, "owner@example.com", "contact@idx.test"); !sent.Platform || sent.Scope != "IdentityX" {
+	if sent := f.wantMail(t, models.AccountBanned, "owner@example.com", "contact@idx.test"); !sent.Platform || sent.Scope != "IdentityX" {
 		t.Errorf("mail: %+v", sent)
 	}
 	f.want(t, http.MethodGet, "/projects", ownerToken, "", http.StatusUnauthorized, "token-revoked")
@@ -560,13 +550,13 @@ func TestWarningsRealDB(t *testing.T) {
 	path := "/projects/" + f.project.ID.String() + "/warnings"
 
 	f.want(t, http.MethodPost, path, admin, `{"reason":"No terms."}`, http.StatusCreated, `"deadline":null`)
-	if sent := f.wantMail(t, emails.ProjectWarned, "owner@example.com", "contact@idx.test"); sent.Deadline != nil {
+	if sent := f.wantMail(t, models.ProjectWarned, "owner@example.com", "contact@idx.test"); sent.Deadline != nil {
 		t.Errorf("mail: %+v", sent)
 	}
 	f.want(t, http.MethodPost, path, admin, `{"reason":"No terms.","deadline":"2020-01-01T00:00:00Z"}`, http.StatusBadRequest, "deadline must be in the future")
 	at := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Second)
 	f.want(t, http.MethodPost, path, admin, `{"reason":"Still none.","deadline":"`+at.Format(time.RFC3339)+`"}`, http.StatusCreated, `"reason":"Still none."`)
-	if sent := f.wantMail(t, emails.ProjectWarned, "owner@example.com", "contact@idx.test"); sent.Deadline == nil || !sent.Deadline.Equal(at) {
+	if sent := f.wantMail(t, models.ProjectWarned, "owner@example.com", "contact@idx.test"); sent.Deadline == nil || !sent.Deadline.Equal(at) {
 		t.Errorf("mail: %+v", sent)
 	}
 	f.want(t, http.MethodGet, "/me/notifications?kind=project_warning", ownerToken, "", http.StatusOK, `"unread_count":2`)

@@ -8,13 +8,6 @@
 package legal_documents
 
 import (
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/audit"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/features/verification"
-	"IdentityX/internal/keyedhash"
-	"IdentityX/models"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,8 +17,17 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/db"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/jobs"
+	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/features/verification"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/models"
+	"lib/crypto"
+
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/email"
 )
 
 // NoticePeriod is the least time between a major's publication and its
@@ -37,11 +39,16 @@ type Deps struct {
 	DB    *db.DB
 	Authz *authz.Service
 	// Hasher keeps a trace of the email on each acceptance.
-	Hasher *keyedhash.Hasher
-	Audit  *audit.Log
-	// Jobs says that there are notices to send, and purges the edge cache for
+	Hasher *crypto.Hasher
+	Audit  *audit_log.Log
+	// Queue says that there are notices to send, and purges the edge cache for
 	// a publication outside a request.
-	Jobs jobs.Enqueuer
+	Queue *jobs.Queue
+	// Email sends the notices. AppName and AppURL are what the platform is
+	// called in the ones about its own documents.
+	Email   email.Sender
+	AppName string
+	AppURL  string
 	// Required refuses a sign-up or a first password with a missing tick, and
 	// blocks who hasn't accepted a major in effect. While it's off, notices
 	// still go out and a tick that is sent is still checked and recorded.
@@ -419,7 +426,7 @@ func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, curr
 	if by.scheduledBy != nil {
 		after["scheduled_by"] = by.scheduledBy
 	}
-	err = o.Audit.Record(ctx, audit.Event{
+	err = o.Audit.Record(ctx, audit_log.Event{
 		Action:    models.AuditLegalDocumentPublished,
 		Target:    &published.ID,
 		ProjectID: published.ProjectID,
@@ -431,8 +438,8 @@ func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, curr
 	return published, nil
 }
 
-func documentFields(doc *models.LegalDocument) audit.Fields {
-	return audit.Fields{
+func documentFields(doc *models.LegalDocument) audit_log.Fields {
+	return audit_log.Fields{
 		"kind":         doc.Kind,
 		"version":      doc.Version.String(),
 		"change":       doc.Change,
@@ -473,7 +480,7 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 	if project != nil {
 		projectID = &project.ID
 	}
-	event := audit.Event{Action: models.AuditLegalDocumentWithdrawn, ProjectID: projectID}
+	event := audit_log.Event{Action: models.AuditLegalDocumentWithdrawn, ProjectID: projectID}
 	var doc *models.LegalDocument
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.LockLegalPublishing(ctx, db.LockLegalPublishingParams{Kind: string(kind), ProjectID: projectID})

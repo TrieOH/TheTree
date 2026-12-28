@@ -13,7 +13,7 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -153,7 +153,7 @@ func TestLegalIdentityRealDB(t *testing.T) {
 	wantProblem(t, f.do(t, http.MethodPut, path, adminToken, `{"legal_name":"X","tax_id":"`+exampleCNPJ+`"}`), http.StatusForbidden, "insufficient-role")
 
 	stored := f.scalar(t, `SELECT encrypted_tax_id FROM project_legal_identities WHERE project_id = $1`, project.ID)
-	opened, err := testseed.Vault.DecryptPrivateKey(stored)
+	opened, err := testsetup.Vault.DecryptPrivateKey(stored)
 	mustNoErrApp(t, "open", err)
 	if string(opened) != "11144477735" || strings.Contains(stored, "11144477735") {
 		t.Errorf("stored as %q", stored)

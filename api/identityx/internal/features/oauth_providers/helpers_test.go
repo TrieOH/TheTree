@@ -10,8 +10,8 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
-	"IdentityX/internal/testseed"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/features/sessions"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/oauth"
 
@@ -77,7 +77,7 @@ func testProviderMeta(t *testing.T) map[string]oauth.Provider {
 // fixture is the operations as in production, with a provider that is a
 // local server, over a database with a project in it.
 type fixture struct {
-	*testseed.World
+	*testsetup.World
 
 	t       *testing.T
 	ops     *Operations
@@ -86,13 +86,13 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	project := w.AProject("acme")
 	w.SigningKey(nil)
 	w.SigningKey(&project.ID)
 	return &fixture{World: w, t: t, project: project, ops: New(Deps{
-		DB: w.DB, Authz: w.Authz, Vault: testseed.Vault, PlatformCreds: platformGoogle,
-		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}),
+		DB: w.DB, Authz: w.Authz, Vault: testsetup.Vault, PlatformCreds: platformGoogle,
+		Tokens: sessions.NewManager(w.DB, sessions.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testsetup.Vault}),
 		Client: resty.New(), Meta: testProviderMeta(t),
 	})}
 }
@@ -100,7 +100,7 @@ func newFixture(t *testing.T) *fixture {
 // provider configures the project's own google login.
 func (f *fixture) provider(enabled bool) *models.ProjectOAuthProviders {
 	f.t.Helper()
-	secret, err := testseed.Vault.EncryptPrivateKey([]byte("proj-secret"))
+	secret, err := testsetup.Vault.EncryptPrivateKey([]byte("proj-secret"))
 	if err != nil {
 		f.t.Fatalf("encrypt: %v", err)
 	}
@@ -174,7 +174,7 @@ func (f *fixture) signsIn(projectID *uuid.UUID) *models.Actor {
 // accounts is how many accounts there are.
 func (f *fixture) accounts() int {
 	f.t.Helper()
-	return testseed.Read[int](f.World, `SELECT count(*) FROM actors`)
+	return testsetup.Read[int](f.World, `SELECT count(*) FROM actors`)
 }
 
 // as signs in as a new member of the project with a role.
@@ -182,5 +182,5 @@ func (f *fixture) as(role models.ProjectRole) context.Context {
 	f.t.Helper()
 	member := f.Actor("member@trieoh.com")
 	f.ProjectMember(f.project, member, role)
-	return testseed.As(member)
+	return testsetup.As(member)
 }

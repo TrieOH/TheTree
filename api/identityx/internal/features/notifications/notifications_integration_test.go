@@ -10,7 +10,7 @@ import (
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
 	"IdentityX/internal/features/notifications"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 )
 
@@ -30,7 +30,7 @@ func mustCreateNotification(t *testing.T, queries *db.DB, n db.CreateNotificatio
 }
 
 func TestNotificationsCRUDAndFiltersRealDB(t *testing.T) {
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ctx := context.Background()
 	ops := notifications.New(notifications.Deps{DB: w.DB})
 
@@ -68,19 +68,19 @@ func TestNotificationsCRUDAndFiltersRealDB(t *testing.T) {
 
 func assertNotificationListFilters(ctxA context.Context, t *testing.T, ops *notifications.Operations, middleID uuid.UUID) {
 	t.Helper()
-	list, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{})
+	list, err := ops.ListMyNotifications(ctxA, testsetup.Caller(ctxA), models.ListNotificationsInput{})
 	if err != nil || len(list.Items) != 3 || list.UnreadCount != 3 {
 		t.Fatalf("want 3 items and 3 unread, got %+v (err=%v)", list, err)
 	}
 
 	kindFilter := new("org_invitation")
-	byKind, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Kind: kindFilter})
+	byKind, err := ops.ListMyNotifications(ctxA, testsetup.Caller(ctxA), models.ListNotificationsInput{Kind: kindFilter})
 	if err != nil || len(byKind.Items) != 2 || byKind.UnreadCount != 3 {
 		t.Fatalf("want 2 org_invitation items and total unread 3, got %+v (err=%v)", byKind, err)
 	}
 
 	lim, off := new(1), new(1)
-	paged, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Limit: lim, Offset: off})
+	paged, err := ops.ListMyNotifications(ctxA, testsetup.Caller(ctxA), models.ListNotificationsInput{Limit: lim, Offset: off})
 	if err != nil || len(paged.Items) != 1 || paged.Items[0].ID != middleID {
 		t.Fatalf("expected middle item %s, got %+v (err=%v)", middleID, paged, err)
 	}
@@ -88,32 +88,32 @@ func assertNotificationListFilters(ctxA context.Context, t *testing.T, ops *noti
 
 func assertNotificationReadTransitions(ctxA, ctxB context.Context, t *testing.T, ops *notifications.Operations, n1ID uuid.UUID) {
 	t.Helper()
-	_, err := ops.MarkNotificationRead(ctxB, testseed.Caller(ctxB), n1ID)
+	_, err := ops.MarkNotificationRead(ctxB, testsetup.Caller(ctxB), n1ID)
 	if !errors.Is(err, errs.ErrNotificationNotFound) {
 		t.Fatalf("cross-actor mark read: want ErrNotificationNotFound, got %v", err)
 	}
 
-	marked, err := ops.MarkNotificationRead(ctxA, testseed.Caller(ctxA), n1ID)
+	marked, err := ops.MarkNotificationRead(ctxA, testsetup.Caller(ctxA), n1ID)
 	if err != nil || marked.ReadAt == nil {
 		t.Fatalf("mark n1 read: got %+v (err=%v)", marked, err)
 	}
 
 	unreadOnly := new(true)
-	unreadList, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Unread: unreadOnly})
+	unreadList, err := ops.ListMyNotifications(ctxA, testsetup.Caller(ctxA), models.ListNotificationsInput{Unread: unreadOnly})
 	if err != nil || len(unreadList.Items) != 2 || unreadList.UnreadCount != 2 {
 		t.Fatalf("want 2 unread items, got %+v (err=%v)", unreadList, err)
 	}
 
-	err = ops.MarkAllNotificationsRead(ctxA, testseed.Caller(ctxA))
+	err = ops.MarkAllNotificationsRead(ctxA, testsetup.Caller(ctxA))
 	if err != nil {
 		t.Fatalf("mark all read: %v", err)
 	}
-	afterAll, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Unread: unreadOnly})
+	afterAll, err := ops.ListMyNotifications(ctxA, testsetup.Caller(ctxA), models.ListNotificationsInput{Unread: unreadOnly})
 	if err != nil || len(afterAll.Items) != 0 || afterAll.UnreadCount != 0 {
 		t.Fatalf("want 0 unread after read-all, got %+v (err=%v)", afterAll, err)
 	}
 
-	listB, err := ops.ListMyNotifications(ctxB, testseed.Caller(ctxB), models.ListNotificationsInput{})
+	listB, err := ops.ListMyNotifications(ctxB, testsetup.Caller(ctxB), models.ListNotificationsInput{})
 	if err != nil || listB.UnreadCount != 1 {
 		t.Fatalf("actor B should still have 1 unread, got %+v (err=%v)", listB, err)
 	}

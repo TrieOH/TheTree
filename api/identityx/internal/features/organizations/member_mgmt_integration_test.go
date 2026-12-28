@@ -10,14 +10,14 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/internal/authz"
+	"IdentityX/internal/features/keys"
+	"IdentityX/internal/features/members"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/rules/authz"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 	"lib/crypto"
 
@@ -31,6 +31,7 @@ type orgMemberMgmtFixture struct {
 	authzSvc   *authz.Service
 	orgOps     *organizations.Operations
 	projOps    *projects.Operations
+	members    *members.Operations
 	org        *models.Organization
 	owner      *models.Actor
 	admin      *models.Actor
@@ -45,7 +46,7 @@ type orgMemberMgmtFixture struct {
 
 func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	t.Helper()
-	w := testseed.New(t)
+	w := testsetup.New(t)
 	ctx := context.Background()
 
 	_, err := w.DB.UpsertProfileSchema(ctx, profiles.OrganizationSchema())
@@ -60,10 +61,10 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	}))
 
 	orgOps := organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, testops.Legal(w)),
+		Members: ops.Members(w), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: ops.Transfers(w, ops.Legal(w)),
 	})
 	projOps := projects.New(projects.Deps{
-		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
+		Members: ops.Members(w), DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: ops.Legal(w), Transfers: ops.Transfers(w, ops.Legal(w)),
 	})
 
 	owner := seedActor(t, w.DB, "owner-mm@trieoh.com")
@@ -84,7 +85,7 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 		t.Fatalf("upsert member profile: %v", err)
 	}
 
-	org, err := orgOps.CreateOrganization(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInput{
+	org, err := orgOps.CreateOrganization(ownerCtx, testsetup.Caller(ownerCtx), models.CreateOrganizationInput{
 		Name: "Acme Org", Slug: "acme-org",
 	})
 	if err != nil {
@@ -108,7 +109,7 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	}
 
 	return &orgMemberMgmtFixture{
-		ctx: ctx, db: w.DB, authzSvc: w.Authz, orgOps: orgOps, projOps: projOps,
+		ctx: ctx, db: w.DB, authzSvc: w.Authz, orgOps: orgOps, projOps: projOps, members: members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: ops.Members(w), Audit: w.Audit}),
 		org: org, owner: owner, admin: admin, member: member,
 		ownerCtx: ownerCtx, adminCtx: adminCtx, memberCtx: memberCtx,
 		ownerPfp: ownerPfp, ownerSlug: ownerSlug, memberSlug: memberSlug,
@@ -124,12 +125,12 @@ func TestOrgMemberManagementTransferAndSoftDeleteRealDB(t *testing.T) {
 }
 
 func (f *orgMemberMgmtFixture) testEnrichedMembers(t *testing.T) {
-	members, err := f.orgOps.ListOrganizationMembers(f.ownerCtx, f.org.ID)
+	list, err := f.members.ListOrganizationMembers(f.ownerCtx, f.org.ID)
 	if err != nil {
 		t.Fatalf("ListOrganizationMembers: %v", err)
 	}
 	byID := map[uuid.UUID]models.OrganizationMember{}
-	for _, m := range members {
+	for _, m := range list {
 		byID[m.ActorID] = m
 	}
 	if m := byID[f.owner.ID]; m.Email == nil || *m.Email != "owner-mm@trieoh.com" || m.Handle == nil || *m.Handle != f.ownerSlug || m.PfpURL == nil || *m.PfpURL != f.ownerPfp {
@@ -141,30 +142,30 @@ func (f *orgMemberMgmtFixture) testEnrichedMembers(t *testing.T) {
 }
 
 func (f *orgMemberMgmtFixture) testRoleUpdatesAndLeave(t *testing.T) {
-	_, err := f.orgOps.UpdateOrganizationMemberRole(f.adminCtx, testseed.Caller(f.adminCtx), models.UpdateOrganizationMemberRoleInput{
+	_, err := f.members.UpdateOrganizationMemberRole(f.adminCtx, testsetup.Caller(f.adminCtx), models.UpdateOrganizationMemberRoleInput{
 		OrganizationID: f.org.ID, ActorID: f.member.ID, Role: models.OrganizationRoleOwner,
 	})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("admin promote to owner: want ErrInsufficientRole, got %v", err)
 	}
-	updatedMember, err := f.orgOps.UpdateOrganizationMemberRole(f.adminCtx, testseed.Caller(f.adminCtx), models.UpdateOrganizationMemberRoleInput{
+	updatedMember, err := f.members.UpdateOrganizationMemberRole(f.adminCtx, testsetup.Caller(f.adminCtx), models.UpdateOrganizationMemberRoleInput{
 		OrganizationID: f.org.ID, ActorID: f.member.ID, Role: models.OrganizationRoleAdmin,
 	})
 	if err != nil || updatedMember.Role != models.OrganizationRoleAdmin || updatedMember.Email == nil || *updatedMember.Email != "member-mm@trieoh.com" {
 		t.Fatalf("admin promote member->admin: got (%+v, %v)", updatedMember, err)
 	}
-	_, err = f.orgOps.UpdateOrganizationMemberRole(f.ownerCtx, testseed.Caller(f.ownerCtx), models.UpdateOrganizationMemberRoleInput{
+	_, err = f.members.UpdateOrganizationMemberRole(f.ownerCtx, testsetup.Caller(f.ownerCtx), models.UpdateOrganizationMemberRoleInput{
 		OrganizationID: f.org.ID, ActorID: f.owner.ID, Role: models.OrganizationRoleAdmin,
 	})
 	if !errors.Is(err, errs.ErrCannotChangeOwnRole) {
 		t.Fatalf("change own role: want ErrCannotChangeOwnRole, got %v", err)
 	}
 
-	err = f.orgOps.LeaveOrganization(f.ownerCtx, testseed.Caller(f.ownerCtx), f.org.ID)
+	err = f.members.LeaveOrganization(f.ownerCtx, testsetup.Caller(f.ownerCtx), f.org.ID)
 	if !errors.Is(err, errs.ErrOwnerCannotLeaveOrg) {
 		t.Fatalf("owner leave: want ErrOwnerCannotLeaveOrg, got %v", err)
 	}
-	err = f.orgOps.LeaveOrganization(f.memberCtx, testseed.Caller(f.memberCtx), f.org.ID)
+	err = f.members.LeaveOrganization(f.memberCtx, testsetup.Caller(f.memberCtx), f.org.ID)
 	if err != nil {
 		t.Fatalf("member leave: %v", err)
 	}
@@ -175,13 +176,13 @@ func (f *orgMemberMgmtFixture) testRoleUpdatesAndLeave(t *testing.T) {
 }
 
 func (f *orgMemberMgmtFixture) testTransferOwnership(t *testing.T) {
-	childProj, err := f.projOps.CreateProject(f.ownerCtx, testseed.Caller(f.ownerCtx), models.CreateProjectInput{
+	childProj, err := f.projOps.CreateProject(f.ownerCtx, testsetup.Caller(f.ownerCtx), models.CreateProjectInput{
 		OrganizationID: &f.org.ID, Name: "Org Child", BrandSlug: "orgchild",
 	})
 	if err != nil {
 		t.Fatalf("CreateProject in org: %v", err)
 	}
-	transferred, err := f.orgOps.TransferOrganizationOwnership(f.ownerCtx, testseed.Caller(f.ownerCtx), models.TransferOrganizationOwnershipInput{
+	transferred, err := f.orgOps.TransferOrganizationOwnership(f.ownerCtx, testsetup.Caller(f.ownerCtx), models.TransferOrganizationOwnershipInput{
 		OrganizationID: f.org.ID, NewOwnerID: f.admin.ID,
 	})
 	if err != nil || transferred.OwnerID != f.admin.ID {
@@ -199,7 +200,7 @@ func (f *orgMemberMgmtFixture) testTransferOwnership(t *testing.T) {
 
 func (f *orgMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	// Blocked while active project exists.
-	err := f.orgOps.DeleteOrganization(f.adminCtx, testseed.Caller(f.adminCtx), f.org.ID)
+	err := f.orgOps.DeleteOrganization(f.adminCtx, testsetup.Caller(f.adminCtx), f.org.ID)
 	if !errors.Is(err, errs.ErrOrgHasActiveProjects) {
 		t.Fatalf("DeleteOrganization with active project: want ErrOrgHasActiveProjects, got %v", err)
 	}
@@ -208,7 +209,7 @@ func (f *orgMemberMgmtFixture) testSoftDelete(t *testing.T) {
 		t.Fatalf("a refused delete isn't in the audit log: (%+v, %v)", entries, err)
 	}
 
-	orgProjects, err := f.projOps.ListProjects(f.adminCtx, testseed.Caller(f.adminCtx), &f.org.ID)
+	orgProjects, err := f.projOps.ListProjects(f.adminCtx, testsetup.Caller(f.adminCtx), &f.org.ID)
 	if err != nil || len(orgProjects) != 1 {
 		t.Fatalf("expected 1 org project, got (%+v, %v)", orgProjects, err)
 	}
@@ -227,11 +228,11 @@ func (f *orgMemberMgmtFixture) testSoftDelete(t *testing.T) {
 		t.Fatalf("CreateInvitation: %v", err)
 	}
 
-	err = f.projOps.DeleteProject(f.adminCtx, testseed.Caller(f.adminCtx), childProjID)
+	err = f.projOps.DeleteProject(f.adminCtx, testsetup.Caller(f.adminCtx), childProjID)
 	if err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}
-	err = f.orgOps.DeleteOrganization(f.adminCtx, testseed.Caller(f.adminCtx), f.org.ID)
+	err = f.orgOps.DeleteOrganization(f.adminCtx, testsetup.Caller(f.adminCtx), f.org.ID)
 	if err != nil {
 		t.Fatalf("DeleteOrganization after project deleted: %v", err)
 	}
@@ -248,13 +249,13 @@ func (f *orgMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("CheckOrg deleted: want 404, got %v", err)
 	}
-	mine, err := f.orgOps.ListMyOrganizations(f.adminCtx, testseed.Caller(f.adminCtx))
+	mine, err := f.orgOps.ListMyOrganizations(f.adminCtx, testsetup.Caller(f.adminCtx))
 	if err != nil || len(mine) != 0 {
 		t.Fatalf("ListMyOrganizations after delete = (%+v, %v), want empty", mine, err)
 	}
 
 	// Handle is immediately released and reusable.
-	reused, err := f.orgOps.CreateOrganization(f.adminCtx, testseed.Caller(f.adminCtx), models.CreateOrganizationInput{
+	reused, err := f.orgOps.CreateOrganization(f.adminCtx, testsetup.Caller(f.adminCtx), models.CreateOrganizationInput{
 		Name: "Acme Reborn", Slug: "acme-org",
 	})
 	if err != nil || reused.Slug != "acme-org" || reused.ID == f.org.ID {

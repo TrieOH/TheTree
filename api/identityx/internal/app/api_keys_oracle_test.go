@@ -70,17 +70,19 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
+	"IdentityX/internal/features/members"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/profileschemas"
-	"IdentityX/internal/testops"
-	"IdentityX/internal/testseed"
+	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/values"
+	"github.com/TrieOH/ts/kit/cache"
+	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5"
 	"pgregory.net/rapid"
 )
@@ -171,6 +173,7 @@ type keyHouse struct {
 	*house
 
 	projects *projects.Operations
+	members  *members.Operations
 	orgs     *organizations.Operations
 	profiles *profiles.Operations
 	hash     string
@@ -190,29 +193,30 @@ type keyring struct {
 func newKeyHouse(t *testing.T) *keyHouse {
 	t.Helper()
 	w := newHouse(t)
-	legal := testops.Legal(w.World)
-	moves, schemas := testops.Transfers(w.World, legal), profileschemas.NewStore(w.DB)
+	legal := ops.Legal(w.World)
+	moves := ops.Transfers(w.World, legal)
 	hash, err := crypto.Hash(string(secret(1)), crypto.Default)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &keyHouse{
 		house:    w,
-		projects: projects.New(projects.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legal, Transfers: moves, APIKeys: w.keys}),
-		orgs:     organizations.New(organizations.Deps{DB: w.DB, Schemas: schemas, Authz: w.Authz, Audit: w.Audit, Transfers: moves, APIKeys: w.keys}),
-		profiles: profiles.New(profiles.Deps{DB: w.DB, Schemas: schemas, Authz: w.Authz}),
+		projects: projects.New(projects.Deps{Members: ops.Members(w.World), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legal, Transfers: moves}),
+		orgs:     organizations.New(organizations.Deps{Members: ops.Members(w.World), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: moves}),
+		members:  members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: ops.Members(w.World), Audit: w.Audit}),
+		profiles: profiles.New(profiles.Deps{DB: w.DB, Authz: w.Authz}),
 		hash:     hash,
 	}
 }
 
 func (h *keyring) actor(name string, kind models.ActorType, in *site) *actor {
 	a := &actor{name: name, kind: kind, in: in, email: fmt.Sprintf("%s@k%d.test", name, h.story)}
-	edits := []func(*db.RegisterActorParams){testseed.OfType(kind), testseed.Verified}
+	edits := []func(*db.RegisterActorParams){testsetup.OfType(kind), testsetup.Verified}
 	if a.person() {
-		edits = append(edits, testseed.WithHash(h.at.hash))
+		edits = append(edits, testsetup.WithHash(h.at.hash))
 	}
 	if in != nil {
-		edits = append(edits, testseed.InProject(in.id))
+		edits = append(edits, testsetup.InProject(in.id))
 	}
 	a.id = h.Actor(a.email, edits...).ID
 	h.actors = append(h.actors, a)
@@ -338,7 +342,7 @@ func (h *keyring) ask(t *rapid.T, name string, c caller, what, want string, requ
 		default:
 			ctx = models.WithIdentity(ctx, signedIn(c.who))
 		}
-		return request(ctx, testseed.Caller(ctx))
+		return request(ctx, testsetup.Caller(ctx))
 	})
 }
 
@@ -457,7 +461,7 @@ func (h *keyring) make(t *rapid.T, c caller, p *site, of *actor, expires bool) *
 	if c.backendOf(p) {
 		k.with = c.key
 	}
-	stored := testseed.Read[string](h.World, `SELECT string_agg(r, ' ') FROM (
+	stored := testsetup.Read[string](h.World, `SELECT string_agg(r, ' ') FROM (
 		SELECT k::text AS r FROM api_keys k WHERE id = $1 UNION ALL SELECT a::text FROM audit_log a WHERE target_id = $1) all_of_it`, k.id)
 	if strings.Contains(stored, k.raw[len(k.raw)-64:]) {
 		t.Fatalf("K1: the secret of %s is stored", k.name)
@@ -468,7 +472,7 @@ func (h *keyring) make(t *rapid.T, c caller, p *site, of *actor, expires bool) *
 		if err != nil {
 			t.Fatalf("the new key %s doesn't work: %v", k.name, err)
 		}
-		k.remembered = testseed.Caller(ctx)
+		k.remembered = testsetup.Caller(ctx)
 	}
 	return k
 }
@@ -583,7 +587,7 @@ func (h *keyring) expire(t *rapid.T) {
 		return
 	}
 	h.Exec(`UPDATE api_keys SET expires_at = $2 WHERE id = $1`, k.id, time.Now().Add(-time.Second))
-	h.house.keys.Forget()
+	cache.Forget(context.Background(), cachetags.ApiKeys)
 	k.over = true
 }
 
@@ -815,9 +819,9 @@ func (h *keyring) goesFrom(t *rapid.T, from *site, a *actor, at club, owner *act
 			me := signedIn(a)
 			ctx = models.WithIdentity(ctx, me)
 			if from == nil {
-				return h.at.orgs.LeaveOrganization(ctx, me, at.id)
+				return h.at.members.LeaveOrganization(ctx, me, at.id)
 			}
-			return h.at.projects.LeaveProject(ctx, me, from.id)
+			return h.at.members.LeaveProject(ctx, me, from.id)
 		}) {
 			h.tell(a, where)
 			delete(at.roles, a)
@@ -835,9 +839,9 @@ func (h *keyring) goesFrom(t *rapid.T, from *site, a *actor, at club, owner *act
 		me := signedIn(by)
 		ctx = models.WithIdentity(ctx, me)
 		if from == nil {
-			return h.at.orgs.RemoveOrganizationMember(ctx, me, models.RemoveOrganizationMemberInput{OrganizationID: at.id, ActorEmail: values.Email(a.email), RevokeAPIKeys: &tick})
+			return h.at.members.RemoveOrganizationMember(ctx, me, models.RemoveOrganizationMemberInput{OrganizationID: at.id, ActorEmail: types.Email(a.email), RevokeAPIKeys: &tick})
 		}
-		return h.at.projects.RemoveProjectMember(ctx, me, models.RemoveProjectMemberInput{ProjectID: from.id, ActorEmail: values.Email(a.email), RevokeAPIKeys: &tick})
+		return h.at.members.RemoveProjectMember(ctx, me, models.RemoveProjectMemberInput{ProjectID: from.id, ActorEmail: types.Email(a.email), RevokeAPIKeys: &tick})
 	}) {
 		delete(at.roles, a)
 		if tick {
@@ -898,7 +902,7 @@ func (h *keyring) close(t *rapid.T) {
 	}
 	if a.closed {
 		if h.do(t, "come back", a.name, "", func(ctx context.Context) error {
-			in := models.IDXLoginInput{Email: values.Email(a.email), Password: secret(1)}
+			in := models.IDXLoginInput{Email: types.Email(a.email), Password: secret(1)}
 			if a.in != nil {
 				in.ProjectID = &a.in.id
 			}
@@ -970,7 +974,7 @@ func (h *keyring) check(t *rapid.T) {
 		if !k.revoked {
 			continue
 		}
-		at := testseed.Read[time.Time](h.World, `SELECT revoked_at FROM api_keys WHERE id = $1`, k.id)
+		at := testsetup.Read[time.Time](h.World, `SELECT revoked_at FROM api_keys WHERE id = $1`, k.id)
 		if k.revokedAt != nil && !k.revokedAt.Equal(at) {
 			t.Fatalf("K2: the key %s was revoked at %v, and now it says %v", k.name, k.revokedAt, at)
 		}
@@ -995,7 +999,7 @@ func (h *keyring) try(t *rapid.T, k *secretKey) {
 	if err != nil {
 		return
 	}
-	me := testseed.Caller(ctx)
+	me := testsetup.Caller(ctx)
 	if me.Sub.ID != k.of.id || me.Sub.ProjectID == nil || *me.Sub.ProjectID != k.of.in.id || me.Sub.Type != k.of.kind ||
 		me.Sub.Email == nil || *me.Sub.Email != k.of.email || me.Sub.VerifiedAt == nil ||
 		me.Cred.Type != models.APIKeyCredentialType || me.Cred.ID == nil || *me.Cred.ID != k.id || me.HasPassword != k.of.person() {
