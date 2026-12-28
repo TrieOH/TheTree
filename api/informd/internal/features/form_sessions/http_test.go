@@ -139,6 +139,37 @@ func TestWhereASessionWorks(t *testing.T) {
 	}
 }
 
+// The other way to use a form: Informd's page, and back.
+func TestGoingToInformdAndBack(t *testing.T) {
+	w := api.New(t)
+	form, _ := w.AppForm(nil, api.Object{"key": "name"})
+	var shown models.Form
+	w.Call("GET", form, nil).Into(http.StatusOK, &shown)
+	key := w.Key("/namespaces/" + shown.NamespaceID.String())
+	back := func(address string) api.Answer {
+		return w.CallKey(key.Key, "POST", form+"/sessions", api.Object{"return_url": address})
+	}
+	back("https://example.com/done").Problem(http.StatusBadRequest, "validation") // no site was approved
+	w.Call("PATCH", "/keys/"+key.ID.String(), api.Object{"sites": []string{"https://example.com"}}).Is(http.StatusOK)
+	for _, wrong := range []string{"https://evil.test/", "https://example.com.evil.test/", "https://example.com@evil.test/", "http://example.com/", "javascript:alert(1)", "//example.com"} {
+		back(wrong).Problem(http.StatusBadRequest, "validation")
+	}
+	var session models.FormSession
+	back("https://example.com/events/34?tab=forms#top").Into(http.StatusCreated, &session)
+	want := "https://example.com/events/34?form_session=" + session.ID.String() + "&tab=forms#top"
+	if session.ReturnURL == nil || *session.ReturnURL != want {
+		t.Errorf("back to %v, want %s", session.ReturnURL, want)
+	}
+	if session.URL != "https://app.informd.test"+strings.Replace(form, "/forms/", "/f/", 1)+"?session="+session.Token {
+		t.Errorf("url = %s", session.URL)
+	}
+	var page models.AnswerableForm
+	w.Send("GET", form+"/answerable", nil, http.Header{"X-Form-Session": {session.Token}}).Into(http.StatusOK, &page)
+	if page.Prepared == nil || page.Prepared.ReturnURL == nil || *page.Prepared.ReturnURL != want {
+		t.Errorf("the page isn't told where to go back: %+v", page.Prepared)
+	}
+}
+
 func TestSessionsThatAreRefused(t *testing.T) {
 	w := api.New(t)
 	form, key := w.AppForm(nil, api.Object{"key": "age", "type": "integer"})

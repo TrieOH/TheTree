@@ -19,7 +19,8 @@ type AppKey struct {
 	NamespaceID    *uuid.UUID `json:"namespace_id"`
 	GroupID        *uuid.UUID `json:"group_id"`
 	Name           string     `json:"name"`
-	// @ The websites its form sessions work on. Empty for any.
+	// @ The websites its form sessions work on, and go back to. Empty for any,
+	// @ and then none goes back.
 	Sites []string `json:"sites"`
 	// @ The start of the key, to recognize it by.
 	Prefix string `json:"prefix"`
@@ -79,6 +80,24 @@ func Sites(sent []string) ([]string, []fielderr.Field) {
 		}
 	}
 	return sites, problems
+}
+
+// ReturnURL is an address of the app's with which session it was. Nothing comes
+// back when it isn't on one of its websites: a link of Informd's must not lead
+// just anywhere.
+func ReturnURL(address string, sites []string, sessionID uuid.UUID) *string {
+	at, err := url.Parse(address)
+	if err != nil || at.User != nil {
+		return nil
+	}
+	site, ok := siteOf(address)
+	if !ok || !slices.Contains(sites, site) {
+		return nil
+	}
+	query := at.Query()
+	query.Set("form_session", sessionID.String())
+	at.RawQuery = query.Encode()
+	return new(at.String())
 }
 
 // siteOf is the website an address is on, as a browser says it. Only

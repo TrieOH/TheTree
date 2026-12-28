@@ -1,8 +1,8 @@
 -- @not_found ErrFormSessionNotFound
 
 -- name: CreateFormSession :one
-INSERT INTO form_sessions (id, form_id, version, key_id, app_user, answers, locked, hidden, tags, expires_at)
-VALUES (@id, @form_id, @version, @key_id, @app_user, @answers, @locked, @hidden, @tags, @expires_at)
+INSERT INTO form_sessions (id, form_id, version, key_id, app_user, answers, locked, hidden, tags, return_url, expires_at)
+VALUES (@id, @form_id, @version, @key_id, @app_user, @answers, @locked, @hidden, @tags, @return_url, @expires_at)
 RETURNING *;
 
 -- name: GetFormSession :one

@@ -193,7 +193,7 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 	}
 	shown := &models.AnswerableForm{Definition: version.Definition, ID: form.ID, Title: form.Title, Version: version.Number, Settings: form.Settings}
 	if who.Session != nil {
-		shown.Prepared = &models.PreparedAnswers{Answers: who.Session.Answers, Locked: who.Session.Locked, ExpiresAt: who.Session.ExpiresAt}
+		shown.Prepared = &models.PreparedAnswers{Answers: who.Session.Answers, Locked: who.Session.Locked, ExpiresAt: who.Session.ExpiresAt, ReturnURL: who.Session.ReturnURL}
 		shown.AlreadyAnswered = who.Session.UsedAt != nil
 	}
 	if form.Settings.Once && !shown.AlreadyAnswered {

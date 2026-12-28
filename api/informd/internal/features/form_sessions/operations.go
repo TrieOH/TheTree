@@ -43,6 +43,7 @@ func (o *Operations) DeleteOld(ctx context.Context) error { return o.DB.DeleteOl
 
 func (o *Operations) shown(session *models.FormSession) *models.FormSession {
 	session.Token = o.People.SessionToken(session.ID)
+	session.URL = o.People.AppURL + "/f/" + session.FormID.String() + "?session=" + session.Token
 	return session
 }
 
@@ -71,11 +72,12 @@ func (o *Operations) CreateFormSession(ctx context.Context, formID uuid.UUID, bo
 	if err != nil {
 		return nil, err
 	}
-	session, err := prepared(&version.Definition, &body)
+	id := uuid.New()
+	session, err := prepared(&version.Definition, &body, id, caller.Key)
 	if err != nil {
 		return nil, err
 	}
-	session.ID, session.FormID, session.Version, session.KeyID = uuid.New(), formID, version.Number, caller.ID
+	session.ID, session.FormID, session.Version, session.KeyID = id, formID, version.Number, caller.ID
 	created, err := o.DB.CreateFormSession(ctx, session)
 	if err != nil {
 		return nil, err
@@ -84,7 +86,7 @@ func (o *Operations) CreateFormSession(ctx context.Context, formID uuid.UUID, bo
 }
 
 // prepared checks what the app sent against the version its person will see.
-func prepared(asked *models.Definition, body *models.CreateFormSessionInput) (db.CreateFormSessionParams, error) {
+func prepared(asked *models.Definition, body *models.CreateFormSessionInput, id uuid.UUID, key *models.AppKey) (db.CreateFormSessionParams, error) {
 	answers, problems := asked.CheckGiven(body.Answers)
 	for _, id := range body.Unknown() {
 		problems = append(problems, fielderr.Field{Field: "locked", Message: "answer " + id.String() + " too, or nobody could"})
@@ -105,12 +107,19 @@ func prepared(asked *models.Definition, body *models.CreateFormSessionInput) (db
 	if body.User != nil && strings.TrimSpace(body.User.ID) != body.User.ID {
 		problems = append(problems, fielderr.Field{Field: "user.id", Message: "it can't start or end with a space"})
 	}
+	var returnURL *string
+	if body.ReturnURL != nil {
+		returnURL = models.ReturnURL(string(*body.ReturnURL), key.Sites, id)
+		if returnURL == nil {
+			problems = append(problems, fielderr.Field{Field: "return_url", Message: "it isn't on one of the app key's sites; add its website there first"})
+		}
+	}
 	if len(problems) > 0 {
 		return db.CreateFormSessionParams{}, &validator.Error{Fields: problems}
 	}
 	return db.CreateFormSessionParams{
 		AppUser: body.User, Answers: answers, Locked: append([]uuid.UUID{}, body.Locked...), Hidden: asked.HiddenValues(body.Hidden),
-		Tags: append([]models.TagRef{}, body.Tags...), ExpiresAt: expiresAt,
+		Tags: append([]models.TagRef{}, body.Tags...), ReturnUrl: returnURL, ExpiresAt: expiresAt,
 	}, nil
 }
 

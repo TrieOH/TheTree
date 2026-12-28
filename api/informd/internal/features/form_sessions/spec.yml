@@ -11,7 +11,8 @@ paths:
         Your server calls it, with an app key, and gives the `token` to
         whoever answers, who sends it as `X-Form-Session`. The session says
         who they are, and can answer what your app knows already. It's good
-        for one response.
+        for one response. Without a design of your own, send them to its
+        `url` instead.
       parameters: !path
       requestBody: !body CreateFormSessionRequest
       x-problems: [insufficient-role, not-found, form-not-open, form-blocked, opens-later, not-for-apps]

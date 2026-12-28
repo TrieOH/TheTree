@@ -37,6 +37,11 @@ type FormSession struct {
 	// @ What proves it. Send it as `X-Form-Session` when answering. Whoever has
 	// @ it can answer as that person.
 	Token string `db:",optional" json:"token"`
+	// @ Informd's page for it, with the token in it. Send the person there, or
+	// @ use the token in your own design.
+	URL string `db:",optional" json:"url"`
+	// @ Where that page sends them back to.
+	ReturnURL *string `json:"return_url"`
 }
 
 // @ Someone who uses an app, as the app knows them. Informd takes its word.
@@ -62,6 +67,10 @@ type CreateFormSessionInput struct {
 	// @ What the response is about, like an activity. When the form takes one
 	// @ response from each person, it's one for each set of tags.
 	Tags []TagRef `json:"tags" validate:"max=20,dive"`
+	// @ Where Informd's page sends the person back to, sent or not. It has to be
+	// @ on one of your app key's `sites`. `form_session` is added to it, with
+	// @ this session's ID: get the session to see if it was used.
+	ReturnURL *types.URL `json:"return_url" validate:"omitempty,max=2000" example:"https://example.com/events/34"`
 	// @ Up to 30 days from now, and tomorrow if left out.
 	ExpiresAt *time.Time `json:"expires_at"`
 }
@@ -73,6 +82,8 @@ type PreparedAnswers struct {
 	// @ The questions to show as they are: changing them does nothing.
 	Locked    []uuid.UUID `json:"locked"`
 	ExpiresAt time.Time   `json:"expires_at"`
+	// @ Where to send them after, or if they give up.
+	ReturnURL *string `json:"return_url"`
 }
 
 // Respondent is who the app says is answering, nil when it didn't.
