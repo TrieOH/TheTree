@@ -66,5 +66,5 @@ func (o *Operations) mayChangeAnonymity(ctx context.Context, form *models.Form, 
 }
 
 func settingFields(s models.FormSettings) audit_log.Fields {
-	return audit_log.Fields{"audience": s.Audience, "once": s.Once, "anonymous": s.Anonymous}
+	return audit_log.Fields{"audience": s.Audience, "once": s.Once, "anonymous": s.Anonymous, "editable": s.Editable}
 }

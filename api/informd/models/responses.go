@@ -21,6 +21,31 @@ type Response struct {
 	// @ Only the day, when the form is anonymous.
 	StartedAt  time.Time  `json:"started_at"`
 	FinishedAt *time.Time `json:"finished_at"`
+	// @ When whoever answered last changed it. Null if they never did.
+	EditedAt *time.Time `json:"edited_at"`
+}
+
+// @ A response, as whoever sent it sees it.
+type SentResponse struct {
+	Response
+
+	// @ What finds it again: send it as `X-Response-Token` to change the
+	// @ answers, if the form allows it. Someone who is signed in or has their
+	// @ own private link doesn't need it.
+	Token string `json:"token"`
+}
+
+// @ Someone's own response, with what is needed to change it.
+type MyResponse struct {
+	SentResponse
+	// @ What the version they answered asks.
+	Definition
+}
+
+// @ The body of editMyResponse.
+type EditMyResponseInput struct {
+	// @ All of them: what isn't here is removed.
+	Answers Answers `json:"answers" validate:"required"`
 }
 
 // @ The body of submitResponse.

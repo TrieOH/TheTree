@@ -41,7 +41,7 @@ func (o *Operations) CheckAnswers(ctx context.Context, formID uuid.UUID, body mo
 	return new(version.Definition.Check(body.Answers, body.PageID)), nil
 }
 
-func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body models.SubmitResponseInput) (*models.Response, error) {
+func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body models.SubmitResponseInput) (*models.SentResponse, error) {
 	if !o.Limit.Take(ctx, formID) {
 		return nil, httpserver.ErrRateLimited
 	}
@@ -71,10 +71,10 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 		response.IdempotencyKey = new(crypto.HashHMACSHA256(formID.String()+"|"+*body.IdempotencyKey, o.People.Secret))
 		saved, err := o.repeated(ctx, &response)
 		if err != nil || saved != nil {
-			return saved, err
+			return o.sent(saved), err
 		}
 	}
-	sent, problems, err := o.Files.Sent(ctx, formID, nil, way)
+	files, problems, err := o.Files.Sent(ctx, formID, nil, way)
 	if err != nil {
 		return nil, err
 	}
@@ -87,15 +87,22 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 			return created, err
 		}
 		err = o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: formID, ID: o.People.Unfinished(ctx), Person: response.Person})
-		if err != nil || len(sent) == 0 {
+		if err != nil || len(files) == 0 {
 			return created, err
 		}
-		return created, o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: sent, ResponseID: &created.ID})
+		return created, o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: files, ResponseID: &created.ID})
 	})
-	if err != nil || created != nil {
-		return created, err
+	if err == nil && created == nil {
+		created, err = o.repeated(ctx, &response) // the same one arrived at the same moment
 	}
-	return o.repeated(ctx, &response) // the same one arrived at the same moment
+	return o.sent(created), err
+}
+
+func (o *Operations) sent(response *models.Response) *models.SentResponse {
+	if response == nil {
+		return nil
+	}
+	return &models.SentResponse{Response: *response, Token: o.People.ResponseToken(response.ID)}
 }
 
 // repeated is the response that was already saved with the same key, or nil.

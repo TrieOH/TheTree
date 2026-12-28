@@ -17,6 +17,9 @@ type FormSettings struct {
 	// @ If nobody is told who answered. It can't change once there are
 	// @ responses.
 	Anonymous bool `json:"anonymous"`
+	// @ If people can change their answers after sending them, while the form
+	// @ is open.
+	Editable bool `json:"editable"`
 }
 
 type Audience string

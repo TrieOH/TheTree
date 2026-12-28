@@ -28,7 +28,34 @@ paths:
       requestBody: !body SubmitRequest
       x-problems: [form-not-open, not-found, sign-in-to-answer, link-needed, link-doesnt-work, already-answered, idempotency-key-used, rate-limited]
       responses:
-        201: !json Response
+        201: !json SentResponse
+
+  /forms/{form_id}/my-response:
+    get:
+      tags: [responses]
+      operationId: getMyResponse
+      summary: Get your own response
+      description: |
+        By its `X-Response-Token`, or the newest one of who is asking, with
+        what the version they answered asks. Public.
+      security: []
+      parameters: !path
+      x-problems: [form-not-open, not-found, sign-in-to-answer, link-needed, link-doesnt-work]
+      responses:
+        200: !json MyResponse
+    put:
+      tags: [responses]
+      operationId: editMyResponse
+      summary: Change your own response
+      description: |
+        Send all the answers, to the version that was answered. Only while the
+        form is open, and if its settings allow it. Public.
+      security: []
+      parameters: !path
+      requestBody: !body EditMyResponseRequest
+      x-problems: [form-not-open, not-found, sign-in-to-answer, link-needed, link-doesnt-work, not-editable]
+      responses:
+        200: !json SentResponse
 
   /forms/{form_id}/check:
     post:
@@ -52,6 +79,16 @@ components:
     AnswerCheck: { x-go-type: models.AnswerCheck }
     AnswerProblem: { x-go-type: models.AnswerProblem }
     Response: { x-go-type: models.Response }
+    SentResponse: { x-go-type: models.SentResponse }
+    MyResponse: { x-go-type: models.MyResponse }
+    EditMyResponseRequest: { x-go-type: models.EditMyResponseInput }
+
+    NotEditable:
+      x-problem:
+        status: 403
+        description: "The form doesn't let people change their answers."
+        detail: "this form doesn't let people change their answers after sending them"
+
     ResponsePage: { x-go-type: models.ResponsePage }
     SubmitRequest: { x-go-type: models.SubmitResponseInput }
 

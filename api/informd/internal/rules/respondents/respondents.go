@@ -22,11 +22,12 @@ import (
 )
 
 // Operations are the public ones that look at who is calling.
-var Operations = []string{"getAnswerableForm", "submitResponse", "checkAnswers", "uploadFile", "getUnfinished", "saveUnfinished", "deleteUnfinished"}
+var Operations = []string{"getAnswerableForm", "submitResponse", "checkAnswers", "uploadFile", "getUnfinished", "saveUnfinished", "deleteUnfinished", "getMyResponse", "editMyResponse"}
 
 type (
 	linkCtx       struct{}
 	unfinishedCtx struct{}
+	responseCtx   struct{}
 )
 
 // Guard signs in whoever sent a valid token to a public route, and lets
@@ -42,6 +43,9 @@ func Guard(signIn func(http.Handler) http.Handler) httpserver.Guard {
 			}
 			if token := r.Header.Get("X-Unfinished-Token"); token != "" {
 				r = r.WithContext(context.WithValue(r.Context(), unfinishedCtx{}, token))
+			}
+			if token := r.Header.Get("X-Response-Token"); token != "" {
+				r = r.WithContext(context.WithValue(r.Context(), responseCtx{}, token))
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -123,6 +127,15 @@ func (s *Service) LinkToken(linkID uuid.UUID) string { return s.token("form_link
 
 // UnfinishedToken is what finds saved answers again.
 func (s *Service) UnfinishedToken(id uuid.UUID) string { return s.token("unfinished", id) }
+
+// ResponseToken is what lets whoever sent a response change it.
+func (s *Service) ResponseToken(id uuid.UUID) string { return s.token("response", id) }
+
+// Response is the ID of the response in the request, nil without one.
+func (s *Service) Response(ctx context.Context) *uuid.UUID {
+	token, _ := ctx.Value(responseCtx{}).(string)
+	return s.proven("response", token)
+}
 
 // Unfinished is the ID of the saved answers in the request, nil without them.
 func (s *Service) Unfinished(ctx context.Context) *uuid.UUID {

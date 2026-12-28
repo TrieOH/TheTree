@@ -58,3 +58,8 @@ LIMIT 500;
 -- name: DeleteImage :exec
 DELETE FROM images
 WHERE id = @id;
+
+-- name: DetachFiles :exec
+-- What a response had and doesn't any more. The daily job deletes it.
+UPDATE files SET response_id = NULL
+WHERE response_id = @response_id AND id <> ALL(@kept::uuid[]);
