@@ -5,10 +5,10 @@ import (
 	"testing"
 	"uuid"
 
-	"wspr/errs"
+	"wspr/gen/db"
+	"wspr/gen/errs"
 	"wspr/internal/authz"
 	"wspr/internal/features/projects"
-	"wspr/internal/sqlc"
 	"wspr/models"
 
 	"github.com/stretchr/testify/require"
@@ -71,9 +71,9 @@ func TestOwnerManagesTheirProjects(t *testing.T) {
 func TestAnotherOwnersProjectLooksLikeOneThatDoesNotExist(t *testing.T) {
 	a := newAPI(t)
 	token := a.login()
-	db := sqlc.NewDB(a.pool)
-	az := authz.New(db)
-	ops := projects.New(projects.Deps{DB: db, Authz: az})
+	queries := db.NewDB(a.pool)
+	az := authz.New(queries)
+	ops := projects.New(projects.Deps{DB: queries, Authz: az})
 
 	var other uuid.UUID
 	require.NoError(t, a.pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))

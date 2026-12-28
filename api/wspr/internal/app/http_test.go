@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	spec "wspr"
+	"wspr/gen/db"
+	"wspr/gen/problems"
 	"wspr/internal/features/admin"
-	"wspr/internal/problems"
 	"wspr/internal/seal"
-	"wspr/internal/sqlc"
 	"wspr/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -54,7 +54,7 @@ func newAPI(t *testing.T) *api {
 	require.NoError(t, err)
 	return &api{
 		t: t, pool: pool, handler: handler,
-		admins: admin.New(admin.Deps{DB: sqlc.NewDB(pool)}),
+		admins: admin.New(admin.Deps{DB: db.NewDB(pool)}),
 	}
 }
 

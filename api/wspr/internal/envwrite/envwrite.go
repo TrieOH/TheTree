@@ -6,11 +6,11 @@ import (
 	"context"
 	"uuid"
 
-	"wspr/internal/sqlc"
+	"wspr/gen/db"
 )
 
 type Writer struct {
-	DB *sqlc.DB
+	DB *db.DB
 }
 
 // Write runs change with the environment locked, and moves it to the next
@@ -23,7 +23,7 @@ func (w Writer) Write(ctx context.Context, environmentID uuid.UUID, change func(
 			return err
 		}
 		version = current + 1
-		return w.DB.SetEnvironmentVersion(ctx, sqlc.SetEnvironmentVersionParams{ID: environmentID, Version: version})
+		return w.DB.SetEnvironmentVersion(ctx, db.SetEnvironmentVersionParams{ID: environmentID, Version: version})
 	})
 	if err != nil {
 		return 0, err

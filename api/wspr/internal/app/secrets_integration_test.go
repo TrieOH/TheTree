@@ -11,13 +11,13 @@ import (
 	"testing"
 	"uuid"
 
-	"wspr/errs"
+	"wspr/gen/db"
+	"wspr/gen/errs"
 	"wspr/internal/authz"
 	"wspr/internal/envwrite"
 	"wspr/internal/features/keys"
 	"wspr/internal/features/secrets"
 	"wspr/internal/seal"
-	"wspr/internal/sqlc"
 	"wspr/models"
 
 	"trieoh.com/wspr/servicekey"
@@ -293,13 +293,13 @@ func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 
 func TestAnotherRootKeyStopsTheBoot(t *testing.T) {
 	a, token := newProd(t)
-	db := sqlc.NewDB(a.pool)
+	queries := db.NewDB(a.pool)
 	other := seal.NewVault(bytes.Repeat([]byte{8}, 32))
-	require.NoError(t, checkRootKey(t.Context(), db, other), "an empty database takes any")
+	require.NoError(t, checkRootKey(t.Context(), queries, other), "an empty database takes any")
 
 	a.newKey(token)
-	require.NoError(t, checkRootKey(t.Context(), db, testVault))
-	require.ErrorContains(t, checkRootKey(t.Context(), db, other), testVault.RootKeyID())
+	require.NoError(t, checkRootKey(t.Context(), queries, testVault))
+	require.ErrorContains(t, checkRootKey(t.Context(), queries, other), testVault.RootKeyID())
 }
 
 func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
@@ -307,11 +307,11 @@ func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
 	key := a.newKey(token)
 	a.change(token, models.ChangeSecretsInput{Set: map[string]string{"A": "1"}})
 
-	db := sqlc.NewDB(a.pool)
-	az := authz.New(db)
-	writer := envwrite.Writer{DB: db}
-	secretOps := secrets.New(secrets.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
-	keyOps := keys.New(keys.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
+	queries := db.NewDB(a.pool)
+	az := authz.New(queries)
+	writer := envwrite.Writer{DB: queries}
+	secretOps := secrets.New(secrets.Deps{DB: queries, Authz: az, Writer: writer, Vault: testVault})
+	keyOps := keys.New(keys.Deps{DB: queries, Authz: az, Writer: writer, Vault: testVault})
 	var other uuid.UUID
 	require.NoError(t, a.pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
 	ctx, caller := t.Context(), authz.Caller{OwnerID: other, Handle: "other"}

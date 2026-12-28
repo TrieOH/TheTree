@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"wspr/errs"
+	"wspr/gen/errs"
 	"wspr/models"
 
 	"github.com/stretchr/testify/require"

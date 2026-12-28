@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	spec "wspr"
-	"wspr/internal/problems"
+	"wspr/gen/problems"
 
 	"github.com/TrieOH/ts/kit/openapispec"
 )

@@ -8,8 +8,8 @@ import (
 	"os"
 
 	"wspr/db"
+	"wspr/gen/problems"
 	"wspr/internal/config"
-	"wspr/internal/problems"
 
 	libconfig "github.com/TrieOH/ts/kit/config"
 	"github.com/TrieOH/ts/kit/database"
