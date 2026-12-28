@@ -1,1 +1,4 @@
 .tanstack/
+.wrangler/
+.dev.vars
+.env
