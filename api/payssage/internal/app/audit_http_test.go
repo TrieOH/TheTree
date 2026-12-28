@@ -8,12 +8,9 @@ import (
 	"time"
 	"uuid"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-
 	spec "payssage"
-	"payssage/internal/audit"
-	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/fakes/script"
+	"payssage/internal/providers/fakes/mercadopago"
+	"payssage/internal/providers/fakes/script"
 	"payssage/models"
 )
 
@@ -153,7 +150,7 @@ func TestAudit_OnlyGrows(t *testing.T) {
 	age(ids[0], false, 6)
 	age(ids[1], true, 6)
 	age(ids[2], true, 60)
-	w.runJob(libjobs.New(audit.CleanupJob, nil))
+	w.runJob("audit.cleanup", nil)
 	var kept int
 	err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE id = ANY($1)`, ids).Scan(&kept)
 	if err != nil || kept != 1 {

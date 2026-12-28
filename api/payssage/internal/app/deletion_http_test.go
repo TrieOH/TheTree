@@ -9,10 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-
-	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/features/deletion"
+	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/models"
 )
 
@@ -94,13 +91,13 @@ func TestDeletion_ErasedAfter30Days(t *testing.T) {
 	w.jobs.run(t)
 
 	w.deletedAgo("wallets", s.wallet, 29)
-	w.runJob(libjobs.New(deletion.EraseJob, nil))
+	w.runJob("deletion.erase", nil)
 	if w.count(`SELECT count(*) FROM intents WHERE wallet_id = $1`, s.wallet) != 2 {
 		t.Fatal("erased before its time")
 	}
 	w.deletedAgo("wallets", s.wallet, 31)
 	w.call("DELETE", "/wallets/"+s.wallet+"/deletion", nil).is(http.StatusNotFound)
-	w.runJob(libjobs.New(deletion.EraseJob, nil))
+	w.runJob("deletion.erase", nil)
 	for _, table := range []string{"intents", "sellers", "collectors", "webhook_endpoints", "webhook_events", "groups", "seller_connections"} {
 		if n := w.count(`SELECT count(*) FROM `+table+` WHERE wallet_id = $1`, s.wallet); n != 0 {
 			t.Errorf("%d %s are left", n, table)
@@ -144,7 +141,7 @@ func TestDeletion_Organization(t *testing.T) {
 
 	w.call("POST", path+"/deletion", nil).is(http.StatusNoContent)
 	w.deletedAgo("organizations", org, 31)
-	w.runJob(libjobs.New(deletion.EraseJob, nil))
+	w.runJob("deletion.erase", nil)
 	if n := w.count(`SELECT (SELECT count(*) FROM organizations) + (SELECT count(*) FROM wallets) + (SELECT count(*) FROM org_members)`); n != 0 {
 		t.Errorf("%d rows are left", n)
 	}
@@ -218,7 +215,7 @@ func TestDeletion_SellersLeaveWithTheWallet(t *testing.T) {
 				t.Error("disconnected while the wallet can still be restored")
 			}
 			w.deletedAgo("wallets", gone.wallet, 31)
-			w.runJob(libjobs.New(deletion.EraseJob, nil))
+			w.runJob("deletion.erase", nil)
 			w.receive()
 			if w.count(`SELECT count(*) FROM wallets WHERE id = $1`, gone.wallet) != 0 {
 				t.Fatal("the wallet is still there")

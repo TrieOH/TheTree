@@ -11,16 +11,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"payssage/gen/db"
-	"payssage/gen/errs"
-	"payssage/internal/apps"
-	"payssage/models"
 	"strings"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/telemetry"
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/internal/providers"
+	"payssage/models"
 
+	"github.com/TrieOH/ts/kit/telemetry"
 	"resty.dev/v3"
 )
 
@@ -30,7 +30,7 @@ const Name = "stripe"
 // answer in another shape.
 const apiVersion = "2024-06-20"
 
-var _ apps.Provider = (*Provider)(nil)
+var _ providers.Provider = (*Provider)(nil)
 
 // Settings are Stripe's addresses, and ours for a browser to come back to.
 type Settings struct {

@@ -7,12 +7,9 @@ import (
 	"time"
 	"uuid"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-
 	"payssage/gen/db"
-	"payssage/internal/audit"
 	"payssage/internal/features/accounts"
-	"payssage/internal/features/deletion"
+	"payssage/internal/features/audit_log"
 	"payssage/models"
 )
 
@@ -30,7 +27,7 @@ func TestClosing_ComesBackTogether(t *testing.T) {
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/sellers", nil).is(http.StatusUnauthorized)
 	// A token from before works for some minutes, and brings nothing back.
 	w.call("GET", "/wallets", nil).is(http.StatusOK)
-	w.runJob(libjobs.New(accounts.CheckJob, nil))
+	w.runJob("accounts.check", nil)
 	w.call("GET", "/wallets/"+s.wallet, nil).problem(http.StatusConflict, "wallet-deleted")
 
 	w.closed.Delete(w.owner) // they signed in again
@@ -95,7 +92,7 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	pix := w.checkout(s, newPix(s.seller, "order-1"))
 	at := time.Now().Add(-time.Hour)
 	w.closed.Store(w.owner, at)
-	w.runJob(libjobs.New(accounts.CheckJob, nil))
+	w.runJob("accounts.check", nil)
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/sellers", nil).is(http.StatusUnauthorized)
 	if n := w.count(`SELECT count(*) FROM intents WHERE id = $1`, pix.ID); n != 1 {
 		t.Error("the open payment is gone")
@@ -110,8 +107,8 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.runJob(libjobs.New(deletion.EraseJob, nil))
-	w.runJob(libjobs.New(accounts.CheckJob, nil))
+	w.runJob("deletion.erase", nil)
+	w.runJob("accounts.check", nil)
 	if n := w.count(`SELECT (SELECT count(*) FROM closed_accounts) + (SELECT count(*) FROM wallets WHERE id = $1)`, s.wallet); n != 0 {
 		t.Errorf("%d rows are left", n)
 	}
@@ -129,7 +126,7 @@ func TestClosing_UnknownToIdentityX(t *testing.T) {
 
 	people, _ := w.newPeople()
 	queries := db.NewDB(w.pool)
-	err := accounts.New(accounts.Deps{DB: queries, IDX: people, Audit: audit.New(queries, w.jobs)}).Check(t.Context())
+	err := accounts.New(accounts.Deps{DB: queries, IDX: people, Audit: audit_log.NewLog(queries, w.jobs)}).Check(t.Context())
 	if err == nil {
 		t.Error("nobody is told that an account is unknown")
 	}

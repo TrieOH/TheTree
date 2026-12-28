@@ -3,25 +3,25 @@ package orgs
 import (
 	"context"
 	"errors"
-	"payssage/gen/db"
-	"payssage/gen/errs"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/gen/jobs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/rules/authz"
+	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
 	DB    *db.DB
-	Jobs  libjobs.Enqueuer
+	Queue *jobs.Queue
 	IDX   *idx.Client
 	Authz *authz.Service
-	Audit *audit.Log
+	Audit *audit_log.Log
 }
 
 type Operations struct{ Deps }
@@ -29,7 +29,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) CreateOrganization(ctx context.Context, caller *idx.Identity, in models.CreateOrganizationInput) (*models.Organization, error) {
-	event := audit.Event{Action: models.AuditOrganizationCreated, After: audit.Fields{"name": in.Name}}
+	event := audit_log.Event{Action: models.AuditOrganizationCreated, After: audit_log.Fields{"name": in.Name}}
 	var created *models.Organization
 	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateOrganization(ctx, db.CreateOrganizationParams{OwnerID: caller.Sub.ID, Name: in.Name, Slug: string(in.Slug)})
@@ -163,7 +163,7 @@ func (o *Operations) otherMember(ctx context.Context, organizationID, memberID u
 
 // removeMember also takes back the invitations they sent.
 func (o *Operations) removeMember(ctx context.Context, organizationID, memberID uuid.UUID) error {
-	event := audit.Event{Action: models.AuditMemberRemoved, OrganizationID: &organizationID, Target: &memberID}
+	event := audit_log.Event{Action: models.AuditMemberRemoved, OrganizationID: &organizationID, Target: &memberID}
 	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.RevokeInvitationsBy(ctx, db.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
 		if err != nil {
@@ -178,9 +178,9 @@ func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organization
 	if err != nil {
 		return nil, err
 	}
-	event := audit.Event{
+	event := audit_log.Event{
 		Action: models.AuditMemberRole, OrganizationID: &organizationID, Target: &memberID,
-		Before: audit.Fields{"role": before.Role}, After: audit.Fields{"role": role},
+		Before: audit_log.Fields{"role": before.Role}, After: audit_log.Fields{"role": role},
 	}
 	var member *models.OrganizationMember
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {

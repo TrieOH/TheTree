@@ -1,0 +1,212 @@
+package intents
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/internal/features/webhook_events"
+	"payssage/models"
+
+	"github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
+)
+
+// sweepEvery bounds how long a lost check waits, without keeping the container
+// awake.
+const sweepEvery = 6 * time.Hour
+
+func (o *Operations) Jobs() jobs.List {
+	return jobs.List{
+		jobs.On("payment.check", o.Check),
+		jobs.On("refund.check", o.CheckRefund),
+		jobs.Every(sweepEvery, "payment.sweep", o.Sweep),
+	}
+}
+
+const (
+	// settledCheck is when a finished payment is looked at. The provider's
+	// webhook normally arrives first, and makes it a no-op.
+	settledCheck = time.Minute
+	// An open payment is checked after an hour, and then less and less often.
+	firstCheck = time.Hour
+	// stuckAfter is when Payssage stops asking about an open payment.
+	stuckAfter = 30 * 24 * time.Hour
+
+	sweepAfter = 5 * time.Minute
+	sweepBatch = 100
+)
+
+// Check recovers from webhooks that never arrived. At the deadline it cancels
+// what's still open. When it was paid after all, that's what the app hears:
+// Payssage never refunds by itself.
+func (o *Operations) Check(ctx context.Context, args models.PaymentCheck) error {
+	intent, err := o.DB.GetIntentByID(ctx, args.IntentID)
+	if err != nil {
+		return err
+	}
+	if !intent.Status.Open() {
+		return o.checkSettled(ctx, intent)
+	}
+	expired := intent.Expired(time.Now())
+
+	provider, err := o.provider(ctx, intent)
+	if err != nil {
+		return err
+	}
+	err = provider.Refresh(ctx, intent)
+	if errors.Is(err, errs.ErrNoPaymentAtProvider) {
+		err = nil
+		if expired {
+			intent.Status = models.IntentStatusCancelled
+		}
+	} else if err == nil && expired && intent.Status.Open() {
+		err = provider.CancelPendingPayment(ctx, intent)
+	}
+	if unreachable(err) {
+		// Nothing can be read or cancelled without the seller's token.
+		o.Events.SellerLost(ctx, intent.WalletID, intent.SellerID, intent.Sandbox, slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
+		return o.DB.UnfollowIntent(ctx, intent.ID)
+	}
+	var perr *models.ProviderError
+	if errors.As(err, &perr) && perr.Status == http.StatusUnauthorized {
+		// The token died, but the seller can connect again.
+		o.Events.SellerLost(ctx, intent.WalletID, intent.SellerID, intent.Sandbox, slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
+		o.checkLater(ctx, intent, time.Now().Add(firstCheck))
+		return nil
+	}
+	if err != nil {
+		return err // tried again, so a payment made in between is read then
+	}
+
+	updated, err := o.Settle(ctx, intent, nil)
+	if err != nil {
+		return err
+	}
+	if !updated.Status.Open() {
+		return o.checkSettled(ctx, updated)
+	}
+	if time.Since(updated.CreatedAt) > stuckAfter {
+		models.AlertPaymentStuck.Raise(ctx, slog.String("intent_id", updated.ID.String()))
+		return o.DB.SetIntentCheckAt(ctx, db.SetIntentCheckAtParams{ID: updated.ID, CheckAt: nil})
+	}
+	o.checkLater(ctx, updated, nextCheck(updated))
+	return nil
+}
+
+// checkSettled ends the checks of a finished payment. The app is told, if no
+// webhook did it before.
+func (o *Operations) checkSettled(ctx context.Context, intent *models.Intent) error {
+	// A failed one never reached the provider, and the checkout's answer
+	// already said so.
+	if intent.Status != models.IntentStatusFailed {
+		err := o.Events.Emit(ctx, func(context.Context) (models.WebhookEvent, error) { return webhook_events.Payment(intent, nil), nil })
+		if err != nil {
+			return err
+		}
+	}
+	if intent.CutMissing() {
+		// The provider can take a moment to list our cut, so read it again.
+		provider, err := o.provider(ctx, intent)
+		if err != nil {
+			return err
+		}
+		err = provider.Refresh(ctx, intent)
+		if err != nil && !unreachable(err) {
+			return err
+		}
+		intent, err = o.Settle(ctx, intent, nil)
+		if err != nil {
+			return err
+		}
+		if intent.CutMissing() {
+			models.AlertCutMissing.Raise(ctx, slog.String("intent_id", intent.ID.String()), slog.Int64("fee_cents", intent.FeeCents))
+		}
+	}
+	return o.DB.SetIntentCheckAt(ctx, db.SetIntentCheckAtParams{ID: intent.ID, CheckAt: nil})
+}
+
+// Sweep queues the checks that are overdue, of payments and refunds: their job
+// was lost, or gave up. It also deletes old card attempts.
+func (o *Operations) Sweep(ctx context.Context) error {
+	overdue, err := o.DB.ListOverdueIntents(ctx, db.ListOverdueIntentsParams{Before: time.Now().Add(-sweepAfter), MaxRows: sweepBatch})
+	if err != nil {
+		return err
+	}
+	for _, id := range overdue {
+		err = errors.Join(err, o.Queue.PaymentCheck(ctx, models.PaymentCheck{IntentID: id}))
+	}
+	return errors.Join(err, o.sweepRefunds(ctx), o.DB.DeleteOldCardAttempts(ctx))
+}
+
+// nextCheck waits as long as the payment is old, so one that takes days isn't
+// asked about every hour.
+func nextCheck(intent *models.Intent) time.Time {
+	next := time.Now().Add(min(max(time.Since(intent.CreatedAt), firstCheck), jobs.MaxDelay))
+	if intent.ExpiresAt != nil && intent.ExpiresAt.Before(next) {
+		return *intent.ExpiresAt
+	}
+	return next
+}
+
+// checkLater saves when a payment is looked at next, and queues it. A failure
+// is logged, not returned: the payment itself went through, and the sweep
+// finds the check.
+func (o *Operations) checkLater(ctx context.Context, intent *models.Intent, at time.Time) {
+	ctx = context.WithoutCancel(ctx)
+	err := o.DB.SetIntentCheckAt(ctx, db.SetIntentCheckAtParams{ID: intent.ID, CheckAt: &at})
+	if err == nil {
+		err = o.Queue.PaymentCheck(ctx, models.PaymentCheck{IntentID: intent.ID}, jobs.After(time.Until(at)))
+	}
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "payment check not queued",
+			slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
+	}
+}
+
+// unknownOutcome reports whether a failed call may have been done anyway: no
+// answer, an error of the provider's own, or a 429, which two real refunds
+// answered while going through.
+func unknownOutcome(err error) bool {
+	var perr *models.ProviderError
+	return errors.Is(err, errs.ErrProviderRequestFailed) || errors.Is(err, models.ErrRefundNotDone) ||
+		(errors.As(err, &perr) && (perr.Status >= http.StatusInternalServerError || perr.Status == http.StatusTooManyRequests))
+}
+
+// unreachable reports whether err means the seller's payments can't be
+// followed any more.
+func unreachable(err error) bool {
+	var revoked *models.SellerRevokedError
+	var reconnect *errs.SellerReconnectRequiredError
+	var noToken *errs.WebhookSellerTokenMissingError
+	return errors.As(err, &revoked) || errors.As(err, &reconnect) || errors.As(err, &noToken)
+}
+
+// afterFailure reads a payment at the provider before a failed call is
+// reported. It returns nil when the payment turns out to be what wanted says,
+// and otherwise the call's own error, with whatever was read already saved.
+func (o *Operations) afterFailure(ctx context.Context, intent *models.Intent, cause error, wanted func(*models.Intent) bool) error {
+	if unknownOutcome(cause) {
+		models.AlertProviderDown.Raise(ctx, slog.String("provider", intent.Provider), telemetry.Err(cause))
+	}
+	provider, err := o.provider(ctx, intent)
+	if err != nil {
+		return err
+	}
+	if provider.Refresh(ctx, intent) != nil {
+		return cause
+	}
+	updated, err := o.Settle(ctx, intent, nil)
+	if err != nil {
+		return cause
+	}
+	*intent = *updated
+	if wanted(intent) {
+		return nil
+	}
+	return cause
+}

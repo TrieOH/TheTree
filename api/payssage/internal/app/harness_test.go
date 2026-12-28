@@ -15,14 +15,12 @@ import (
 	"time"
 	"uuid"
 
+	"lib/crypto"
 	spec "payssage"
 	"payssage/gen/problems"
-	"payssage/internal/app/errmap"
-	"payssage/internal/config"
-	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/fakes/script"
-	"payssage/internal/fakes/stripe"
-	"payssage/internal/seal"
+	"payssage/internal/providers/fakes/mercadopago"
+	"payssage/internal/providers/fakes/script"
+	"payssage/internal/providers/fakes/stripe"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -59,7 +57,7 @@ type world struct {
 	hooks []script.Webhook // sent by the fake, not delivered yet
 }
 
-func newWorld(t *testing.T, settings ...func(*config.Config)) *world {
+func newWorld(t *testing.T, settings ...func(*Config)) *world {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../db/migrations")
 	database.UseConstraints(problems.Constraints())
@@ -67,7 +65,7 @@ func newWorld(t *testing.T, settings ...func(*config.Config)) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	httpserver.UseProblems(problems.Mapper(errmap.Problem), "http://payssage.test")
+	httpserver.UseProblems(problems.Mapper(Problem), "http://payssage.test")
 	httpserver.UseOperationProblems(ops, true)
 
 	w := &world{t: t, pool: pool, jobs: &testJobs{}, owner: uuid.NewV7(), app: newTenantApp(t)}
@@ -89,7 +87,7 @@ func newWorld(t *testing.T, settings ...func(*config.Config)) *world {
 	// Payssage calls itself for the sandbox, so it needs a real address.
 	self := httptest.NewUnstartedServer(nil)
 	_, port, _ := net.SplitHostPort(self.Listener.Addr().String())
-	cfg := config.Config{
+	cfg := Config{
 		AppName: "payssage", APIURL: "http://payssage.test", Port: port,
 		EncryptionKey: strings.Repeat("ab", 32),
 		TestMode:      true, WebhookTrustedHosts: "127.0.0.1",
@@ -356,6 +354,8 @@ func (a *tenantApp) eventsAbout(sellers bool) []string {
 
 // testJobs keeps the queued jobs until a test runs them.
 type testJobs struct {
+	backend.Jobs // nil: nothing here calls the rest of it
+
 	mu       sync.Mutex
 	registry *libjobs.Registry
 	queue    []queuedJob
@@ -382,9 +382,12 @@ func (j *testJobs) EnqueueAfter(ctx context.Context, job libjobs.Job, after time
 	return err
 }
 
-func (j *testJobs) Serve(r *libjobs.Registry, _ ...libjobs.Periodic) { j.registry = r }
-func (j *testJobs) Served() bool                                     { return true }
-func (j *testJobs) Handler() http.Handler                            { return nil }
+func (j *testJobs) Start(lists ...libjobs.Lister) (err error) {
+	j.registry, err = libjobs.Collect(lists)
+	return err
+}
+
+func (j *testJobs) Served() bool { return true }
 
 // take removes the queued jobs that are due now, or also the delayed ones of
 // the given kinds.
@@ -417,9 +420,10 @@ func (j *testJobs) run(t *testing.T, delayed ...string) {
 	}
 }
 
-func (w *world) runJob(job libjobs.Job) {
+// runJob runs a job, and those it queues. arg is nil for one that takes nothing.
+func (w *world) runJob(name string, arg any) {
 	w.t.Helper()
-	err := w.jobs.Enqueue(w.t.Context(), job)
+	err := w.jobs.Enqueue(w.t.Context(), libjobs.New(name, arg))
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -445,7 +449,7 @@ func (a *tenantApp) last() object {
 // sellerToken is a seller's access token, as the provider knows it.
 func (w *world) sellerToken(seller string) string {
 	w.t.Helper()
-	vault, err := seal.NewVault(strings.Repeat("ab", 32))
+	vault, err := crypto.NewVault(strings.Repeat("ab", 32))
 	if err != nil {
 		w.t.Fatal(err)
 	}

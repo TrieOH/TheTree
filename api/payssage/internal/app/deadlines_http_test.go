@@ -5,9 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"payssage/internal/fakes/mercadopago"
-	"payssage/internal/fakes/script"
-	"payssage/internal/features/intents"
+	"payssage/internal/providers/fakes/mercadopago"
+	"payssage/internal/providers/fakes/script"
 	"payssage/models"
 )
 
@@ -62,7 +61,7 @@ func TestDeadline_ProviderDown(t *testing.T) {
 	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusPending {
 		t.Fatalf("status = %s, want still pending", got)
 	}
-	w.runJob(intents.CheckArgs{IntentID: intent.ID})
+	w.runJob("payment.check", models.PaymentCheck{IntentID: intent.ID})
 	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusCancelled {
 		t.Errorf("status = %s, want cancelled", got)
 	}

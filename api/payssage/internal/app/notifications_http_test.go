@@ -7,9 +7,10 @@ import (
 	"testing"
 	"uuid"
 
-	"payssage/internal/fakes/mercadopago"
-	webhookjobs "payssage/internal/features/webhooks/jobs"
+	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/models"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 func (w *world) notifications(person uuid.UUID, query string) (list models.NotificationList) {
@@ -149,6 +150,11 @@ func (w *world) giveUpDeliveries() {
 		w.t.Fatal(err)
 	}
 	for _, id := range pending {
-		w.runJob(webhookjobs.FailWebhookDeliveryArgs{DeliveryID: id})
+		env, err := libjobs.Encode(w.t.Context(), libjobs.New("webhook.deliver", models.WebhookDeliveryJob{DeliveryID: id}))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		w.jobs.registry.Handle(w.t.Context(), libjobs.Delivery{Envelope: env, Dead: true})
 	}
+	w.jobs.run(w.t)
 }

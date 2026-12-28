@@ -2,19 +2,26 @@ package webhook_deliveries
 
 import (
 	"context"
-	"payssage/gen/db"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/events"
-	"payssage/models"
 	"uuid"
+
+	"payssage/gen/db"
+	"payssage/gen/jobs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/features/webhook_events"
+	"payssage/internal/rules/authz"
+	"payssage/models"
+
+	"resty.dev/v3"
 )
 
 type Deps struct {
 	DB     *db.DB
 	Authz  *authz.Service
-	Events *events.Emitter
-	Audit  *audit.Log
+	Events *webhook_events.Emitter
+	Audit  *audit_log.Log
+	// HTTPClient sends the webhooks, only to addresses we may call.
+	HTTPClient *resty.Client
+	Queue      *jobs.Queue
 }
 
 type Operations struct{ Deps }
@@ -75,7 +82,7 @@ func (o *Operations) ResendWebhookDelivery(ctx context.Context, deliveryID uuid.
 	if err != nil {
 		return nil, err
 	}
-	o.Events.Send(ctx, events.Waiting([]models.WebhookDelivery{*reset}))
-	o.Audit.Observe(ctx, audit.Event{Action: models.AuditDeliveryResent, WalletID: &endpoint.WalletID, Target: &deliveryID})
+	o.Events.Send(ctx, webhook_events.Waiting([]models.WebhookDelivery{*reset}))
+	o.Audit.Observe(ctx, audit_log.Event{Action: models.AuditDeliveryResent, WalletID: &endpoint.WalletID, Target: &deliveryID})
 	return reset, nil
 }

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"payssage/gen/db"
-	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/models"
 )
 

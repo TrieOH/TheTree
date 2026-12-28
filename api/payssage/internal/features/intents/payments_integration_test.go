@@ -9,12 +9,13 @@ import (
 	"time"
 	"uuid"
 
+	"lib/crypto"
 	"payssage/gen/db"
 	"payssage/gen/errs"
-	"payssage/internal/apps"
-	"payssage/internal/authz"
+	"payssage/gen/jobs"
 	"payssage/internal/features/intents"
-	"payssage/internal/seal"
+	"payssage/internal/providers"
+	"payssage/internal/rules/authz"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -24,7 +25,7 @@ import (
 
 // scriptedProvider is a payment provider whose answers the test writes.
 type scriptedProvider struct {
-	apps.Provider
+	providers.Provider
 
 	checkout func(ctx context.Context, intent *models.Intent) error
 }
@@ -72,18 +73,18 @@ func newPayments(t *testing.T) *payments {
 		t.Fatal(err)
 	}
 
-	vault, err := seal.NewVault(strings.Repeat("ab", 32))
+	vault, err := crypto.NewVault(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.ops = intents.New(intents.Deps{
 		DB:    p.db,
 		Authz: authz.New(p.db),
-		Jobs:  noJobs{},
+		Queue: jobs.NewQueue(noJobs{}),
 		Vault: vault,
-		Apps: &apps.Apps{
+		Apps: &providers.Apps{
 			DB: p.db, Vault: vault,
-			Providers: map[string]func(models.ProviderApp) apps.Provider{apps.MercadoPago: func(models.ProviderApp) apps.Provider { return p.provider }},
+			Providers: map[string]func(models.ProviderApp) providers.Provider{providers.MercadoPago: func(models.ProviderApp) providers.Provider { return p.provider }},
 		},
 	})
 	return p

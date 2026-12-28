@@ -6,31 +6,32 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"payssage/gen/db"
-	"payssage/gen/errs"
-	"payssage/internal/apps"
-	"payssage/internal/audit"
-	"payssage/internal/authz"
-	"payssage/internal/events"
-	"payssage/internal/seal"
-	"payssage/models"
 	"time"
 	"uuid"
 
+	"lib/crypto"
+	"payssage/gen/db"
+	"payssage/gen/errs"
+	"payssage/gen/jobs"
+	"payssage/internal/features/audit_log"
+	"payssage/internal/features/webhook_events"
+	"payssage/internal/providers"
+	"payssage/internal/rules/authz"
+	"payssage/models"
+
 	"github.com/TrieOH/ts/kit/database"
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {
 	DB       *db.DB
 	Authz    *authz.Service
-	Audit    *audit.Log
-	Apps     *apps.Apps
+	Audit    *audit_log.Log
+	Apps     *providers.Apps
 	TestMode bool
-	Events   *events.Emitter
-	Vault    *seal.Vault
-	Jobs     libjobs.DelayedEnqueuer
+	Events   *webhook_events.Emitter
+	Vault    *crypto.Vault
+	Queue    *jobs.Queue
 }
 
 type Operations struct{ Deps }
@@ -60,7 +61,7 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 		return nil, err
 	}
 
-	event := audit.Event{Action: models.AuditPaymentCancelled, WalletID: &intent.WalletID, Target: &intent.ID}
+	event := audit_log.Event{Action: models.AuditPaymentCancelled, WalletID: &intent.WalletID, Target: &intent.ID}
 	if intent.TransactionID() == "" {
 		// The checkout's answer was lost, so the payment is looked for first.
 		_ = provider.Refresh(ctx, intent)
@@ -88,7 +89,7 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 
 // provider is the app the payment was made through, whatever the wallet uses
 // now.
-func (o *Operations) provider(ctx context.Context, intent *models.Intent) (apps.Provider, error) { //nolint:ireturn // the registry's
+func (o *Operations) provider(ctx context.Context, intent *models.Intent) (providers.Provider, error) { //nolint:ireturn // the registry's
 	app, err := o.Apps.ForPayment(ctx, intent)
 	if err != nil {
 		return nil, err
@@ -215,9 +216,9 @@ func (o *Operations) sellerFor(ctx context.Context, wallet *models.Wallet, app m
 }
 
 func (o *Operations) auditCharge(ctx context.Context, intent *models.Intent, reused bool, err error) {
-	event := audit.Event{
+	event := audit_log.Event{
 		Action: models.AuditPaymentCreated, WalletID: &intent.WalletID, Target: &intent.ID,
-		After: audit.Fields{"amount_cents": intent.AmountCents, "sandbox": intent.Sandbox},
+		After: audit_log.Fields{"amount_cents": intent.AmountCents, "sandbox": intent.Sandbox},
 	}
 	o.Audit.FailedIf(ctx, err, event)
 	if err == nil && !reused {
@@ -226,7 +227,7 @@ func (o *Operations) auditCharge(ctx context.Context, intent *models.Intent, reu
 }
 
 // charge makes the payment of a saved intent at the provider.
-func (o *Operations) charge(ctx context.Context, provider apps.Provider, intent *models.Intent, charge *models.Charge, reused bool) (*models.Intent, error) {
+func (o *Operations) charge(ctx context.Context, provider providers.Provider, intent *models.Intent, charge *models.Charge, reused bool) (*models.Intent, error) {
 	err := provider.Checkout(ctx, intent, charge)
 	if unknownOutcome(err) {
 		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.TransactionID() != "" })

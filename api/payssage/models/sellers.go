@@ -38,7 +38,7 @@ type Seller struct {
 	// @ What the provider's card form needs in the browser. Empty on
 	// @ sellers who connected before it was kept.
 	PublicKey   string          `json:"public_key"` // what the app's card form needs
-	Credentials json.RawMessage `json:"-"`          // sealed (internal/seal)
+	Credentials json.RawMessage `json:"-"`          // sealed (crypto.Vault)
 	RevokedAt   *time.Time      `json:"revoked_at"`
 
 	// Paused is a person stopping the seller's new payments, on every side.

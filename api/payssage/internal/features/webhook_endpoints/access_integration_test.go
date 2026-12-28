@@ -5,15 +5,14 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/values"
-
 	"payssage/gen/db"
-	"payssage/internal/authz"
 	"payssage/internal/features/webhook_endpoints"
+	"payssage/internal/rules/authz"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // Only the wallet's owner and its organization's admins reach its webhook
@@ -60,7 +59,7 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 
 			calls := map[string]func() error{
 				"create": func() error {
-					_, err := ops.CreateWebhookEndpoint(ctx, models.CreateWebhookEndpointInput{WalletID: walletID, Name: "new-" + name, URL: values.URL("https://example.com/new-" + name)})
+					_, err := ops.CreateWebhookEndpoint(ctx, models.CreateWebhookEndpointInput{WalletID: walletID, Name: "new-" + name, URL: types.URL("https://example.com/new-" + name)})
 					return err
 				},
 				"list": func() error { _, err := ops.ListWebhookEndpoints(ctx, walletID); return err },

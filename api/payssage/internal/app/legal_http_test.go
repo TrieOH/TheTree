@@ -3,12 +3,10 @@ package app
 import (
 	"net/http"
 	"testing"
-
-	"payssage/internal/config"
 )
 
 func TestLegal_OverdueCanOnlyLeave(t *testing.T) {
-	w := newWorld(t, func(cfg *config.Config) { cfg.LegalAcceptanceRequired = true })
+	w := newWorld(t, func(cfg *Config) { cfg.LegalAcceptanceRequired = true })
 	org := w.newOrg()
 	overdue := "overdue:" + w.owner.String()
 

@@ -8,7 +8,7 @@ import (
 	"time"
 	"uuid"
 
-	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/models"
 )
 
