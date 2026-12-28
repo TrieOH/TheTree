@@ -1,7 +1,7 @@
 package app
 
 import (
-	"Informd/errs"
+	"Informd/gen/errs"
 	"net/http"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"

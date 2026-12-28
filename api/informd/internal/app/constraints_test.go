@@ -1,7 +1,7 @@
 package app_test
 
 import (
-	"Informd/internal/problems"
+	"Informd/gen/problems"
 	"context"
 	"testing"
 

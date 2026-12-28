@@ -5,13 +5,13 @@ import (
 	"testing"
 	"uuid"
 
-	"Informd/errs"
+	"Informd/gen/db"
+	"Informd/gen/errs"
 	"Informd/internal/authz"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/namespaces"
 	"Informd/internal/features/steps"
-	"Informd/internal/sqlc"
 	"Informd/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -23,7 +23,7 @@ import (
 )
 
 type accessEnv struct {
-	db     *sqlc.DB
+	db     *db.DB
 	forms  *forms.Operations
 	ns     *namespaces.Operations
 	steps  *steps.Operations
@@ -33,14 +33,14 @@ type accessEnv struct {
 func newAccessEnv(t *testing.T) accessEnv {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../db/migrations")
-	db := sqlc.NewDB(pool)
-	az := authz.New(db)
+	queries := db.NewDB(pool)
+	az := authz.New(queries)
 	return accessEnv{
-		db:     db,
-		forms:  forms.New(forms.Deps{DB: db, Authz: az}),
-		ns:     namespaces.New(namespaces.Deps{DB: db, Authz: az}),
-		steps:  steps.New(steps.Deps{DB: db, Authz: az}),
-		fields: fields.New(fields.Deps{DB: db, Authz: az}),
+		db:     queries,
+		forms:  forms.New(forms.Deps{DB: queries, Authz: az}),
+		ns:     namespaces.New(namespaces.Deps{DB: queries, Authz: az}),
+		steps:  steps.New(steps.Deps{DB: queries, Authz: az}),
+		fields: fields.New(fields.Deps{DB: queries, Authz: az}),
 	}
 }
 
@@ -140,7 +140,7 @@ func TestFormMembers(t *testing.T) {
 	require.ErrorIs(t, remove(admin, uuid.New()), errs.ErrNotFormMember)
 
 	require.NoError(t, remove(admin, memberID))
-	formMember, err := e.db.GetFormMember(context.Background(), sqlc.GetFormMemberParams{UserID: memberID, FormID: f.ID})
+	formMember, err := e.db.GetFormMember(context.Background(), db.GetFormMemberParams{UserID: memberID, FormID: f.ID})
 	require.NoError(t, err)
 	require.Nil(t, formMember)
 	require.NoError(t, remove(owner, coOwnerID))
@@ -168,12 +168,12 @@ func TestNamespaceMembers(t *testing.T) {
 	require.ErrorIs(t, remove(admin, ownerID), errs.ErrRemoveNamespaceOwner)
 	require.ErrorIs(t, remove(as(coOwnerID), ownerID), errs.ErrRemoveNamespaceOwner)
 	require.ErrorIs(t, remove(admin, coOwnerID), libauthz.ErrInsufficientRole)
-	member, err := e.db.GetNamespaceMember(context.Background(), sqlc.GetNamespaceMemberParams{UserID: ownerID, NamespaceID: ns.ID})
+	member, err := e.db.GetNamespaceMember(context.Background(), db.GetNamespaceMemberParams{UserID: ownerID, NamespaceID: ns.ID})
 	require.NoError(t, err)
 	require.NotNil(t, member)
 
 	require.NoError(t, remove(admin, memberID))
-	member, err = e.db.GetNamespaceMember(context.Background(), sqlc.GetNamespaceMemberParams{UserID: memberID, NamespaceID: ns.ID})
+	member, err = e.db.GetNamespaceMember(context.Background(), db.GetNamespaceMemberParams{UserID: memberID, NamespaceID: ns.ID})
 	require.NoError(t, err)
 	require.Nil(t, member)
 	require.NoError(t, remove(owner, coOwnerID))
