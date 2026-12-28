@@ -39,3 +39,7 @@ SET answers   = @answers,
     edited_at = @edited_at
 WHERE id = @id
 RETURNING *;
+
+-- name: GetResponse :one
+SELECT * FROM responses
+WHERE id = @id;

@@ -62,4 +62,10 @@ type SubmitResponseInput struct {
 	Answers Answers `json:"answers" validate:"required"`
 }
 
+// ResponseCopy is the job that sends someone what they answered.
+type ResponseCopy struct {
+	ResponseID uuid.UUID `json:"response_id"`
+	To         string    `json:"to"`
+}
+
 type ResponsePage = Page[Response]

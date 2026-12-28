@@ -10,11 +10,13 @@ import (
 
 	"Informd/gen/db"
 	"Informd/gen/errs"
+	"Informd/gen/jobs"
 	"Informd/internal/features/files"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
 	"Informd/models"
 
+	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/fielderr"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/validator"
@@ -26,6 +28,10 @@ type Deps struct {
 	People *respondents.Service
 	Limit  *respondents.Limit
 	Files  *files.Operations
+	Queue  *jobs.Queue
+	Email  email.Sender
+	// Copies holds back how many copies a form sends by email.
+	Copies *respondents.Limit
 }
 
 type Operations struct{ Deps }
@@ -75,14 +81,29 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 			return o.sent(saved), err
 		}
 	}
-	files, problems, err := o.Files.Sent(ctx, formID, nil, way)
+	created, err := o.create(ctx, form, response, way)
+	if err != nil {
+		return nil, err
+	}
+	if created == nil {
+		created, err = o.repeated(ctx, &response) // the same one arrived at the same moment
+		return o.sent(created), err
+	}
+	o.queueCopy(ctx, form, who, created)
+	return o.sent(created), nil
+}
+
+// create saves a response with its files. Nothing comes back when its key was
+// used already.
+func (o *Operations) create(ctx context.Context, form *models.Form, response db.CreateResponseParams, way models.Way) (*models.Response, error) {
+	files, problems, err := o.Files.Sent(ctx, form.ID, nil, way)
 	if err != nil {
 		return nil, err
 	}
 	if len(problems) > 0 {
 		return nil, &validator.Error{Fields: problems}
 	}
-	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Response, error) {
 		err := o.still(ctx, form)
 		if err != nil {
 			return nil, err
@@ -91,16 +112,12 @@ func (o *Operations) SubmitResponse(ctx context.Context, formID uuid.UUID, body 
 		if err != nil || created == nil {
 			return created, err
 		}
-		err = o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: formID, ID: o.People.Unfinished(ctx), Person: response.Person})
+		err = o.DB.DeleteUnfinished(ctx, db.DeleteUnfinishedParams{FormID: form.ID, ID: o.People.Unfinished(ctx), Person: response.Person})
 		if err != nil || len(files) == 0 {
 			return created, err
 		}
 		return created, o.DB.AttachFiles(ctx, db.AttachFilesParams{Ids: files, ResponseID: &created.ID})
 	})
-	if err == nil && created == nil {
-		created, err = o.repeated(ctx, &response) // the same one arrived at the same moment
-	}
-	return o.sent(created), err
 }
 
 // still holds the form until the response is saved, and checks that it takes

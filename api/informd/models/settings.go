@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/TrieOH/ts/kit/fielderr"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // @ How a form is answered. It isn't part of a version: a change counts at
@@ -28,6 +29,14 @@ type FormSettings struct {
 	ClosesAt *time.Time `json:"closes_at"`
 	// @ How many responses it takes. Null for any number.
 	MaxResponses *int `json:"max_responses" validate:"omitempty,min=1" example:"200"`
+	// @ What people read after sending. Null for the usual message.
+	ThanksMessage *string `json:"thanks_message" validate:"omitempty,max=2000" example:"See you at the event!"`
+	// @ Where they can go next.
+	ThanksURL *types.URL `json:"thanks_url" example:"https://example.com"`
+	// @ If whoever answers gets a copy by email. Only to an address that is
+	// @ proven to be theirs: their account's, or the one of their private
+	// @ link.
+	EmailCopy bool `json:"email_copy"`
 }
 
 type Audience string

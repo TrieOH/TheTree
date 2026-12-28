@@ -63,3 +63,7 @@ WHERE id = @id;
 -- What a response had and doesn't any more. The daily job deletes it.
 UPDATE files SET response_id = NULL
 WHERE response_id = @response_id AND id <> ALL(@kept::uuid[]);
+
+-- name: ListFilesOfResponses :many
+SELECT * FROM files
+WHERE response_id = ANY(@response_ids::uuid[]);

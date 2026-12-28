@@ -21,6 +21,14 @@ type FormLinkEmail struct {
 	ExpiresAt *time.Time
 }
 
+// ResponseCopyEmail is what response_copy.html shows.
+type ResponseCopyEmail struct {
+	Title   string
+	Answers []CopiedAnswer
+}
+
+type CopiedAnswer struct{ Question, Answer string }
+
 // InvitationEmail is what invitation.html shows.
 type InvitationEmail struct {
 	Place string // like "the form Feedback"

@@ -55,7 +55,10 @@ func Build(cfg Config) backend.BuildFunc {
 			members.New(members.Deps{DB: queries, Authz: az, Audit: audit}),
 			namespaces.New(namespaces.Deps{DB: queries, Authz: az, Audit: audit}),
 			organizations.New(organizations.Deps{DB: queries, Authz: az, Audit: audit}),
-			responses.New(responses.Deps{DB: queries, Authz: az, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
+			responses.New(responses.Deps{
+				DB: queries, Authz: az, People: people, Limit: respondents.NewLimit(), Files: fileOps,
+				Queue: queued.NewQueue(d.Jobs), Email: d.Email, Copies: respondents.NewCopyLimit(),
+			}),
 			tags.New(tags.Deps{DB: queries, Authz: az}),
 			unfinished.New(unfinished.Deps{DB: queries, People: people, Limit: respondents.NewLimit(), Files: fileOps}),
 		)

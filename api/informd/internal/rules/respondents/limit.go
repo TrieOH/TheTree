@@ -18,6 +18,8 @@ const (
 	formBurst   = 3000
 	formEvery   = 50 * time.Millisecond
 	sweepEvery  = time.Minute
+	copyBurst   = 100
+	copyEvery   = 15 * time.Minute
 )
 
 type clientOfForm struct {
@@ -40,6 +42,12 @@ func NewLimit() *Limit {
 	}
 }
 
+// NewCopyLimit is for the copies a form sends by email, which come out of what
+// all of Informd can send in a month.
+func NewCopyLimit() *Limit {
+	return &Limit{forms: ratelimit.New[uuid.UUID](copyBurst, copyEvery)}
+}
+
 // Take counts one more for a form, false when there were too many.
 func (l *Limit) Take(ctx context.Context, formID uuid.UUID) bool {
 	l.mu.Lock()
@@ -47,12 +55,14 @@ func (l *Limit) Take(ctx context.Context, formID uuid.UUID) bool {
 	now := time.Now()
 	if now.Sub(l.lastSweep) >= sweepEvery {
 		l.lastSweep = now
-		l.clients.Sweep(now)
+		if l.clients != nil {
+			l.clients.Sweep(now)
+		}
 		l.forms.Sweep(now)
 	}
 	// Our own website doesn't say who it calls for: then only the form counts.
 	client := httpserver.ClientFrom(ctx).Address("")
-	if client != "" && !l.clients.Take(clientOfForm{client, formID}, now) {
+	if client != "" && l.clients != nil && !l.clients.Take(clientOfForm{client, formID}, now) {
 		return false
 	}
 	return l.forms.Take(formID, now)
