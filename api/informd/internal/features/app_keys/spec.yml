@@ -8,7 +8,7 @@ paths:
       summary: List an organization's app keys
       description: Also the revoked ones. The keys themselves are never shown again. For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list AppKey
     post:
@@ -21,7 +21,7 @@ paths:
         its admins.
       parameters: !path
       requestBody: !body CreateAppKeyRequest
-      x-problems: [insufficient-role, not-found, too-many-keys]
+      x-problems: [insufficient-role, not-found, too-many-keys, deleted]
       responses:
         201: !json CreatedAppKey
 
@@ -32,7 +32,7 @@ paths:
       summary: List a namespace's app keys
       description: Also the revoked ones. The keys themselves are never shown again. For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list AppKey
     post:
@@ -45,7 +45,7 @@ paths:
         its admins.
       parameters: !path
       requestBody: !body CreateAppKeyRequest
-      x-problems: [insufficient-role, not-found, too-many-keys]
+      x-problems: [insufficient-role, not-found, too-many-keys, deleted]
       responses:
         201: !json CreatedAppKey
 
@@ -56,7 +56,7 @@ paths:
       summary: List a group's app keys
       description: Also the revoked ones. The keys themselves are never shown again. For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list AppKey
     post:
@@ -69,7 +69,7 @@ paths:
         its admins.
       parameters: !path
       requestBody: !body CreateAppKeyRequest
-      x-problems: [insufficient-role, not-found, too-many-keys]
+      x-problems: [insufficient-role, not-found, too-many-keys, deleted]
       responses:
         201: !json CreatedAppKey
 
@@ -83,7 +83,7 @@ paths:
         admins of what it's for.
       parameters: !path
       requestBody: !body UpdateAppKeyRequest
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json AppKey
     delete:
@@ -94,7 +94,7 @@ paths:
         It stops working at once, for good. To change a key without stopping
         the app, create the new one first. For the admins of what it's for.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         204: !empty
 

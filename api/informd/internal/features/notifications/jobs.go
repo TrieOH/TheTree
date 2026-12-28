@@ -55,7 +55,7 @@ func (o *Operations) TellPlace(ctx context.Context, args models.PlaceNotice) err
 // invitation already has an email of its own.
 var byEmail = map[models.NotificationKind]bool{
 	models.NotificationFormBlocked: true, models.NotificationWebhookFailing: true,
-	models.NotificationTransferOffered: true, models.NotificationReplaceKeys: true,
+	models.NotificationTransferOffered: true, models.NotificationReplaceKeys: true, models.NotificationDeleted: true,
 }
 
 // TellPerson saves a notification, and queues its email if it has one. Told
@@ -150,6 +150,11 @@ func (o *Operations) words(n *models.Notification) assets.NoticeEmail {
 		return assets.NoticeEmail{
 			Title: "You were offered " + name, Text: "Its owner wants to hand it over to you. Nothing changes until you accept. The offer is good for 7 days.",
 			Link: o.AppURL + "/transfers/" + n.ReferenceID.String(), Button: "See the offer", Small: "No account yet? Create one with this address first.",
+		}
+	case models.NotificationDeleted:
+		return assets.NoticeEmail{
+			Title: name + " was deleted", Text: "It's off now. It can be restored for 30 days, and then it's erased for good, with its responses.",
+			Link: o.AppURL + "/deleted", Button: "See what was deleted",
 		}
 	case models.NotificationReplaceKeys:
 		return assets.NoticeEmail{

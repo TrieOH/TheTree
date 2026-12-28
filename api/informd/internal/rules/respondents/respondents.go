@@ -108,9 +108,14 @@ type Answerer struct {
 	Session *models.FormSession
 }
 
+// Code is what stands for someone in one form.
+func (s *Service) Code(formID uuid.UUID, who *models.Respondent) string {
+	return crypto.HashHMACSHA256(who.Key(formID), s.Secret)
+}
+
 func (s *Service) answerer(formID uuid.UUID, a Answerer) *Answerer {
 	if a.Who != nil {
-		a.Person = new(crypto.HashHMACSHA256(a.Who.Key(formID), s.Secret))
+		a.Person = new(s.Code(formID, a.Who))
 	}
 	return &a
 }
@@ -282,6 +287,8 @@ func (s *Service) link(ctx context.Context, formID uuid.UUID) (*models.FormLink,
 func OnTime(form *models.Form) error {
 	now := time.Now()
 	switch {
+	case form.DeletedAt != nil:
+		return errs.ErrFormNotFound
 	case form.BlockedAt != nil:
 		return errs.ErrFormBlocked
 	case form.Status != models.FormStatusOpen || form.Version == nil:

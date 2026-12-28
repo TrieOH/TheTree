@@ -30,7 +30,7 @@ paths:
       description: |
         For its members. For anyone else it doesn't exist.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Organization
     patch:
@@ -41,7 +41,7 @@ paths:
         For the owner and admins. Names can repeat.
       parameters: !path
       requestBody: !body OrganizationRequest
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Organization
 

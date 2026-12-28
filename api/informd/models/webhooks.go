@@ -62,13 +62,15 @@ const (
 	EventFormPublished     = "form.published"
 	EventFormOpened        = "form.opened"
 	EventFormClosed        = "form.closed"
+	EventFormDeleted       = "form.deleted"
+	EventFormRestored      = "form.restored"
 	// EventTest is one someone sends to try a webhook.
 	EventTest = "test"
 )
 
 var eventTypes = []string{
 	EventResponseSent, EventResponseEdited, EventResponseCorrected, EventResponseDeleted, "response.*",
-	EventFormPublished, EventFormOpened, EventFormClosed, "form.*",
+	EventFormPublished, EventFormOpened, EventFormClosed, EventFormDeleted, EventFormRestored, "form.*",
 }
 
 // UnknownEvents are what is wrong with the events someone asked for.

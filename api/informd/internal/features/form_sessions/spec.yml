@@ -15,7 +15,7 @@ paths:
         `url` instead.
       parameters: !path
       requestBody: !body CreateFormSessionRequest
-      x-problems: [insufficient-role, not-found, form-not-open, form-blocked, opens-later, not-for-apps]
+      x-problems: [insufficient-role, not-found, form-not-open, form-blocked, opens-later, not-for-apps, deleted]
       responses:
         201: !json FormSession
 
@@ -29,7 +29,7 @@ paths:
         With the response it made, unless the form is anonymous. A session is
         deleted a day after it expires.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json FormSession
 

@@ -116,6 +116,11 @@ func TestSDK(t *testing.T) { //nolint:gocyclo,funlen // one long story, with a c
 	if !informd.IsNotFound(err) {
 		t.Errorf("a deleted response = %v", err)
 	}
+	erased, err := client.EraseUser(ctx, informd.Where{GroupID: &group.ID}, "42")
+	must(err)
+	if erased.Responses != 0 {
+		t.Errorf("erased = %+v, and it was deleted already", erased)
+	}
 	copies, err := client.DuplicateGroupForms(ctx, group.ID, form.Tags[0].ID, informd.TagRef{ExternalID: new("2027"), Name: "2027"})
 	must(err)
 	_, err = client.CloseForm(ctx, form.ID)

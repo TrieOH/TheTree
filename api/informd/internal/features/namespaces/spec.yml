@@ -36,7 +36,7 @@ paths:
         Creates a namespace of your own, or of an organization you manage.
         Names can repeat.
       requestBody: !body CreateNamespaceRequest
-      x-problems: [not-found, external-id-taken, insufficient-role, already-a-member]
+      x-problems: [not-found, external-id-taken, insufficient-role, already-a-member, deleted]
       responses:
         201: !json Namespace
 
@@ -49,7 +49,7 @@ paths:
       description: |
         For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Namespace
     patch:
@@ -61,7 +61,7 @@ paths:
         Its name, or your app's own ID for it. For its admins.
       parameters: !path
       requestBody: !body UpdateNamespaceRequest
-      x-problems: [external-id-taken, insufficient-role, not-found]
+      x-problems: [external-id-taken, insufficient-role, not-found, deleted]
       responses:
         200: !json Namespace
 

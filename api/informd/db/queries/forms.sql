@@ -15,6 +15,7 @@ SELECT * FROM forms
 WHERE (group_id = sqlc.narg(group_id)::uuid
     OR namespace_id = sqlc.narg(namespace_id)::uuid
     OR owner_id = sqlc.narg(owner_id)::uuid)
+  AND deleted_at IS NULL
   AND (status = 'archived') = @archived::bool
   AND ((sqlc.narg(tag_id)::uuid IS NULL AND sqlc.narg(external_tag_id)::text IS NULL) OR EXISTS (
     SELECT 1 FROM form_tags ft JOIN tags t ON t.id = ft.tag_id

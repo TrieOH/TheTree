@@ -20,7 +20,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json AuditEntryList
 
@@ -40,7 +40,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json AuditEntryList
 
@@ -60,7 +60,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json AuditEntryList
 
@@ -80,7 +80,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json AuditEntryList
 

@@ -17,6 +17,7 @@ SELECT n.* FROM namespaces n
 WHERE (EXISTS (SELECT 1 FROM members m WHERE m.namespace_id = n.id AND m.user_id = @caller_id)
     OR EXISTS (SELECT 1 FROM members o WHERE o.organization_id = n.organization_id AND o.user_id = @caller_id AND o.role IN ('admin', 'owner'))
     OR EXISTS (SELECT 1 FROM app_keys k WHERE k.id = @caller_id AND (k.namespace_id = n.id OR k.organization_id = n.organization_id)))
+  AND n.deleted_at IS NULL
   AND (sqlc.narg(organization_id)::uuid IS NULL OR n.organization_id = sqlc.narg(organization_id)::uuid)
   AND (sqlc.narg(external_id)::text IS NULL OR n.external_id = sqlc.narg(external_id)::text)
 ORDER BY n.name, n.id;

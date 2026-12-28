@@ -2,24 +2,27 @@
 
 -- name: ListRolesAt :many
 -- @returns row
--- A person's roles in a place and in everything around it. A plain member of
+-- A person's roles in a place and in everything around it, and if any of it
+-- was deleted. A plain member of
 -- an organization sees the organization, and not what is in it.
 WITH place AS (
-    SELECT f.id AS form_id, f.group_id, f.namespace_id, n.organization_id
-    FROM forms f LEFT JOIN namespaces n ON n.id = f.namespace_id
+    SELECT f.id AS form_id, f.group_id, f.namespace_id, n.organization_id,
+        (f.deleted_at IS NOT NULL OR g.deleted_at IS NOT NULL OR n.deleted_at IS NOT NULL OR o.deleted_at IS NOT NULL) AS deleted
+    FROM forms f LEFT JOIN groups g ON g.id = f.group_id LEFT JOIN namespaces n ON n.id = f.namespace_id LEFT JOIN organizations o ON o.id = n.organization_id
     WHERE f.id = sqlc.narg(form_id)::uuid
     UNION ALL
-    SELECT NULL, g.id, g.namespace_id, n.organization_id
-    FROM groups g JOIN namespaces n ON n.id = g.namespace_id
+    SELECT NULL, g.id, g.namespace_id, n.organization_id, (g.deleted_at IS NOT NULL OR n.deleted_at IS NOT NULL OR o.deleted_at IS NOT NULL)
+    FROM groups g JOIN namespaces n ON n.id = g.namespace_id LEFT JOIN organizations o ON o.id = n.organization_id
     WHERE g.id = sqlc.narg(group_id)::uuid
     UNION ALL
-    SELECT NULL, NULL, n.id, n.organization_id FROM namespaces n
+    SELECT NULL, NULL, n.id, n.organization_id, (n.deleted_at IS NOT NULL OR o.deleted_at IS NOT NULL)
+    FROM namespaces n LEFT JOIN organizations o ON o.id = n.organization_id
     WHERE n.id = sqlc.narg(namespace_id)::uuid
     UNION ALL
-    SELECT NULL, NULL, NULL, o.id FROM organizations o
+    SELECT NULL, NULL, NULL, o.id, o.deleted_at IS NOT NULL FROM organizations o
     WHERE o.id = sqlc.narg(organization_id)::uuid
 )
-SELECT m.role FROM place p
+SELECT m.role, p.deleted::bool AS deleted FROM place p
 JOIN members m ON m.form_id = p.form_id
     OR m.group_id = p.group_id
     OR m.namespace_id = p.namespace_id
@@ -69,4 +72,5 @@ LEFT JOIN namespaces n ON n.id = m.namespace_id
 LEFT JOIN groups g ON g.id = m.group_id
 LEFT JOIN forms f ON f.id = m.form_id
 WHERE m.user_id = @user_id
+  AND COALESCE(o.deleted_at, n.deleted_at, g.deleted_at, f.deleted_at) IS NULL
 ORDER BY m.added_at DESC, 7;

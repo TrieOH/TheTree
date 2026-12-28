@@ -12,7 +12,7 @@ paths:
         For the namespace's admins. Names can repeat.
       parameters: !path
       requestBody: !body CreateGroupRequest
-      x-problems: [external-id-taken, insufficient-role, not-found]
+      x-problems: [external-id-taken, insufficient-role, not-found, deleted]
       responses:
         201: !json Group
     get:
@@ -29,7 +29,7 @@ paths:
           required: false
           schema:
             type: string
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Group
 
@@ -42,7 +42,7 @@ paths:
       description: |
         For the namespace's members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Group
     patch:
@@ -54,7 +54,7 @@ paths:
         Its name, or your app's own ID for it. For the namespace's admins.
       parameters: !path
       requestBody: !body UpdateGroupRequest
-      x-problems: [external-id-taken, insufficient-role, not-found]
+      x-problems: [external-id-taken, insufficient-role, not-found, deleted]
       responses:
         200: !json Group
 
@@ -68,7 +68,7 @@ paths:
         namespaces.
       parameters: !path
       requestBody: !body MoveGroupRequest
-      x-problems: [insufficient-role, not-found, external-id-taken]
+      x-problems: [insufficient-role, not-found, external-id-taken, deleted]
       responses:
         200: !json Group
 

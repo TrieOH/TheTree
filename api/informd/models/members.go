@@ -36,6 +36,16 @@ type Place struct {
 	OrganizationID, NamespaceID, GroupID, FormID *uuid.UUID
 }
 
+// ID is the one that is set.
+func (p Place) ID() uuid.UUID {
+	for _, id := range []*uuid.UUID{p.OrganizationID, p.NamespaceID, p.GroupID, p.FormID} {
+		if id != nil {
+			return *id
+		}
+	}
+	return uuid.Nil()
+}
+
 func AtOrganization(id uuid.UUID) Place { return Place{OrganizationID: &id} }
 func AtNamespace(id uuid.UUID) Place    { return Place{NamespaceID: &id} }
 func AtGroup(id uuid.UUID) Place        { return Place{GroupID: &id} }

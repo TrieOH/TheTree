@@ -27,7 +27,7 @@ paths:
       description: |
         Gives an address that works for 10 minutes. For the form's members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json FileDownload
 
@@ -43,7 +43,7 @@ paths:
         the form's admins.
       parameters: !path
       requestBody: !body UploadImageRequest
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         201: !json FileUpload
 

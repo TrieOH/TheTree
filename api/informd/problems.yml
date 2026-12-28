@@ -51,6 +51,12 @@ components:
         description: "Informd doesn't know the key, or it was revoked."
         detail: "that key doesn't work; make a new one for your organization, namespace or group"
 
+    Deleted:
+      x-problem:
+        status: 409
+        description: "It was deleted, and can still be restored."
+        detail: "this was deleted; whoever can delete it can also restore it, for 30 days"
+
     # constraints
     TagTaken:
       x-problem:
@@ -133,6 +139,7 @@ x-shared-errors:
     ErrDeliveryNotFound: "webhook delivery not found, or it was deleted after 30 days"
     ErrNotificationNotFound: "notification not found"
     ErrTransferNotFound: "transfer not found"
+    ErrNotDeleted: "it wasn't deleted, or it was erased after 30 days"
   validation:
     ErrSessionNeedsUser: "this form takes one response from each person, so the session has to say who the user is"
     ErrKeyNeedsPlace: "an app key has nothing of its own: say where, with organization_id, namespace_id or group_id"

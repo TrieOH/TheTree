@@ -1,0 +1,74 @@
+# Erasing one person who answered, when they ask for it.
+paths:
+  /organizations/{organization_id}/erase-person:
+    post:
+      tags: [responses]
+      operationId: erasePersonFromOrganization
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Erase a person from an organization
+      description: |
+        Erases what one person answered in every form inside of the organization, also the deleted ones:
+        their responses with files and corrections, what they saved and never
+        sent, their sessions and private links. It finds them in anonymous
+        forms too. It's at once and can't be undone. For its admins.
+      parameters: !path
+      requestBody: !body ErasePersonRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Erasure
+
+  /namespaces/{namespace_id}/erase-person:
+    post:
+      tags: [responses]
+      operationId: erasePersonFromNamespace
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Erase a person from a namespace
+      description: |
+        Erases what one person answered in every form inside of the namespace, also the deleted ones:
+        their responses with files and corrections, what they saved and never
+        sent, their sessions and private links. It finds them in anonymous
+        forms too. It's at once and can't be undone. For its admins.
+      parameters: !path
+      requestBody: !body ErasePersonRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Erasure
+
+  /groups/{group_id}/erase-person:
+    post:
+      tags: [responses]
+      operationId: erasePersonFromGroup
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Erase a person from a group
+      description: |
+        Erases what one person answered in every form inside of the group, also the deleted ones:
+        their responses with files and corrections, what they saved and never
+        sent, their sessions and private links. It finds them in anonymous
+        forms too. It's at once and can't be undone. For its admins.
+      parameters: !path
+      requestBody: !body ErasePersonRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Erasure
+
+  /forms/{form_id}/erase-person:
+    post:
+      tags: [responses]
+      operationId: erasePersonFromForm
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Erase a person from a form
+      description: |
+        Erases what one person answered in the form:
+        their responses with files and corrections, what they saved and never
+        sent, their sessions and private links. It finds them in anonymous
+        forms too. It's at once and can't be undone. For its admins.
+      parameters: !path
+      requestBody: !body ErasePersonRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Erasure
+
+components:
+  schemas:
+    ErasePersonRequest: { x-go-type: models.ErasePersonInput }
+    Erasure: { x-go-type: models.Erasure }

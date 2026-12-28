@@ -46,8 +46,8 @@ func (o *Operations) ReportForm(ctx context.Context, formID uuid.UUID, body mode
 	if err != nil {
 		return err
 	}
-	if form.Version == nil {
-		return errs.ErrFormNotFound // nobody outside saw it
+	if form.Version == nil || form.DeletedAt != nil {
+		return errs.ErrFormNotFound // nobody outside sees it
 	}
 	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		today, err := o.DB.CountReportsToday(ctx, formID)

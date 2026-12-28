@@ -13,6 +13,7 @@ WHERE id = @id;
 SELECT o.* FROM organizations o
 JOIN members m ON m.organization_id = o.id
 WHERE m.user_id = @user_id
+  AND o.deleted_at IS NULL
 ORDER BY o.name, o.id;
 
 -- name: UpdateOrganizationName :one

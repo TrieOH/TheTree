@@ -57,7 +57,7 @@ paths:
         Once a day, a notification says how many responses it got the day
         before. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         204: !empty
     delete:

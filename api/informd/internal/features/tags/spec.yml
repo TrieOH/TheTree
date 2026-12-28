@@ -18,7 +18,7 @@ paths:
       summary: List a namespace's tags
       description: The ones on its forms outside of any group. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Tag
 
@@ -30,7 +30,7 @@ paths:
       summary: List a group's tags
       description: For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Tag
 
@@ -43,7 +43,7 @@ paths:
       description: On everything that has it. For the admins of where it is.
       parameters: !path
       requestBody: !body RenameTagRequest
-      x-problems: [insufficient-role, not-found, tag-taken]
+      x-problems: [insufficient-role, not-found, tag-taken, deleted]
       responses:
         200: !json Tag
     delete:
@@ -53,7 +53,7 @@ paths:
       summary: Delete a tag
       description: Takes it off everything that has it. For the admins of where it is.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         204: !empty
 

@@ -30,6 +30,8 @@ const (
 	EventFormPublished     = "form.published"
 	EventFormOpened        = "form.opened"
 	EventFormClosed        = "form.closed"
+	EventFormDeleted       = "form.deleted"
+	EventFormRestored      = "form.restored"
 	EventTest              = "test"
 )
 

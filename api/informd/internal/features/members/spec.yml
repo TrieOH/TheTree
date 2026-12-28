@@ -22,7 +22,7 @@ paths:
         Only its own. People who reach it through something around it aren't
         listed. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Member
 
@@ -35,7 +35,7 @@ paths:
         For its admins, and only the owner changes another admin.
       parameters: !path
       requestBody: !body SetRoleRequest
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         200: !json Member
     delete:
@@ -46,7 +46,7 @@ paths:
         For its admins, and only the owner removes another admin. Remove
         yourself to leave.
       parameters: !path
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         204: !empty
 
@@ -59,7 +59,7 @@ paths:
         Only its own. People who reach it through something around it aren't
         listed. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Member
 
@@ -72,7 +72,7 @@ paths:
         For its admins, and only the owner changes another admin.
       parameters: !path
       requestBody: !body SetRoleRequest
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         200: !json Member
     delete:
@@ -83,7 +83,7 @@ paths:
         For its admins, and only the owner removes another admin. Remove
         yourself to leave.
       parameters: !path
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         204: !empty
 
@@ -96,7 +96,7 @@ paths:
         Only its own. People who reach it through something around it aren't
         listed. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Member
 
@@ -109,7 +109,7 @@ paths:
         For its admins, and only the owner changes another admin.
       parameters: !path
       requestBody: !body SetRoleRequest
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         200: !json Member
     delete:
@@ -120,7 +120,7 @@ paths:
         For its admins, and only the owner removes another admin. Remove
         yourself to leave.
       parameters: !path
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         204: !empty
 
@@ -133,7 +133,7 @@ paths:
         Only its own. People who reach it through something around it aren't
         listed. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Member
 
@@ -146,7 +146,7 @@ paths:
         For its admins, and only the owner changes another admin.
       parameters: !path
       requestBody: !body SetRoleRequest
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         200: !json Member
     delete:
@@ -157,7 +157,7 @@ paths:
         For its admins, and only the owner removes another admin. Remove
         yourself to leave.
       parameters: !path
-      x-problems: [insufficient-role, not-found, owner-stays]
+      x-problems: [insufficient-role, not-found, owner-stays, deleted]
       responses:
         204: !empty
 

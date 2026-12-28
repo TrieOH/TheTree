@@ -12,6 +12,7 @@ WHERE id = @id;
 -- name: ListGroupsByNamespace :many
 SELECT * FROM groups
 WHERE namespace_id = @namespace_id
+  AND deleted_at IS NULL
   AND (sqlc.narg(external_id)::text IS NULL OR external_id = sqlc.narg(external_id)::text)
 ORDER BY name, id;
 

@@ -12,6 +12,8 @@ import (
 	"Informd/gen/server"
 	"Informd/internal/features/app_keys"
 	"Informd/internal/features/audit_log"
+	"Informd/internal/features/deletion"
+	"Informd/internal/features/erasure"
 	"Informd/internal/features/files"
 	"Informd/internal/features/form_links"
 	"Informd/internal/features/form_sessions"
@@ -68,6 +70,8 @@ func Build(cfg Config) backend.BuildFunc {
 		srv := server.New(
 			keys,
 			audit_log.New(audit_log.Deps{DB: queries, Authz: az}),
+			deletion.New(deletion.Deps{DB: queries, Authz: az, Audit: audit, Queue: queued.NewQueue(d.Jobs), Events: events}),
+			erasure.New(erasure.Deps{DB: queries, Authz: az, Audit: audit, Accounts: identityx.NewAccounts(d.IDX.Client.Actors), People: people}),
 			fileOps,
 			form_links.New(form_links.Deps{
 				DB: queries, Authz: az, Audit: audit, People: people, Queue: queued.NewQueue(d.Jobs), Email: d.Email, AppURL: cfg.AppURL,

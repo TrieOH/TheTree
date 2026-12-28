@@ -13,6 +13,7 @@ const (
 	NotificationTransferOffered    NotificationKind = "transfer_offered"
 	NotificationTransferAccepted   NotificationKind = "transfer_accepted"
 	NotificationReplaceKeys        NotificationKind = "replace_keys"
+	NotificationDeleted            NotificationKind = "deleted"
 	NotificationNewResponses       NotificationKind = "new_responses"
 	NotificationFormBlocked        NotificationKind = "form_blocked"
 	NotificationWebhookFailing     NotificationKind = "webhook_failing"
@@ -23,7 +24,8 @@ type Notification struct {
 	ID     uuid.UUID        `json:"id"`
 	UserID uuid.UUID        `json:"user_id"`
 	Kind   NotificationKind `json:"kind"`
-	// @ What it's about: the form, the invitation, the webhook or the offer.
+	// @ What it's about: the form, the invitation, the webhook, the offer or
+	// @ what was deleted.
 	ReferenceID uuid.UUID           `json:"reference_id"`
 	Details     NotificationDetails `json:"details"`
 	// Occasion tells one time from the next, for what can happen again.

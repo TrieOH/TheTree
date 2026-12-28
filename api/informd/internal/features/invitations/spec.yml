@@ -38,7 +38,7 @@ paths:
       summary: Take an invitation back
       description: For the admins of what it's for.
       parameters: !path
-      x-problems: [insufficient-role, not-found, invitation-pending]
+      x-problems: [insufficient-role, not-found, invitation-pending, deleted]
       responses:
         204: !empty
 
@@ -49,7 +49,7 @@ paths:
       summary: List an organization's open invitations
       description: For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Invitation
     post:
@@ -61,7 +61,7 @@ paths:
         with the same address. It's good for 7 days. For its admins.
       parameters: !path
       requestBody: !body InviteRequest
-      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations]
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
       responses:
         201: !json Invitation
 
@@ -72,7 +72,7 @@ paths:
       summary: List a namespace's open invitations
       description: For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Invitation
     post:
@@ -84,7 +84,7 @@ paths:
         with the same address. It's good for 7 days. For its admins.
       parameters: !path
       requestBody: !body InviteRequest
-      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations]
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
       responses:
         201: !json Invitation
 
@@ -95,7 +95,7 @@ paths:
       summary: List a group's open invitations
       description: For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Invitation
     post:
@@ -107,7 +107,7 @@ paths:
         with the same address. It's good for 7 days. For its admins.
       parameters: !path
       requestBody: !body InviteRequest
-      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations]
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
       responses:
         201: !json Invitation
 
@@ -118,7 +118,7 @@ paths:
       summary: List a form's open invitations
       description: For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Invitation
     post:
@@ -130,7 +130,7 @@ paths:
         with the same address. It's good for 7 days. For its admins.
       parameters: !path
       requestBody: !body InviteRequest
-      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations]
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, deleted]
       responses:
         201: !json Invitation
 

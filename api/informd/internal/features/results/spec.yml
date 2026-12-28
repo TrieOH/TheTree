@@ -20,7 +20,7 @@ paths:
         - $ref: '../responses/spec.yml#/components/parameters/ResponseEmail'
         - $ref: '../responses/spec.yml#/components/parameters/AnsweredQuestionID'
         - $ref: '../responses/spec.yml#/components/parameters/AnswerGiven'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json FormResults
 
@@ -44,7 +44,7 @@ paths:
         - $ref: '../responses/spec.yml#/components/parameters/ResponseEmail'
         - $ref: '../responses/spec.yml#/components/parameters/AnsweredQuestionID'
         - $ref: '../responses/spec.yml#/components/parameters/AnswerGiven'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         '200':
           description: The responses

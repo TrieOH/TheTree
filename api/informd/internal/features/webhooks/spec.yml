@@ -7,7 +7,7 @@ paths:
       summary: List an organization's webhooks
       description: For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Webhook
     post:
@@ -19,7 +19,7 @@ paths:
         forms inside of the organization. Up to 10. For its admins.
       parameters: !path
       requestBody: !body CreateWebhookRequest
-      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed]
+      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed, deleted]
       responses:
         201: !json Webhook
 
@@ -30,7 +30,7 @@ paths:
       summary: List a namespace's webhooks
       description: For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Webhook
     post:
@@ -42,7 +42,7 @@ paths:
         forms inside of the namespace. Up to 10. For its admins.
       parameters: !path
       requestBody: !body CreateWebhookRequest
-      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed]
+      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed, deleted]
       responses:
         201: !json Webhook
 
@@ -53,7 +53,7 @@ paths:
       summary: List a group's webhooks
       description: For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Webhook
     post:
@@ -65,7 +65,7 @@ paths:
         forms inside of the group. Up to 10. For its admins.
       parameters: !path
       requestBody: !body CreateWebhookRequest
-      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed]
+      x-problems: [insufficient-role, not-found, too-many-webhooks, webhook-url-not-allowed, deleted]
       responses:
         201: !json Webhook
 
@@ -79,7 +79,7 @@ paths:
         admins of what it's for.
       parameters: !path
       requestBody: !body UpdateWebhookRequest
-      x-problems: [insufficient-role, not-found, webhook-url-not-allowed]
+      x-problems: [insufficient-role, not-found, webhook-url-not-allowed, deleted]
       responses:
         200: !json Webhook
     delete:
@@ -88,7 +88,7 @@ paths:
       summary: Delete a webhook
       description: With its deliveries. For the admins of what it's for.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         204: !empty
 
@@ -99,7 +99,7 @@ paths:
       summary: Change a webhook's secret
       description: The old one stops at once. For the admins of what it's for.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Webhook
 
@@ -112,7 +112,7 @@ paths:
         Its type is `test`, and it's about no form. A paused webhook gets it
         too. For the admins of what it's for.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         201: !json WebhookDelivery
 
@@ -132,7 +132,7 @@ paths:
             type: string
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json WebhookDeliveryPage
 
@@ -145,7 +145,7 @@ paths:
         It has the same `event_id`, so your app can tell. For the admins of
         what it's for.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json WebhookDelivery
 

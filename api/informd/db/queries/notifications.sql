@@ -91,4 +91,4 @@ FROM (
     GROUP BY form_id
 ) r
 JOIN form_followers ff ON ff.form_id = r.form_id
-JOIN forms f ON f.id = r.form_id;
+JOIN forms f ON f.id = r.form_id AND f.deleted_at IS NULL;

@@ -18,7 +18,7 @@ paths:
         - $ref: '#/components/parameters/GroupIDQuery'
         - $ref: '#/components/parameters/TagIDQuery'
         - $ref: '#/components/parameters/ExternalTagIDQuery'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Form
     post:
@@ -31,7 +31,7 @@ paths:
         `group_id`, creates it there instead: it belongs to the namespace,
         and you must be an admin of it. Titles can repeat.
       requestBody: !body CreateFormRequest
-      x-problems: [insufficient-role, not-found, group-of-another-namespace, already-a-member]
+      x-problems: [insufficient-role, not-found, group-of-another-namespace, already-a-member, deleted]
       responses:
         201: !json Form
 
@@ -50,7 +50,7 @@ paths:
         - $ref: '#/components/parameters/GroupIDQuery'
         - $ref: '#/components/parameters/TagIDQuery'
         - $ref: '#/components/parameters/ExternalTagIDQuery'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Form
 
@@ -62,7 +62,7 @@ paths:
       summary: Get a form
       description: The form itself. What it asks is in its draft and its versions. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Form
 
@@ -74,7 +74,7 @@ paths:
       description: Takes effect at once, also for who is answering it. For its admins.
       parameters: !path
       requestBody: !body RenameFormRequest
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Form
 
@@ -90,7 +90,7 @@ paths:
         admins.
       parameters: !path
       requestBody: !body SetFormTagsRequest
-      x-problems: [insufficient-role, not-found, tag-taken]
+      x-problems: [insufficient-role, not-found, tag-taken, deleted]
       responses:
         200: !json Form
 
@@ -106,7 +106,7 @@ paths:
         form's admins.
       parameters: !path
       requestBody: !body FormSettings
-      x-problems: [insufficient-role, not-found, anonymity-is-settled, form-reveals]
+      x-problems: [insufficient-role, not-found, anonymity-is-settled, form-reveals, deleted]
       responses:
         200: !json Form
 
@@ -121,7 +121,7 @@ paths:
         opens it can change them. For the form's members.
       parameters: !path
       requestBody: !body PrefillRequest
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json PrefilledLink
 
@@ -137,7 +137,7 @@ paths:
         where it is. A copy of someone's own form is yours.
       parameters: !path
       requestBody: !body DuplicateFormRequest
-      x-problems: [insufficient-role, not-found, tag-taken, already-a-member]
+      x-problems: [insufficient-role, not-found, tag-taken, already-a-member, deleted]
       responses:
         201: !json Form
 
@@ -153,7 +153,7 @@ paths:
         next one's. All of them are copied, or none. For the group's admins.
       parameters: !path
       requestBody: !body DuplicateFormsRequest
-      x-problems: [insufficient-role, not-found, no-forms-with-tag, too-many-forms, tag-taken, already-a-member]
+      x-problems: [insufficient-role, not-found, no-forms-with-tag, too-many-forms, tag-taken, already-a-member, deleted]
       responses:
         201: !list Form
 
@@ -165,7 +165,7 @@ paths:
       summary: Take a form out of the archive
       description: It comes back closed. For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found, wrong-form-status]
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
       responses:
         200: !json Form
 
@@ -177,7 +177,7 @@ paths:
       summary: Get a form's draft
       description: What the form's people are working on. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json Draft
     put:
@@ -192,7 +192,7 @@ paths:
         the form's admins.
       parameters: !path
       requestBody: !body SaveDraftRequest
-      x-problems: [insufficient-role, not-found, draft-changed]
+      x-problems: [insufficient-role, not-found, draft-changed, deleted]
       responses:
         200: !json Draft
 
@@ -212,7 +212,7 @@ paths:
           application/json:
             schema:
               $ref: '../responses/spec.yml#/components/schemas/CheckAnswersRequest'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         '200':
           description: How the answers are doing.
@@ -233,7 +233,7 @@ paths:
         only go forward, and every page has to be reachable. For the form's
         admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found, nothing-changed, nothing-to-ask, wrong-form-status]
+      x-problems: [insufficient-role, not-found, nothing-changed, nothing-to-ask, wrong-form-status, deleted]
       responses:
         200: !json Form
 
@@ -245,7 +245,7 @@ paths:
       summary: List a form's versions
       description: The newest first. For its members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list FormVersionSummary
 
@@ -262,7 +262,7 @@ paths:
           in: path
           required: true
           schema: { type: integer }
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json FormVersion
 
@@ -288,7 +288,7 @@ paths:
       summary: Open a form again
       description: For a closed form. Publishing opens it the first time. For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found, wrong-form-status]
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
       responses:
         200: !json Form
 
@@ -300,7 +300,7 @@ paths:
       summary: Close a form
       description: Nobody can answer it until it's opened again. For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found, wrong-form-status]
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
       responses:
         200: !json Form
 
@@ -312,7 +312,7 @@ paths:
       summary: Archive a closed form
       description: Takes it out of the lists. For its admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found, wrong-form-status]
+      x-problems: [insufficient-role, not-found, wrong-form-status, deleted]
       responses:
         200: !json Form
 
@@ -327,7 +327,7 @@ paths:
         namespace, and you stay as one of the form's admins.
       parameters: !path
       requestBody: !body MoveFormRequest
-      x-problems: [insufficient-role, not-found, move-needs-one-place, tag-taken]
+      x-problems: [insufficient-role, not-found, move-needs-one-place, tag-taken, deleted]
       responses:
         200: !json Form
 
@@ -341,7 +341,7 @@ paths:
         Returns the number of responses submitted to the form. The actor
         must be a member of the form.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         '200':
           description: Response count

@@ -11,7 +11,7 @@ paths:
         - !path
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json FormLinkPage
     post:
@@ -26,7 +26,7 @@ paths:
         to work. For the form's admins.
       parameters: !path
       requestBody: !body CreateFormLinksRequest
-      x-problems: [insufficient-role, not-found, too-many-link-emails, link-being-made]
+      x-problems: [insufficient-role, not-found, too-many-link-emails, link-being-made, deleted]
       responses:
         201: !list FormLink
 
@@ -38,7 +38,7 @@ paths:
       summary: Delete a private link
       description: It stops working. What was answered with it stays. For the form's admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         204: !empty
 

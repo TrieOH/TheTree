@@ -22,7 +22,7 @@ paths:
         - $ref: '#/components/parameters/AnswerGiven'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json ResponsePage
     post:
@@ -95,7 +95,7 @@ paths:
         yet are made, where the form's tags are. For the form's admins.
       parameters: !path
       requestBody: !body SetResponseTagsRequest
-      x-problems: [insufficient-role, not-found, tag-taken]
+      x-problems: [insufficient-role, not-found, tag-taken, deleted]
       responses:
         200: !json ReceivedResponse
 
@@ -107,7 +107,7 @@ paths:
       summary: Get a response
       description: With what the version they answered asks. For the form's members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json ResponseInFull
     delete:
@@ -119,7 +119,7 @@ paths:
         Erases it at once, with its files and corrections, and can't be undone.
         Whoever sent it can answer again. For the form's admins.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         204: !empty
 
@@ -136,7 +136,7 @@ paths:
         form's admins.
       parameters: !path
       requestBody: !body CorrectResponseRequest
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !json ReceivedResponse
 
@@ -150,7 +150,7 @@ paths:
         Who changed it and what it said before, the newest first. For the
         form's members.
       parameters: !path
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, deleted]
       responses:
         200: !list Correction
 

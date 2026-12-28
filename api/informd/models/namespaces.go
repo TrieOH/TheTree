@@ -20,6 +20,8 @@ type Namespace struct {
 	Name       string    `json:"name"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+	// @ When it was deleted. Null if it wasn't.
+	DeletedAt *time.Time `json:"deleted_at"`
 }
 
 // @ The body of createNamespace.
