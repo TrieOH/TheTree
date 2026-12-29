@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/solid-router";
-import { useQuery } from "@trieoh/front-core-solid";
+import { usePagedQuery } from "@trieoh/front-core-solid";
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { listListedProjects } from "@trieoh/identityx-api";
 import type { ListedProject } from "@trieoh/identityx-api/schemas";
@@ -29,32 +29,17 @@ const PAGE_SIZE = 12;
 
 function PublicProjectsPage() {
   const [search, setSearch] = createSignal("");
-  // The cursor of every page opened so far; the last one is on screen.
-  const [cursors, setCursors] = createSignal<string[]>([]);
-  const cursor = () => cursors().at(-1);
-  const page = () => cursors().length + 1;
-
-  const query = useQuery(() => ({
-    queryKey: ["public-projects", search(), cursor()] as const,
+  const pages = usePagedQuery<ListedProject>((cursor) => ({
+    queryKey: ["public-projects", search(), cursor],
     queryFn: async ({ signal }) => {
       const res = await listListedProjects(
-        { q: search().trim() || undefined, cursor: cursor(), limit: PAGE_SIZE },
+        { q: search().trim() || undefined, cursor, limit: PAGE_SIZE },
         { signal },
       );
       return res.status === 200 ? res.data : { items: [], next_cursor: null };
     },
-    // Keeps the cards in place while the next page or search arrives.
-    placeholderData: (previous) => previous,
   }));
-  const projects = () => query().data?.items ?? [];
-  const nextCursor = () => query().data?.next_cursor;
-
-  function openPage(target: number) {
-    if (target < page())
-      return setCursors((pages) => pages.slice(0, target - 1));
-    const next = nextCursor();
-    if (next) setCursors((pages) => [...pages, next]);
-  }
+  const { query, items: projects } = pages;
 
   return (
     <PublicPage
@@ -86,10 +71,10 @@ function PublicProjectsPage() {
         pagination={
           projects().length > 0
             ? {
-                page: page(),
+                page: pages.page(),
                 pageSize: PAGE_SIZE,
-                hasNextPage: !!nextCursor(),
-                onPageChange: openPage,
+                hasNextPage: pages.hasNext(),
+                onPageChange: pages.goTo,
               }
             : undefined
         }
@@ -98,10 +83,7 @@ function PublicProjectsPage() {
           query().isPending || (projects().length > 0 && query().isFetching)
         }
         filterValue={search()}
-        onFilterChange={(value) => {
-          setSearch(value);
-          setCursors([]);
-        }}
+        onFilterChange={setSearch}
         filterPlaceholder="Search projects"
         itemLabel="projects"
         locale="en"
@@ -141,8 +123,7 @@ function PublicProjectsPage() {
   );
 }
 
-const verifiedClass =
-  "size-4 shrink-0 text-emerald-400 light:text-emerald-700";
+const verifiedClass = "size-4 shrink-0 text-emerald-400 light:text-emerald-700";
 
 /** Same look as the console's directory cards, without the owner's details. */
 function ProjectCard(props: { project: ListedProject }) {

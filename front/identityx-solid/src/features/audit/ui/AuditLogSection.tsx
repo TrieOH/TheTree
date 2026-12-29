@@ -1,6 +1,13 @@
-import { useQuery } from "@trieoh/front-core-solid";
+import { usePagedQuery } from "@trieoh/front-core-solid";
 import type { AuditAction, AuditEntry } from "@trieoh/identityx-api/schemas";
-import { Badge, Button, Combobox, EmptyState, Skeleton, cn } from "@trieoh/ui-solid";
+import {
+  Badge,
+  Button,
+  Combobox,
+  EmptyState,
+  Skeleton,
+  cn,
+} from "@trieoh/ui-solid";
 import { createSignal, For, Show } from "solid-js";
 import Check from "~icons/lucide/check";
 import ChevronLeft from "~icons/lucide/chevron-left";
@@ -21,18 +28,17 @@ export function AuditLogSection(props: {
   fetcher: AuditLogFetcher;
 }) {
   const [action, setAction] = createSignal("");
-  // The cursor of every page opened so far; the last one is on screen.
-  const [cursors, setCursors] = createSignal<string[]>([]);
-  const cursor = () => cursors().at(-1);
-
-  const query = useQuery(() => ({
-    queryKey: [...props.queryKey, action(), cursor()] as const,
+  const pages = usePagedQuery<AuditEntry>((cursor) => ({
+    queryKey: [...props.queryKey, action(), cursor],
     queryFn: () =>
       props.fetcher({
         action: (action() || undefined) as AuditAction | undefined,
-        cursor: cursor(),
+        cursor,
       }),
+    // Never someone else's events while these load.
+    placeholderData: undefined,
   }));
+  const { query } = pages;
 
   return (
     <section class="overflow-hidden rounded-2xl border border-border bg-card text-sm">
@@ -52,10 +58,7 @@ export function AuditLogSection(props: {
           class="w-full sm:w-56"
           options={auditActionOptions}
           value={action()}
-          onChange={(next) => {
-            setAction(next ?? "");
-            setCursors([]);
-          }}
+          onChange={(next) => setAction(next ?? "")}
         />
       </div>
 
@@ -81,7 +84,7 @@ export function AuditLogSection(props: {
           }
         >
           <Show
-            when={(query().data?.items.length ?? 0) > 0}
+            when={pages.items().length > 0}
             fallback={
               <EmptyState
                 variant="plain"
@@ -107,7 +110,7 @@ export function AuditLogSection(props: {
               <span class="text-right">When</span>
             </div>
             <ul class="divide-y divide-border text-xs">
-              <For each={query().data?.items ?? []}>
+              <For each={pages.items()}>
                 {(entry) => <AuditRow entry={entry} />}
               </For>
             </ul>
@@ -115,14 +118,14 @@ export function AuditLogSection(props: {
         </Show>
       </Show>
 
-      <Show when={cursors().length > 0 || query().data?.next_cursor}>
+      <Show when={pages.page() > 1 || pages.hasNext()}>
         <div class="flex items-center justify-between border-t border-border bg-background/30 px-3 py-2">
           <Button
             size="sm"
             variant="ghost"
             class="px-2 text-xs"
-            disabled={cursors().length === 0}
-            onClick={() => setCursors((pages) => pages.slice(0, -1))}
+            disabled={pages.page() === 1}
+            onClick={() => pages.previous()}
           >
             <ChevronLeft class="size-3.5" aria-hidden="true" />
             Previous
@@ -131,11 +134,8 @@ export function AuditLogSection(props: {
             size="sm"
             variant="ghost"
             class="px-2 text-xs"
-            disabled={!query().data?.next_cursor}
-            onClick={() => {
-              const next = query().data?.next_cursor;
-              if (next) setCursors((pages) => [...pages, next]);
-            }}
+            disabled={!pages.hasNext()}
+            onClick={() => pages.next()}
           >
             Next
             <ChevronRight class="size-3.5" aria-hidden="true" />

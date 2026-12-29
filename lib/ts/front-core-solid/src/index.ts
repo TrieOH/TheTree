@@ -16,8 +16,9 @@ export {
   useQueryClient,
   useMutation,
   useQuery,
+  usePagedQuery,
 } from "./providers/tanstack-query"
-export type { QueryClientConfig } from "./providers/tanstack-query"
+export type { Page, PagedQuery, QueryClientConfig } from "./providers/tanstack-query"
 export type { RouterSession } from "./providers/auth-context"
 export {
   Schema,
