@@ -18,6 +18,8 @@ export interface ToggleGroupProps<T extends string = string> {
   size?: "sm" | "md";
   shape?: Shape;
   class?: string;
+  /** For every chip. */
+  itemClass?: string;
 }
 
 const sizes = {
@@ -35,15 +37,15 @@ export function ToggleGroup<T extends string = string>(
       aria-label={props.ariaLabel}
       class={cn("flex flex-wrap gap-1.5", props.class)}
     >
-      <For each={props.items}>
+      <For each={props.items} keyed={(item) => item.value}>
         {(item) => {
-          const active = () => item.value === props.value;
+          const active = () => item().value === props.value;
           return (
             <button
               type="button"
               aria-pressed={active() ? "true" : "false"}
-              disabled={item.disabled}
-              onClick={() => props.onChange(item.value)}
+              disabled={item().disabled}
+              onClick={() => props.onChange(item().value)}
               class={cn(
                 "rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                 sizes[props.size ?? "sm"],
@@ -51,9 +53,10 @@ export function ToggleGroup<T extends string = string>(
                   ? "border-foreground/30 bg-foreground/10 text-foreground"
                   : "border-border text-muted-foreground hover:bg-foreground/5",
                 shapeClass(props.shape),
+                props.itemClass,
               )}
             >
-              {item.label}
+              {item().label}
             </button>
           );
         }}

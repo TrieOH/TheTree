@@ -10,6 +10,10 @@ const examples: Record<string, string> = {
   Sparkline: "SparklineExample",
   GenericChart: "ChartExample",
   ChartCard: "ChartExample",
+  ChartPanel: "ChartPanelExample",
+  ChartDeck: "ChartDeckExample",
+  Heatmap: "HeatmapExample",
+  SegmentBar: "SegmentBarExample",
 };
 
 /** Generate copyable code from the actual preview, so its content and behavior stay aligned. */

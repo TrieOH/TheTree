@@ -8,7 +8,12 @@ import {
   MetricDelta,
   Sparkline,
   ChartCard,
+  ChartDeck,
+  ChartLegend,
+  ChartPanel,
   GenericChart,
+  Heatmap,
+  SegmentBar,
   Button,
   type ChartDatum,
   type ChartType,
@@ -32,6 +37,28 @@ const currency = (value: number) =>
     currency: "BRL",
     maximumFractionDigits: 0,
   }).format(value);
+const demoSeries = [
+  { key: "receita", label: "Receita", color: "var(--accent)" },
+  { key: "despesas", label: "Despesas", color: "var(--muted-foreground)" },
+];
+const weekdays = [
+  "Segunda",
+  "Terça",
+  "Quarta",
+  "Quinta",
+  "Sexta",
+  "Sábado",
+  "Domingo",
+].map((label) => ({ label, short: label.slice(0, 3) }));
+const hours = Array.from({ length: 12 }, (_, slot) => ({
+  label: `${slot * 2}h às ${slot * 2 + 2}h`,
+  short: slot % 3 === 0 ? `${slot * 2}h` : "",
+}));
+const demoWeek = weekdays.map((_, day) =>
+  hours.map((_, slot) =>
+    slot < 3 ? 0 : Math.round(6 + 5 * Math.sin(slot / 2 + day)),
+  ),
+);
 export function demoChartData(): ChartDatum[] {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -118,6 +145,9 @@ export function BarListExample(props: Props) {
         total={1000}
         showPercentage={!!props.values.showPercentage}
         loading={!!props.values.loading}
+        size={props.values.size as "sm" | "md"}
+        selectLabel="Ver na lista"
+        onSelect={props.values.selectable ? () => {} : undefined}
       />
     </div>
   );
@@ -218,6 +248,118 @@ export function ChartExample(props: Props & { bare?: boolean }) {
           onToggleMask={() => props.update("masked", false)}
         />
       )}
+    </div>
+  );
+}
+export function ChartPanelExample(props: Props) {
+  return (
+    <div class="w-full max-w-140">
+      <ChartPanel
+        title={String(props.values.title)}
+        note={String(props.values.note)}
+        shape={props.values.shape as Shape}
+        action={
+          props.values.action && (
+            <Button size="sm" variant="ghost">
+              Exportar
+            </Button>
+          )
+        }
+      >
+        <ChartLegend class="mb-2" items={demoSeries} />
+        <GenericChart
+          type="line"
+          ariaLabel="Receita e despesas"
+          height={200}
+          series={demoSeries}
+          data={demoChartData()}
+        />
+      </ChartPanel>
+    </div>
+  );
+}
+export function ChartDeckExample(props: Props) {
+  return (
+    <div class="w-full max-w-140">
+      <ChartDeck
+        title="Gráficos do período"
+        shape={props.values.shape as Shape}
+        views={[
+          {
+            id: "revenue",
+            label: "Receita",
+            note: "Receita por dia",
+            render: () => (
+              <GenericChart
+                type="bar"
+                ariaLabel="Receita por dia"
+                height={220}
+                data={demoChartData().filter(
+                  (item) => item.series === "receita",
+                )}
+              />
+            ),
+          },
+          {
+            id: "moments",
+            label: "Horários",
+            render: () => (
+              <Heatmap
+                caption="Vendas por dia da semana e horário"
+                rows={weekdays}
+                columns={hours}
+                values={demoWeek}
+              />
+            ),
+          },
+          {
+            id: "channels",
+            label: "Canais",
+            note: "Parte de cada um nas inscrições",
+            render: () => (
+              <DashboardBarList size="sm" showPercentage items={bars} />
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+export function HeatmapExample(props: Props) {
+  return (
+    <div class="w-full max-w-140">
+      <Heatmap
+        caption="Vendas por dia da semana e horário"
+        rows={weekdays}
+        columns={hours}
+        values={props.values.empty ? [] : demoWeek}
+        valueFormatter={(value) => `${value} vendas`}
+        peakLabel={String(props.values.peakLabel)}
+        cellHeight={Number(props.values.cellHeight)}
+      />
+    </div>
+  );
+}
+export function SegmentBarExample(props: Props) {
+  return (
+    <div class="w-full max-w-105">
+      <SegmentBar
+        items={[
+          {
+            id: "paid",
+            label: "Pago",
+            value: Number(props.values.paid),
+            color: "bg-accent",
+          },
+          {
+            id: "open",
+            label: "Em aberto",
+            value: Number(props.values.open),
+            color: "bg-muted-foreground/35",
+          },
+        ]}
+        valueFormatter={currency}
+      />
     </div>
   );
 }

@@ -118,6 +118,23 @@ const ChartExample = clientOnly(() => import("./examples/DashboardExamples"), {
   export: "ChartExample",
 });
 
+const ChartPanelExample = clientOnly(
+  () => import("./examples/DashboardExamples"),
+  { lazy: true, export: "ChartPanelExample" },
+);
+const ChartDeckExample = clientOnly(
+  () => import("./examples/DashboardExamples"),
+  { lazy: true, export: "ChartDeckExample" },
+);
+const HeatmapExample = clientOnly(
+  () => import("./examples/DashboardExamples"),
+  { lazy: true, export: "HeatmapExample" },
+);
+const SegmentBarExample = clientOnly(
+  () => import("./examples/DashboardExamples"),
+  { lazy: true, export: "SegmentBarExample" },
+);
+
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
 const tableRows = [
   { name: "IdentityX", p95: 212, requests: 18_420 },
@@ -2032,9 +2049,17 @@ export function createCatalog(options: {
       description:
         "Ranking com barras proporcionais, valores e percentuais. Útil para canais de venda, status e produtos.",
       previewSize: { width: 420, height: 250 },
-      defaults: { showPercentage: true, empty: false, loading: false },
+      defaults: {
+        size: "md",
+        showPercentage: true,
+        selectable: false,
+        empty: false,
+        loading: false,
+      },
       controls: [
+        select("size", "Tamanho", ["sm", "md"]),
         text("showPercentage", "Mostrar percentuais"),
+        text("selectable", "Itens clicáveis"),
         text("empty", "Sem dados"),
         text("loading", "Carregando"),
       ],
@@ -2072,6 +2097,84 @@ export function createCatalog(options: {
         <ChartExample
           fallback={<Loading size="sm" tone="muted" />}
           bare
+          values={values}
+          update={update}
+        />
+      ),
+    },
+    {
+      name: "ChartPanel",
+      group: "Dashboard",
+      description:
+        "Card simples para um gráfico ou alguns números, com título, observação e ação. O ChartLegend dá nome às cores.",
+      previewSize: { width: 560, height: 360 },
+      defaults: { title: "Receita e despesas", note: "Últimos 21 dias, por dia", action: true, shape: "default" },
+      controls: [
+        text("title", "Título"),
+        text("note", "Observação"),
+        text("action", "Mostrar ação"),
+        select("shape", "Formato", ["default", "square", "soft", "rounded"]),
+      ],
+      render: (values, update) => (
+        <ChartPanelExample
+          fallback={<Loading size="sm" tone="muted" />}
+          values={values}
+          update={update}
+        />
+      ),
+    },
+    {
+      name: "ChartDeck",
+      group: "Dashboard",
+      description:
+        "Vários gráficos no lugar de um. Os botões escolhem qual aparece, sem aumentar a página.",
+      previewSize: { width: 560, height: 380 },
+      defaults: { shape: "default" },
+      controls: [
+        select("shape", "Formato", ["default", "square", "soft", "rounded"]),
+      ],
+      render: (values, update) => (
+        <ChartDeckExample
+          fallback={<Loading size="sm" tone="muted" />}
+          values={values}
+          update={update}
+        />
+      ),
+    },
+    {
+      name: "Heatmap",
+      group: "Dashboard",
+      description:
+        "Duas dimensões em uma grade, como dia da semana e horário. Quanto maior o valor, mais forte a cor.",
+      previewSize: { width: 560, height: 320 },
+      defaults: { peakLabel: "Mais movimento", cellHeight: "24", empty: false },
+      controls: [
+        text("peakLabel", "Texto do maior valor"),
+        number("cellHeight", "Altura da célula", { min: 12, max: 48 }),
+        text("empty", "Sem dados"),
+      ],
+      render: (values, update) => (
+        <HeatmapExample
+          fallback={<Loading size="sm" tone="muted" />}
+          values={values}
+          update={update}
+        />
+      ),
+    },
+    {
+      name: "SegmentBar",
+      group: "Dashboard",
+      description:
+        "Uma barra dividida nas partes de um todo. Partes sem valor não ocupam espaço.",
+      previewSize: { width: 420, height: 80 },
+      defaults: { paid: "820", open: "240" },
+      controls: [
+        number("paid", "Pago", { min: 0, max: 10000 }),
+        number("open", "Em aberto", { min: 0, max: 10000 }),
+      ],
+      render: (values, update) => (
+        <SegmentBarExample
+          fallback={<Loading size="sm" tone="muted" />}
           values={values}
           update={update}
         />
