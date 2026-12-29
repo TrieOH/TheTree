@@ -15,8 +15,8 @@ RETURNING *;
 -- Another support email has to be confirmed again.
 UPDATE projects
 SET name            = COALESCE(sqlc.narg('name'), name),
-    logo_url        = COALESCE(sqlc.narg('logo_url'), logo_url),
-    description     = COALESCE(sqlc.narg('description'), description),
+    logo_url        = CASE WHEN @set_logo_url::bool THEN @logo_url ELSE logo_url END,
+    description     = CASE WHEN @set_description::bool THEN COALESCE(sqlc.narg('description'), '') ELSE description END,
     support_email   = COALESCE(sqlc.narg('support_email'), support_email),
     show_on_profile = COALESCE(sqlc.narg('show_on_profile'), show_on_profile),
     support_email_confirmed_at = CASE

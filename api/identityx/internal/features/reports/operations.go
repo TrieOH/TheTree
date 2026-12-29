@@ -152,27 +152,27 @@ func (o *Operations) GetReport(ctx context.Context, reportID uuid.UUID) (*models
 	return o.DB.GetProjectReport(ctx, reportID)
 }
 
-// HandleReport sets where a report stands. A nil note stays as it was.
-func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, reportID uuid.UUID, status models.ReportStatus, note *string) (*models.Report, error) {
+// HandleReport sets where a report stands. A note left out stays as it was.
+func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, in models.HandleReportInput) (*models.Report, error) {
 	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	if note != nil {
-		note = new(types.Clean(*note))
+	if in.Note.Value != nil {
+		in.Note.Value = new(types.Clean(*in.Note.Value))
 	}
-	event := audit_log.Event{Action: models.AuditReportHandled, Target: &reportID}
+	event := audit_log.Event{Action: models.AuditReportHandled, Target: &in.ReportID}
 	var after *models.Report
 	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
-		before, err := o.DB.GetProjectReport(ctx, reportID)
+		before, err := o.DB.GetProjectReport(ctx, in.ReportID)
 		if err != nil {
 			return err
 		}
-		err = o.DB.HandleProjectReport(ctx, db.HandleProjectReportParams{ID: reportID, Status: status, Note: note, HandledBy: &caller.Sub.ID})
+		err = o.DB.HandleProjectReport(ctx, db.HandleProjectReportParams{ID: in.ReportID, Status: in.Status, SetNote: in.Note.Set, Note: in.Note.Value, HandledBy: &caller.Sub.ID})
 		if err != nil {
 			return err
 		}
-		after, err = o.DB.GetProjectReport(ctx, reportID)
+		after, err = o.DB.GetProjectReport(ctx, in.ReportID)
 		if err != nil {
 			return err
 		}

@@ -170,10 +170,10 @@ func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectI
 		return nil, err
 	}
 	updated, err := o.DB.UpdateProject(ctx, db.UpdateProjectParams{
-		ID:            in.ProjectID,
-		Name:          in.Name,
-		LogoUrl:       (*string)(in.LogoURL),
-		Description:   in.Description,
+		ID:         in.ProjectID,
+		Name:       in.Name,
+		SetLogoUrl: in.LogoURL.Set, LogoUrl: (*string)(in.LogoURL.Value),
+		SetDescription: in.Description.Set, Description: in.Description.Value,
 		SupportEmail:  in.SupportEmail,
 		ShowOnProfile: in.ShowOnProfile,
 	})

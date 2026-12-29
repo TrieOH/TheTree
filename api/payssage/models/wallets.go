@@ -3,6 +3,8 @@ package models
 import (
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 // @ A Payssage wallet — ownership unit for intents, sellers, and webhooks.
@@ -64,8 +66,8 @@ type UpdateWalletSettingsInput struct {
 	// @ buyer, before no other is tried.
 	CardAttemptLimit *int `json:"card_attempt_limit" validate:"omitempty,min=1,max=15"`
 	// @ The deadline of payments that don't bring their own, in
-	// @ minutes, up to 30 days. 0 turns it off.
-	DefaultDeadlineMinutes *int `json:"default_deadline_minutes" validate:"omitempty,min=0,max=43200" example:"10"` // 0 turns it off
+	// @ minutes, up to 30 days. Null or 0 turns it off.
+	DefaultDeadlineMinutes patch.Field[int] `json:"default_deadline_minutes" validate:"omitempty,min=0,max=43200" example:"10"`
 }
 
 // @ Request body for setting a wallet fee.
