@@ -1,5 +1,6 @@
 import { orvalData } from "@trieoh/api-client";
 import { useQueryClient } from "@trieoh/front-core-solid";
+import { convertToWebP } from "@trieoh/front-core/storage/preprocess-image";
 import { withSpan } from "@trieoh/front-core/tracing";
 import {
   cancelSignatureRequest,
@@ -7,7 +8,6 @@ import {
   createSignatureRequest,
   deleteSignature,
   denySignatureRequest,
-  fulfillSignatureRequest,
   revokeSignature,
 } from "@trieoh/univents-api";
 import type {
@@ -23,6 +23,7 @@ import type {
   SignatureRequestCreateI,
   SignatureRequestI,
 } from "../model";
+import { FULFILL_SIGNATURE_PATH } from "../model/token";
 import { signatureKeys } from "./query-keys";
 
 export interface CreateSignatureInput {
@@ -164,7 +165,7 @@ export const useCancelSignatureRequestMutation = () => {
 
 export interface FulfillSignatureRequestInput {
   token: string;
-  imageUrl: string;
+  image: File;
   requestId?: string;
   editionId?: string;
 }
@@ -182,17 +183,22 @@ export interface RevokeSignatureInput {
   editionId?: string;
 }
 
-export const fulfillSignatureRequestEffect = (
-  token: string,
-  imageUrl: string,
-) =>
+/** Sends the image with the link to our Worker, which stores it and signs. */
+async function sendSignature(token: string, image: File): Promise<SignatureI> {
+  const form = new FormData();
+  form.set("token", token);
+  form.set("file", await convertToWebP(image));
+  const response = await fetch(FULFILL_SIGNATURE_PATH, { method: "POST", body: form });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(failure?.error ?? "Erro ao enviar assinatura.");
+  }
+  return (await response.json()) as SignatureI;
+}
+
+export const fulfillSignatureRequestEffect = (token: string, image: File) =>
   apiEffect(() =>
-    withSpan("action:signature-request-fulfill", () =>
-      fulfillSignatureRequest(
-        { image_url: imageUrl },
-        { token },
-      ).then(orvalData<SignatureI>),
-    ),
+    withSpan("action:signature-request-fulfill", () => sendSignature(token, image)),
   );
 
 export const denySignatureRequestEffect = (
@@ -220,11 +226,11 @@ export const useFulfillSignatureRequestMutation = () => {
   return useEffectMutation({
     mutationEffect: ({
       token,
-      imageUrl,
+      image,
       requestId,
       editionId,
     }: FulfillSignatureRequestInput) =>
-      fulfillSignatureRequestEffect(token, imageUrl).pipe(
+      fulfillSignatureRequestEffect(token, image).pipe(
         Effect.tap((signature) =>
           Effect.sync(() => {
             if (requestId) {

@@ -4,6 +4,9 @@ import { TRACES_INGEST_PATH } from "@trieoh/front-core/tracing/constants";
 import { handleTracesIngest } from "@trieoh/front-core/tracing/ingest";
 import { BFF_PATH, handleBffRequest } from "./features/auths/api/bff-handler";
 import { handleActorEmailsRequest } from "./features/events/api/actor-emails-handler";
+import { handleFulfillSignature } from "./features/signatures/api/fulfill-handler";
+import { FULFILL_SIGNATURE_PATH } from "./features/signatures/model/token";
+import { authorizeUpload } from "./features/storage/api/authorize-upload";
 import { routeStorageUpload } from "@trieoh/front-core/storage/worker";
 
 export default {
@@ -19,13 +22,20 @@ export default {
       }
 
       if (url.pathname === "/api/actors/emails") {
-        return handleActorEmailsRequest(request, env);
+        return handleActorEmailsRequest(request, env, ctx);
+      }
+
+      if (url.pathname === FULFILL_SIGNATURE_PATH) {
+        return handleFulfillSignature(request, env);
       }
 
       if (url.pathname === TRACES_INGEST_PATH) {
         return handleTracesIngest(request, env);
       }
     }
-    return routeStorageUpload(request, env) ?? env.ASSETS.fetch(request);
+    const upload = routeStorageUpload(request, env, {
+      authorize: (handle) => authorizeUpload(request, env, ctx, handle),
+    });
+    return upload ?? env.ASSETS.fetch(request);
   },
 };

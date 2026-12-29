@@ -15,7 +15,6 @@ import Trash2Icon from "~icons/lucide/trash-2";
 import UploadCloudIcon from "~icons/lucide/upload-cloud";
 import XCircleIcon from "~icons/lucide/x-circle";
 
-import { uploadFile } from "@/features/storage/api/index";
 import { toast } from "@/shared/ui/toast";
 import { signatureRequestQueryOptions } from "../api";
 import {
@@ -194,7 +193,7 @@ export function FulfillSignatureRequestView(
 
     setIsSubmitting(true);
     try {
-      let imageUrl = "";
+      let image: File;
 
       if (mode() === "draw") {
         if (!canvasRef || canvasRef.isEmpty()) {
@@ -208,14 +207,11 @@ export function FulfillSignatureRequestView(
           throw new Error("Não foi possível capturar a assinatura desenhada.");
         }
 
-        const file = new File(
+        image = new File(
           [blob],
           `signature-${Date.now()}.png`,
           { type: "image/png" },
         );
-
-        const editionId = claims()?.edition_id ?? request()?.edition_id ?? "unknown";
-        imageUrl = await uploadFile(file, `editions/${editionId}/signatures`);
       } else {
         const file = importedFile();
         if (!file) {
@@ -224,13 +220,12 @@ export function FulfillSignatureRequestView(
           return;
         }
 
-        const editionId = claims()?.edition_id ?? request()?.edition_id ?? "unknown";
-        imageUrl = await uploadFile(file, `editions/${editionId}/signatures`);
+        image = file;
       }
 
       await fulfillMutation.mutateAsync({
         token: props.token,
-        imageUrl,
+        image,
         requestId: request()?.id,
         editionId: claims()?.edition_id ?? request()?.edition_id,
       });

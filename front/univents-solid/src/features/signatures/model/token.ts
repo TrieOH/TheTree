@@ -5,6 +5,9 @@ import {
   type Infer,
 } from "@/shared/lib/effect-schema";
 
+/** The Worker route that stores a guest's signature and signs with it. */
+export const FULFILL_SIGNATURE_PATH = "/api/signature-requests/fulfill";
+
 export const signatureTokenSearchSchema = createSchema(
   Schema.Struct({
     token: Schema.optional(Schema.String),

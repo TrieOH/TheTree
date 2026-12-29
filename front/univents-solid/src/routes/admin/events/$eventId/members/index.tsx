@@ -72,7 +72,7 @@ function AdminEventMembersRoute(): JSX.Element {
 
   const rawMembers = () => (membersQuery().data ?? []) as EventMemberWithEmailI[];
   const memberUserIds = createMemo(() => rawMembers().map((m) => m.user_id));
-  const actorEmailsQuery = useQuery(() => actorEmailsQueryOptions(memberUserIds()));
+  const actorEmailsQuery = useQuery(() => actorEmailsQueryOptions(eventId(), memberUserIds()));
 
   const members = createMemo(() => {
     const list = rawMembers();

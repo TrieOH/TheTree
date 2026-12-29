@@ -29,15 +29,12 @@ export const allEventMembersQueryOptions = (eventId: string) => ({
   queryFn: () => getEventMembersFn(eventId),
 });
 
-export const fetchActorEmails = async (actorIds: string[]): Promise<Record<string, ActorRecord>> => {
-  const uniqueIds = [...new Set(actorIds.filter(Boolean))];
-  if (uniqueIds.length === 0) return {};
-
+export const fetchActorEmails = async (eventId: string): Promise<Record<string, ActorRecord>> => {
   try {
     const res = await fetch("/api/actors/emails", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actorIds: uniqueIds }),
+      body: JSON.stringify({ eventId }),
     });
     if (!res.ok) return {};
     return (await res.json()) as Record<string, ActorRecord>;
@@ -47,9 +44,10 @@ export const fetchActorEmails = async (actorIds: string[]): Promise<Record<strin
   }
 };
 
-export const actorEmailsQueryOptions = (actorIds: string[]) => ({
-  queryKey: ["actor-emails", ...[...new Set(actorIds)].sort()] as const,
-  queryFn: () => fetchActorEmails(actorIds),
+/** The Worker finds the members itself; their IDs are in the key so a new member refetches. */
+export const actorEmailsQueryOptions = (eventId: string, actorIds: string[]) => ({
+  queryKey: ["actor-emails", eventId, ...[...new Set(actorIds)].sort()] as const,
+  queryFn: () => fetchActorEmails(eventId),
   enabled: actorIds.length > 0,
   staleTime: 5 * 60 * 1000,
   gcTime: 15 * 60 * 1000,
@@ -61,6 +59,9 @@ export async function prefetchEventMembers(client: QueryClient, eventId: string)
   await prefetchQuery(client, options);
   const members = client.getQueryData<EventMemberWithEmailI[]>(options.queryKey);
   if (members?.length) {
-    await prefetchQuery(client, actorEmailsQueryOptions(members.map((member) => member.user_id)));
+    await prefetchQuery(
+      client,
+      actorEmailsQueryOptions(eventId, members.map((member) => member.user_id)),
+    );
   }
 }
