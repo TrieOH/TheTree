@@ -46,7 +46,6 @@
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
     "@trieoh/shared-utils": "workspace:*",
     "@trieoh/ui-solid": "workspace:*",
-    "aws4fetch": "catalog:",
     "class-variance-authority": "catalog:",
     "effect": "catalog:",
     "solid-js": "catalog:solid",

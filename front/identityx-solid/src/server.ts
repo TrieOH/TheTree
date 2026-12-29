@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-import { AwsClient } from "aws4fetch";
 import { TRACES_INGEST_PATH } from "@trieoh/front-core/tracing/constants";
 import {
   handleTracesIngest,
@@ -12,22 +11,6 @@ import { avatarContentType, detectAvatarExtension } from "./features/storage/api
 
 interface StorageEnv extends StorageRuntimeEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
-}
-
-const imageCacheControl = "public, max-age=31536000, immutable";
-
-function storageClient(env: StorageEnv) {
-  return new AwsClient({
-    accessKeyId: env.S3_ACCESS_KEY_ID,
-    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
-    service: "s3",
-    region: "auto",
-    retries: 2,
-  });
-}
-
-function storageUrl(env: StorageEnv, key: string): URL {
-  return new URL(`${env.S3_ENDPOINT.replace(/\/+$/, "")}/${env.S3_BUCKET}/${key}`);
 }
 
 const api =
@@ -81,7 +64,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === BFF_PATH) return handleBffRequest(request, env, api);
     if (pathname === TRACES_INGEST_PATH) return handleTracesIngest(request, env);
-    if (!pathname.startsWith("/storage/") && !pathname.startsWith("/avatars/"))
+    if (!pathname.startsWith("/storage/"))
       return env.ASSETS.fetch(request);
     if (
       !env.S3_ENDPOINT ||
@@ -94,25 +77,10 @@ export default {
       const upload = routeStorageUpload(request, env, {
         authorize: (handle) => authorizeUpload(request, env, handle),
         moderated: { keyFromFile: avatarKey, moderateStoredFile: true },
-        // Direct uploads cannot target objects published by the moderated avatar route.
+        // Keep direct uploads outside the moderated avatar namespace.
         signedKey: () => `uploads/${crypto.randomUUID()}`,
       });
       if (upload) return await upload;
-      const avatar = /^\/(avatars\/(?:[a-f0-9-]{36}|[a-f0-9]{64})\.(webp|png|jpg))$/.exec(pathname);
-      if (request.method === "GET" && avatar) {
-        const image = await storageClient(env).fetch(storageUrl(env, avatar[1]), {
-          redirect: "manual",
-        });
-        if (image.ok)
-          return new Response(image.body, {
-            headers: {
-              "Content-Type": avatarContentType(avatar[2])!,
-              "Cache-Control": imageCacheControl,
-              "X-Content-Type-Options": "nosniff",
-            },
-          });
-        if (image.status !== 404) return new Response(null, { status: 502 });
-      }
       return new Response(null, { status: 404 });
     } catch {
       return new Response(null, { status: 502 });
