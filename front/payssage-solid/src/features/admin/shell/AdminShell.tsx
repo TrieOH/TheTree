@@ -4,6 +4,7 @@ import {
   WorkspaceContext,
   createConsoleWorkspace,
 } from "../api/useConsoleWorkspace";
+import { pageWidth } from "./AdminPage";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { ConsoleNav } from "./ConsoleNav";
 
@@ -14,7 +15,7 @@ export function AdminShell(props: ParentProps) {
   const workspace = createConsoleWorkspace();
   return (
     <WorkspaceContext value={workspace}>
-      <div class="flex h-dvh">
+      <div class="flex min-h-dvh">
         <ConsoleNav collapsed={collapsed()} onChange={setCollapsed} />
         <Drawer side="left" title="Payssage" open={open()} onClose={close}>
           <ConsoleNav onChange={close} onNavigate={close} />
@@ -24,26 +25,26 @@ export function AdminShell(props: ParentProps) {
           <main
             id="main-content"
             tabindex={-1}
-            class="min-h-0 flex-1 overflow-y-auto"
+            class="flex-1 scroll-mt-16 outline-none"
           >
-            <div class="mx-auto max-w-6xl px-5 py-8 sm:px-9 lg:py-12">
-              <Show when={workspace.organizations().isError}>
-                <div
-                  role="alert"
-                  class="mb-6 flex flex-wrap items-center gap-3 text-sm"
+            <Show when={workspace.organizations().isError}>
+              <div
+                role="alert"
+                class={
+                  pageWidth + " flex flex-wrap items-center gap-3 pt-5 text-sm"
+                }
+              >
+                Não foi possível carregar as organizações.
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void workspace.organizations().refetch()}
                 >
-                  Não foi possível carregar as organizações.
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void workspace.organizations().refetch()}
-                  >
-                    Tentar novamente
-                  </Button>
-                </div>
-              </Show>
-              {props.children}
-            </div>
+                  Tentar novamente
+                </Button>
+              </div>
+            </Show>
+            {props.children}
           </main>
         </div>
       </div>

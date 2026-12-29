@@ -1,43 +1,49 @@
-import { createFileRoute, Link } from "@tanstack/solid-router";
-import { buttonVariants, PageHeader, EmptyState } from "@trieoh/ui-solid";
+import { createFileRoute } from "@tanstack/solid-router";
+import { EmptyState } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import { useConsoleWorkspace } from "@/features/admin/api/useConsoleWorkspace";
+import { walletDeps, walletLoader } from "@/features/admin/api/prefetch";
+import { AdminPage, pageWidth } from "@/features/admin/shell/AdminPage";
 import { WalletState } from "@/features/admin/shell/WalletState";
+import { reportQuery } from "@/features/transactions/api";
+import { readScope } from "@/features/transactions/model/search";
+import { FinancialOverview } from "@/features/transactions/ui/FinancialOverview";
 import { WalletSummary } from "@/features/wallets/ui/WalletSummary";
-import ArrowRight from "~icons/lucide/arrow-right";
 
-export const Route = createFileRoute("/admin/")({ component: Overview });
+export const Route = createFileRoute("/admin/")({
+  loaderDeps: walletDeps,
+  loader: walletLoader((actorId, wallet) => [
+    reportQuery(actorId, wallet, readScope({})),
+  ]),
+  component: Overview,
+});
 
 function Overview() {
-  const { search, wallet, organization } = useConsoleWorkspace();
+  const { wallet } = useConsoleWorkspace();
   return (
-    <>
-      <PageHeader
-        title="Visão geral"
-        description={search().org ? organization()?.name : "Conta pessoal"}
-        actions={
-          <Link
-            class={buttonVariants({ variant: "outline", size: "sm" })}
-            to="/admin/wallets"
-            search={search()}
-          >
-            Ver carteiras <ArrowRight class="size-4" />
-          </Link>
-        }
-      />
-      <WalletState>
-        <Show
-          when={wallet()}
-          fallback={
+    <Show
+      when={wallet()}
+      keyed
+      fallback={
+        <AdminPage title="Visão geral">
+          <WalletState>
             <EmptyState
+              glow={false}
               title="Carteira indisponível"
               description="Selecione outra carteira no menu acima."
             />
-          }
-        >
-          {(current) => <WalletSummary wallet={current()} />}
-        </Show>
-      </WalletState>
-    </>
+          </WalletState>
+        </AdminPage>
+      }
+    >
+      {(current) => (
+        <>
+          <WalletSummary wallet={current} />
+          <div class={pageWidth + " py-6 sm:py-8"}>
+            <FinancialOverview wallet={current} />
+          </div>
+        </>
+      )}
+    </Show>
   );
 }

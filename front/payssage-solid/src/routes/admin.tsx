@@ -3,12 +3,14 @@ import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Show } from "solid-js";
 import { requireAuth } from "@/features/auth/model/route-guard";
 import { workspaceSearch } from "@/features/admin/model/workspace";
+import { AdminNotFound } from "@/features/admin/shell/AdminNotFound";
 import { AdminShell } from "@/features/admin/shell/AdminShell";
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: requireAuth,
   validateSearch: workspaceSearch,
   component: AdminLayout,
+  notFoundComponent: AdminNotFound,
 });
 function AdminLayout() {
   const { isAuthenticated } = useAuth();

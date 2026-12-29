@@ -1,10 +1,10 @@
 import { Link, useLocation } from "@tanstack/solid-router";
 import { Sidebar, cn } from "@trieoh/ui-solid";
 import { Brand } from "@/shared/ui/Brand";
-import { sections } from "../model/navigation";
+import { pageOf, walletSections } from "../model/navigation";
 import { useConsoleWorkspace } from "../api/useConsoleWorkspace";
 
-type Item = (typeof sections)[number]["items"][number];
+type Item = (typeof walletSections)[number]["items"][number];
 export function ConsoleNav(props: {
   collapsed?: boolean;
   onChange: (collapsed: boolean) => void;
@@ -18,13 +18,15 @@ export function ConsoleNav(props: {
       ariaLabel="Painel Payssage"
       brand={<Brand onClick={props.onNavigate} />}
       collapsedBrand={<img src="/giro.svg" alt="" class="size-6" />}
-      sections={sections}
+      sections={walletSections}
       collapsed={props.collapsed}
       onCollapsedChange={props.onChange}
-      activeId={location().pathname.replace(/\/$/, "")}
+      activeId={pageOf(location().pathname)?.id}
       class={cn(
-        "bg-card [&_nav_h2]:text-xs [&_nav_h2]:tracking-wide",
-        props.onNavigate ? "w-full [&>header]:hidden" : "max-lg:hidden",
+        "bg-card [&_nav]:py-4 [&_nav_h2]:text-xs [&_nav_h2]:tracking-wide",
+        props.onNavigate
+          ? "h-auto w-full border-0 [&>header]:hidden [&_nav]:px-0 [&_nav]:pt-0"
+          : "sticky top-0 h-dvh border-border max-lg:hidden [&>header]:border-border",
       )}
       renderItem={(item, p) => (
         <Link
@@ -38,7 +40,8 @@ export function ConsoleNav(props: {
           class={cn(
             p.class,
             "min-h-11 gap-3",
-            p["aria-current"] && "bg-accent/10 text-ink [&>svg]:text-ink",
+            p["aria-current"] &&
+              "bg-accent/10 font-semibold text-foreground [&>svg]:text-ink",
           )}
         >
           {p.children}

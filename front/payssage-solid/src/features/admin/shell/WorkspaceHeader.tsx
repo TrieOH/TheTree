@@ -1,76 +1,60 @@
-import { Button, Combobox, Badge } from "@trieoh/ui-solid";
+import { Button, cn } from "@trieoh/ui-solid";
+import { useLocation } from "@tanstack/solid-router";
+import { WalletSwitcher } from "./WalletSwitcher";
+import { OrganizationSwitcher } from "./OrganizationSwitcher";
 import Menu from "~icons/lucide/menu";
 import { Show } from "solid-js";
 import { useTheme } from "@/shared/lib/theme";
 import { ThemeToggle } from "@/shared/ui/Brand";
 import { useConsoleWorkspace } from "../api/useConsoleWorkspace";
-
-export function Environment(props: { sandbox: boolean }) {
-  return (
-    <Badge variant={props.sandbox ? "accent" : "outline"}>
-      {props.sandbox ? "Sandbox" : "Produção"}
-    </Badge>
-  );
-}
+import { isWalletPage } from "../model/navigation";
+import { Notifications } from "@/features/notifications/ui/Notifications";
+import { AccountMenu } from "./AccountMenu";
+import { pageWidth } from "./AdminPage";
+import { GoTo } from "./GoTo";
 
 export function WorkspaceHeader(props: { openMenu: () => void }) {
   const theme = useTheme();
   const workspace = useConsoleWorkspace();
+  const location = useLocation();
+  const showWallet = () =>
+    !!workspace.wallets().data?.length && isWalletPage(location().pathname);
+  const sandbox = () => showWallet() && !!workspace.wallet()?.sandbox;
   return (
-    <header class="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-3 sm:gap-4 sm:px-6">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Abrir menu"
-        class="lg:hidden"
-        onClick={props.openMenu}
-      >
-        <Menu />
-      </Button>
-      <div class="min-w-0 flex-1 sm:max-w-60">
-        <Combobox
-          aria-label="Organização"
-          placeholder="Organização"
-          searchPlaceholder="Buscar organização"
-          value={workspace.search().org ?? "personal"}
-          options={[
-            { value: "personal", label: "Conta pessoal" },
-            ...(workspace.organizations().data ?? []).map((org) => ({
-              value: org.id,
-              label: org.name,
-            })),
-          ]}
-          onChange={(value) =>
-            void workspace.changeOrganization(value === "personal" ? "" : value)
-          }
-        />
-      </div>
-      <div class="order-last flex w-full min-w-0 items-center gap-3 sm:order-none sm:w-auto sm:flex-1">
-        <div class="min-w-0 flex-1 sm:max-w-64">
-          <Combobox
-            aria-label="Carteira"
-            placeholder={
-              workspace.wallets().isPending
-                ? "Carregando…"
-                : "Selecionar carteira"
-            }
-            searchPlaceholder="Buscar carteira"
-            disabled={!workspace.wallets().data?.length}
-            value={workspace.wallet()?.id}
-            options={(workspace.wallets().data ?? []).map((w) => ({
-              value: w.id,
-              label: w.name,
-              description: w.sandbox ? "Sandbox" : "Produção",
-            }))}
-            onChange={(value) => void workspace.changeWallet(value)}
-          />
+    <header
+      class={cn(
+        "sticky top-0 z-20 h-16 border-b bg-card",
+        // Nothing here is real money, on any page of the wallet.
+        sandbox() ? "border-dashed border-accent" : "border-border",
+      )}
+    >
+      <div class={cn(pageWidth, "flex h-full items-center gap-1 sm:gap-1.5")}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Abrir menu"
+          class="-ml-2 shrink-0 lg:hidden"
+          onClick={props.openMenu}
+        >
+          <Menu />
+        </Button>
+        <div class="flex min-w-0 items-center gap-0.5 sm:gap-1.5 lg:-ml-2.5">
+          <OrganizationSwitcher compact={showWallet()} />
+          <Show when={showWallet()}>
+            <span class="text-muted-foreground" aria-hidden="true">
+              /
+            </span>
+            <WalletSwitcher />
+          </Show>
         </div>
-        <Show when={workspace.wallet()}>
-          {(wallet) => <Environment sandbox={wallet().sandbox} />}
-        </Show>
-      </div>
-      <div class="ml-auto">
-        <ThemeToggle light={theme.light()} toggle={theme.toggle} />
+        <div class="ml-auto flex shrink-0 items-center gap-0.5">
+          <GoTo />
+          <div class="max-sm:hidden">
+            <ThemeToggle light={theme.light()} toggle={theme.toggle} />
+          </div>
+          <Notifications />
+          <AccountMenu light={theme.light()} toggleTheme={theme.toggle} />
+        </div>
       </div>
     </header>
   );
