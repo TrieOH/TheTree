@@ -1,8 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/solid-router";
-import { ModernResetPassword } from "@trieoh/identityx-sdk-ts-solid";
+import {
+  ModernForgotPassword,
+  ModernResetPassword,
+} from "@trieoh/identityx-sdk-ts-solid";
 import { toast } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
+import Unlink from "~icons/lucide/unlink";
 import { authTokenSearchSchema } from "@/features/auth/model/search";
+import {
+  authFailed,
+  AuthStep,
+  BackToSignIn,
+} from "@/features/auth/ui/AuthStep";
 
 export const Route = createFileRoute("/auth/reset")({
   validateSearch: authTokenSearchSchema,
@@ -12,31 +21,43 @@ export const Route = createFileRoute("/auth/reset")({
 function Reset() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const login = () => navigate({ to: "/auth", replace: true });
   return (
     <Show
       when={search().token}
       fallback={
-        <Link class="text-ink underline" to="/auth/forgot-password">
-          Link incompleto. Solicitar outro e-mail
-        </Link>
+        <AuthStep
+          icon={<Unlink />}
+          title="Este link está incompleto"
+          description="Ele pode ter sido cortado ao copiar do e-mail. Peça outro abaixo."
+        >
+          <ModernForgotPassword onFailed={authFailed} />
+          <BackToSignIn />
+        </AuthStep>
       }
     >
       {(token) => (
-        <>
-          <h1 class="mb-6 text-2xl font-semibold">Redefinir senha</h1>
+        <AuthStep
+          title="Redefinir senha"
+          description="Escolha uma senha com pelo menos 8 caracteres."
+        >
           <ModernResetPassword
             token={token()}
-            signInRedirect={login}
             onSuccess={async () => {
               toast.success("Senha redefinida.");
-              await login();
+              await navigate({ to: "/auth", replace: true });
             }}
-            onFailed={async (message) => {
-              toast.error(message);
-            }}
+            onFailed={authFailed}
           />
-        </>
+          <p class="mt-5 text-center text-sm text-muted-foreground">
+            O link não funcionou?{" "}
+            <Link
+              to="/auth/forgot-password"
+              class="font-medium text-ink hover:underline"
+            >
+              Pedir outro
+            </Link>
+          </p>
+        </AuthStep>
       )}
     </Show>
   );

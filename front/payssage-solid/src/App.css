@@ -13,6 +13,11 @@
   --color-card-foreground: var(--card-foreground);
   --color-border: var(--border);
   --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -29,6 +34,23 @@
   --text-hero--letter-spacing: -0.075em;
   --spacing-hero: clamp(15.5rem, 45vw, 18rem);
   --spacing-console: 15.75rem;
+  /*
+   * One corner for every surface and control, and `sm` for the small parts in
+   * them. `full` is for photos, status icons, dots, counters, bars and switches.
+   */
+  --radius-lg: var(--radius-md);
+  --radius-xl: var(--radius-md);
+  --radius-2xl: var(--radius-md);
+  --radius-3xl: var(--radius-md);
+}
+/* Stays out of sight for a moment, so that quick answers don't flash. */
+@utility late {
+  animation: late 1ms 120ms both;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
 }
 @layer base {
   html {

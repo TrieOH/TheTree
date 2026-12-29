@@ -1,11 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/solid-router";
-import { Loading } from "@trieoh/ui-solid";
+import { buttonVariants, Loading } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
+import Unlink from "~icons/lucide/unlink";
 import {
   callbackSearchSchema,
   decodeProvider,
 } from "@/features/auth/model/search";
 import { useProviderCallback } from "@/features/auth/hooks/use-provider-callback";
+import { AuthStep } from "@/features/auth/ui/AuthStep";
+
+const names = { google: "Google", github: "GitHub" };
 
 export const Route = createFileRoute("/auth/$provider/callback")({
   params: {
@@ -24,10 +28,15 @@ function Callback() {
   }));
   return (
     <Show when={failed()} fallback={<Loading label="Concluindo login…" />}>
-      <p>Não foi possível concluir o login.</p>
-      <Link to="/auth" class="text-ink underline">
-        Tentar novamente
-      </Link>
+      <AuthStep
+        icon={<Unlink />}
+        title="Não foi possível entrar"
+        description={`O acesso pelo ${names[params().provider]} foi cancelado ou demorou demais.`}
+      >
+        <Link to="/auth" class={buttonVariants({ class: "w-full" })}>
+          Tentar novamente
+        </Link>
+      </AuthStep>
     </Show>
   );
 }

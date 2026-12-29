@@ -1,4 +1,5 @@
 import { createSignal, onSettled } from "solid-js";
+import { store } from "./browser-storage";
 import { applyTheme, readTheme } from "./theme-preference";
 
 export function useTheme() {
@@ -26,11 +27,7 @@ export function useTheme() {
   function toggle() {
     const next = !light();
     apply(next);
-    try {
-      localStorage.setItem("theme", next ? "light" : "dark");
-    } catch {
-      // Keep the selected theme for this page if storage is unavailable.
-    }
+    store("theme", next ? "light" : "dark");
   }
   return { light, toggle };
 }

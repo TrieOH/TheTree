@@ -23,7 +23,6 @@ export function Hero(props: { light: boolean }) {
         <Button
           size="icon"
           variant="outline"
-          shape="pill"
           class="absolute right-0 bottom-4 bg-background/95 md:bottom-6"
           aria-label={paused() ? "Retomar animação" : "Pausar animação"}
           onClick={toggle}

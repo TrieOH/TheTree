@@ -1,21 +1,19 @@
 import { Toaster, WaveSpinnerLoading } from "@trieoh/ui-solid";
-import {
-  AccountGate,
-  createQueryClient,
-  TanStackQueryProvider,
-} from "@trieoh/front-core-solid";
+import { AccountGate, TanStackQueryProvider } from "@trieoh/front-core-solid";
 import { AuthProvider, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { onSettled } from "solid-js";
 import { createRouter, RouterProvider } from "@tanstack/solid-router";
 import { authAdapter, projectId } from "@/features/auth/api/session";
 import { legalUrls } from "@/shared/lib/legal-urls";
+import { appQueryClient } from "@/shared/lib/query-client";
+import { RouteError } from "@/shared/ui/RouteError";
 import { routeTree } from "./routeTree.gen";
 import "./App.css";
 
-const client = createQueryClient();
 const router = createRouter({
   routeTree,
   defaultPreload: "intent",
+  defaultErrorComponent: RouteError,
   context: { session: undefined },
 });
 declare module "@tanstack/solid-router" {
@@ -26,7 +24,7 @@ declare module "@tanstack/solid-router" {
 
 export default function App() {
   return (
-    <TanStackQueryProvider client={client}>
+    <TanStackQueryProvider client={appQueryClient}>
       <AuthProvider
         baseURL={import.meta.env.VITE_AUTH_API_URL}
         projectId={projectId}

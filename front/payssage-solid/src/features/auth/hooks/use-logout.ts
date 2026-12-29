@@ -1,23 +1,23 @@
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { useQueryClient } from "@trieoh/front-core-solid";
-import { toast } from "@trieoh/ui-solid";
-import { createSignal } from "solid-js";
+import { useMutation, useQueryClient } from "@trieoh/front-core-solid";
+import { act, ask } from "@/shared/lib/act";
 
 export function useLogout() {
   const { auth } = useAuth();
   const client = useQueryClient();
-  const [busy, setBusy] = createSignal(false);
-  async function logout() {
-    setBusy(true);
-    try {
+  const leave = useMutation({
+    mutationFn: async () => {
       const result = await auth.logout();
-      if (!result.success) throw new Error();
-      client.clear();
-    } catch {
-      toast.error("Não foi possível sair. Tente novamente.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, logout };
+      if (!result.success) throw result;
+    },
+  });
+  const logout = () =>
+    act(
+      ask(
+        () => leave.mutateAsync(),
+        () => "Não foi possível sair. Tente novamente.",
+      ),
+      { after: () => client.clear() },
+    );
+  return { busy: () => leave.result().isPending, logout };
 }
