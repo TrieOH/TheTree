@@ -18,7 +18,7 @@ New here? Start with the [onboarding docs](https://portal.trieoh.com/docs/onboar
 
 ```
 api/<api>/    Go APIs: identityx, payssage, informd, univents, wspr
-front/<app>/  Web apps (React and Solid), plus the dev portal
+front/<app>/  Web apps (Solid), plus the dev portal
 lib/go/       Shared Go code
 lib/ts/       Shared TypeScript: API clients, UI kits, front-core
 sdk/          Go and TypeScript SDKs

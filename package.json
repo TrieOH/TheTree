@@ -6,7 +6,6 @@
     "identityx": "bun run --filter identityx",
     "informd": "bun run --filter informd",
     "payssage": "bun run --filter payssage",
-    "payssage-solid": "bun run --filter payssage-solid",
     "univents": "bun run --filter univents",
     "dev": "bun run --filter '*' dev",
     "build": "bun run --filter '*' build",
@@ -135,7 +134,6 @@
     }
   },
   "overrides": {
-    "payssage>solid-js": "1.9.20",
     "@tanstack/devtools>solid-js": "1.9.20",
     "@tanstack/devtools-ui>solid-js": "1.9.20",
     "@tanstack/react-devtools>solid-js": "1.9.20",

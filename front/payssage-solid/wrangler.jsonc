@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "payssage-solid",
+  "name": "payssage",
   "main": "src/server.ts",
   "compatibility_date": "2026-06-08",
   "compatibility_flags": [
