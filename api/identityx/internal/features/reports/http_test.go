@@ -144,6 +144,7 @@ func TestHandleReportRealDB(t *testing.T) {
 	if done.Status != models.ReportResolved || done.Note != "Asked them." || text(done.HandledBy) != f.admin.ID.String() || done.HandledAt == nil {
 		t.Errorf("handled: %+v", done)
 	}
+	f.Want(t, http.MethodPatch, one, f.adminToken, `{"status":"resolved","note":null}`, http.StatusOK, `"note":""`)
 	f.Want(t, http.MethodPatch, one, f.adminToken, `{"status":"banned"}`, http.StatusBadRequest, "status")
 	f.Want(t, http.MethodPatch, "/reports/"+uuid.New().String(), f.adminToken, `{"status":"resolved"}`, http.StatusNotFound, "not-found")
 	for _, path := range []string{"/reports", one} {

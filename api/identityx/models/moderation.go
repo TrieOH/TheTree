@@ -4,6 +4,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/patch"
 	"github.com/TrieOH/ts/kit/types"
 )
 
@@ -129,6 +130,13 @@ type ReportList struct {
 	Items []Report `json:"items"`
 	// @ Pass it as `cursor` to get the next page; null on the last one.
 	NextCursor *uuid.UUID `json:"next_cursor"`
+}
+
+// @ Request body for handling a report.
+type HandleReportInput struct {
+	ReportID uuid.UUID           `json:"-"`
+	Status   ReportStatus        `json:"status" validate:"required,oneof=open reviewing resolved dismissed"`
+	Note     patch.Field[string] `json:"note"   validate:"omitempty,max=4000"`
 }
 
 // @ Request body for a report. One of `project_id` and `website` is required.

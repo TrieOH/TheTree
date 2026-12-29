@@ -94,7 +94,8 @@ paths:
       summary: Set a report's status
       description: |
         For platform admins. `note` is for the other admins, and stays as it
-        was when it's left out. To act on the project, warn or ban it.
+        was when it's left out. Null clears it. To act on the project, warn or
+        ban it.
       security:
         - bearerAuth: []
       parameters: !path
@@ -109,20 +110,7 @@ components:
     ReportStatus: { x-go-type: models.ReportStatus }
     ReportProjectRequest: { x-go-type: models.ReportProjectInput }
 
-    HandleReportRequest:
-      type: object
-      required: [status]
-      properties:
-        status:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=open reviewing resolved dismissed"
-          $ref: '#/components/schemas/ReportStatus'
-        note:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=4000"
-          type: [ string, "null" ]
-          maxLength: 4000
-      description: Request body for handling a report.
+    HandleReportRequest: { x-go-type: models.HandleReportInput }
 
     Report: { x-go-type: models.Report }
     ReportList: { x-go-type: models.ReportList }

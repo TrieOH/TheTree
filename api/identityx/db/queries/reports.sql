@@ -39,7 +39,7 @@ LIMIT @lim::int;
 -- @not_found ErrReportNotFound
 UPDATE project_reports
 SET status     = @status,
-    note       = COALESCE(sqlc.narg('note')::text, note),
+    note       = CASE WHEN @set_note::bool THEN COALESCE(sqlc.narg('note'), '') ELSE note END,
     handled_by = @handled_by,
     handled_at = NOW()
 WHERE id = @id;

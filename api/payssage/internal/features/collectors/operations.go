@@ -147,8 +147,11 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 			return nil, err
 		}
 	}
-	if in.PublicKey != nil {
-		collector.PublicKey = *in.PublicKey
+	if in.PublicKey.Set {
+		collector.PublicKey = ""
+	}
+	if in.PublicKey.Value != nil {
+		collector.PublicKey = *in.PublicKey.Value
 	}
 	err = o.sealSandbox(ctx, collector, in.Sandbox)
 	if err != nil {

@@ -30,7 +30,7 @@ export function ProjectGeneralSettings(props: { project: Project; isOwner: boole
       name: value(data, "name"),
       logo_url: logoUrl,
       description,
-      support_email: supportEmail || null,
+      support_email: supportEmail || undefined,
       show_on_profile: publish,
     });
     assertDataResponse(res);

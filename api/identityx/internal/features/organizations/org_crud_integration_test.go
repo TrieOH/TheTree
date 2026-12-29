@@ -15,6 +15,7 @@ import (
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/patch"
 	"github.com/TrieOH/ts/kit/types"
 )
 
@@ -122,13 +123,25 @@ func (f *orgCRUDFixture) testUpdateOrganization(t *testing.T) {
 		t.Fatalf("member want ErrInsufficientRole, got %v", err)
 	}
 	updated, err := f.ops.UpdateOrganization(f.ownerCtx, models.UpdateOrganizationInput{
-		OrganizationID: f.org.ID, Name: &newName, Slug: (*models.Handle)(&newSlug), Visibility: &visPriv, PfpURL: (*types.Image)(&newPfp),
+		OrganizationID: f.org.ID, Name: &newName, Slug: (*models.Handle)(&newSlug), Visibility: &visPriv, PfpURL: patch.To((*types.Image)(&newPfp)),
 	})
 	if err != nil {
 		t.Fatalf("UpdateOrganization as owner: %v", err)
 	}
 	if updated.Name != newName || updated.Slug != newSlug || updated.Visibility != visPriv || updated.PfpURL == nil || *updated.PfpURL != newPfp {
 		t.Fatalf("unexpected updated org: %+v", updated)
+	}
+	kept, err := f.ops.UpdateOrganization(f.ownerCtx, models.UpdateOrganizationInput{OrganizationID: f.org.ID, Name: &newName})
+	if err != nil || kept.PfpURL == nil {
+		t.Fatalf("a picture left out: %+v, %v", kept, err)
+	}
+	cleared, err := f.ops.UpdateOrganization(f.ownerCtx, models.UpdateOrganizationInput{OrganizationID: f.org.ID, PfpURL: patch.To[types.Image](nil)})
+	if err != nil || cleared.PfpURL != nil {
+		t.Fatalf("a picture sent as null: %+v, %v", cleared, err)
+	}
+	_, err = f.ops.UpdateOrganization(f.ownerCtx, models.UpdateOrganizationInput{OrganizationID: f.org.ID, PfpURL: patch.To((*types.Image)(&newPfp))})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
