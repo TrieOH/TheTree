@@ -18,10 +18,17 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccountRouteImport } from './routes/admin/account'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
+import { Route as AdminCollectorsRouteImport } from './routes/admin/collectors'
+import { Route as AdminGroupsRouteImport } from './routes/admin/groups'
+import { Route as AdminKeysRouteImport } from './routes/admin/keys'
 import { Route as AdminOrganizationsRouteImport } from './routes/admin/organizations'
 import { Route as AdminRefundsRouteImport } from './routes/admin/refunds'
+import { Route as AdminSellersRouteImport } from './routes/admin/sellers'
+import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
+import { Route as AdminSimulatorRouteImport } from './routes/admin/simulator'
 import { Route as AdminTransactionsRouteImport } from './routes/admin/transactions'
 import { Route as AdminWalletsRouteImport } from './routes/admin/wallets'
+import { Route as AdminWebhooksRouteImport } from './routes/admin/webhooks'
 import { Route as AuthIndexRouteImport } from './routes/auth/index'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthResetRouteImport } from './routes/auth/reset'
@@ -75,6 +82,21 @@ const AdminAuditRoute = AdminAuditRouteImport.update({
   path: '/audit',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCollectorsRoute = AdminCollectorsRouteImport.update({
+  id: '/collectors',
+  path: '/collectors',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminGroupsRoute = AdminGroupsRouteImport.update({
+  id: '/groups',
+  path: '/groups',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminKeysRoute = AdminKeysRouteImport.update({
+  id: '/keys',
+  path: '/keys',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminOrganizationsRoute = AdminOrganizationsRouteImport.update({
   id: '/organizations',
   path: '/organizations',
@@ -85,6 +107,21 @@ const AdminRefundsRoute = AdminRefundsRouteImport.update({
   path: '/refunds',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminSellersRoute = AdminSellersRouteImport.update({
+  id: '/sellers',
+  path: '/sellers',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSimulatorRoute = AdminSimulatorRouteImport.update({
+  id: '/simulator',
+  path: '/simulator',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminTransactionsRoute = AdminTransactionsRouteImport.update({
   id: '/transactions',
   path: '/transactions',
@@ -93,6 +130,11 @@ const AdminTransactionsRoute = AdminTransactionsRouteImport.update({
 const AdminWalletsRoute = AdminWalletsRouteImport.update({
   id: '/wallets',
   path: '/wallets',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminWebhooksRoute = AdminWebhooksRouteImport.update({
+  id: '/webhooks',
+  path: '/webhooks',
   getParentRoute: () => AdminRoute,
 } as any)
 const AuthIndexRoute = AuthIndexRouteImport.update({
@@ -142,10 +184,17 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
   '/admin/audit': typeof AdminAuditRoute
+  '/admin/collectors': typeof AdminCollectorsRoute
+  '/admin/groups': typeof AdminGroupsRoute
+  '/admin/keys': typeof AdminKeysRoute
   '/admin/organizations': typeof AdminOrganizationsRoute
   '/admin/refunds': typeof AdminRefundsRoute
+  '/admin/sellers': typeof AdminSellersRoute
+  '/admin/settings': typeof AdminSettingsRoute
+  '/admin/simulator': typeof AdminSimulatorRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
+  '/admin/webhooks': typeof AdminWebhooksRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -162,10 +211,17 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
   '/admin/audit': typeof AdminAuditRoute
+  '/admin/collectors': typeof AdminCollectorsRoute
+  '/admin/groups': typeof AdminGroupsRoute
+  '/admin/keys': typeof AdminKeysRoute
   '/admin/organizations': typeof AdminOrganizationsRoute
   '/admin/refunds': typeof AdminRefundsRoute
+  '/admin/sellers': typeof AdminSellersRoute
+  '/admin/settings': typeof AdminSettingsRoute
+  '/admin/simulator': typeof AdminSimulatorRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
+  '/admin/webhooks': typeof AdminWebhooksRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -185,10 +241,17 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
   '/admin/audit': typeof AdminAuditRoute
+  '/admin/collectors': typeof AdminCollectorsRoute
+  '/admin/groups': typeof AdminGroupsRoute
+  '/admin/keys': typeof AdminKeysRoute
   '/admin/organizations': typeof AdminOrganizationsRoute
   '/admin/refunds': typeof AdminRefundsRoute
+  '/admin/sellers': typeof AdminSellersRoute
+  '/admin/settings': typeof AdminSettingsRoute
+  '/admin/simulator': typeof AdminSimulatorRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
+  '/admin/webhooks': typeof AdminWebhooksRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -209,10 +272,17 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin/account'
     | '/admin/audit'
+    | '/admin/collectors'
+    | '/admin/groups'
+    | '/admin/keys'
     | '/admin/organizations'
     | '/admin/refunds'
+    | '/admin/sellers'
+    | '/admin/settings'
+    | '/admin/simulator'
     | '/admin/transactions'
     | '/admin/wallets'
+    | '/admin/webhooks'
     | '/auth/forgot-password'
     | '/auth/reset'
     | '/auth/verify'
@@ -229,10 +299,17 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin/account'
     | '/admin/audit'
+    | '/admin/collectors'
+    | '/admin/groups'
+    | '/admin/keys'
     | '/admin/organizations'
     | '/admin/refunds'
+    | '/admin/sellers'
+    | '/admin/settings'
+    | '/admin/simulator'
     | '/admin/transactions'
     | '/admin/wallets'
+    | '/admin/webhooks'
     | '/auth/forgot-password'
     | '/auth/reset'
     | '/auth/verify'
@@ -251,10 +328,17 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin/account'
     | '/admin/audit'
+    | '/admin/collectors'
+    | '/admin/groups'
+    | '/admin/keys'
     | '/admin/organizations'
     | '/admin/refunds'
+    | '/admin/sellers'
+    | '/admin/settings'
+    | '/admin/simulator'
     | '/admin/transactions'
     | '/admin/wallets'
+    | '/admin/webhooks'
     | '/auth/forgot-password'
     | '/auth/reset'
     | '/auth/verify'
@@ -339,6 +423,27 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AdminAuditRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/collectors': {
+      id: '/admin/collectors'
+      path: '/collectors'
+      fullPath: '/admin/collectors'
+      preLoaderRoute: typeof AdminCollectorsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/groups': {
+      id: '/admin/groups'
+      path: '/groups'
+      fullPath: '/admin/groups'
+      preLoaderRoute: typeof AdminGroupsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/keys': {
+      id: '/admin/keys'
+      path: '/keys'
+      fullPath: '/admin/keys'
+      preLoaderRoute: typeof AdminKeysRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/organizations': {
       id: '/admin/organizations'
       path: '/organizations'
@@ -353,6 +458,27 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AdminRefundsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/sellers': {
+      id: '/admin/sellers'
+      path: '/sellers'
+      fullPath: '/admin/sellers'
+      preLoaderRoute: typeof AdminSellersRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/simulator': {
+      id: '/admin/simulator'
+      path: '/simulator'
+      fullPath: '/admin/simulator'
+      preLoaderRoute: typeof AdminSimulatorRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/transactions': {
       id: '/admin/transactions'
       path: '/transactions'
@@ -365,6 +491,13 @@ declare module '@tanstack/solid-router' {
       path: '/wallets'
       fullPath: '/admin/wallets'
       preLoaderRoute: typeof AdminWalletsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/webhooks': {
+      id: '/admin/webhooks'
+      path: '/webhooks'
+      fullPath: '/admin/webhooks'
+      preLoaderRoute: typeof AdminWebhooksRouteImport
       parentRoute: typeof AdminRoute
     }
     '/auth/': {
@@ -422,10 +555,17 @@ declare module '@tanstack/solid-router' {
 interface AdminRouteChildren {
   AdminAccountRoute: typeof AdminAccountRoute
   AdminAuditRoute: typeof AdminAuditRoute
+  AdminCollectorsRoute: typeof AdminCollectorsRoute
+  AdminGroupsRoute: typeof AdminGroupsRoute
+  AdminKeysRoute: typeof AdminKeysRoute
   AdminOrganizationsRoute: typeof AdminOrganizationsRoute
   AdminRefundsRoute: typeof AdminRefundsRoute
+  AdminSellersRoute: typeof AdminSellersRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminSimulatorRoute: typeof AdminSimulatorRoute
   AdminTransactionsRoute: typeof AdminTransactionsRoute
   AdminWalletsRoute: typeof AdminWalletsRoute
+  AdminWebhooksRoute: typeof AdminWebhooksRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminOrganizationsOrganizationIdRoute: typeof AdminOrganizationsOrganizationIdRoute
   AdminTransactionsIntentIdRoute: typeof AdminTransactionsIntentIdRoute
@@ -434,10 +574,17 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAccountRoute: AdminAccountRoute,
   AdminAuditRoute: AdminAuditRoute,
+  AdminCollectorsRoute: AdminCollectorsRoute,
+  AdminGroupsRoute: AdminGroupsRoute,
+  AdminKeysRoute: AdminKeysRoute,
   AdminOrganizationsRoute: AdminOrganizationsRoute,
   AdminRefundsRoute: AdminRefundsRoute,
+  AdminSellersRoute: AdminSellersRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
+  AdminSimulatorRoute: AdminSimulatorRoute,
   AdminTransactionsRoute: AdminTransactionsRoute,
   AdminWalletsRoute: AdminWalletsRoute,
+  AdminWebhooksRoute: AdminWebhooksRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminOrganizationsOrganizationIdRoute: AdminOrganizationsOrganizationIdRoute,
   AdminTransactionsIntentIdRoute: AdminTransactionsIntentIdRoute,
