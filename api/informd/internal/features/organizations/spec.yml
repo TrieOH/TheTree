@@ -1,0 +1,51 @@
+# The organizations feature's operations, and the components and problems only
+# they use. ts gen bundles them into gen/api-spec.yml; ts add route adds an
+# operation.
+paths:
+  /organizations:
+    get:
+      tags: [organizations]
+      operationId: listOrganizations
+      summary: List your organizations
+      description: |
+        The organizations you are in, by name.
+      responses:
+        200: !list Organization
+    post:
+      tags: [organizations]
+      operationId: createOrganization
+      summary: Create an organization
+      description: |
+        You become its owner.
+      requestBody: !body OrganizationRequest
+      x-problems: [not-found, already-a-member]
+      responses:
+        201: !json Organization
+
+  /organizations/{organization_id}:
+    get:
+      tags: [organizations]
+      operationId: getOrganization
+      summary: Get an organization
+      description: |
+        For its members. For anyone else it doesn't exist.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Organization
+    patch:
+      tags: [organizations]
+      operationId: renameOrganization
+      summary: Rename an organization
+      description: |
+        For the owner and admins. Names can repeat.
+      parameters: !path
+      requestBody: !body OrganizationRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json Organization
+
+components:
+  schemas:
+    Organization: { x-go-type: models.Organization }
+    OrganizationRequest: { x-go-type: models.OrganizationInput }

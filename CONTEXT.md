@@ -273,14 +273,74 @@ _Avoid_: mock
 
 ## Informd
 
-**Form**:
-A survey made of steps, each with fields.
+**Organization**:
+Who owns namespaces together. Its members are a member, an admin or an owner, and it doesn't exist for anyone else.
 
-**Namespace**:
-A group of forms with its own members.
+**Tag**:
+A label on forms and responses, to filter by. It belongs to where the forms are, carries the app's own ID, and gives no access.
+
+**Member**:
+Someone with a role in an organization, a namespace, a group or a form: member, admin or owner. A role reaches everything inside, never what is around it. An organization's plain members only see the organization.
+
+**Invitation**:
+An offer to join an organization, a namespace, a group or a form, for whoever has an email address. Nobody is in until they accept.
+_Avoid_: adding a member
+
+**Form**:
+Pages of questions that people answer.
+
+**Draft**:
+A form as its people are editing it, saved as a whole. Nobody else sees it.
+
+**Version**:
+What was published from a draft. It never changes, and people answer the newest one.
+_Avoid_: revision, which is the number that goes up with every save of the draft
+
+**Page**, **question**, **option**:
+The parts of a form. Each keeps its ID from one version to the next, and that keeps its answers together.
+_Avoid_: step, field
+
+**Note**:
+A text or a picture between questions. It asks nothing.
+
+**Hidden field**:
+A value that comes with the link and nobody is asked, like where it was shared. Whoever answers can change it.
+
+**Path**:
+A way out of a page that depends on an answer. It only goes forward.
+
+**Respondent**:
+Who answers a form. They need no role in it, and may be nobody we know. Not the same as a member.
+
+**App key**:
+What an app's server uses Informd with. It belongs to an organization, a namespace or a group, reaches only what is inside of it, and acts for no person.
+_Avoid_: API key, token
+
+**Transfer**:
+An offer to hand an organization, a namespace, a group or a form over. Whoever gets it has to accept. Moving is not the same: it's for who manages both places.
+
+**Webhook**:
+Where an app hears of what happens to the forms of an organization, a namespace or a group. It gets IDs, and never an answer.
+
+**Form session**:
+What an app's server starts so one of its people can answer a form. It says who they are and what the app knows already, and makes one response.
+_Avoid_: session on its own, which is a sign-in
+
+**App user**:
+Someone an app knows by its own ID. Informd takes the app's word for who they are.
+
+**Private link**:
+A link to answer a form. With an address it's one person's, and without one anybody who has it can use it.
+_Avoid_: invitation, which is to join a form's people
+
+**Anonymous form**:
+A form that never says who answered, not even to its owner. It still tells if someone answered already.
 
 **Response**:
-One person's answers to a form.
+One person's answers to one version of a form.
+
+**Correction**:
+What a response said before one of the form's people changed it, and who did. When whoever answered changes it, that's an edit, and nothing is kept.
 
 ## WSPR
 

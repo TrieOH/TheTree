@@ -1,0 +1,61 @@
+# The files people answer with. They go straight to storage: only addresses
+# pass through here.
+paths:
+  /forms/{form_id}/files:
+    post:
+      tags: [files]
+      operationId: uploadFile
+      summary: Send a file to answer with
+      description: |
+        Says where to send one file. `PUT` it there within 10 minutes, and
+        answer its question with a list of the `file_id`s. A file nobody
+        answers with is deleted after a day. Send a token to answer as
+        someone. Public.
+      security: []
+      parameters: !path
+      requestBody: !body UploadFileRequest
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, site-not-approved, form-is-full, rate-limited]
+      responses:
+        201: !json FileUpload
+
+  /forms/{form_id}/files/{file_id}:
+    get:
+      tags: [files]
+      operationId: downloadFile
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Read a file someone answered with
+      description: |
+        Gives an address that works for 10 minutes. For the form's members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json FileDownload
+
+  /forms/{form_id}/images:
+    post:
+      tags: [files]
+      operationId: uploadImage
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Send a picture for a form
+      description: |
+        Says where to send one picture. `PUT` it there within 10 minutes, and
+        put its `file_id` as the `id` of a question's or a note's image. For
+        the form's admins.
+      parameters: !path
+      requestBody: !body UploadImageRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        201: !json FileUpload
+
+components:
+  schemas:
+    UploadImageRequest: { x-go-type: models.UploadImageInput }
+    UploadFileRequest: { x-go-type: models.UploadFileInput }
+    FileUpload: { x-go-type: models.FileUpload }
+    FileDownload: { x-go-type: models.FileDownload }
+
+    FormIsFull:
+      x-problem:
+        status: 409
+        description: "The form's files take all the space they can."
+        detail: "this form's files already take 5 GB; its owner has to delete some responses first"

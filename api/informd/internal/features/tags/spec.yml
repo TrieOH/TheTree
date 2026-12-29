@@ -1,0 +1,64 @@
+# Labels on forms and responses: what an app or a person filters by.
+paths:
+  /me/tags:
+    get:
+      tags: [tags]
+      operationId: listMyTags
+      summary: List your own tags
+      description: The ones on your own forms.
+      x-problems: []
+      responses:
+        200: !list Tag
+
+  /namespaces/{namespace_id}/tags:
+    get:
+      tags: [tags]
+      operationId: listNamespaceTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: List a namespace's tags
+      description: The ones on its forms outside of any group. For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list Tag
+
+  /groups/{group_id}/tags:
+    get:
+      tags: [tags]
+      operationId: listGroupTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: List a group's tags
+      description: For its members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list Tag
+
+  /tags/{tag_id}:
+    patch:
+      tags: [tags]
+      operationId: renameTag
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Rename a tag
+      description: On everything that has it. For the admins of where it is.
+      parameters: !path
+      requestBody: !body RenameTagRequest
+      x-problems: [insufficient-role, not-found, tag-taken, deleted]
+      responses:
+        200: !json Tag
+    delete:
+      tags: [tags]
+      operationId: deleteTag
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Delete a tag
+      description: Takes it off everything that has it. For the admins of where it is.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    Tag: { x-go-type: models.Tag }
+    TagRef: { x-go-type: models.TagRef }
+    RenameTagRequest: { x-go-type: models.RenameTagInput }

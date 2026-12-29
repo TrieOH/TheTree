@@ -1,31 +1,255 @@
 # The responses feature's operations, and the components and problems only
-# they use. api-spec.yml imports the paths; tools/problemgen bundles
-# everything into gen/api-spec.yml.
+# they use.
 paths:
   /forms/{form_id}/responses:
+    get:
+      tags: [responses]
+      operationId: listResponses
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: List a form's responses
+      description: |
+        The newest first. With several filters, all of them have to match.
+        For the form's members.
+      parameters:
+        - !path
+        - $ref: '#/components/parameters/ResponseTagID'
+        - $ref: '#/components/parameters/ResponseExternalTagID'
+        - $ref: '#/components/parameters/ResponseSince'
+        - $ref: '#/components/parameters/ResponseUntil'
+        - $ref: '#/components/parameters/RespondentID'
+        - $ref: '#/components/parameters/ResponseEmail'
+        - $ref: '#/components/parameters/AnsweredQuestionID'
+        - $ref: '#/components/parameters/AnswerGiven'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json ResponsePage
     post:
       tags: [responses]
       operationId: submitResponse
-      summary: Submit a response
+      summary: Answer a form
       description: |
-        Submits a response to an open form: an optional email plus one
-        answer per field (field answers upsert per response). Public —
-        this is the submission endpoint embedded in the public form
-        flow. Responders are identified by email when provided.
+        Sends the answers to an open form. Send the version you showed, so
+        whoever started before a new one can finish. Answers to questions
+        their way didn't go through are left out. Send a token to answer as
+        someone. Public.
       security: []
       parameters: !path
       requestBody: !body SubmitRequest
-      x-problems: [batch-failed, form-not-open-for-responses, not-found, responder-email-taken]
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, site-not-approved, already-answered, session-used, form-took-all, settings-changed, idempotency-key-used, rate-limited, tag-taken]
       responses:
-        201: !empty
+        201: !json SentResponse
+
+  /forms/{form_id}/my-response:
+    get:
+      tags: [responses]
+      operationId: getMyResponse
+      summary: Get your own response
+      description: |
+        By its `X-Response-Token`, or the newest one of who is asking, with
+        what the version they answered asks. Public.
+      security: []
+      parameters: !path
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, site-not-approved]
+      responses:
+        200: !json MyResponse
+    put:
+      tags: [responses]
+      operationId: editMyResponse
+      summary: Change your own response
+      description: |
+        Send all the answers, to the version that was answered. Only while the
+        form is open, and if its settings allow it. Public.
+      security: []
+      parameters: !path
+      requestBody: !body EditMyResponseRequest
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, site-not-approved, not-editable]
+      responses:
+        200: !json SentResponse
+
+  /forms/{form_id}/check:
+    post:
+      tags: [responses]
+      operationId: checkAnswers
+      summary: Check answers before sending them
+      description: |
+        For a form with your own design. Call it when someone leaves a page:
+        it says what is wrong so far, which questions show and which page
+        comes next. Nothing is saved. Public.
+      security: []
+      parameters: !path
+      requestBody: !body CheckAnswersRequest
+      x-problems: [form-not-open, form-blocked, opens-later, not-found, sign-in-to-answer, link-needed, link-doesnt-work, app-needed, session-doesnt-work, site-not-approved]
+      responses:
+        200: !json AnswerCheck
+
+  /forms/{form_id}/responses/{response_id}/tags:
+    put:
+      tags: [responses]
+      operationId: setResponseTags
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Set a response's tags
+      description: |
+        The response has these tags and no others. The ones that don't exist
+        yet are made, where the form's tags are. For the form's admins.
+      parameters: !path
+      requestBody: !body SetResponseTagsRequest
+      x-problems: [insufficient-role, not-found, tag-taken, deleted]
+      responses:
+        200: !json ReceivedResponse
+
+  /forms/{form_id}/responses/{response_id}:
+    get:
+      tags: [responses]
+      operationId: getResponse
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Get a response
+      description: With what the version they answered asks. For the form's members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json ResponseInFull
+    delete:
+      tags: [responses]
+      operationId: deleteResponse
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Delete a response
+      description: |
+        Erases it at once, with its files and corrections, and can't be undone.
+        Whoever sent it can answer again. For the form's admins.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        204: !empty
+
+  /forms/{form_id}/responses/{response_id}/answers:
+    put:
+      tags: [responses]
+      operationId: correctResponse
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: Correct a response
+      description: |
+        Send all the answers, to the version that was answered. The answers
+        before it are kept as a correction, and whoever answered sees that it
+        was changed. Files can be kept or removed, and not added. For the
+        form's admins.
+      parameters: !path
+      requestBody: !body CorrectResponseRequest
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !json ReceivedResponse
+
+  /forms/{form_id}/responses/{response_id}/corrections:
+    get:
+      tags: [responses]
+      operationId: listCorrections
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+      summary: List a response's corrections
+      description: |
+        Who changed it and what it said before, the newest first. For the
+        form's members.
+      parameters: !path
+      x-problems: [insufficient-role, not-found, deleted]
+      responses:
+        200: !list Correction
 
 components:
-  schemas:
-    SubmitRequest: { x-go-type: models.SubmitResponseInput }
-    SubmitAnswer: { x-go-type: models.SubmitAnswer }
+  parameters:
+    ResponseTagID:
+      name: tag_id
+      in: query
+      required: false
+      description: Only the responses with this tag.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    ResponseExternalTagID:
+      name: external_tag_id
+      in: query
+      required: false
+      description: Only the responses with the tag that has this ID of your app's.
+      schema:
+        type: string
+    ResponseSince:
+      name: since
+      in: query
+      required: false
+      description: Only the responses sent from then on.
+      schema:
+        type: string
+        format: date-time
+    ResponseUntil:
+      name: until
+      in: query
+      required: false
+      description: Only the responses sent before then.
+      schema:
+        type: string
+        format: date-time
+    RespondentID:
+      name: respondent_id
+      in: query
+      required: false
+      description: Only the responses of this person, by the ID in `respondent`.
+      schema:
+        type: string
+    ResponseEmail:
+      name: email
+      in: query
+      required: false
+      description: Only the responses with this address, typed or proven.
+      schema:
+        type: string
+    AnsweredQuestionID:
+      name: question_id
+      in: query
+      required: false
+      description: Only the responses that answered this question.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    AnswerGiven:
+      name: answer
+      in: query
+      required: false
+      description: |
+        Only the responses with this answer to `question_id`: an option's ID,
+        or the whole answer.
+      schema:
+        type: string
 
-    FormNotOpenForResponses:
+  schemas:
+    Correction: { x-go-type: models.Correction }
+    CorrectResponseRequest: { x-go-type: models.CorrectResponseInput }
+    ResponseInFull: { x-go-type: models.ResponseInFull }
+    CheckAnswersRequest: { x-go-type: models.CheckAnswersInput }
+    AnswerCheck: { x-go-type: models.AnswerCheck }
+    AnswerProblem: { x-go-type: models.AnswerProblem }
+    Response: { x-go-type: models.Response }
+    ReceivedResponse: { x-go-type: models.ReceivedResponse }
+    SetResponseTagsRequest: { x-go-type: models.SetResponseTagsInput }
+    SentResponse: { x-go-type: models.SentResponse }
+    MyResponse: { x-go-type: models.MyResponse }
+    EditMyResponseRequest: { x-go-type: models.EditMyResponseInput }
+
+    NotEditable:
       x-problem:
-        status: 400
-        description: "Form is not open for responses."
-        detail: "this form isn't open, so it doesn't accept responses; ask its owner to open it"
+        status: 403
+        description: "The form doesn't let people change their answers."
+        detail: "this form doesn't let people change their answers after sending them"
+
+    ResponsePage: { x-go-type: models.ResponsePage }
+    SubmitRequest: { x-go-type: models.SubmitResponseInput }
+
+    IdempotencyKeyUsed:
+      x-problem:
+        status: 409
+        description: "The idempotency key was used for other answers."
+        detail: "that idempotency_key was already used for other answers; use a new one for each response"
+        constraints: [uniq_responses_idempotency_key]
+
+    AlreadyAnswered:
+      x-problem:
+        status: 409
+        description: "This person answered already."
+        detail: "you already answered this form, and it takes one response from each person"
+        constraints: [uniq_responses_once]

@@ -1,0 +1,70 @@
+# Bad forms: reporting one, and blocking it.
+paths:
+  /forms/{form_id}/reports:
+    post:
+      tags: [reports]
+      operationId: reportForm
+      summary: Report a form
+      description: |
+        Tells Informd's staff what is wrong with a form. It never blocks
+        anything by itself, and the form's people aren't told. Public.
+      security: []
+      parameters: !path
+      requestBody: !body ReportFormRequest
+      x-problems: [not-found, rate-limited]
+      responses:
+        204: !empty
+
+  /staff/reports:
+    get:
+      tags: [reports]
+      operationId: listReports
+      summary: List the reports
+      description: The newest first. For Informd's staff.
+      parameters:
+        - name: form_id
+          in: query
+          required: false
+          description: Only of this form.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [not-staff]
+      responses:
+        200: !json ReportPage
+
+  /staff/forms/{form_id}/block:
+    post:
+      tags: [reports]
+      operationId: blockForm
+      summary: Block a form
+      description: |
+        Nobody can answer it until it's unblocked. Whoever made it gets an
+        email, and its people read the reason. For Informd's staff.
+      parameters: !path
+      requestBody: !body BlockFormRequest
+      x-problems: [not-staff, not-found]
+      responses:
+        204: !empty
+    delete:
+      tags: [reports]
+      operationId: unblockForm
+      summary: Unblock a form
+      description: For Informd's staff.
+      parameters: !path
+      x-problems: [not-staff, not-found]
+      responses:
+        204: !empty
+
+components:
+  schemas:
+    ReportFormRequest: { x-go-type: models.ReportFormInput }
+    ReportPage: { x-go-type: models.ReportPage }
+    BlockFormRequest: { x-go-type: models.BlockFormInput }
+
+    NotStaff:
+      x-problem:
+        status: 403
+        description: "Only for Informd's staff."
+        detail: "only Informd's staff can do this"

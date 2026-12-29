@@ -5,7 +5,15 @@
 export const ROUTES: ReadonlySet<string> = new Set([
 	"docs",
 	"forms",
+	"groups",
 	"health",
+	"invitations",
+	"keys",
+	"me",
 	"namespaces",
+	"organizations",
 	"problems",
+	"staff",
+	"tags",
+	"webhooks",
 ]);

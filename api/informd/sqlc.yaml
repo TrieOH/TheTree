@@ -16,12 +16,29 @@ overrides:
       - { db_type: "timestamptz", nullable: true, go_type: { import: "time", type: "Time", pointer: true } }
       - { db_type: "jsonb", nullable: false, go_type: { import: "encoding/json", type: "RawMessage" } }
       - { db_type: "jsonb", nullable: true, go_type: { import: "encoding/json", type: "RawMessage", pointer: true } }
-      - { column: "field_select_config.behaviour", go_type: { import: "Informd/models", type: "SelectBehaviour" } }
-      - { column: "field_select_config.value_type", go_type: { import: "Informd/models", type: "SelectValueType" } }
-      - { column: "fields.type", go_type: { import: "Informd/models", type: "FieldType" } }
-      - { column: "form_members.role", go_type: { import: "Informd/models", type: "FormMemberRole" } }
+      - { column: "form_versions.definition", go_type: { import: "Informd/models", type: "Definition" } }
+      - { column: "forms.draft", go_type: { import: "Informd/models", type: "Definition" } }
+      - { column: "reports.reason", go_type: { import: "Informd/models", type: "ReportReason" } }
+      - { column: "responses.answers", go_type: { import: "Informd/models", type: "Answers" } }
+      - { column: "forms.settings", go_type: { import: "Informd/models", type: "FormSettings" } }
+      - { column: "corrections.before", go_type: { import: "Informd/models", type: "Answers" } }
+      - { column: "form_sessions.answers", go_type: { import: "Informd/models", type: "Answers" } }
+      - { column: "form_sessions.app_user", go_type: { import: "Informd/models", type: "AppUser", pointer: true } }
+      - { column: "form_sessions.hidden", go_type: { type: "map[string]string" } }
+      - { column: "form_sessions.tags", go_type: { import: "Informd/models", type: "TagRef", slice: true } }
+      - { column: "webhook_deliveries.status", go_type: { import: "Informd/models", type: "DeliveryStatus" } }
+      - { column: "notifications.kind", go_type: { import: "Informd/models", type: "NotificationKind" } }
+      - { column: "notifications.details", go_type: { import: "Informd/models", type: "NotificationDetails" } }
+      - { column: "transfers.status", go_type: { import: "Informd/models", type: "TransferStatus" } }
+      - { column: "responses.hidden", go_type: { type: "map[string]string" } }
+      - { column: "responses.respondent", go_type: { import: "Informd/models", type: "Respondent", pointer: true } }
+      - { column: "unfinished.answers", go_type: { import: "Informd/models", type: "Answers" } }
       - { column: "forms.status", go_type: { import: "Informd/models", type: "FormStatus" } }
-      - { column: "namespace_members.role", go_type: { import: "Informd/models", type: "NamespaceMemberRole" } }
+      - { column: "audit_log.action", go_type: { import: "Informd/models", type: "AuditAction" } }
+      - { column: "audit_log.actor_kind", go_type: { import: "Informd/models", type: "AuditActorKind" } }
+      - { column: "invitations.role", go_type: { import: "Informd/models", type: "Role" } }
+      - { column: "invitations.status", go_type: { import: "Informd/models", type: "InvitationStatus" } }
+      - { column: "members.role", go_type: { import: "Informd/models", type: "Role" } }
 
 sql:
   - engine: "postgresql"

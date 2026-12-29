@@ -22,6 +22,8 @@ run:
       path: lib/go
     - module: IdentityXSDK
       path: sdk/go/IdentityX
+    - module: InformdSDK
+      path: sdk/go/Informd
     - module: PayssageSDK
       path: sdk/go/Payssage
 

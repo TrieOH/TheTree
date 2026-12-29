@@ -229,9 +229,9 @@ _go-pkgs TARGET="":
     case "{{TARGET}}" in
       "") pkgs=""
           for svc in {{services}}; do pkgs="$pkgs ./api/$svc/..."; done
-          echo "${pkgs# } ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/... ./cli/go/wspr/..." ;;
+          echo "${pkgs# } ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Informd/... ./sdk/go/Payssage/... ./tools/go/... ./cli/go/wspr/..." ;;
       lib) echo "./lib/go/..." ;;
-      sdk) echo "./sdk/go/IdentityX/... ./sdk/go/Payssage/..." ;;
+      sdk) echo "./sdk/go/IdentityX/... ./sdk/go/Informd/... ./sdk/go/Payssage/..." ;;
       tools) echo "./tools/go/..." ;;
       cli) echo "./cli/go/wspr/..." ;;
       *)  if [ -f "api/{{TARGET}}/api-spec.yml" ]; then echo "./api/{{TARGET}}/..."; exit 0; fi

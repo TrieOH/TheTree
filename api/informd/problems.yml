@@ -11,107 +11,164 @@ components:
         description: "The person has not accepted a legal document that is already in effect."
         detail: "accept the current terms and privacy policy to go on (IdentityX's GET /me/legal-documents says which are missing), then refresh your session"
 
-    NamespaceOwnerAlreadyInForm:
+    FormBlocked:
       x-problem:
-        status: 400
-        description: "Owner of the namespace is already a member of the form."
-        detail: "the namespace's owner already has access to every form in it, so they can't be added as a member"
-    NamespaceMemberAlreadyInForm:
-      x-problem:
-        status: 400
-        description: "Namespace member is already a member of the form."
-        detail: "this person already has access to the form through its namespace; change their namespace role instead"
-    RemoveNamespaceOwnerFromForm:
-      x-problem:
-        status: 400
-        description: "Cannot remove owner of the namespace from form."
-        detail: "the namespace's owner has access to every form in it and can't be removed from one"
-    RemoveNamespaceMemberFromForm:
-      x-problem:
-        status: 400
-        description: "Cannot remove namespace member from form."
-        detail: "this person has access to the form through its namespace; remove them from the namespace instead"
+        status: 403
+        description: "Informd's staff blocked the form."
+        detail: "this form was blocked, so it can't be answered"
 
-    # not found
+    FormTookAll:
+      x-problem:
+        status: 409
+        description: "The form took all the responses it takes."
+        detail: "this form already has all the responses it takes"
+
+    SettingsChanged:
+      x-problem:
+        status: 409
+        description: "The form's settings changed at the same moment."
+        detail: "the form was changed while you sent your answers; send them again"
+
+    OpensLater:
+      x-problem:
+        status: 409
+        description: "The form doesn't take answers yet."
+        detail: "this form opens at {opens_at}"
+      type: object
+      required: [opens_at]
+      properties:
+        opens_at: { type: string, format: date-time, description: "When it opens." }
+
+    FormNotOpen:
+      x-problem:
+        status: 409
+        description: "The form isn't open."
+        detail: "this form isn't open, so it can't be answered; ask its owner to open it"
+
+    InvalidAppKey:
+      x-problem:
+        status: 401
+        description: "Informd doesn't know the key, or it was revoked."
+        detail: "that key doesn't work; make a new one for your organization, namespace or group"
+
+    Deleted:
+      x-problem:
+        status: 409
+        description: "It was deleted, and can still be restored."
+        detail: "this was deleted; whoever can delete it can also restore it, for 30 days"
 
     # constraints
-    FormNameTaken:
+    TagTaken:
       x-problem:
         status: 409
-        description: "A form with this name already exists in this namespace."
-        constraints: [uniq_form_name_per_namespace]
-        detail: "this namespace already has a form with this name; choose a different name"
-    FieldKeyTaken:
+        description: "Another tag here has that name or external_id."
+        constraints: [uniq_tags_name, uniq_tags_external_id]
+        detail: "another tag here already has that name or external_id"
+
+    AlreadyAMember:
       x-problem:
         status: 409
-        description: "A field with this key already exists in this step."
-        constraints: [uniq_key_per_step]
-        detail: "this step already has a field with this key, and keys are unique within a step; choose a different key"
-    NamespaceNameTaken:
+        description: "That person is already a member here."
+        constraints: [uniq_members]
+        detail: "that person is already a member here; change their role instead"
+
+    SignInToAnswer:
+      x-problem:
+        status: 401
+        description: "Only people with an Informd account can answer this form."
+        detail: "sign in to answer this form"
+
+    AppNeeded:
+      x-problem:
+        status: 403
+        description: "Only an app's own people can answer this form."
+        detail: "this form can only be answered inside of the app that uses it"
+
+    SessionDoesntWork:
+      x-problem:
+        status: 403
+        description: "The form session doesn't work."
+        detail: "this session expired or is for another form; go back to the app and open the form again"
+
+    SiteNotApproved:
+      x-problem:
+        status: 403
+        description: "The app didn't approve the website."
+        detail: "this form session doesn't work on this website; the app's owner can add it to the app key's `sites`"
+
+    LinkNeeded:
+      x-problem:
+        status: 403
+        description: "Only invited people can answer this form."
+        detail: "this form is only for who has a private link; open the one you were sent"
+
+    LinkDoesntWork:
+      x-problem:
+        status: 403
+        description: "The private link doesn't work."
+        detail: "this link expired, was deleted or is for another form; ask for a new one"
+
+    ExternalIdTaken:
       x-problem:
         status: 409
-        description: "A namespace with this name already exists."
-        constraints: [uniq_namespace_name_per_user]
-        detail: "a namespace with this name already exists; choose a different name"
-    FieldAlreadyAnswered:
-      x-problem:
-        status: 409
-        description: "This field already has an answer in this response."
-        constraints: [uniq_answer_per_field_per_response]
-        detail: "this response already has an answer for this field; update that answer instead of adding another"
-    ResponderEmailTaken:
-      x-problem:
-        status: 409
-        description: "A responder with this email already exists on this system."
-        constraints: [uniq_responder_email_on_system]
-        detail: "a responder with this email already exists; reuse that responder instead of creating another"
-    InviteTokenTaken:
-      x-problem:
-        status: 409
-        description: "An invite with this token already exists."
-        constraints: [form_invites_token_key]
-        detail: "an invite with this token already exists; create the invite again to get a new token"
+        description: "External id taken."
+        constraints: [uniq_namespaces_external_id_per_person, uniq_namespaces_external_id_per_organization, uniq_groups_external_id_per_namespace, uniq_groups_namespace]
+        detail: "something else here already has this external_id"
 
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into
 # gen/errs/errs.gen.go, and Mapper answers them.
 x-shared-errors:
+  identity-unavailable:
+    ErrIdentityXUnavailable: "IdentityX can't be reached now; try again in a few minutes"
   not-found:
+    ErrUnfinishedNotFound: "nothing was saved to go on with"
+    ErrReportNotFound: "report not found"
     ErrFormNotFound: "form not found"
     ErrNamespaceNotFound: "namespace not found"
-    ErrStepNotFound: "step not found"
-    ErrFieldNotFound: "field not found"
-    ErrAnswerNotFound: "answer not found"
+    ErrVersionNotFound: "this form has no such version"
     ErrResponseNotFound: "response not found"
-    ErrResponderNotFound: "responder not found"
+    ErrOrganizationNotFound: "organization not found"
+    ErrGroupNotFound: "group not found"
+    ErrNotAMember: "that person isn't a member here"
+    ErrInvitationNotFound: "invitation not found, or it was answered or expired"
+    ErrTagNotFound: "tag not found"
+    ErrFileNotFound: "file not found"
+    ErrFormLinkNotFound: "form link not found"
+    ErrAppKeyNotFound: "app key not found"
+    ErrFormSessionNotFound: "form session not found"
+    ErrWebhookNotFound: "webhook not found"
+    ErrDeliveryNotFound: "webhook delivery not found, or it was deleted after 30 days"
+    ErrNotificationNotFound: "notification not found"
+    ErrTransferNotFound: "transfer not found"
+    ErrNotDeleted: "it wasn't deleted, or it was erased after 30 days"
   validation:
+    ErrSessionNeedsUser: "this form takes one response from each person, so the session has to say who the user is"
+    ErrKeyNeedsPlace: "an app key has nothing of its own: say where, with organization_id, namespace_id or group_id"
+    ErrOneOwner:
+      detail: "it belongs to a person or to what it's in, and never to both"
+      constraints: [chk_namespaces_one_owner, chk_forms_one_owner]
+    ErrInvalidRole:
+      detail: "role must be one of: member, admin, owner"
+      constraints: [chk_members_role, chk_invitations_role]
+    ErrInvalidInvitationStatus:
+      detail: "status must be one of: pending, accepted, declined, revoked, expired"
+      constraints: [chk_invitations_status]
+    ErrOnePlace:
+      detail: "it's about one organization, namespace, group or form"
+      constraints: [chk_members_one_place, chk_invitations_one_place, chk_tags_one_place, chk_app_keys_one_place, chk_webhooks_one_place, chk_transfers_one_thing]
+    ErrOneReceiver:
+      detail: "say who gets it: only one of email, organization_id, namespace_id and group_id"
+      constraints: [chk_transfers_one_receiver]
+    ErrInvalidTransferStatus:
+      detail: "status must be one of: pending, accepted, declined, cancelled, expired"
+      constraints: [chk_transfers_status]
+    ErrInvalidDeliveryStatus:
+      detail: "status must be one of: pending, delivered, failed"
+      constraints: [chk_webhook_deliveries_status]
     ErrInvalidFormStatus:
       detail: "status must be one of: draft, open, closed, archived"
       constraints: [chk_forms_valid_status]
     ErrInvalidFormStatusState:
       detail: "opened_at, closed_at or archived_at must be set when status is open, closed or archived"
       constraints: [chk_forms_valid_status_state]
-    ErrInvalidFieldType:
-      detail: "field type must be one of: string, email, int, float, bool, date, time, datetime, select, file, phone, url"
-      constraints: [chk_fields_type]
-    ErrInvalidFieldKeyFormat:
-      detail: "field key must start with a letter or underscore and contain only lowercase letters, digits and underscores"
-      constraints: [chk_fields_key_format]
-    ErrInvalidSelectBehavior:
-      detail: "select fields must have a behaviour of checkbox or radio"
-      constraints: [chk_select_behaviour]
-    ErrEmptySelectOptions:
-      detail: "select fields must have a non-empty options array"
-      constraints: [chk_select_options]
-    ErrInvalidSelectType:
-      detail: "select_type must be one of: email, int, float, date, time, datetime, phone, url"
-      constraints: [chk_select_value_type]
-    ErrInvalidNamespaceMemberRole:
-      detail: "namespace member role must be one of: owner, admin, member"
-      constraints: [chk_valid_namespace_member_role]
-    ErrInvalidFormMemberRole:
-      detail: "form member role must be one of: owner, admin, member"
-      constraints: [chk_valid_form_member_role]
-    ErrInviteBothNamed:
-      detail: "an invite cannot have both responder_id and email set"
-      constraints: [chk_invite_not_both_named]
