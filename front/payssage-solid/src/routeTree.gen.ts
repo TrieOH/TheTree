@@ -16,11 +16,14 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccountRouteImport } from './routes/admin/account'
+import { Route as AdminRefundsRouteImport } from './routes/admin/refunds'
+import { Route as AdminTransactionsRouteImport } from './routes/admin/transactions'
 import { Route as AdminWalletsRouteImport } from './routes/admin/wallets'
 import { Route as AuthIndexRouteImport } from './routes/auth/index'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthResetRouteImport } from './routes/auth/reset'
 import { Route as AuthVerifyRouteImport } from './routes/auth/verify'
+import { Route as AdminTransactionsIntentIdRouteImport } from './routes/admin/transactions_.$intentId'
 import { Route as AuthProviderCallbackRouteImport } from './routes/auth/$provider.callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -58,6 +61,16 @@ const AdminAccountRoute = AdminAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminRefundsRoute = AdminRefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminTransactionsRoute = AdminTransactionsRouteImport.update({
+  id: '/transactions',
+  path: '/transactions',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminWalletsRoute = AdminWalletsRouteImport.update({
   id: '/wallets',
   path: '/wallets',
@@ -83,6 +96,12 @@ const AuthVerifyRoute = AuthVerifyRouteImport.update({
   path: '/verify',
   getParentRoute: () => AuthRoute,
 } as any)
+const AdminTransactionsIntentIdRoute =
+  AdminTransactionsIntentIdRouteImport.update({
+    id: '/transactions_/$intentId',
+    path: '/transactions/$intentId',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AuthProviderCallbackRoute = AuthProviderCallbackRouteImport.update({
   id: '/$provider/callback',
   path: '/$provider/callback',
@@ -96,12 +115,15 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
+  '/admin/refunds': typeof AdminRefundsRoute
+  '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
+  '/admin/transactions/$intentId': typeof AdminTransactionsIntentIdRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
 export interface FileRoutesByTo {
@@ -109,12 +131,15 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
+  '/admin/refunds': typeof AdminRefundsRoute
+  '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/admin': typeof AdminIndexRoute
   '/auth': typeof AuthIndexRoute
+  '/admin/transactions/$intentId': typeof AdminTransactionsIntentIdRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
 export interface FileRoutesById {
@@ -125,12 +150,15 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
+  '/admin/refunds': typeof AdminRefundsRoute
+  '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/reset': typeof AuthResetRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
+  '/admin/transactions_/$intentId': typeof AdminTransactionsIntentIdRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
 export interface FileRouteTypes {
@@ -142,12 +170,15 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/admin/account'
+    | '/admin/refunds'
+    | '/admin/transactions'
     | '/admin/wallets'
     | '/auth/forgot-password'
     | '/auth/reset'
     | '/auth/verify'
     | '/admin/'
     | '/auth/'
+    | '/admin/transactions/$intentId'
     | '/auth/$provider/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -155,12 +186,15 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/admin/account'
+    | '/admin/refunds'
+    | '/admin/transactions'
     | '/admin/wallets'
     | '/auth/forgot-password'
     | '/auth/reset'
     | '/auth/verify'
     | '/admin'
     | '/auth'
+    | '/admin/transactions/$intentId'
     | '/auth/$provider/callback'
   id:
     | '__root__'
@@ -170,12 +204,15 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/admin/account'
+    | '/admin/refunds'
+    | '/admin/transactions'
     | '/admin/wallets'
     | '/auth/forgot-password'
     | '/auth/reset'
     | '/auth/verify'
     | '/admin/'
     | '/auth/'
+    | '/admin/transactions_/$intentId'
     | '/auth/$provider/callback'
   fileRoutesById: FileRoutesById
 }
@@ -238,6 +275,20 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AdminAccountRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/refunds': {
+      id: '/admin/refunds'
+      path: '/refunds'
+      fullPath: '/admin/refunds'
+      preLoaderRoute: typeof AdminRefundsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/transactions': {
+      id: '/admin/transactions'
+      path: '/transactions'
+      fullPath: '/admin/transactions'
+      preLoaderRoute: typeof AdminTransactionsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/wallets': {
       id: '/admin/wallets'
       path: '/wallets'
@@ -273,6 +324,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthVerifyRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/admin/transactions_/$intentId': {
+      id: '/admin/transactions_/$intentId'
+      path: '/transactions/$intentId'
+      fullPath: '/admin/transactions/$intentId'
+      preLoaderRoute: typeof AdminTransactionsIntentIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/auth/$provider/callback': {
       id: '/auth/$provider/callback'
       path: '/$provider/callback'
@@ -285,14 +343,20 @@ declare module '@tanstack/solid-router' {
 
 interface AdminRouteChildren {
   AdminAccountRoute: typeof AdminAccountRoute
+  AdminRefundsRoute: typeof AdminRefundsRoute
+  AdminTransactionsRoute: typeof AdminTransactionsRoute
   AdminWalletsRoute: typeof AdminWalletsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminTransactionsIntentIdRoute: typeof AdminTransactionsIntentIdRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAccountRoute: AdminAccountRoute,
+  AdminRefundsRoute: AdminRefundsRoute,
+  AdminTransactionsRoute: AdminTransactionsRoute,
   AdminWalletsRoute: AdminWalletsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminTransactionsIntentIdRoute: AdminTransactionsIntentIdRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)

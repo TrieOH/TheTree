@@ -27,14 +27,14 @@ test("uma visita sem cookie não restaura sessão", async () => {
   });
 });
 
-test("o Worker mantém a sessão do Payssage e remove o cookie ao sair", async () => {
+function makeTokens() {
   const encode = (data: unknown) =>
     Buffer.from(JSON.stringify(data)).toString("base64url");
   const claims = {
     subject: { id: "actor-1", project_id: env.VITE_TRIEOH_AUTH_PROJECT_ID },
     exp: Math.floor(Date.now() / 1000) + 3600,
   };
-  const tokens = {
+  return {
     access_token: [encode({ alg: "HS256" }), encode(claims), "signature"].join(
       ".",
     ),
@@ -42,6 +42,10 @@ test("o Worker mantém a sessão do Payssage e remove o cookie ao sair", async (
     access_expires_at: new Date(Date.now() + 3600000).toISOString(),
     refresh_expires_at: new Date(Date.now() + 86400000).toISOString(),
   };
+}
+
+test("o Worker mantém a sessão do Payssage e remove o cookie ao sair", async () => {
+  const tokens = makeTokens();
   const upstream = spyOn(globalThis, "fetch").mockImplementation(
     async (input) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
@@ -70,6 +74,47 @@ test("o Worker mantém a sessão do Payssage e remove o cookie ao sair", async (
     expect((await call("logout", cookie)).headers.get("Set-Cookie")).toContain(
       "Max-Age=0",
     );
+  } finally {
+    upstream.mockRestore();
+  }
+});
+
+test("o Worker entrega um CSV como texto e um erro como problema", async () => {
+  const csv = "id,amount_cents\n1,1500\n";
+  const upstream = spyOn(globalThis, "fetch").mockImplementation(
+    async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === "/auth/login") return Response.json(makeTokens());
+      if (url.pathname === "/auth/introspect")
+        return Response.json({ cred: { type: "token" } });
+      if (url.pathname === "/export.csv")
+        return new Response(csv, {
+          headers: { "Content-Type": "text/csv; charset=utf-8" },
+        });
+      return Response.json(
+        { type: "https://api.test/problems/forbidden" },
+        { status: 403 },
+      );
+    },
+  );
+  try {
+    const login = await call("login", "", {
+      email: "test@example.test",
+      password: "example",
+    });
+    const cookie = (login.headers.get("Set-Cookie") ?? "").split(";")[0];
+    const get = async (path: string) =>
+      (await call("request", cookie, { path, method: "GET" })).json();
+    expect(await get("/export.csv")).toMatchObject({
+      success: true,
+      code: 200,
+      data: csv,
+    });
+    expect(await get("/other.csv")).toMatchObject({
+      success: false,
+      code: 403,
+      error_id: "forbidden",
+    });
   } finally {
     upstream.mockRestore();
   }
