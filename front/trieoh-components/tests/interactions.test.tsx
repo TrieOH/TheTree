@@ -366,6 +366,40 @@ it.each(interactionEntries)(
   },
 );
 
+it("offers a command made from what was typed, after the ones that match", async () => {
+  const find = vi.fn();
+  dispose = render(
+    () => (
+      <CommandPalette
+        open
+        items={[{ id: "orders", label: "Pedidos", onSelect: vi.fn() }]}
+        itemsFor={(query) => [
+          { id: "find", label: `Buscar ${query}`, onSelect: () => find(query) },
+        ]}
+      />
+    ),
+    host,
+  );
+  await settle();
+  const options = () =>
+    [...document.querySelectorAll("[role=option]")].map((el) =>
+      el.textContent?.trim(),
+    );
+  expect(options()).toEqual(["Pedidos"]);
+  const input = document.querySelector<HTMLInputElement>("[role=combobox]")!;
+  const type = async (text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  };
+  await type("ped");
+  expect(options()).toEqual(["Pedidos", "Buscar ped"]);
+  await type(" 42 ");
+  expect(options()).toEqual(["Buscar 42"]);
+  key(input, "Enter");
+  await settle();
+  expect(find).toHaveBeenCalledWith("42");
+});
 it("reads, answers and pages through the notifications", async () => {
   const mark = vi.fn(),
     markAll = vi.fn(),
