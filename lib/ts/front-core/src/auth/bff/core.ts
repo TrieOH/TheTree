@@ -169,6 +169,9 @@ async function readAnswer<T>(response: Response): Promise<Answer<T>> {
   if (response.status === 204 || response.body === null) return {};
 
   try {
+    // The exports: a CSV file, not JSON.
+    if (response.ok && response.headers.get("content-type")?.includes("text/csv"))
+      return { data: (await response.text()) as T };
     const body: unknown = await response.json();
     if (response.ok) return { data: body as T };
     const failure = readFailure(body);
