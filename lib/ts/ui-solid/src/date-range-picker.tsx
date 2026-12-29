@@ -21,6 +21,8 @@ export interface DateRangePickerProps {
   isDateDisabled?: (date: Date) => boolean;
   disabled?: boolean;
   placeholder?: string;
+  /** Said in the button in place of the whole dates, where they don't fit. */
+  label?: string;
   ariaLabel?: string;
   clearable?: boolean;
   open?: boolean;
@@ -43,6 +45,11 @@ export function DateRangePicker(props: DateRangePickerProps) {
     },
   );
   const valid = () => validDate(draft().from) && validDate(draft().to);
+  const dates = () => {
+    const { from, to } = props.value ?? {};
+    if (!validDate(from)) return;
+    return formatDate(from) + (validDate(to) ? ` – ${formatDate(to)}` : "");
+  };
   return (
     <Popover
       open={open()}
@@ -61,9 +68,7 @@ export function DateRangePicker(props: DateRangePickerProps) {
         >
           <CalendarIcon class="size-4 shrink-0" />
           <span class="min-w-0 truncate">
-            {validDate(props.value?.from)
-              ? `${formatDate(props.value.from)}${validDate(props.value.to) ? ` – ${formatDate(props.value.to)}` : ""}`
-              : (props.placeholder ?? "Selecionar período")}
+            {props.label ?? dates() ?? props.placeholder ?? "Selecionar período"}
           </span>
         </Button>
       )}
