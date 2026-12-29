@@ -3,16 +3,25 @@
   "name": "payssage-solid",
   "main": "src/server.ts",
   "compatibility_date": "2026-06-08",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
     "VITE_API_URL": "https://api.payssage.trieoh.com",
     "VITE_AUTH_API_URL": "https://api.identityx.trieoh.com",
     "VITE_TRIEOH_AUTH_PROJECT_ID": "01a0026c-f093-7f7d-b751-a54a7d9b42d0" // public project ID. gitleaks:allow
   },
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/auth/bff"]
+    "run_worker_first": [
+      "/auth/bff",
+      "/storage/image/preprocess"
+    ]
   }
 }

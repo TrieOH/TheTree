@@ -11,7 +11,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     resolve: { tsconfigPaths: true },
     plugins: [
-      ...(mode === "test" ? [] : [cloudflare()]),
+      ...(mode === "test" ? [] : [cloudflare({ remoteBindings: process.env.PAYSSAGE_REMOTE_AI === "true" })]),
       tailwindcss(),
       Icons({ compiler: "solid" }),
       tanstackRouter({ target: "solid", autoCodeSplitting: true }),
