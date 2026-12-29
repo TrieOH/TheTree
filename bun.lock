@@ -208,6 +208,7 @@
         "@trieoh/identityx-sdk-ts-solid": "workspace:*",
         "@trieoh/payssage-api": "workspace:*",
         "@trieoh/ui-solid": "workspace:*",
+        "effect": "catalog:",
         "solid-js": "catalog:solid",
       },
       "devDependencies": {
