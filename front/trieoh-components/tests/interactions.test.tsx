@@ -10,6 +10,7 @@ import {
   DateRangePicker,
   FileUpload,
   CommandPalette,
+  NotificationInbox,
   Timeline,
   type DateRange,
 } from "@trieoh/ui-solid";
@@ -364,3 +365,101 @@ it.each(interactionEntries)(
     expect(result.code).toContain(entry.name);
   },
 );
+
+it("reads, answers and pages through the notifications", async () => {
+  const mark = vi.fn(),
+    markAll = vi.fn(),
+    next = vi.fn(),
+    accept = vi.fn(),
+    opened = vi.fn();
+  const [unread, setUnread] = createSignal(12);
+  const { artifact } = await captureArtifact(async () => {
+    dispose = render(
+      () => (
+        <NotificationInbox
+          unreadCount={unread()}
+          onOpen={opened}
+          onMarkRead={mark}
+          onMarkAllRead={markAll}
+          onNext={next}
+          items={[
+            {
+              id: "invite",
+              title: "Convite",
+              summary: "Equipe",
+              date: "2026-11-20T14:30:00Z",
+              dateText: "20/11/2026",
+              unread: unread() > 0,
+              actions: (close) => (
+                <Button
+                  onClick={() => {
+                    accept();
+                    close();
+                  }}
+                >
+                  Aceitar
+                </Button>
+              ),
+            },
+          ]}
+        />
+      ),
+      host,
+    );
+    const bell = host.querySelector("button")!;
+    expect(bell.getAttribute("aria-label")).toBe(
+      "Notificações (12 não lidas)",
+    );
+    expect(bell.textContent).toBe("9+");
+    bell.click();
+    await settle();
+    expect(opened).toHaveBeenCalledOnce();
+    expect(document.querySelector("article")?.textContent).toContain("Equipe");
+    document
+      .querySelector<HTMLButtonElement>('[aria-label="Marcar como lida"]')!
+      .click();
+    expect(mark).toHaveBeenCalledWith("invite");
+    button("Marcar todas como lidas").click();
+    expect(markAll).toHaveBeenCalledOnce();
+    expect(button("Anterior").disabled).toBe(true);
+    button("Próxima").click();
+    expect(next).toHaveBeenCalledOnce();
+    setUnread(0);
+    await settle();
+    expect(button("Marcar todas como lidas").disabled).toBe(true);
+    expect(document.querySelector('[aria-label="Marcar como lida"]')).toBeNull();
+    button("Aceitar").click();
+    await settle();
+    expect(accept).toHaveBeenCalledOnce();
+    expect(document.querySelector("article")).toBeNull();
+  });
+  expectNoDiagnostics(artifact);
+});
+it("says when the notifications are empty, failed or in another language", async () => {
+  const retry = vi.fn();
+  const [failed, setFailed] = createSignal(false);
+  dispose = render(
+    () => (
+      <NotificationInbox
+        unreadCount={0}
+        items={failed() ? undefined : []}
+        error={failed()}
+        onRetry={retry}
+        onMarkRead={vi.fn()}
+        onMarkAllRead={vi.fn()}
+        labels={{ title: "Notifications", emptyTitle: "All caught up" }}
+      />
+    ),
+    host,
+  );
+  const bell = host.querySelector("button")!;
+  expect(bell.getAttribute("aria-label")).toBe("Notifications");
+  bell.click();
+  await settle();
+  expect(document.body.textContent).toContain("All caught up");
+  setFailed(true);
+  await settle();
+  expect(document.querySelector("[role=alert]")).not.toBeNull();
+  button("Tentar novamente").click();
+  expect(retry).toHaveBeenCalledOnce();
+});

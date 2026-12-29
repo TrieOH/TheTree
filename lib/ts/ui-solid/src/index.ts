@@ -211,6 +211,12 @@ export {
   type CommandPaletteProps,
   type CommandItem,
 } from "./command-palette";
+export {
+  NotificationInbox,
+  type NotificationInboxItem,
+  type NotificationInboxLabels,
+  type NotificationInboxProps,
+} from "./notification-inbox";
 export { Timeline, type TimelineProps, type TimelineItem } from "./timeline";
 
 export { createHotkeys, type HotkeyItem, type CreateHotkeysOptions } from "./hotkeys";

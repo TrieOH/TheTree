@@ -9,6 +9,7 @@ import {
   TimelineExample,
   HotkeysExample,
   KbdExample,
+  NotificationInboxExample,
 } from "./InteractionExamples";
 const field = (key: string, label: string) => ({ key, label });
 export const interactionEntries: Entry[] = [
@@ -221,6 +222,23 @@ export const interactionEntries: Entry[] = [
     ],
     render: (values, update) => (
       <TimelineExample values={values} update={update} />
+    ),
+  },
+  {
+    name: "NotificationInbox",
+    group: "Overlays",
+    description:
+      "Sino com contador e caixa de notificações: marcar como lida, ações por item, páginas e estados de carregamento, erro e vazio. Os textos são em português, e labels troca o idioma.",
+    previewSize: { width: 420, height: 180 },
+    defaults: { loading: false, error: false, empty: false, pages: true },
+    controls: [
+      field("loading", "Carregando"),
+      field("error", "Simular erro"),
+      field("empty", "Sem notificações"),
+      field("pages", "Mostrar páginas"),
+    ],
+    render: (values, update) => (
+      <NotificationInboxExample values={values} update={update} />
     ),
   },
 ];
