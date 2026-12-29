@@ -1,39 +1,42 @@
 import { useNavigate } from "@tanstack/solid-router";
 import type { Wallet } from "@trieoh/payssage-api/schemas";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { InputLabel, toast } from "@trieoh/ui-solid";
+import { toast } from "@trieoh/ui-solid";
 import { createSignal, Show, untrack } from "solid-js";
 import ArrowRightLeft from "~icons/lucide/arrow-right-left";
 import { useConsoleWorkspace } from "@/features/admin/api/useConsoleWorkspace";
-import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
+import { AccessSelect } from "@/features/admin/shell/AccessFields";
 import { FormDialog } from "@/features/admin/shell/FormDialog";
-import { useFindMember } from "@/features/organizations/api";
-import { findProblem } from "@/features/organizations/model/organization";
+import { PersonSelect } from "@/features/organizations/ui/PersonSelect";
 import { act, ask } from "@/shared/lib/act";
 import { useOfferWallet, useOpenTransfers, useTransferResponse } from "../api";
 import {
   answerProblems,
   ME,
   MEMBER,
-  offerProblems,
   offerTo,
   walletDestinations,
 } from "../model/transfer";
 import { OfferRow } from "./OfferRow";
 import { Effect } from "effect";
 
+// Taking it at once can also run into a name that is in use.
+const takenNames = {
+  "personal-wallet-taken": answerProblems["personal-wallet-taken"],
+  "org-wallet-name-taken": answerProblems["org-wallet-name-taken"],
+};
+
 function TransferDialog(props: { wallet: Wallet; close: () => void }) {
   const wallet = untrack(() => props.wallet);
   const { auth } = useAuth();
   const navigate = useNavigate();
   const { organizations } = useConsoleWorkspace();
-  const find = useFindMember(wallet.organization_id ?? "");
   const offer = useOfferWallet(wallet.id);
   const respond = useTransferResponse();
   const pending = () =>
-    [find, offer, respond].some((work) => work.result().isPending);
+    [offer, respond].some((work) => work.result().isPending);
   const [to, setTo] = createSignal("");
-  const [email, setEmail] = createSignal("");
+  const [member, setMember] = createSignal("");
   const [error, setError] = createSignal("");
   const options = () =>
     walletDestinations(wallet.organization_id, organizations().data ?? []);
@@ -43,10 +46,7 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
       auth.profile()?.id;
   /** Their own places need no answer from anyone else. */
   const send = <A,>(call: () => Promise<A>) =>
-    ask(call, "Não foi possível transferir. Tente de novo.", {
-      ...answerProblems,
-      ...offerProblems,
-    });
+    ask(call, "Não foi possível transferir. Tente de novo.", takenNames);
   /** Their own places need no answer from anyone else. */
   const moveNow = (id: string) =>
     send(() => respond.mutateAsync({ id, accept: true })).pipe(
@@ -56,25 +56,19 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
       ),
     );
   async function submit() {
-    const me = auth.profile()?.id;
     const place = to();
+    const person = place === ME ? auth.profile()?.id : member();
+    const now = mine();
     setError("");
     await act(
       Effect.gen(function* () {
-        const found =
-          place === MEMBER
-            ? yield* ask(() => find.mutateAsync(email().trim()), findProblem)
-            : undefined;
-        const person = place === ME ? me : found?.member_id;
         const sent = yield* send(() =>
           offer.mutateAsync(offerTo(place, person)),
         );
-        const now = mine() || person === me;
         if (now) yield* moveNow(sent.id);
-        return { now, org: person ? undefined : place };
       }),
       {
-        after: ({ now, org }) => {
+        after: () => {
           toast.success(
             now
               ? "Carteira transferida."
@@ -84,7 +78,10 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
           if (now)
             void navigate({
               to: "/admin/settings",
-              search: { org, wallet: wallet.id },
+              search: {
+                org: place === ME ? undefined : place,
+                wallet: wallet.id,
+              },
             });
         },
         onProblem: setError,
@@ -100,11 +97,9 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
       pendingLabel="Enviando…"
       pending={pending()}
       error={error()}
-      disabled={!to() || (to() === MEMBER && !email().trim())}
+      disabled={!to() || (to() === MEMBER && !member())}
       close={props.close}
-      onSubmit={(form) => {
-        if (form.reportValidity()) void submit();
-      }}
+      onSubmit={() => void submit()}
     >
       <AccessSelect
         caption="Para onde vai"
@@ -117,17 +112,13 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
         }}
       />
       <Show when={to() === MEMBER}>
-        <InputLabel
-          {...accessInput}
-          label="E-mail da pessoa"
-          type="email"
-          required
-          autocomplete="off"
-          hint="Ela precisa estar na equipe desta organização."
-          value={email()}
+        <PersonSelect
+          org={wallet.organization_id ?? ""}
+          caption="Pessoa da equipe"
+          value={member()}
           disabled={pending()}
-          onInput={(event) => {
-            setEmail(event.currentTarget.value);
+          onChange={(id) => {
+            setMember(id);
             setError("");
           }}
         />

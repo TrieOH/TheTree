@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/solid-router";
 import { Show } from "solid-js";
-import { actorOf, warm } from "@/features/admin/api/prefetch";
+import { warm } from "@/features/admin/api/prefetch";
 import {
   membersQuery,
   openInvitationsQuery,
@@ -20,11 +20,10 @@ export const Route = createFileRoute("/admin/organizations_/$organizationId")({
         replace: true,
       });
   },
-  loader: ({ context, params }) => {
-    const actorId = actorOf(context);
+  loader: ({ params }) => {
     warm([
-      membersQuery(actorId, params.organizationId),
-      openInvitationsQuery(actorId, params.organizationId),
+      membersQuery(params.organizationId),
+      openInvitationsQuery(params.organizationId),
     ]);
   },
   component: () => {

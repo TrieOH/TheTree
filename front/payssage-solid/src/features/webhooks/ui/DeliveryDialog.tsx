@@ -31,9 +31,9 @@ export function DeliveryDialog(props: {
 }) {
   const { may } = useConsoleWorkspace();
   const listed = untrack(() => props.delivery);
-  const query = useDelivery(props.wallet, listed);
+  const query = useDelivery(listed);
   const delivery = () => query().data ?? listed;
-  const event = useEvent(props.wallet, listed.event_id);
+  const event = useEvent(listed.event_id);
   const resend = useResend(props.wallet);
   const send = () =>
     act(

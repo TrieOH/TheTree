@@ -1,38 +1,25 @@
 import type { Organization } from "@trieoh/payssage-api/schemas";
-import { InputLabel } from "@trieoh/ui-solid";
 import { createSignal, Show, untrack } from "solid-js";
 import ArrowRightLeft from "~icons/lucide/arrow-right-left";
-import { accessInput } from "@/features/admin/shell/AccessFields";
 import { FormDialog } from "@/features/admin/shell/FormDialog";
-import { useFindMember } from "@/features/organizations/api";
-import { findProblem } from "@/features/organizations/model/organization";
+import { PersonSelect } from "@/features/organizations/ui/PersonSelect";
 import { act, ask } from "@/shared/lib/act";
 import { useOfferOrganization, useOpenTransfers } from "../api";
-import { offerProblems } from "../model/transfer";
 import { OfferRow } from "./OfferRow";
-import { Effect } from "effect";
 
 function TransferDialog(props: { org: Organization; close: () => void }) {
   const org = untrack(() => props.org);
-  const find = useFindMember(org.id);
   const offer = useOfferOrganization(org.id);
-  const pending = () => find.result().isPending || offer.result().isPending;
-  const [email, setEmail] = createSignal("");
+  const pending = () => offer.result().isPending;
+  const [person, setPerson] = createSignal("");
   const [error, setError] = createSignal("");
   async function submit() {
     setError("");
     await act(
-      Effect.gen(function* () {
-        const person = yield* ask(
-          () => find.mutateAsync(email().trim()),
-          findProblem,
-        );
-        yield* ask(
-          () => offer.mutateAsync(person.member_id),
-          "Não foi possível transferir. Tente de novo.",
-          offerProblems,
-        );
-      }),
+      ask(
+        () => offer.mutateAsync(person()),
+        "Não foi possível transferir. Tente de novo.",
+      ),
       {
         done: "Oferta enviada. Ela vale por 7 dias.",
         after: props.close,
@@ -48,24 +35,18 @@ function TransferDialog(props: { org: Organization; close: () => void }) {
       submitLabel="Enviar oferta"
       pendingLabel="Enviando…"
       pending={pending()}
-      disabled={!email().trim()}
+      error={error()}
+      disabled={!person()}
       close={props.close}
-      onSubmit={(form) => {
-        if (form.reportValidity()) void submit();
-      }}
+      onSubmit={() => void submit()}
     >
-      <InputLabel
-        {...accessInput}
-        label="E-mail de quem vai receber"
-        type="email"
-        required
-        autocomplete="off"
-        value={email()}
+      <PersonSelect
+        org={org.id}
+        caption="Quem vai receber"
+        value={person()}
         disabled={pending()}
-        error={error() || undefined}
-        hint="A pessoa precisa já estar na equipe."
-        onInput={(event) => {
-          setEmail(event.currentTarget.value);
+        onChange={(id) => {
+          setPerson(id);
           setError("");
         }}
       />

@@ -46,12 +46,7 @@ export const offerTo = (
     ? { member_id: personId }
     : { organization_id: destination };
 
-export const offerProblems = {
-  "transfer-pending":
-    "Já existe uma oferta esperando resposta. Retire ela antes.",
-  "transfer-to-self": "Isso já é de quem você escolheu.",
-  "not-org-member": "Essa pessoa não faz parte da organização.",
-};
+/** For who answers an offer, which isn't who the general texts talk to. */
 export const answerProblems = {
   "personal-wallet-taken":
     "Você já tem uma carteira pessoal com esse nome. Mude o nome dela antes.",

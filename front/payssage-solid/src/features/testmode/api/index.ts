@@ -1,17 +1,20 @@
-import { hardCreateIntent, testmodeRefundIntent } from "@trieoh/payssage-api";
+import {
+  hardCreateIntentMutation,
+  testmodeRefundIntentMutation,
+} from "@gen/queries";
 import type { HardCreateIntentRequest } from "@trieoh/payssage-api/schemas";
 import { useMutation } from "@trieoh/front-core-solid";
 import { useMoneyMoved } from "@/features/transactions/api";
-import { dataOf } from "@/shared/lib/api-response";
+import { send } from "@/shared/lib/queries";
 
 export const useSimulatePayment = () =>
   useMutation({
-    mutationFn: (input: HardCreateIntentRequest) =>
-      dataOf(hardCreateIntent(input)),
+    mutationFn: (data: HardCreateIntentRequest) =>
+      send(hardCreateIntentMutation, { data }),
     onSuccess: useMoneyMoved(),
   });
 export const useSimulateRefund = (intentId: string) =>
   useMutation({
-    mutationFn: () => dataOf(testmodeRefundIntent(intentId)),
+    mutationFn: () => send(testmodeRefundIntentMutation, { intentId }),
     onSettled: useMoneyMoved(),
   });

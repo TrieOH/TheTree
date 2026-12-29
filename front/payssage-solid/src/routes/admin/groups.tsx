@@ -8,7 +8,7 @@ import { Groups } from "@/features/groups/ui/Groups";
 export const Route = createFileRoute("/admin/groups")({
   validateSearch: groupSearch,
   loaderDeps: walletDeps,
-  loader: walletLoader((actorId, wallet) => [groupsQuery(actorId, wallet)]),
+  loader: walletLoader((wallet) => [groupsQuery(wallet)]),
   component: () => (
     <WalletPage
       title="Grupos"

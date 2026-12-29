@@ -4,7 +4,7 @@ import { Button, cn } from "@trieoh/ui-solid";
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 import ChartNoAxes from "~icons/lucide/chart-no-axes-column";
 import { QueryState } from "@/features/admin/shell/QueryState";
-import type { PaymentSource } from "@/shared/lib/query-keys";
+import type { PaymentSource } from "@/features/transactions/model/search";
 import { readStored, store } from "@/shared/lib/browser-storage";
 import { useChangeSearch } from "@/shared/lib/use-change-search";
 import { useReportView } from "../api/useReportView";

@@ -1,9 +1,4 @@
-import {
-  createSchema,
-  Schema,
-  pattern,
-  minLength,
-} from "@trieoh/front-core-solid/effect-schema";
+import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
 import type {
   Invitation,
   OrganizationMember,
@@ -12,19 +7,10 @@ import type {
 import { auditSearch } from "@/features/audit/model/search";
 import { httpStatus, problemId } from "@/shared/lib/api-response";
 import { choice } from "@/shared/lib/search-choice";
+import type { Account } from "./people";
 
 export const slugHelp =
   "Use de 2 a 39 caracteres com letras minúsculas, números, hífen ou sublinhado.";
-export const organizationSchema = createSchema(
-  Schema.Struct({
-    name: Schema.Trim.pipe(
-      minLength(1, { message: "Informe o nome da organização." }),
-    ),
-    slug: Schema.Trim.pipe(
-      pattern(/^[a-z0-9][a-z0-9_-]{0,37}[a-z0-9]$/, { message: slugHelp }),
-    ),
-  }),
-);
 export const organizationsSearch = createSchema(
   Schema.Struct({
     /** Only the ones that can still come back. */
@@ -54,6 +40,9 @@ export const roleHints: Record<InvitationRole, string> = {
 };
 export const invitationRoles = ["member", "finance", "admin"] as const;
 export type InvitationRole = (typeof invitationRoles)[number];
+/** The one that is chosen, or the one that may do the least. */
+export const invitationRole = (value: unknown): InvitationRole =>
+  invitationRoles.find((role) => role === value) ?? "member";
 
 /** Whether the person may change or remove a member. An admin is up to the owner. */
 export function canChangeMember(
@@ -70,20 +59,23 @@ export type TeamRow = {
   /** What to sort by: when they came in, or were invited. */
   since: string;
   role: OrganizationRole;
+  name?: string;
+  email?: string;
+  photo?: string;
 } & (
-  | { member: OrganizationMember; email?: string; invitation?: undefined }
-  | { invitation: Invitation; email: string; member?: undefined }
+  | { member: OrganizationMember; invitation?: undefined }
+  | { invitation: Invitation; member?: undefined }
 );
 export const teamRows = (
   members: readonly OrganizationMember[],
   invitations: readonly Invitation[],
-  emails: Readonly<Record<string, string>>,
+  accounts: readonly Account[],
 ): TeamRow[] => [
   ...members.map((member) => ({
+    ...accounts.find(({ id }) => id === member.member_id),
     id: member.member_id,
     since: member.joined_at,
     role: member.role,
-    email: emails[member.member_id],
     member,
   })),
   ...invitations.map((invitation) => ({

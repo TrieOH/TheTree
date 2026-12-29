@@ -1,7 +1,7 @@
 import { Link, useNavigate, useSearch } from "@tanstack/solid-router";
 import type { Organization } from "@trieoh/payssage-api/schemas";
 import { Avatar, buttonVariants, cn, EmptyState, Tabs } from "@trieoh/ui-solid";
-import { createSignal, Match, Show, Switch, untrack } from "solid-js";
+import { Match, Show, Switch, untrack } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import Receipt from "~icons/lucide/receipt-text";
 import ScrollText from "~icons/lucide/scroll-text";
@@ -25,7 +25,6 @@ function Details(props: { org: Organization }) {
   const id = untrack(() => props.org.id);
   const search = useSearch({ from });
   const navigate = useNavigate();
-  const [emails, setEmails] = createSignal<Record<string, string>>({});
   const tab = (): OrganizationTab => {
     const wanted = search().tab;
     if (wanted === "audit") return may("admin") ? wanted : "team";
@@ -128,14 +127,7 @@ function Details(props: { org: Organization }) {
         <Switch
           fallback={
             <QueryState query={members()} noun="a equipe">
-              <Team
-                org={props.org}
-                members={people()}
-                emails={emails()}
-                onFound={(member, email) =>
-                  setEmails((all) => ({ ...all, [member.member_id]: email }))
-                }
-              />
+              <Team org={props.org} members={people()} />
             </QueryState>
           }
         >

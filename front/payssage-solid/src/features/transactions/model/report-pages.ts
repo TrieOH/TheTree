@@ -1,4 +1,4 @@
-import type { Page } from "@/shared/lib/paged-query";
+import type { Page } from "@trieoh/front-core-solid";
 
 export interface Range {
   since?: string;

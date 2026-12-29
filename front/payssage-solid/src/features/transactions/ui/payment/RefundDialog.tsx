@@ -18,13 +18,8 @@ import {
 import { money, readMoney } from "../../model/transactions";
 
 const problems = {
-  "refund-in-progress":
-    "Já há uma devolução em andamento neste pagamento. Espere ela terminar.",
-  "refund-too-much": "O valor é maior do que ainda dá para devolver.",
-  "refund-item": "Algum item já foi devolvido. Reabra o pagamento e confira.",
   "intent-status": "Este pagamento não pode mais ser devolvido.",
   "provider-rejected": "O provedor recusou a devolução.",
-  "seller-revoked": "O vendedor se desconectou. Faça a devolução no provedor.",
 };
 
 function ItemQuantity(props: {

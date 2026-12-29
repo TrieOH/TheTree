@@ -3,7 +3,7 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": { "@/*": ["./src/*"], "@gen/*": ["./gen/payssage/*"] },
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,

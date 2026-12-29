@@ -1,31 +1,22 @@
 import type { Wallet } from "@trieoh/payssage-api/schemas";
 import { Button, Callout, Dialog, InputLabel, Switch } from "@trieoh/ui-solid";
-import { createSignal, createUniqueId, Show } from "solid-js";
+import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 import Key from "~icons/lucide/key-round";
 import { accessInput } from "@/features/admin/shell/AccessFields";
 import { FormDialog } from "@/features/admin/shell/FormDialog";
 import { SecretField } from "@/shared/ui/SecretField";
-import { act, ask } from "@/shared/lib/act";
-import { useCreateKey } from "../api";
+import { filled } from "@/shared/lib/forms";
+import { useKeyForm } from "../api";
 
 export function CreateKeyDialog(props: { wallet: Wallet; close: () => void }) {
-  const create = useCreateKey(props.wallet);
-  const [name, setName] = createSignal("");
-  const [refunds, setRefunds] = createSignal(false);
-  const [error, setError] = createSignal("");
   const [created, setCreated] = createSignal("");
+  const form = useKeyForm(
+    untrack(() => props.wallet),
+    setCreated,
+  );
+  const name = form.field("name");
+  const refunds = () => Boolean(form.value("can_refund"));
   const refundId = createUniqueId();
-  async function submit() {
-    setError("");
-    await act(
-      ask(
-        () =>
-          create.mutateAsync({ name: name().trim(), can_refund: refunds() }),
-        "Não foi possível criar a chave. Tente de novo.",
-      ),
-      { after: ({ key }) => setCreated(key), onProblem: setError },
-    );
-  }
   return (
     <Show
       when={!created()}
@@ -58,10 +49,11 @@ export function CreateKeyDialog(props: { wallet: Wallet; close: () => void }) {
         icon={<Key />}
         submitLabel="Criar chave"
         pendingLabel="Criando…"
-        pending={create.result().isPending}
-        disabled={!name().trim()}
+        pending={form.saving()}
+        error={form.failure()}
+        disabled={!filled(form.value("name"))}
         close={props.close}
-        onSubmit={() => void submit()}
+        onSubmit={() => void form.submit()}
       >
         <InputLabel
           {...accessInput}
@@ -69,13 +61,8 @@ export function CreateKeyDialog(props: { wallet: Wallet; close: () => void }) {
           required
           maxlength={100}
           placeholder="Ex.: Servidor de produção"
-          value={name()}
-          disabled={create.result().isPending}
-          error={error() || undefined}
-          onInput={(event) => {
-            setName(event.currentTarget.value);
-            setError("");
-          }}
+          disabled={form.saving()}
+          {...name}
         />
         <div class="flex items-center justify-between gap-4">
           <label for={refundId}>
@@ -87,8 +74,8 @@ export function CreateKeyDialog(props: { wallet: Wallet; close: () => void }) {
           <Switch
             id={refundId}
             checked={refunds()}
-            onChange={setRefunds}
-            disabled={create.result().isPending}
+            onChange={(allowed) => form.set("can_refund", allowed)}
+            disabled={form.saving()}
           />
         </div>
         <Show when={refunds() && !props.wallet.refunds_allowed}>

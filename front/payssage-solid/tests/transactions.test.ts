@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import type { ListWalletIntentsParams } from "@trieoh/payssage-api/schemas";
 import { problemText, httpStatus } from "../src/shared/lib/api-response";
 import {
   readPeriod,
@@ -29,7 +28,6 @@ import {
   dateFilters,
   readMoney,
 } from "../src/features/transactions/model/transactions";
-import { transactionKeys } from "../src/shared/lib/query-keys";
 
 const payment = {
   currency: "BRL",
@@ -248,18 +246,6 @@ test("o filtro inclui o último dia e termina à meia-noite local seguinte", () 
     new Date(2026, 11, 31).toISOString(),
   );
   expect(dateFilters({ from: null, to: null })).toEqual({});
-});
-test("o cache separa carteira, ambiente, filtros e cursor", () => {
-  const keyOf = (id: string, params: ListWalletIntentsParams) =>
-    transactionKeys.list("actor", { id, sandbox: true }, params);
-  const key = keyOf("one", { sandbox: true });
-  expect(key).not.toEqual(keyOf("two", { sandbox: true }));
-  for (const params of [
-    { sandbox: false },
-    { sandbox: true, cursor: "next" },
-    { sandbox: true, method: "pix" },
-  ] as const)
-    expect(key).not.toEqual(keyOf("one", params));
 });
 test("a busca olha o que a linha mostra, e o ID só desde o começo", () => {
   const payments = [

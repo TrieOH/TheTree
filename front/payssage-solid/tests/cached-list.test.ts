@@ -12,7 +12,6 @@ import {
   put,
   without,
 } from "../src/shared/lib/cached-list";
-import { organizationKeys, transactionKeys } from "../src/shared/lib/query-keys";
 
 interface Thing {
   id: string;
@@ -27,7 +26,9 @@ test("o que a API respondeu entra na lista sem mudar o resto", () => {
     { id: "1", name: "Novo" },
     two,
   ]);
-  expect(patch<Thing>("2", { name: "Outro" })([one, two])[1].name).toBe("Outro");
+  expect(patch<Thing>("2", { name: "Outro" })([one, two])[1].name).toBe(
+    "Outro",
+  );
   expect(without<Thing>("1")([one, two])).toEqual([two]);
 });
 test("uma lista que ninguém abriu continua para ser pedida", async () => {
@@ -74,28 +75,12 @@ test("ler um aviso ou todos muda a contagem sem pedir a lista", () => {
   expect(read.items.map((item) => item.read_at)).toEqual(["agora", "antes"]);
   expect(markRead(page, "agora").unread_count).toBe(0);
 });
-test("pedir as organizações de novo não pede a equipe nem os convites", () => {
-  const list = JSON.stringify(organizationKeys.list("a")).slice(0, -1);
-  for (const other of [
-    organizationKeys.members("a", "o"),
-    organizationKeys.openInvitations("a", "o"),
-    organizationKeys.invitations("a"),
-    organizationKeys.deleted("a"),
-  ])
-    expect(JSON.stringify(other)).not.toStartWith(list);
-});
 test("as transações de todas as carteiras são do lado real, se houver", () => {
   const real = { sandbox: false };
   const test = { sandbox: true };
   expect(everyWallet([test, real], "o", undefined).sandbox).toBe(false);
   expect(everyWallet([test, test], "o", undefined).sandbox).toBe(true);
   expect(everyWallet([test, real], "o", true).sandbox).toBe(true);
-  const keys = [
-    transactionKeys.list("a", everyWallet([real], "o", undefined), {}),
-    transactionKeys.list("a", everyWallet([real], undefined, undefined), {}),
-    transactionKeys.list("a", { id: "w", sandbox: false }, {}),
-  ].map((key) => JSON.stringify(key));
-  expect(new Set(keys).size).toBe(3);
 });
 test("cada carteira soma só o que é dela, e a que mais vendeu vem primeiro", () => {
   const sale = (wallet_id: string, amount_cents: number) =>
@@ -133,9 +118,11 @@ test("a equipe junta quem entrou e quem foi convidado", () => {
     created_at: "2026-01-02T00:00:00Z",
   };
   expect(
-    teamRows([member], [invitation], { m: "eu@exemplo.com" }).map(
-      ({ id, email, role }) => [id, email, role],
-    ),
+    teamRows(
+      [member],
+      [invitation],
+      [{ id: "m", email: "eu@exemplo.com" }],
+    ).map(({ id, email, role }) => [id, email, role]),
   ).toEqual([
     ["m", "eu@exemplo.com", "admin"],
     ["i", "ana@exemplo.com", "member"],

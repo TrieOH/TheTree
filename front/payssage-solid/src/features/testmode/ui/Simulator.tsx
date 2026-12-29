@@ -28,7 +28,6 @@ import { useSimulatePayment } from "../api";
 import {
   readMetadata,
   simulation,
-  simulationProblems,
   type SimulationForm,
 } from "../model/simulation";
 
@@ -113,7 +112,6 @@ export function Simulator(props: { wallet: Wallet }) {
       ask(
         () => create.mutateAsync(wanted),
         "Não foi possível simular. Tente de novo.",
-        simulationProblems,
       ),
       {
         done: "Pagamento simulado.",

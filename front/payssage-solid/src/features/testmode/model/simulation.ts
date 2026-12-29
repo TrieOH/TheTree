@@ -52,10 +52,3 @@ export function simulation(
     metadata: Object.keys(metadata).length ? metadata : undefined,
   };
 }
-
-export const simulationProblems = {
-  "test-mode-only":
-    "O servidor do Payssage não está em Test Mode, então não dá para simular.",
-  "invalid-metadata": "O metadata não foi aceito. Confira o JSON.",
-  "intent-status": "Só um pagamento aprovado pode ser devolvido.",
-};

@@ -11,7 +11,7 @@ export const put =
       ? items.map((old) => (old.id === item.id ? item : old))
       : [...items, item];
 export const patch =
-  <T extends Item>(id: string, change: Partial<T>): Edit<T> =>
+  <T extends Item>(id: string, change: Partial<NoInfer<T>>): Edit<T> =>
   (items) =>
     items.map((item) => (item.id === id ? { ...item, ...change } : item));
 export const without =

@@ -5,9 +5,13 @@ import { requireAuth } from "@/features/auth/model/route-guard";
 import { workspaceSearch } from "@/features/admin/model/workspace";
 import { AdminNotFound } from "@/features/admin/shell/AdminNotFound";
 import { AdminShell } from "@/features/admin/shell/AdminShell";
+import { keepCacheOf } from "@/shared/lib/cache-owner";
 
 export const Route = createFileRoute("/admin")({
-  beforeLoad: requireAuth,
+  beforeLoad: (from) => {
+    requireAuth(from);
+    keepCacheOf(from.context.session?.service.profile()?.id);
+  },
   validateSearch: workspaceSearch,
   component: AdminLayout,
   notFoundComponent: AdminNotFound,

@@ -1,28 +1,5 @@
 import { Predicate } from "effect";
-
-/** Given by the query, to stop the request when nobody waits for it. */
-export type Signal = { signal: AbortSignal };
-
-type Answer = { status: number; data?: unknown };
-type DataOf<R> =
-  Extract<R, { status: 200 | 201 }> extends { data: infer D } ? D : never;
-
-export async function dataOf<R extends Answer>(request: Promise<R>) {
-  const response = await request;
-  if (response.status !== 200 && response.status !== 201) throw response;
-  return (response as Answer).data as DataOf<R>;
-}
-type ItemsOf<R> = DataOf<R> extends { items: infer Items } ? Items : never;
-/** For the lists that come whole. */
-export async function itemsOf<R extends Answer>(request: Promise<R>) {
-  const list = (await dataOf(request)) as { items: ItemsOf<R> };
-  return list.items;
-}
-/** For the endpoints that answer with nothing. */
-export async function done(request: Promise<Answer>) {
-  const response = await request;
-  if (response.status !== 204) throw response;
-}
+import { errorText } from "@/errors";
 
 /** The generated client rejects with the API's answer inside an envelope. */
 const answerIn = (error: unknown) =>
@@ -47,7 +24,7 @@ export function problemId(error: unknown) {
     : undefined;
 }
 
-/** What to say about each problem of the API, by its own name. */
+/** What a page says in its own words, by the name of the problem. */
 export type ProblemTexts = Partial<Record<string, string>>;
 
 export function problemText(
@@ -57,7 +34,10 @@ export function problemText(
 ) {
   const known = problems[problemId(error) ?? ""];
   if (known) return known;
-  return httpStatus(error) === 403
-    ? "Sua permissão nesta carteira não inclui essa ação."
-    : fallback;
+  return errorText(
+    error,
+    httpStatus(error) === 403
+      ? "Sua permissão nesta carteira não inclui essa ação."
+      : fallback,
+  );
 }

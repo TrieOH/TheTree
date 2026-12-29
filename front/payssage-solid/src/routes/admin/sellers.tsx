@@ -10,15 +10,14 @@ import { dateFilters } from "@/features/transactions/model/transactions";
 export const Route = createFileRoute("/admin/sellers")({
   validateSearch: sellerSearch,
   loaderDeps: walletDeps,
-  loader: ({ context, deps, location }) =>
-    walletLoader((actorId, wallet) => [
-      sellersQuery(actorId, wallet),
+  loader: ({ deps, location }) =>
+    walletLoader((wallet) => [
+      sellersQuery(wallet),
       sellerReportQuery(
-        actorId,
         wallet,
         dateFilters(readPeriod(sellerSearch.parse(location.search))),
       ),
-    ])({ context, deps }),
+    ])({ deps }),
   component: () => (
     <WalletPage
       title="Vendedores"

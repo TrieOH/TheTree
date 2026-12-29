@@ -3,7 +3,7 @@ import { EmptyState } from "@trieoh/ui-solid";
 import type { JSX } from "@solidjs/web";
 import { Pager } from "@/features/admin/shell/Pager";
 import { QueryState } from "@/features/admin/shell/QueryState";
-import type { usePagedQuery } from "@/shared/lib/paged-query";
+import type { PagedQuery } from "@trieoh/front-core-solid";
 import { shortId } from "@/shared/lib/text";
 import { ListCard } from "@/shared/ui/ListCard";
 import { rowCover } from "@/shared/ui/row-cover";
@@ -34,7 +34,7 @@ export const amountColumn: TableColumn<{ amount_cents: number }> = {
 
 /** What refunds and disputes have in common: a table read page by page. */
 export function MoneyBackList<T extends { id: string }>(props: {
-  list: ReturnType<typeof usePagedQuery<T>>;
+  list: PagedQuery<T>;
   columns: readonly TableColumn<T>[];
   /** Plural and lowercase, like "devoluções". */
   noun: string;

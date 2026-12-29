@@ -5,10 +5,13 @@ import { onSettled } from "solid-js";
 import { createRouter, RouterProvider } from "@tanstack/solid-router";
 import { authAdapter, projectId } from "@/features/auth/api/session";
 import { legalUrls } from "@/shared/lib/legal-urls";
+import { setUpForms } from "@/shared/lib/forms";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { RouteError } from "@/shared/ui/RouteError";
 import { routeTree } from "./routeTree.gen";
 import "./App.css";
+
+setUpForms(appQueryClient);
 
 const router = createRouter({
   routeTree,

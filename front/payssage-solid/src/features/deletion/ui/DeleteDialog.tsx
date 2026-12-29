@@ -63,10 +63,6 @@ export function DeleteDialog(props: {
       ask(
         () => remove.mutateAsync(item.id),
         "Não foi possível excluir. Tente de novo.",
-        {
-          "payments-in-progress":
-            "Um pagamento ou uma devolução começou agora. Espere terminar e tente de novo.",
-        },
       ),
       {
         done: `${text.done} Dá para restaurar até ${dateText(until)}.`,

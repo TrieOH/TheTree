@@ -1,83 +1,61 @@
-import {
-  createCollector,
-  enableCollector,
-  listCollectors,
-  previewCollector,
-  updateCollector,
-} from "@trieoh/payssage-api";
 import type {
   Collector,
   CreateCollectorRequest,
   UpdateCollectorRequest,
   Wallet,
 } from "@trieoh/payssage-api/schemas";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { useMutation, useQuery } from "@trieoh/front-core-solid";
-import { dataOf, itemsOf, type Signal } from "@/shared/lib/api-response";
-import { put } from "@/shared/lib/cached-list";
 import {
-  collectorKeys,
-  previewKeys,
-  sellerKeys,
-} from "@/shared/lib/query-keys";
+  createCollectorMutation,
+  enableCollectorMutation,
+  listCollectorsQuery,
+  listWalletSellersQuery,
+  previewCollectorQuery,
+  updateCollectorMutation,
+} from "@gen/queries";
+import { useMutation, useQuery } from "@trieoh/front-core-solid";
+import { put } from "@/shared/lib/cached-list";
+import { everyTime, send } from "@/shared/lib/queries";
 import { useCache } from "@/shared/lib/use-cache";
 
-export const collectorsQuery = (
-  actorId: string | undefined,
-  wallet: Wallet,
-) => ({
-  queryKey: collectorKeys.list(actorId, wallet.id),
-  queryFn: ({ signal }: Signal) =>
-    itemsOf(listCollectors(wallet.id, { signal })),
-});
-export function useCollectors(wallet: Wallet) {
-  const { auth } = useAuth();
-  return useQuery(() => collectorsQuery(auth.profile()?.id, wallet));
-}
+export const useCollectors = (wallet: Wallet) =>
+  useQuery(() => listCollectorsQuery(wallet.id));
 /** What turning it on would do to who sells and to the open payments. */
 export const useCollectorPreview = (id: string) =>
-  useQuery({
-    queryKey: previewKeys.collector(id),
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: ({ signal }: Signal) => dataOf(previewCollector(id, { signal })),
-  });
+  useQuery({ ...previewCollectorQuery(id), ...everyTime });
 
 export function useCreateCollector(wallet: Wallet) {
-  const { actorId, edit, refresh } = useCache();
+  const { edit, refresh } = useCache();
   return useMutation({
-    mutationFn: (input: CreateCollectorRequest) =>
-      dataOf(createCollector(wallet.id, input)),
+    mutationFn: (data: CreateCollectorRequest) =>
+      send(createCollectorMutation, { walletId: wallet.id, data }),
     onSuccess: async (created) => {
-      await edit(collectorKeys.list(actorId(), wallet.id), put(created));
+      await edit(listCollectorsQuery(wallet.id), put(created));
       // The first one starts on, and that decides who is connected.
-      if (created.enabled) void refresh(sellerKeys.all);
+      if (created.enabled) void refresh(listWalletSellersQuery);
     },
   });
 }
 export function useUpdateCollector(id: string) {
-  const { actorId, edit } = useCache();
+  const { edit } = useCache();
   return useMutation({
-    mutationFn: (input: UpdateCollectorRequest) =>
-      dataOf(updateCollector(id, input)),
+    mutationFn: (data: UpdateCollectorRequest) =>
+      send(updateCollectorMutation, { collectorId: id, data }),
     onSuccess: (saved) =>
-      edit(collectorKeys.list(actorId(), saved.wallet_id), put(saved)),
+      edit(listCollectorsQuery(saved.wallet_id), put(saved)),
   });
 }
 /** Only one is on at a time, and it decides who is connected. */
 export function useEnableCollector(id: string) {
-  const { actorId, edit, refresh } = useCache();
+  const { edit, refresh } = useCache();
   return useMutation<Collector, unknown>({
-    mutationFn: () => dataOf(enableCollector(id)),
+    mutationFn: () => send(enableCollectorMutation, { collectorId: id }),
     onSuccess: async (enabled) => {
-      await edit<Collector>(
-        collectorKeys.list(actorId(), enabled.wallet_id),
-        (apps) =>
-          apps.map((app) =>
-            app.id === id ? enabled : { ...app, enabled: false },
-          ),
+      await edit(listCollectorsQuery(enabled.wallet_id), (apps) =>
+        apps.map((app) =>
+          app.id === id ? enabled : { ...app, enabled: false },
+        ),
       );
-      void refresh(sellerKeys.all);
+      void refresh(listWalletSellersQuery);
     },
   });
 }

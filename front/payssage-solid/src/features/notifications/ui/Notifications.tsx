@@ -62,7 +62,7 @@ export function Notifications() {
   const has = (kind: NotificationKind) =>
     list.items().some((item) => item.kind === kind);
   const invitations = useQuery(() =>
-    invitationsQuery(auth.profile()?.id, verified() && has("invitation")),
+    invitationsQuery(verified() && has("invitation")),
   );
   const transfers = useOpenTransfers(() => has("transfer_offered"));
   const invitation = useInvitationResponse();

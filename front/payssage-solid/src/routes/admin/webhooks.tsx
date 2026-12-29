@@ -8,7 +8,7 @@ import { Webhooks } from "@/features/webhooks/ui/Webhooks";
 export const Route = createFileRoute("/admin/webhooks")({
   validateSearch: webhookSearch,
   loaderDeps: walletDeps,
-  loader: walletLoader((actorId, wallet) => [endpointsQuery(actorId, wallet)]),
+  loader: walletLoader((wallet) => [endpointsQuery(wallet.id)]),
   component: () => (
     <WalletPage
       title="Webhooks"

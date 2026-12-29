@@ -12,7 +12,7 @@ import {
 import { createMemo, Show, untrack } from "solid-js";
 import { Pager } from "@/features/admin/shell/Pager";
 import { QueryState } from "@/features/admin/shell/QueryState";
-import type { PaymentSource } from "@/shared/lib/query-keys";
+import type { PaymentSource } from "@/features/transactions/model/search";
 import { ChoiceFilter } from "@/shared/ui/ChoiceFilter";
 import { REPORT_LIMIT, useTransactions } from "../api";
 import { useOrderSearch } from "../api/useOrderSearch";

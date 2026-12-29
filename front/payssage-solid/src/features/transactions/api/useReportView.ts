@@ -1,7 +1,6 @@
 import { createMemo, createSignal } from "solid-js";
-import type { PaymentSource } from "@/shared/lib/query-keys";
 import { currenciesIn, measure } from "../model/report";
-import type { Scope } from "../model/search";
+import type { PaymentSource, Scope } from "../model/search";
 import { useReport } from "./index";
 
 /** The payments of a period, one currency at a time, next to the period before. */

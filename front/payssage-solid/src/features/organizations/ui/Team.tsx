@@ -1,9 +1,9 @@
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
-  Avatar,
   Badge,
   Button,
+  cn,
   CopyButton,
   type TableColumn,
 } from "@trieoh/ui-solid";
@@ -15,7 +15,6 @@ import type {
 } from "@trieoh/payssage-api/schemas";
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 import Shield from "~icons/lucide/shield-check";
-import User from "~icons/lucide/user-round";
 import UserMinus from "~icons/lucide/user-minus";
 import { useConsoleWorkspace } from "@/features/admin/api/useConsoleWorkspace";
 import { dateText } from "@/shared/lib/dates";
@@ -23,54 +22,43 @@ import { RecordList } from "@/shared/ui/RecordList";
 import { RowMenu } from "@/shared/ui/RowMenu";
 import { StatusText } from "@/shared/ui/StatusText";
 import { act, ask } from "@/shared/lib/act";
-import { shortId } from "@/shared/lib/text";
-import {
-  openInvitationsQuery,
-  useFindMember,
-  useRevokeInvitation,
-} from "../api";
+import { openInvitationsQuery, useRevokeInvitation } from "../api";
 import {
   canChangeMember,
-  findProblem,
   roles,
   teamRows,
   type TeamRow,
 } from "../model/organization";
+import { usePeople } from "../api/people";
+import { personName } from "../model/people";
 import { InviteDialog } from "./InviteDialog";
+import { NamesMissing } from "./NamesMissing";
+import { PersonPhoto } from "./PersonPhoto";
 import { RemoveDialog, RoleDialog } from "./MemberDialogs";
 
-/** Payssage only knows IDs, so an e-mail is there for the ones someone looked for. */
-const Person = (props: { row: TeamRow; me: boolean }) => (
+const Someone = (props: { row: TeamRow; me: boolean }) => (
   <div class="flex min-w-0 items-center gap-3 py-1">
-    <Show
-      when={props.row.email}
-      fallback={
-        <span
-          aria-hidden="true"
-          class="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"
-        >
-          <User class="size-4" />
-        </span>
-      }
-    >
-      {(email) => (
-        <Avatar
-          name={email()}
-          shape="pill"
-          class="size-8 border-accent/20 bg-accent/12 text-xs text-ink"
-        />
-      )}
-    </Show>
-    <span
-      class={
-        props.row.email
-          ? "max-w-72 truncate font-medium"
-          : "truncate font-mono text-[13px]"
-      }
-      title={props.row.email ?? props.row.id}
-    >
-      {props.row.email ?? shortId(props.row.id)}
-    </span>
+    <PersonPhoto person={props.row} />
+    <div class="min-w-0 max-w-72">
+      <p
+        class={cn(
+          "truncate",
+          props.row.name || props.row.email
+            ? "font-medium"
+            : "font-mono text-[13px]",
+        )}
+        title={props.row.id}
+      >
+        {personName(props.row)}
+      </p>
+      <Show when={props.row.name && props.row.email}>
+        {(email) => (
+          <p class="truncate text-xs text-muted-foreground" title={email()}>
+            {email()}
+          </p>
+        )}
+      </Show>
+    </div>
     <Show when={props.me}>
       <Badge variant="outline" shape="soft">
         você
@@ -82,73 +70,42 @@ const Person = (props: { row: TeamRow; me: boolean }) => (
   </div>
 );
 
-/** Asks which of the IDs of the team is the person who uses an e-mail. */
-function LookUp(props: {
-  org: string;
-  email: string;
-  onFound: (member: OrganizationMember, email: string) => void;
-}) {
-  const find = useFindMember(untrack(() => props.org));
-  const [error, setError] = createSignal("");
-  function run() {
-    const email = props.email.trim();
-    return act(
-      ask(() => find.mutateAsync(email), findProblem),
-      {
-        after: (member) => props.onFound(member, email),
-        onProblem: setError,
-      },
-    );
-  }
-  return (
-    <div class="grid justify-items-center gap-3">
-      <p>
-        {error() ||
-          "O Payssage só guarda o ID das pessoas. Veja qual deles usa este e-mail."}
-      </p>
-      <Show when={!error()}>
-        <Button
-          variant="outline"
-          disabled={find.result().isPending}
-          onClick={() => void run()}
-        >
-          {find.result().isPending ? "Procurando…" : `Procurar ${props.email}`}
-        </Button>
-      </Show>
-    </div>
-  );
-}
-
 export function Team(props: {
   org: Organization;
   members: OrganizationMember[];
-  /** The e-mails looked for while the page is open, by the ID they are of. */
-  emails: Readonly<Record<string, string>>;
-  onFound: (member: OrganizationMember, email: string) => void;
 }) {
   const { auth } = useAuth();
   const { may } = useConsoleWorkspace();
   const org = untrack(() => props.org.id);
   const me = () => auth.profile()?.id;
   const invitations = useQuery(() => ({
-    ...openInvitationsQuery(me(), org),
+    ...openInvitationsQuery(org),
     enabled: may("admin"),
   }));
   const revoke = useRevokeInvitation(org);
+  const team = usePeople(() => org);
   const [role, setRole] = createSignal<OrganizationRole | "invited">();
   const [inviting, setInviting] = createSignal(false);
   const [asking, setAsking] = createSignal<{
     what: "role" | "remove";
     member: OrganizationMember;
+    name: string;
     email?: string;
   }>();
-  const rows = createMemo(() => {
-    const id = me();
-    return teamRows(props.members, invitations().data ?? [], {
-      ...props.emails,
-      ...(id && { [id]: auth.profile()?.email || "Sua conta" }),
-    });
-  });
+  const rows = createMemo(() =>
+    teamRows(
+      props.members,
+      invitations().data ?? [],
+      // The person's own e-mail is known without asking for the others.
+      team
+        .people()
+        .map((person) =>
+          person.id === me()
+            ? { ...person, email: auth.profile()?.email || person.email }
+            : person,
+        ),
+    ),
+  );
   const mayChange = (member: OrganizationMember) =>
     canChangeMember(member, {
       id: me(),
@@ -163,7 +120,9 @@ export function Team(props: {
       ),
       { done: "Convite cancelado. O link não funciona mais." },
     );
-  const Actions = ({ member, invitation, email }: TeamRow) => {
+  const Actions = (row: TeamRow) => {
+    const { member, invitation, email } = row;
+    const name = personName(row);
     if (invitation)
       return (
         <Button
@@ -180,13 +139,13 @@ export function Team(props: {
     return (
       <Show when={mayChange(member)}>
         <RowMenu
-          label={`Ações de ${email ?? shortId(member.member_id)}`}
+          label={`Ações de ${name}`}
           items={[
             {
               id: "role",
               label: "Mudar permissão",
               icon: <Shield />,
-              onSelect: () => setAsking({ what: "role", member, email }),
+              onSelect: () => setAsking({ what: "role", member, name, email }),
             },
             { id: "line", separator: true },
             {
@@ -194,7 +153,8 @@ export function Team(props: {
               label: "Remover da equipe",
               icon: <UserMinus />,
               destructive: true,
-              onSelect: () => setAsking({ what: "remove", member, email }),
+              onSelect: () =>
+                setAsking({ what: "remove", member, name, email }),
             },
           ]}
         />
@@ -205,7 +165,7 @@ export function Team(props: {
     {
       id: "person",
       header: "Pessoa",
-      cell: (row) => <Person row={row} me={row.id === me()} />,
+      cell: (row) => <Someone row={row} me={row.id === me()} />,
     },
     { id: "role", header: "Permissão", cell: (row) => roles[row.role] },
     {
@@ -232,9 +192,10 @@ export function Team(props: {
   ];
   return (
     <>
+      <NamesMissing team={team} class="mb-3" />
       <RecordList
         noun="pessoas"
-        placeholder="Buscar por e-mail ou ID"
+        placeholder="Buscar por nome, e-mail ou ID"
         items={rows()}
         columns={columns}
         createAction={
@@ -251,21 +212,8 @@ export function Team(props: {
         statusOf={(row) => (row.invitation ? "invited" : row.role)}
         status={role()}
         onStatusChange={setRole}
-        filterFields={["email", "id"]}
-        empty={(text) =>
-          text.includes("@") ? (
-            <LookUp
-              org={org}
-              email={text}
-              onFound={(member, email) => {
-                setRole(undefined);
-                props.onFound(member, email);
-              }}
-            />
-          ) : (
-            "Ninguém encontrado. Para saber de quem é um ID, busque pelo e-mail completo."
-          )
-        }
+        filterFields={["name", "email", "id"]}
+        empty={() => "Ninguém encontrado."}
         defaultSort={{ field: "since", direction: "asc" }}
         sortFields={[
           {
@@ -275,8 +223,9 @@ export function Team(props: {
             descLabel: "Mais recentes",
           },
           {
-            key: "email",
-            label: "E-mail",
+            key: "name",
+            label: "Nome",
+            comparator: (a, b) => personName(a).localeCompare(personName(b)),
             ascLabel: "A a Z",
             descLabel: "Z a A",
           },
@@ -286,10 +235,10 @@ export function Team(props: {
         <InviteDialog org={props.org} close={() => setInviting(false)} />
       </Show>
       <Show when={asking()} keyed>
-        {({ what, member, email }) => {
+        {({ what, member, name, email }) => {
           const common = {
             member,
-            name: email ?? shortId(member.member_id),
+            name,
             close: () => setAsking(undefined),
           };
           return what === "role" ? (

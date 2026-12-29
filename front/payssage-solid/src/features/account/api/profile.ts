@@ -4,7 +4,7 @@ import { uploadProfileImageEffect } from "@trieoh/front-core/storage/profile-upl
 import { imageReference } from "@trieoh/front-core/storage/url";
 import { useAuth, type ProfileData } from "@trieoh/identityx-sdk-ts-solid";
 import { Effect } from "effect";
-import { accountKeys } from "@/shared/lib/query-keys";
+import { profileKey } from "./query-keys";
 
 interface AccountProfile {
   profile: ProfileData;
@@ -18,7 +18,7 @@ export function useAccountProfile() {
   const query = useQuery(() => {
     const id = auth.profile()?.id ?? "";
     return {
-      queryKey: accountKeys.profile(id),
+      queryKey: profileKey(id),
       enabled: Boolean(id),
       queryFn: async (): Promise<AccountProfile> => {
         const result = await auth.getProjectProfile(id);
@@ -67,7 +67,6 @@ export function useSaveProfile(current: () => AccountProfile | undefined) {
         });
         return result.success ? result.data : yield* Effect.fail(result);
       }),
-    onSuccess: (profile) =>
-      client.setQueryData(accountKeys.profile(id()), profile),
+    onSuccess: (profile) => client.setQueryData(profileKey(id()), profile),
   });
 }

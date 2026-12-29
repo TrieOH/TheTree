@@ -1,5 +1,5 @@
 import { createQueryClient } from "@trieoh/front-core-solid";
-import { auditKeys } from "./query-keys";
+import { auditLog } from "./queries";
 
 /** One cache for the pages and for the routes that load ahead of them. */
 export const appQueryClient = createQueryClient();
@@ -11,7 +11,8 @@ if (typeof window !== "undefined") {
   // Whatever is done in the console goes to the audit log.
   appQueryClient.getMutationCache().subscribe((event) => {
     if (event.type === "updated" && event.action.type === "success")
-      void appQueryClient.invalidateQueries({ queryKey: auditKeys.all });
+      for (const { queryKey } of auditLog)
+        void appQueryClient.invalidateQueries({ queryKey });
   });
 }
 

@@ -13,9 +13,7 @@ import { roles } from "../model/organization";
 export function Invitations() {
   const { auth } = useAuth();
   const verified = () => Boolean(auth.profile()?.verified_at);
-  const invitations = useQuery(() =>
-    invitationsQuery(auth.profile()?.id, verified()),
-  );
+  const invitations = useQuery(() => invitationsQuery(verified()));
   const reply = useInvitationResponse();
   const respond = (id: string, accept: boolean) =>
     act(

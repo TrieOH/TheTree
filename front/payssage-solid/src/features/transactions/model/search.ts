@@ -9,7 +9,6 @@ import {
   type Intent,
   type ListWalletIntentsParams,
 } from "@trieoh/payssage-api/schemas";
-import type { PaymentSource } from "@/shared/lib/query-keys";
 import { choice } from "@/shared/lib/search-choice";
 import { periodBefore, readPeriod } from "./period";
 import { periodSearch } from "./period-search";
@@ -73,6 +72,13 @@ export const paymentSearch = createSchema(
 );
 
 /** Every wallet of who is chosen in the header: on the real side, if there is one. */
+/** Whose payments: a wallet's, or of every wallet of an account or organization. */
+export interface PaymentSource {
+  id: string;
+  /** Payments of the two sides are never together. */
+  sandbox: boolean;
+  every?: { org?: string };
+}
 export const everyWallet = (
   wallets: readonly { sandbox: boolean }[],
   org: string | undefined,

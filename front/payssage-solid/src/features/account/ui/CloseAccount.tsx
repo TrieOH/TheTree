@@ -11,15 +11,6 @@ import { dateText } from "@/shared/lib/dates";
 import { act, ask } from "@/shared/lib/act";
 import { useCloseAccount, useClosingPreview } from "../api/closing";
 
-const problems = {
-  "account-in-use":
-    "Algo começou agora e precisa terminar antes. Veja o que falta e tente de novo.",
-  "account-not-closed":
-    "A conta não foi encerrada e tudo continua como estava. Tente de novo.",
-  "identity-unavailable":
-    "O serviço de contas não respondeu. Nada mudou. Tente de novo em alguns minutos.",
-};
-
 function CloseDialog(props: { email: string; close: () => void }) {
   const navigate = useNavigate();
   const preview = useClosingPreview();
@@ -42,7 +33,6 @@ function CloseDialog(props: { email: string; close: () => void }) {
       ask(
         () => closing.mutateAsync(),
         "Não foi possível encerrar a conta. Tente de novo.",
-        problems,
       ),
       {
         done: "Conta encerrada. Para voltar, entre de novo em até 30 dias.",

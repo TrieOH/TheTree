@@ -12,7 +12,6 @@ import { useCreateCollector, useUpdateCollector } from "../api";
 import {
   collectorChanges,
   collectorForm,
-  collectorProblems,
   keyWords,
   needsAllKeys,
   newCollector,
@@ -112,7 +111,6 @@ export function CollectorDialog(props: {
         () =>
           added ? create.mutateAsync(added) : update.mutateAsync(changed ?? {}),
         "Não foi possível salvar. Tente de novo.",
-        collectorProblems,
       ),
       {
         done: saved ? "App salvo." : "App cadastrado.",

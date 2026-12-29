@@ -11,27 +11,8 @@ import {
   sellerRows,
   sellerStateOf,
 } from "../src/features/sellers/model/seller";
-import {
-  readSettings,
-  settingsForm,
-} from "../src/features/wallets/model/settings";
-import { endpointInput } from "../src/features/webhooks/model/webhooks";
-
-const wallet = {
-  id: "wallet",
-  owner_id: "actor",
-  organization_id: null,
-  name: "Loja online",
-  sandbox: false,
-  fee_bps: 250,
-  default_deadline_minutes: 30,
-  refunds_allowed: true,
-  donations_allowed: false,
-  notify: "owner",
-  card_attempt_limit: 5,
-  created_at: "2026-09-01T10:00:00Z",
-  deleted_at: null,
-} as const;
+import { feeText, readFee } from "../src/features/wallets/model/settings";
+import { isWebAddress } from "../src/features/webhooks/model/webhooks";
 
 test("cada papel faz também o que os anteriores fazem", () => {
   expect(roleReaches("owner", "admin")).toBe(true);
@@ -42,33 +23,12 @@ test("cada papel faz também o que os anteriores fazem", () => {
 });
 
 test("a taxa digitada vira pontos-base", () => {
-  const read = (fee: string) =>
-    readSettings({ ...wallet, fee_bps: 0 }, { ...settingsForm(wallet), fee });
-  expect(read("2,5").changes?.fee_bps).toBe(250);
-  expect(read("7.25").changes?.fee_bps).toBe(725);
-  expect(read("100").changes?.fee_bps).toBe(10000);
-  for (const text of ["", "101", "-1", "2,555", "abc"])
-    expect(Object.keys(read(text).errors)).toEqual(["fee"]);
-});
-test("as configurações mandam só o que mudou", () => {
-  const form = settingsForm(wallet);
-  expect(readSettings(wallet, form)).toMatchObject({
-    changes: undefined,
-    changed: false,
-  });
-  expect(
-    readSettings(wallet, { ...form, fee: "3", deadline: "0", refunds: false }),
-  ).toMatchObject({
-    changes: {
-      fee_bps: 300,
-      default_deadline_minutes: 0,
-      refunds_allowed: false,
-    },
-  });
-  const wrong = readSettings(wallet, { ...form, name: " ", attempts: "16" });
-  expect(wrong.changes).toBeUndefined();
-  expect(wrong.changed).toBe(true);
-  expect(Object.keys(wrong.errors)).toEqual(["name", "attempts"]);
+  expect(readFee("2,5")).toBe(250);
+  expect(readFee(" 7.25 ")).toBe(725);
+  expect(readFee("100")).toBe(10000);
+  for (const text of ["", "-1", "2,555", "abc"])
+    expect(readFee(text)).toBeNaN();
+  expect(feeText(250)).toBe("2,5");
 });
 
 const seller = {
@@ -184,8 +144,7 @@ test("um aviso leva para a página da carteira em que aconteceu", () => {
   ).toBeUndefined();
 });
 test("o endpoint precisa de um endereço da web", () => {
-  const valid = (url: string) =>
-    endpointInput.safeParse({ name: "App", url }).success;
+  const valid = (url: string) => isWebAddress(url);
   expect(valid("https://exemplo.com/hook")).toBe(true);
   expect(valid("exemplo.com")).toBe(false);
   expect(valid("ftp://exemplo.com")).toBe(false);

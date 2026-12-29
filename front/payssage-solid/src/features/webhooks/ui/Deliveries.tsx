@@ -24,7 +24,6 @@ export function Deliveries(props: {
   onStatus: (status?: WebhookDeliveryStatus) => void;
 }) {
   const list = useDeliveries(
-    props.wallet,
     props.endpointId,
     () => props.status,
   );

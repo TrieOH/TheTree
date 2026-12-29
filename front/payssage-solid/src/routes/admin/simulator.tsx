@@ -8,9 +8,7 @@ import { Simulator } from "@/features/testmode/ui/Simulator";
 
 export const Route = createFileRoute("/admin/simulator")({
   loaderDeps: walletDeps,
-  loader: walletLoader((actorId, wallet) =>
-    testMode ? [sellersQuery(actorId, wallet)] : [],
-  ),
+  loader: walletLoader((wallet) => (testMode ? [sellersQuery(wallet)] : [])),
   component: () =>
     testMode ? (
       <WalletPage

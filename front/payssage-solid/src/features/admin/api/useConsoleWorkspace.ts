@@ -4,7 +4,7 @@ import type { OrganizationRole } from "@trieoh/payssage-api/schemas";
 import { useLocation, useNavigate, useSearch } from "@tanstack/solid-router";
 import { createContext, createMemo, useContext } from "solid-js";
 import { membersQuery } from "@/features/organizations/api";
-import { organizationsQueryOptions, walletsQueryOptions } from "./workspace";
+import { organizationsQuery, walletsQuery } from "./workspace";
 import { pageOf } from "../model/navigation";
 import { roleReaches, selectedWallet } from "../model/workspace";
 
@@ -18,13 +18,13 @@ export function createConsoleWorkspace() {
   const search = () => ({ org: org(), wallet: walletId() });
   const location = useLocation();
   const navigate = useNavigate();
-  const organizations = useQuery(() => organizationsQueryOptions(actorId()));
-  const wallets = useQuery(() => walletsQueryOptions(actorId(), org()));
+  const organizations = useQuery(organizationsQuery);
+  const wallets = useQuery(() => walletsQuery(org()));
   const wallet = () => selectedWallet(wallets().data ?? [], walletId());
   const organization = () =>
     organizations().data?.find((item) => item.id === org());
   const members = useQuery(() => ({
-    ...membersQuery(actorId(), org() ?? ""),
+    ...membersQuery(org() ?? ""),
     enabled: Boolean(org()),
   }));
   const role = (): OrganizationRole | undefined => {

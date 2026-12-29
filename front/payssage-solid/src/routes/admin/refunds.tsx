@@ -8,9 +8,9 @@ import { MoneyBack } from "@/features/refunds/ui/MoneyBack";
 export const Route = createFileRoute("/admin/refunds")({
   validateSearch: refundSearch,
   loaderDeps: walletDeps,
-  loader: walletLoader((actorId, wallet) => [
-    refundsQuery(actorId, wallet),
-    disputesQuery(actorId, wallet),
+  loader: walletLoader((wallet) => [
+    refundsQuery(wallet),
+    disputesQuery(wallet),
   ]),
   component: () => (
     <WalletPage

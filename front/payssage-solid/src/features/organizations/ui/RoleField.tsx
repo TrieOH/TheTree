@@ -1,5 +1,6 @@
 import { AccessSelect } from "@/features/admin/shell/AccessFields";
 import {
+  invitationRole,
   invitationRoles,
   roleHints,
   roles,
@@ -22,9 +23,7 @@ export const RoleField = (props: {
         value,
         label: roles[value],
       }))}
-      onChange={(value) =>
-        props.onChange(invitationRoles.find((r) => r === value) ?? "member")
-      }
+      onChange={(value) => props.onChange(invitationRole(value))}
     />
     <p class="text-xs text-muted-foreground" aria-live="polite">
       {roleHints[props.value]}

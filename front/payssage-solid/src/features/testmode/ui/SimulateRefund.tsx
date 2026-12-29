@@ -3,7 +3,6 @@ import { untrack } from "solid-js";
 import TestTube from "~icons/lucide/test-tube-diagonal";
 import { act, ask } from "@/shared/lib/act";
 import { useSimulateRefund } from "../api";
-import { simulationProblems } from "../model/simulation";
 
 /** Marks a payment as refunded, without a provider or any money. */
 export function SimulateRefund(props: { intentId: string }) {
@@ -13,7 +12,7 @@ export function SimulateRefund(props: { intentId: string }) {
       ask(
         () => refund.mutateAsync(),
         "Não foi possível simular. Tente de novo.",
-        simulationProblems,
+        { "intent-status": "Só um pagamento aprovado pode ser devolvido." },
       ),
       { done: "Devolução simulada." },
     );

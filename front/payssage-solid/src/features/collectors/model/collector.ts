@@ -167,21 +167,3 @@ export function collectorChanges(
     read.data,
   );
 }
-
-export const collectorProblems = {
-  "collector-credentials":
-    "O provedor não reconhece esse client ID com essa chave. Copie os dois de novo da página do app.",
-  "collector-exists": "Esta carteira já tem esse app. Edite o que já existe.",
-  "collector-enabled":
-    "Outro app foi ativado agora mesmo. Confira a lista antes de escolher.",
-  "collector-key-mode":
-    "Uma chave de teste está no lugar de uma real, ou o contrário.",
-  "unsupported-provider": "O Payssage não aceita esse provedor.",
-  "provider-unauthorized": "O provedor não aceitou essas credenciais.",
-  "provider-unavailable":
-    "O provedor não respondeu. Tente de novo em alguns minutos.",
-  "provider-request-failed":
-    "O provedor não respondeu. Tente de novo em alguns minutos.",
-  "provider-rate-limited":
-    "O provedor pediu para esperar. Tente de novo em alguns minutos.",
-};

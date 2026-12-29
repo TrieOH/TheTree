@@ -7,19 +7,13 @@ import { Audit } from "@/features/audit/ui/Audit";
 export const Route = createFileRoute("/admin/audit")({
   validateSearch: auditPageSearch,
   loaderDeps: walletDeps,
-  loader: ({ context, deps, location }) => {
+  loader: ({ deps, location }) => {
     const search = auditPageSearch.parse(location.search);
-    return walletLoader((actorId, wallet) =>
+    return walletLoader((wallet) =>
       search.view
         ? []
-        : [
-            auditQuery(
-              actorId,
-              { kind: "wallet", id: wallet.id },
-              auditFilters(search),
-            ),
-          ],
-    )({ context, deps });
+        : [auditQuery({ kind: "wallet", id: wallet.id }, auditFilters(search))],
+    )({ deps });
   },
   component: Audit,
 });

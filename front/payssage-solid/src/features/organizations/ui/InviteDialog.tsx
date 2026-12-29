@@ -1,36 +1,23 @@
 import { accessInput } from "@/features/admin/shell/AccessFields";
 import { FormDialog } from "@/features/admin/shell/FormDialog";
 import type { Organization } from "@trieoh/payssage-api/schemas";
-import { InputLabel } from "@trieoh/ui-solid";
-import { createSignal, untrack } from "solid-js";
+import { InputLabel, toast } from "@trieoh/ui-solid";
+import { untrack } from "solid-js";
 import UserPlus from "~icons/lucide/user-plus";
-import { act, ask } from "@/shared/lib/act";
-import { useInvite } from "../api";
-import type { InvitationRole } from "../model/organization";
+import { filled } from "@/shared/lib/forms";
+import { useInviteForm } from "../api";
+import { invitationRole } from "../model/organization";
 import { RoleField } from "./RoleField";
 
-const problems = {
-  "invitation-pending": "Essa pessoa já tem um convite esperando resposta.",
-  "too-many-invitations": "Já foram 20 convites hoje. Tente de novo amanhã.",
-};
-
 export function InviteDialog(props: { org: Organization; close: () => void }) {
-  const invite = useInvite(untrack(() => props.org.id));
-  const pending = () => invite.result().isPending;
-  const [email, setEmail] = createSignal("");
-  const [role, setRole] = createSignal<InvitationRole>("member");
-  const submit = () =>
-    act(
-      ask(
-        () => invite.mutateAsync({ email: email().trim(), role: role() }),
-        "Não foi possível convidar. Confira o e-mail e tente de novo.",
-        problems,
-      ),
-      {
-        done: "Convite enviado. O link vale por 7 dias.",
-        after: props.close,
-      },
-    );
+  const form = useInviteForm(
+    untrack(() => props.org.id),
+    () => {
+      toast.success("Convite enviado. O link vale por 7 dias.");
+      props.close();
+    },
+  );
+  const email = form.field("email");
   return (
     <FormDialog
       title="Convidar por e-mail"
@@ -38,26 +25,27 @@ export function InviteDialog(props: { org: Organization; close: () => void }) {
       icon={<UserPlus />}
       submitLabel="Enviar convite"
       pendingLabel="Enviando…"
-      pending={pending()}
-      disabled={!email().trim()}
+      pending={form.saving()}
+      error={form.failure()}
+      disabled={!filled(form.value("email"))}
       close={props.close}
-      onSubmit={(form) => {
-        if (form.reportValidity()) void submit();
-      }}
+      onSubmit={() => void form.submit()}
     >
       <InputLabel
         {...accessInput}
         label="E-mail do convidado"
         required
         type="email"
-        name="email"
         placeholder="nome@exemplo.com"
         maxlength={254}
-        disabled={pending()}
-        value={email()}
-        onInput={(event) => setEmail(event.currentTarget.value)}
+        disabled={form.saving()}
+        {...email}
       />
-      <RoleField value={role()} disabled={pending()} onChange={setRole} />
+      <RoleField
+        value={invitationRole(form.value("role"))}
+        disabled={form.saving()}
+        onChange={(role) => form.set("role", role)}
+      />
     </FormDialog>
   );
 }

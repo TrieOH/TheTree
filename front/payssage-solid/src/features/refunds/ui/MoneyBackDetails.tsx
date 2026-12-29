@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { useQuery } from "@trieoh/front-core-solid";
 import type { Dispute, Intent, Refund } from "@trieoh/payssage-api/schemas";
 import { Button, buttonVariants, Callout, Dialog } from "@trieoh/ui-solid";
@@ -21,8 +20,7 @@ import { RefundStatus } from "./RefundStatus";
 
 /** The payment says the currency, the order and the provider, which these don't. */
 function usePayment(id: string) {
-  const { auth } = useAuth();
-  const query = useQuery(() => paymentQuery(auth.profile()?.id, id));
+  const query = useQuery(() => paymentQuery(id));
   const payment = () => query().data;
   const amount = (cents: number) => {
     const found = payment();

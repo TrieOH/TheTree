@@ -9,7 +9,6 @@ import { act, ask } from "@/shared/lib/act";
 import { shortId } from "@/shared/lib/text";
 import { RowMenu } from "@/shared/ui/RowMenu";
 import { connectUrl, usePauseSeller } from "../api";
-import { connectProblems } from "./ConnectSellerDialog";
 
 /** What can be done to one seller, by who administers the wallet. */
 export function SellerMenu(props: {
@@ -38,7 +37,6 @@ export function SellerMenu(props: {
       ask(
         () => connectUrl(provider, props.wallet, id),
         "Não foi possível abrir o provedor. Tente de novo.",
-        connectProblems,
       ),
       {
         after: (url) => window.location.assign(url),

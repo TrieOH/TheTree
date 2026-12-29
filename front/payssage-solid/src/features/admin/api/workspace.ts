@@ -1,18 +1,17 @@
-import { listOrganizations, listWallets } from "@trieoh/payssage-api";
-import { itemsOf, type Signal } from "@/shared/lib/api-response";
+import { listOrganizationsQuery, listWalletsQuery } from "@gen/queries";
 import { oldestFirst } from "@/shared/lib/cached-list";
-import { organizationKeys, walletKeys } from "@/shared/lib/query-keys";
 
-export const organizationsQueryOptions = (actorId?: string) => ({
-  queryKey: organizationKeys.list(actorId),
-  queryFn: async ({ signal }: Signal) =>
-    oldestFirst(await itemsOf(listOrganizations(undefined, { signal }))),
-});
+const organizations = listOrganizationsQuery();
+export const organizationsQuery = {
+  ...organizations,
+  queryFn: async () => oldestFirst(await organizations.queryFn()),
+};
 
-export const walletsQueryOptions = (actorId?: string, org?: string) => ({
-  queryKey: walletKeys.list(actorId, org),
-  queryFn: async ({ signal }: Signal) =>
-    oldestFirst(
-      await itemsOf(listWallets({ organization_id: org }, { signal })),
-    ),
-});
+/** The wallets of an organization, or the person's own. */
+export function walletsQuery(org?: string) {
+  const wallets = listWalletsQuery({ organization_id: org });
+  return {
+    ...wallets,
+    queryFn: async () => oldestFirst(await wallets.queryFn()),
+  };
+}

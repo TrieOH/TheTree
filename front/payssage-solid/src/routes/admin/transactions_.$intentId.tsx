@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { Show } from "solid-js";
-import { actorOf, warm } from "@/features/admin/api/prefetch";
+import { warm } from "@/features/admin/api/prefetch";
 import {
   paymentDisputesQuery,
   paymentQuery,
@@ -12,13 +12,12 @@ import { Payment } from "@/features/transactions/ui/payment/Payment";
 
 export const Route = createFileRoute("/admin/transactions_/$intentId")({
   validateSearch: paymentSearch,
-  loader: ({ context, params }) => {
-    const actorId = actorOf(context);
+  loader: ({ params }) => {
     warm([
-      paymentQuery(actorId, params.intentId),
-      timelineQuery(actorId, params.intentId),
-      paymentRefundsQuery(actorId, params.intentId),
-      paymentDisputesQuery(actorId, params.intentId),
+      paymentQuery(params.intentId),
+      timelineQuery(params.intentId),
+      paymentRefundsQuery(params.intentId),
+      paymentDisputesQuery(params.intentId),
     ]);
   },
   component: () => {

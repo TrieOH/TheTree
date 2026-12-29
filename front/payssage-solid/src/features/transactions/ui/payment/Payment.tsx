@@ -1,5 +1,4 @@
 import { Link, useSearch } from "@tanstack/solid-router";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { useQuery } from "@trieoh/front-core-solid";
 import type { Intent } from "@trieoh/payssage-api/schemas";
 import {
@@ -185,9 +184,8 @@ function Details(props: { payment: Intent }) {
 }
 
 export function Payment(props: { id: string }) {
-  const { auth } = useAuth();
   const { search } = useConsoleWorkspace();
-  const query = useQuery(() => paymentQuery(auth.profile()?.id, props.id));
+  const query = useQuery(() => paymentQuery(props.id));
   const missing = () => [404, 422].includes(httpStatus(query().error) ?? 0);
   return (
     <Show

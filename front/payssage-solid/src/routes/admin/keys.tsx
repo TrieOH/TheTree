@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { walletDeps, walletLoader } from "@/features/admin/api/prefetch";
 import { WalletPage } from "@/features/admin/shell/WalletPage";
-import { keysQuery } from "@/features/keys/api";
+import { listWalletKeysQuery } from "@gen/queries";
 import { Keys } from "@/features/keys/ui/Keys";
 
 export const Route = createFileRoute("/admin/keys")({
   loaderDeps: walletDeps,
-  loader: walletLoader((actorId, wallet) => [keysQuery(actorId, wallet)]),
+  loader: walletLoader((wallet) => [listWalletKeysQuery(wallet.id)]),
   component: () => (
     <WalletPage
       title="Chaves"

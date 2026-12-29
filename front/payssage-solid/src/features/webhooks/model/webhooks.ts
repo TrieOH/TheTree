@@ -1,10 +1,4 @@
-import {
-  createSchema,
-  maxLength,
-  minLength,
-  refine,
-  Schema,
-} from "@trieoh/front-core-solid/effect-schema";
+import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
 import { WebhookDeliveryStatus } from "@trieoh/payssage-api/schemas";
 import { eventName } from "@/shared/lib/event-names";
 import { choice } from "@/shared/lib/search-choice";
@@ -31,14 +25,9 @@ export const eventGroups = [
   { value: "seller.*", label: "Vendedores" },
 ] as const;
 
-const isWebAddress = (text: string) =>
+/** The API only calls these, and says so in no rule of its spec. */
+export const isWebAddress = (text: string) =>
   ["https:", "http:"].includes(URL.parse(text)?.protocol ?? "");
-export const endpointInput = createSchema(
-  Schema.Struct({
-    name: Schema.Trim.pipe(minLength(1)),
-    url: Schema.Trim.pipe(maxLength(2048), refine(isWebAddress)),
-  }),
-);
 
 /** Reads the events of an endpoint for people. None chosen means all. */
 export function eventsText(types: readonly string[]) {

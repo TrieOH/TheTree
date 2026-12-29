@@ -12,14 +12,6 @@ import { providerName } from "@/shared/lib/providers";
 import { act, ask } from "@/shared/lib/act";
 import { connectUrl, providersQuery } from "../api";
 
-export const connectProblems = {
-  "collector-needed":
-    "Esta carteira ainda não tem um app no provedor para conectar vendedores.",
-  "sandbox-keys-needed":
-    "O app desta carteira ainda não tem as chaves do modo sandbox.",
-  "unsupported-provider": "O Payssage não aceita mais esse provedor.",
-};
-
 /** Picks a provider and goes to its site, which brings the person back here. */
 export function ConnectSellerDialog(props: {
   wallet: Wallet;
@@ -37,7 +29,6 @@ export function ConnectSellerDialog(props: {
       ask(
         () => connectUrl(provider, props.wallet),
         "Não foi possível abrir o provedor. Tente de novo.",
-        connectProblems,
       ),
       {
         after: (url) => window.location.assign(url),

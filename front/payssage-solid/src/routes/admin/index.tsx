@@ -12,9 +12,7 @@ import { WalletSummary } from "@/features/wallets/ui/WalletSummary";
 
 export const Route = createFileRoute("/admin/")({
   loaderDeps: walletDeps,
-  loader: walletLoader((actorId, wallet) => [
-    reportQuery(actorId, wallet, readScope({})),
-  ]),
+  loader: walletLoader((wallet) => [reportQuery(wallet, readScope({}))]),
   component: Overview,
 });
 

@@ -5,7 +5,6 @@ import { QueryState } from "@/features/admin/shell/QueryState";
 import { act, ask } from "@/shared/lib/act";
 import { countText } from "@/shared/lib/text";
 import { useCollectorPreview, useEnableCollector } from "../api";
-import { collectorProblems } from "../model/collector";
 
 /** Says who would have to connect again before new payments change of app. */
 export function EnableDialog(props: {
@@ -21,7 +20,6 @@ export function EnableDialog(props: {
       ask(
         () => enable.mutateAsync(),
         "Não foi possível ativar. Tente de novo.",
-        collectorProblems,
       ),
       { done: "App ativado.", after: props.close },
     );

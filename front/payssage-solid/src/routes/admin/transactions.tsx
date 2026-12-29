@@ -11,19 +11,16 @@ import { TransactionsPage } from "@/features/transactions/ui/TransactionsPage";
 export const Route = createFileRoute("/admin/transactions")({
   validateSearch: transactionSearch,
   loaderDeps: walletDeps,
-  loader: ({ context, deps, location }) => {
+  loader: ({ deps, location }) => {
     const search = transactionSearch.parse(location.search);
     const scope = readScope(search);
-    return walletLoader((actorId, wallet, wallets) => {
+    return walletLoader((wallet, wallets) => {
       const source =
         search.view === "all"
           ? everyWallet(wallets, deps.org, search.test)
           : wallet;
-      return [
-        reportQuery(actorId, source, scope),
-        transactionsQuery(actorId, source, scope),
-      ];
-    })({ context, deps });
+      return [reportQuery(source, scope), transactionsQuery(source, scope)];
+    })({ deps });
   },
   component: TransactionsPage,
 });

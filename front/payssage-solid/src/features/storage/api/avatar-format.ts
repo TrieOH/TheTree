@@ -4,8 +4,6 @@ const avatarTypes: Readonly<Record<string, string>> = {
   jpg: "image/jpeg",
 };
 
-export const supportedAvatarTypes = Object.values(avatarTypes);
-
 export function avatarContentType(extension: string): string | undefined {
   return Object.hasOwn(avatarTypes, extension)
     ? avatarTypes[extension]
