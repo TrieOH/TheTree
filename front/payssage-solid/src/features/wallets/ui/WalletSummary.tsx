@@ -1,44 +1,53 @@
-import { CopyButton } from "@trieoh/ui-solid";
 import type { Wallet } from "@trieoh/payssage-api/schemas";
+import { cn } from "@trieoh/ui-solid";
+import Percent from "~icons/lucide/percent";
+import Refund from "~icons/lucide/undo-2";
+import Heart from "~icons/lucide/heart";
+import { PageBand } from "@/features/admin/shell/PageBand";
+import { feeLabel } from "../model/wallet";
+import { Environment } from "./Environment";
+
+function Fact(props: { icon: typeof Percent; label: string; off?: boolean }) {
+  const Icon = props.icon;
+  return (
+    <span
+      class={cn(
+        "inline-flex items-center gap-1.5",
+        props.off && "max-sm:hidden",
+      )}
+    >
+      <Icon class="size-3.5 shrink-0" aria-hidden="true" />
+      {props.label}
+    </span>
+  );
+}
 
 export function WalletSummary(props: { wallet: Wallet }) {
   return (
-    <section class="rounded-xl border border-border bg-card">
-      <div class="p-6 sm:p-8">
-        <p class="mb-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">
-          Carteira selecionada
-        </p>
-        <div class="flex flex-wrap items-center gap-3">
-          <h2 class="font-heading text-3xl font-semibold tracking-tight">
-            {props.wallet.name}
-          </h2>
-        </div>
-        <div class="mt-3 flex items-center gap-2 text-muted-foreground">
-          <code class="text-xs wrap-anywhere">{props.wallet.id}</code>
-          <CopyButton label="Copiar ID da carteira" text={props.wallet.id} />
-        </div>
-      </div>
-      <dl class="grid divide-y divide-border border-t border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0 [&>div]:p-6 sm:[&>div]:p-8 [&_dt]:text-sm [&_dt]:text-muted-foreground [&_dd]:mt-2 [&_dd]:font-semibold">
-        <div>
-          <dt>Taxa da carteira</dt>
-          <dd>
-            {(props.wallet.fee_bps / 10000).toLocaleString("pt-BR", {
-              style: "percent",
-              maximumFractionDigits: 2,
-            })}
-          </dd>
-        </div>
-        <div>
-          <dt>Reembolsos</dt>
-          <dd>{props.wallet.refunds_allowed ? "Permitidos" : "Desativados"}</dd>
-        </div>
-        <div>
-          <dt>Doações</dt>
-          <dd>
-            {props.wallet.donations_allowed ? "Permitidas" : "Desativadas"}
-          </dd>
-        </div>
-      </dl>
-    </section>
+    <PageBand
+      title={props.wallet.name}
+      id={props.wallet.id}
+      copyLabel="Copiar ID da carteira"
+      badge={<Environment sandbox={props.wallet.sandbox} />}
+      art={{ id: props.wallet.id, sandbox: props.wallet.sandbox }}
+    >
+      <Fact icon={Percent} label={feeLabel(props.wallet.fee_bps)} />
+      <Fact
+        icon={Refund}
+        label={
+          props.wallet.refunds_allowed
+            ? "Devoluções permitidas"
+            : "Devoluções desativadas"
+        }
+      />
+      <Fact
+        icon={Heart}
+        label={
+          props.wallet.donations_allowed
+            ? "Doações permitidas"
+            : "Doações desativadas"
+        }
+      />
+    </PageBand>
   );
 }
