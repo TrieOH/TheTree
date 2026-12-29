@@ -12,10 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ConfirmEmailChangeRouteImport } from './routes/confirm-email-change'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccountRouteImport } from './routes/admin/account'
+import { Route as AdminAuditRouteImport } from './routes/admin/audit'
+import { Route as AdminOrganizationsRouteImport } from './routes/admin/organizations'
 import { Route as AdminRefundsRouteImport } from './routes/admin/refunds'
 import { Route as AdminTransactionsRouteImport } from './routes/admin/transactions'
 import { Route as AdminWalletsRouteImport } from './routes/admin/wallets'
@@ -23,6 +26,7 @@ import { Route as AuthIndexRouteImport } from './routes/auth/index'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth/forgot-password'
 import { Route as AuthResetRouteImport } from './routes/auth/reset'
 import { Route as AuthVerifyRouteImport } from './routes/auth/verify'
+import { Route as AdminOrganizationsOrganizationIdRouteImport } from './routes/admin/organizations_.$organizationId'
 import { Route as AdminTransactionsIntentIdRouteImport } from './routes/admin/transactions_.$intentId'
 import { Route as AuthProviderCallbackRouteImport } from './routes/auth/$provider.callback'
 
@@ -39,6 +43,11 @@ const AdminRoute = AdminRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfirmEmailChangeRoute = ConfirmEmailChangeRouteImport.update({
+  id: '/confirm-email-change',
+  path: '/confirm-email-change',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -59,6 +68,16 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminAccountRoute = AdminAccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminOrganizationsRoute = AdminOrganizationsRouteImport.update({
+  id: '/organizations',
+  path: '/organizations',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminRefundsRoute = AdminRefundsRouteImport.update({
@@ -96,6 +115,12 @@ const AuthVerifyRoute = AuthVerifyRouteImport.update({
   path: '/verify',
   getParentRoute: () => AuthRoute,
 } as any)
+const AdminOrganizationsOrganizationIdRoute =
+  AdminOrganizationsOrganizationIdRouteImport.update({
+    id: '/organizations_/$organizationId',
+    path: '/organizations/$organizationId',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AdminTransactionsIntentIdRoute =
   AdminTransactionsIntentIdRouteImport.update({
     id: '/transactions_/$intentId',
@@ -112,9 +137,12 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/organizations': typeof AdminOrganizationsRoute
   '/admin/refunds': typeof AdminRefundsRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
@@ -123,14 +151,18 @@ export interface FileRoutesByFullPath {
   '/auth/verify': typeof AuthVerifyRoute
   '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
+  '/admin/organizations/$organizationId': typeof AdminOrganizationsOrganizationIdRoute
   '/admin/transactions/$intentId': typeof AdminTransactionsIntentIdRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/organizations': typeof AdminOrganizationsRoute
   '/admin/refunds': typeof AdminRefundsRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
@@ -139,6 +171,7 @@ export interface FileRoutesByTo {
   '/auth/verify': typeof AuthVerifyRoute
   '/admin': typeof AdminIndexRoute
   '/auth': typeof AuthIndexRoute
+  '/admin/organizations/$organizationId': typeof AdminOrganizationsOrganizationIdRoute
   '/admin/transactions/$intentId': typeof AdminTransactionsIntentIdRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
@@ -147,9 +180,12 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/account': typeof AdminAccountRoute
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/organizations': typeof AdminOrganizationsRoute
   '/admin/refunds': typeof AdminRefundsRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRoute
@@ -158,6 +194,7 @@ export interface FileRoutesById {
   '/auth/verify': typeof AuthVerifyRoute
   '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
+  '/admin/organizations_/$organizationId': typeof AdminOrganizationsOrganizationIdRoute
   '/admin/transactions_/$intentId': typeof AdminTransactionsIntentIdRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
@@ -167,9 +204,12 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/auth'
+    | '/confirm-email-change'
     | '/privacy'
     | '/terms'
     | '/admin/account'
+    | '/admin/audit'
+    | '/admin/organizations'
     | '/admin/refunds'
     | '/admin/transactions'
     | '/admin/wallets'
@@ -178,14 +218,18 @@ export interface FileRouteTypes {
     | '/auth/verify'
     | '/admin/'
     | '/auth/'
+    | '/admin/organizations/$organizationId'
     | '/admin/transactions/$intentId'
     | '/auth/$provider/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/confirm-email-change'
     | '/privacy'
     | '/terms'
     | '/admin/account'
+    | '/admin/audit'
+    | '/admin/organizations'
     | '/admin/refunds'
     | '/admin/transactions'
     | '/admin/wallets'
@@ -194,6 +238,7 @@ export interface FileRouteTypes {
     | '/auth/verify'
     | '/admin'
     | '/auth'
+    | '/admin/organizations/$organizationId'
     | '/admin/transactions/$intentId'
     | '/auth/$provider/callback'
   id:
@@ -201,9 +246,12 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/auth'
+    | '/confirm-email-change'
     | '/privacy'
     | '/terms'
     | '/admin/account'
+    | '/admin/audit'
+    | '/admin/organizations'
     | '/admin/refunds'
     | '/admin/transactions'
     | '/admin/wallets'
@@ -212,6 +260,7 @@ export interface FileRouteTypes {
     | '/auth/verify'
     | '/admin/'
     | '/auth/'
+    | '/admin/organizations_/$organizationId'
     | '/admin/transactions_/$intentId'
     | '/auth/$provider/callback'
   fileRoutesById: FileRoutesById
@@ -220,6 +269,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
+  ConfirmEmailChangeRoute: typeof ConfirmEmailChangeRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
 }
@@ -245,6 +295,13 @@ declare module '@tanstack/solid-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confirm-email-change': {
+      id: '/confirm-email-change'
+      path: '/confirm-email-change'
+      fullPath: '/confirm-email-change'
+      preLoaderRoute: typeof ConfirmEmailChangeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -273,6 +330,20 @@ declare module '@tanstack/solid-router' {
       path: '/account'
       fullPath: '/admin/account'
       preLoaderRoute: typeof AdminAccountRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/audit': {
+      id: '/admin/audit'
+      path: '/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AdminAuditRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/organizations': {
+      id: '/admin/organizations'
+      path: '/organizations'
+      fullPath: '/admin/organizations'
+      preLoaderRoute: typeof AdminOrganizationsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/refunds': {
@@ -324,6 +395,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthVerifyRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/admin/organizations_/$organizationId': {
+      id: '/admin/organizations_/$organizationId'
+      path: '/organizations/$organizationId'
+      fullPath: '/admin/organizations/$organizationId'
+      preLoaderRoute: typeof AdminOrganizationsOrganizationIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/transactions_/$intentId': {
       id: '/admin/transactions_/$intentId'
       path: '/transactions/$intentId'
@@ -343,19 +421,25 @@ declare module '@tanstack/solid-router' {
 
 interface AdminRouteChildren {
   AdminAccountRoute: typeof AdminAccountRoute
+  AdminAuditRoute: typeof AdminAuditRoute
+  AdminOrganizationsRoute: typeof AdminOrganizationsRoute
   AdminRefundsRoute: typeof AdminRefundsRoute
   AdminTransactionsRoute: typeof AdminTransactionsRoute
   AdminWalletsRoute: typeof AdminWalletsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminOrganizationsOrganizationIdRoute: typeof AdminOrganizationsOrganizationIdRoute
   AdminTransactionsIntentIdRoute: typeof AdminTransactionsIntentIdRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAccountRoute: AdminAccountRoute,
+  AdminAuditRoute: AdminAuditRoute,
+  AdminOrganizationsRoute: AdminOrganizationsRoute,
   AdminRefundsRoute: AdminRefundsRoute,
   AdminTransactionsRoute: AdminTransactionsRoute,
   AdminWalletsRoute: AdminWalletsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminOrganizationsOrganizationIdRoute: AdminOrganizationsOrganizationIdRoute,
   AdminTransactionsIntentIdRoute: AdminTransactionsIntentIdRoute,
 }
 
@@ -383,6 +467,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
+  ConfirmEmailChangeRoute: ConfirmEmailChangeRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
 }
