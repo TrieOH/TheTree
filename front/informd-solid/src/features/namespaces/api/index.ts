@@ -1,5 +1,5 @@
 import {
-  addNamespaceMember,
+  inviteToNamespace,
   createForm,
   createNamespace,
   listMyArchivedForms,
@@ -21,7 +21,8 @@ import type {
 
 export const namespaceKeys = {
   all: ["namespaces"] as const,
-  members: (namespaceId: string) => ["namespaces", namespaceId, "members"] as const,
+  members: (namespaceId: string) =>
+    ["namespaces", namespaceId, "members"] as const,
   forms: (namespaceId: string) => ["namespaces", namespaceId, "forms"] as const,
   archivedForms: (namespaceId: string) =>
     ["namespaces", namespaceId, "forms", "archived"] as const,
@@ -32,7 +33,8 @@ export const createNamespaceFn = (namespaceData: NamespaceCreateI) =>
   createNamespace(namespaceData).then(orvalData<NamespaceI>);
 
 /** Namespaces the current user belongs to. */
-export const getAllNamespacesFn = () => listNamespaces().then(orvalItems<NamespaceI>);
+export const getAllNamespacesFn = () =>
+  listNamespaces().then(orvalItems<NamespaceI>);
 
 export const allNamespacesQueryOptions = () => ({
   queryKey: namespaceKeys.all,
@@ -44,10 +46,12 @@ export const allNamespacesQueryOptions = () => ({
 export const addMemberToNamespaceFn = (
   namespaceId: string,
   memberData: MemberAddToNamespaceI,
-) => addNamespaceMember(namespaceId, memberData).then(orvalData<unknown>);
+) => inviteToNamespace(namespaceId, memberData).then(orvalData<unknown>);
 
-export const removeMemberFromNamespaceFn = (namespaceId: string, userId: string) =>
-  removeNamespaceMember(namespaceId, { user_id: userId }).then(orvalData<unknown>);
+export const removeMemberFromNamespaceFn = (
+  namespaceId: string,
+  userId: string,
+) => removeNamespaceMember(namespaceId, userId).then(orvalData<unknown>);
 
 export const getAllNamespacesMemberFn = (namespaceId: string) =>
   listNamespaceMembers(namespaceId).then(orvalItems<NamespaceMemberI>);
@@ -60,7 +64,10 @@ export const allNamespacesMembersQueryOptions = (namespaceId: string) => ({
 // Forms
 
 /** Creates a form inside the namespace (the namespace's owner owns it). */
-export const createFormOnNamespaceFn = (namespaceId: string, formData: FormCreateI) =>
+export const createFormOnNamespaceFn = (
+  namespaceId: string,
+  formData: FormCreateI,
+) =>
   createForm({ ...formData, namespace_id: namespaceId }).then(orvalData<FormI>);
 
 export const getAllNamespacesFormsFn = (namespaceId: string) =>
@@ -74,7 +81,9 @@ export const allNamespacesFormsQueryOptions = (namespaceId: string) => ({
   queryFn: () => getAllNamespacesFormsFn(namespaceId),
 });
 
-export const allNamespacesArchivedFormsQueryOptions = (namespaceId: string) => ({
+export const allNamespacesArchivedFormsQueryOptions = (
+  namespaceId: string,
+) => ({
   queryKey: namespaceKeys.archivedForms(namespaceId),
   queryFn: () => getAllNamespacesArchivedFormsFn(namespaceId),
 });

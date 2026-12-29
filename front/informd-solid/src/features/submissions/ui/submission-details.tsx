@@ -23,16 +23,19 @@ export interface SubmissionDetailProps {
 
 /** The responder's answer to a field as text (answers are arbitrary JSON). */
 function getFieldAnswer(field: FullFieldI, responder: string): string | null {
-  const raw = field.answers?.find((a) => a.responder === responder)?.answer.answer;
+  const raw = field.answers?.find((a) => a.responder === responder)?.answer
+    .answer;
   // Answers are `{ value }` objects; older rows may hold the bare value.
   const answer =
-    raw && typeof raw === "object" && !Array.isArray(raw) && "value" in raw ? raw.value : raw;
+    raw && typeof raw === "object" && !Array.isArray(raw) && "value" in raw
+      ? raw.value
+      : raw;
   if (answer === undefined || answer === null) return null;
   if (Array.isArray(answer)) return answer.map(String).join(", ");
   return typeof answer === "string" ? answer : JSON.stringify(answer);
 }
 
-const typeIcons: Record<FieldTypeI, typeof FileText> = {
+const typeIcons: Partial<Record<FieldTypeI, typeof FileText>> = {
   string: FileText,
   email: Mail,
   int: Hash,
@@ -53,11 +56,16 @@ const linkClass =
 function FieldValue(props: { type: FieldTypeI; value: string }): JSX.Element {
   const int = () => parseInt(props.value, 10);
   const float = () => parseFloat(props.value);
-  const bool = () => props.value.toLowerCase() === "true" || props.value === "1";
+  const bool = () =>
+    props.value.toLowerCase() === "true" || props.value === "1";
 
   return (
     <Switch
-      fallback={<span class="text-sm text-foreground whitespace-pre-wrap">{props.value}</span>}
+      fallback={
+        <span class="text-sm text-foreground whitespace-pre-wrap">
+          {props.value}
+        </span>
+      }
     >
       <Match when={props.value === ""}>
         <span class="text-sm text-muted-foreground italic">No response</span>
@@ -73,11 +81,16 @@ function FieldValue(props: { type: FieldTypeI; value: string }): JSX.Element {
               <For each={[0, 1, 2, 3, 4]}>
                 {(i) => (
                   <Star
-                    class={cn("w-4 h-4", i < int() ? "text-accent fill-accent" : "text-muted")}
+                    class={cn(
+                      "w-4 h-4",
+                      i < int() ? "text-accent fill-accent" : "text-muted",
+                    )}
                   />
                 )}
               </For>
-              <span class="ml-2 text-sm font-medium text-foreground">{int()}/5</span>
+              <span class="ml-2 text-sm font-medium text-foreground">
+                {int()}/5
+              </span>
             </div>
           </Match>
         </Switch>
@@ -91,7 +104,9 @@ function FieldValue(props: { type: FieldTypeI; value: string }): JSX.Element {
         <span
           class={cn(
             "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider",
-            bool() ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive",
+            bool()
+              ? "bg-primary/10 text-primary"
+              : "bg-destructive/10 text-destructive",
           )}
         >
           {bool() ? "Yes" : "No"}
@@ -147,7 +162,9 @@ export function SubmissionDetail(props: SubmissionDetailProps) {
   const completedAt = () => {
     const list = answers();
     if (list.length === 0) return null;
-    return new Date(Math.max(...list.map((a) => new Date(a.answer.answered_at).getTime())));
+    return new Date(
+      Math.max(...list.map((a) => new Date(a.answer.answered_at).getTime())),
+    );
   };
 
   return (
@@ -158,9 +175,13 @@ export function SubmissionDetail(props: SubmissionDetailProps) {
       class="w-full max-w-full sm:w-[32rem] sm:max-w-[90vw] sm:p-6"
       title={
         <span class="block space-y-1">
-          <span class="block text-xl font-bold tracking-tight">Submission Review</span>
+          <span class="block text-xl font-bold tracking-tight">
+            Submission Review
+          </span>
           <span class="block text-sm font-medium text-muted-foreground">
-            {props.responder ? `Response from ${props.responder.split("@")[0]}` : ""}
+            {props.responder
+              ? `Response from ${props.responder.split("@")[0]}`
+              : ""}
           </span>
         </span>
       }
@@ -178,7 +199,9 @@ export function SubmissionDetail(props: SubmissionDetailProps) {
                   <div class="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                     Respondent
                   </div>
-                  <div class="text-sm font-semibold text-foreground truncate">{responder()}</div>
+                  <div class="text-sm font-semibold text-foreground truncate">
+                    {responder()}
+                  </div>
                 </div>
               </div>
               <div class="flex items-center gap-3 p-4 rounded-lg bg-muted/40 border border-border/40">
@@ -235,14 +258,17 @@ export function SubmissionDetail(props: SubmissionDetailProps) {
                       <div class="sm:ml-14 space-y-4">
                         <For each={stepAnswers()}>
                           {(answer) => {
-                            const TypeIcon = typeIcons[answer.field.type] ?? FileText;
+                            const TypeIcon =
+                              typeIcons[answer.field.type] ?? FileText;
                             return (
                               <div class="group bg-card hover:bg-accent/5 rounded-xl p-5 border border-border/60 hover:border-accent/30 transition-all shadow-sm">
                                 <div class="flex items-start justify-between gap-4 mb-2">
                                   <span class="text-sm font-bold text-foreground leading-snug">
                                     {answer.field.title}
                                     <Show when={answer.field.required}>
-                                      <span class="text-destructive ml-1">*</span>
+                                      <span class="text-destructive ml-1">
+                                        *
+                                      </span>
                                     </Show>
                                   </span>
                                   <span class="shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-muted text-[10px] font-bold uppercase tracking-wider text-muted-foreground group-hover:bg-accent/10 group-hover:text-accent transition-colors">
@@ -264,7 +290,12 @@ export function SubmissionDetail(props: SubmissionDetailProps) {
                                       </span>
                                     }
                                   >
-                                    {(value) => <FieldValue type={answer.field.type} value={value()} />}
+                                    {(value) => (
+                                      <FieldValue
+                                        type={answer.field.type}
+                                        value={value()}
+                                      />
+                                    )}
                                   </Show>
                                 </div>
                               </div>

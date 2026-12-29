@@ -27,7 +27,9 @@ const inputClass =
   "h-10 w-full rounded-md border bg-card px-4 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 focus:border-primary focus:ring-2 focus:ring-primary/5 focus:shadow-sm";
 
 const inputStateClass = (error?: string) =>
-  error ? "border-destructive bg-destructive/5" : "border-border group-hover:border-border/80";
+  error
+    ? "border-destructive bg-destructive/5"
+    : "border-border group-hover:border-border/80";
 
 const choiceClass = (selected: boolean) =>
   cn(
@@ -39,7 +41,8 @@ const choiceClass = (selected: boolean) =>
 
 function getPlaceholder(field: FieldAnswerableI): string {
   const p: unknown = field.field.placeholder;
-  if (typeof p === "object" && p !== null && "value" in p) return (p as { value: string }).value;
+  if (typeof p === "object" && p !== null && "value" in p)
+    return (p as { value: string }).value;
   return typeof p === "string" ? p : "";
 }
 
@@ -166,7 +169,9 @@ export function FieldRenderer(props: FieldRendererProps) {
       </Switch>
 
       <Show when={props.field.field.description && !props.error}>
-        <p class="mt-1 text-xs text-muted-foreground/80">{props.field.field.description}</p>
+        <p class="mt-1 text-xs text-muted-foreground/80">
+          {props.field.field.description}
+        </p>
       </Show>
       <Show when={props.error}>
         <p class="mt-1 text-xs text-destructive font-medium">{props.error}</p>
@@ -184,7 +189,8 @@ function SelectInput(props: {
 }) {
   const config = () => props.field.field_select_config;
   const behaviour = () => config()?.behaviour ?? "dropdown-radio";
-  const isMultiple = () => behaviour() === "checkbox" || behaviour() === "dropdown-checkbox";
+  const isMultiple = () =>
+    behaviour() === "checkbox" || behaviour() === "dropdown-checkbox";
 
   // Options may be plain strings; normalize them to { label, value }.
   const options = (): OptionI[] =>
@@ -210,17 +216,22 @@ function SelectInput(props: {
 
   return (
     <Show
-      when={behaviour() === "radio" || behaviour() === "checkbox"}
+      when={behaviour() === "radio" || isMultiple()}
       fallback={
-        // Dropdown: one value, as in the React app (even for dropdown-checkbox).
+        // Single-choice dropdown. Multiple choices use the accessible list below.
         <Combobox
           searchable={false}
           value={selectedValues()[0] ?? ""}
           placeholder={props.placeholder || "Select..."}
-          options={[{ value: "", label: props.placeholder || "Select..." }, ...options()]}
+          options={[
+            { value: "", label: props.placeholder || "Select..." },
+            ...options(),
+          ]}
           triggerClass={cn(
             "h-10 bg-card",
-            props.error ? "border-destructive bg-destructive/5" : "border-border",
+            props.error
+              ? "border-destructive bg-destructive/5"
+              : "border-border",
           )}
           onChange={(value) => props.onChange(value ? [value] : [])}
         />
@@ -322,12 +333,14 @@ function TextInput(props: FieldRendererProps & { placeholder: string }) {
   // Normalize date values for the native date/datetime inputs.
   const standardValue = () => {
     let inputValue = String(props.value);
-    if (!inputValue || inputValue === "null" || inputValue === "undefined") return "";
+    if (!inputValue || inputValue === "null" || inputValue === "undefined")
+      return "";
     if (inputType() === "date" && inputValue.includes("T")) {
       inputValue = inputValue.split("T")[0];
     } else if (inputType() === "datetime-local") {
       const date = new Date(inputValue);
-      if (!Number.isNaN(date.getTime())) inputValue = date.toISOString().slice(0, 16);
+      if (!Number.isNaN(date.getTime()))
+        inputValue = date.toISOString().slice(0, 16);
     }
     return inputValue;
   };

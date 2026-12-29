@@ -1,5 +1,5 @@
 import { dynamic } from "@solidjs/web";
-import { FormMemberRole } from "@trieoh/informd-api/schemas";
+import { Role } from "@trieoh/informd-api/schemas";
 import { Button, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import Crown from "~icons/lucide/crown";
@@ -15,17 +15,17 @@ interface PropsI {
 }
 
 const roleConfig = {
-  [FormMemberRole.owner]: {
+  [Role.owner]: {
     label: "Owner",
     icon: Crown,
     class: "text-amber-500 bg-amber-500/10",
   },
-  [FormMemberRole.admin]: {
+  [Role.admin]: {
     label: "Admin",
     icon: Shield,
     class: "text-blue-500 bg-blue-500/10",
   },
-  [FormMemberRole.member]: {
+  [Role.member]: {
     label: "Member",
     icon: User2,
     class: "text-muted-foreground bg-muted",
@@ -33,9 +33,9 @@ const roleConfig = {
 } as const;
 
 export function MemberCard(props: PropsI) {
-  const role = () => roleConfig[props.data.role] ?? roleConfig[FormMemberRole.member];
+  const role = () => roleConfig[props.data.role] ?? roleConfig[Role.member];
   const RoleIcon = dynamic(() => role().icon);
-  const isOwner = () => props.data.role === FormMemberRole.owner;
+  const isOwner = () => props.data.role === Role.owner;
 
   return (
     <div
@@ -54,7 +54,9 @@ export function MemberCard(props: PropsI) {
       {/* Info */}
       <div class="flex-1 min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-sm font-semibold truncate">{props.data.user_id}</span>
+          <span class="text-sm font-semibold truncate">
+            {props.data.user_id}
+          </span>
           <span
             class={cn(
               "inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded-sm",
@@ -65,7 +67,9 @@ export function MemberCard(props: PropsI) {
             {role().label}
           </span>
         </div>
-        <p class="text-xs text-muted-foreground mt-0.5">Added {timeAgo(props.data.added_at)}</p>
+        <p class="text-xs text-muted-foreground mt-0.5">
+          Added {timeAgo(props.data.added_at)}
+        </p>
       </div>
 
       {/* Remove button */}
