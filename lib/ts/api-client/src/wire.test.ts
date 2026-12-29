@@ -32,6 +32,26 @@ test("a problem reads its detail, code and errors", () => {
   assert.equal(readFailure({ status: 404, title: "Not Found" }).message, "Not Found")
 })
 
+test("a problem is known by the slug of its type", () => {
+  const failure = toFailure(
+    {
+      type: "https://api.univents.com.br/problems/event-slug-taken",
+      status: 409,
+      title: "Event Slug Taken",
+      detail: "another event already uses this slug",
+      instance: "/events",
+    },
+    409,
+  )
+  assert.equal(failure.code, 409)
+  assert.equal(failure.error_id, "event-slug-taken")
+  assert.equal(failure.message, "another event already uses this slug")
+})
+
+test("a problem with no type of its own has no name", () => {
+  assert.equal(readFailure({ type: "about:blank", status: 404, title: "Not Found" }).code, undefined)
+})
+
 test("a body that is no error still fails with its status", () => {
   const failure = toFailure(undefined, 502)
   assert.equal(failure.code, 502)
