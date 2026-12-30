@@ -35,6 +35,11 @@ defaults:
 jobs:
   checks:
     runs-on: ${{ inputs.runner }}
+    # what PostHog trusts to send source maps (front/crash-maps); only IdentityX does
+    environment: ${{ startsWith(github.ref_name, 'identityx-ui/') && 'posthog' || '' }}
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       artifact: ${{ steps.tag.outputs.artifact }}
       version: ${{ steps.tag.outputs.version }}
@@ -108,6 +113,8 @@ jobs:
         with:
           package: ${{ steps.tag.outputs.package }}
           dir: ${{ steps.tag.outputs.dir }}
+          crash-app: ${{ steps.tag.outputs.artifact == 'identityx-ui' && 'identityx' || '' }}
+          version: ${{ steps.tag.outputs.version }}
 
       - name: Flush metrics
         id: metrics

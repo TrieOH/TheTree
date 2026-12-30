@@ -33,6 +33,12 @@ export default defineConfig(({ command, mode }) => {
       environment: "jsdom",
       include: ["tests/ui/**/*.test.{ts,tsx}"],
     },
-    build: { target: "esnext", assetsInlineLimit: 0 },
+    build: {
+      target: "esnext",
+      assetsInlineLimit: 0,
+      // A release sends these to PostHog, so a crash shows our files and lines,
+      // and deletes them before the site ships (.github/actions/front/crash-maps).
+      sourcemap: process.env.CRASH_MAPS === "true" ? "hidden" : false,
+    },
   };
 });
