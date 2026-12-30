@@ -118,6 +118,14 @@ Traces, metrics and logs go to Grafana Cloud over OTLP, but only when the `OTEL_
 | Metrics | Requests counted and timed by route and status, problems counted by slug, database pool stats, Go runtime stats |
 | Logs | One `http_request` line per request, plus the cause of every 5xx, all linked to their trace |
 
+Our containers live for minutes, and every run counts again from zero under its own `instance`. A service's total is the last count of each run, added up:
+
+```promql
+sum by (service_name) (max_over_time(http_requests_total[1d]))
+```
+
+Don't use `increase()` or `rate()` on them. They ignore what a run counted before its first report, which for us is most of it. In a chart, also subtract what each run had when the period began, as the "Backend services" dashboard does.
+
 In your own code:
 
 - **Logging:** `telemetry.Log()` is the process's `slog` logger. Pass the context (`InfoContext`, `ErrorContext`) so the line gets linked to its trace.

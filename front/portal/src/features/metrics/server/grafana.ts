@@ -42,8 +42,19 @@ const finite = (raw: string) => {
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
 
+/**
+ * What a counter counted in the window, for each run of a container: its last
+ * count, minus what it already had when the window began. Not `increase()`: our
+ * containers live for minutes, and it ignores all a run counted before its
+ * first report.
+ */
+const counted = (counter: string, window: string) => {
+  const series = `${counter}{${CONTAINERS}}`;
+  return `max_over_time(${series}[${window}]) - (${series} offset ${window}) >= 0 or max_over_time(${series}[${window}])`;
+};
+
 const p95 = (bucket: string, by: string, window: string) =>
-  `histogram_quantile(0.95, sum by (le, ${by}) (increase(${bucket}{${CONTAINERS}}[${window}])))`;
+  `histogram_quantile(0.95, sum by (le, ${by}) (${counted(bucket, window)}))`;
 
 async function syncLatency(env: Env, now: Date): Promise<D1PreparedStatement[]> {
   const last = await env.DB.prepare("SELECT MAX(bucket) AS bucket FROM metric_rollups WHERE metric = 'p95_ms'")
@@ -109,12 +120,12 @@ async function syncEndpointsAndProblems(env: Env, now: Date): Promise<D1Prepared
     const time = String(at / 1000);
     const [requests, latency, problems] = await Promise.all([
       prom<Vector>(env, "query", {
-        query: `sum by (service_name, method, route) (increase(http_requests_total{${CONTAINERS}}[${window}s]))`,
+        query: `sum by (service_name, method, route) (${counted("http_requests_total", `${window}s`)})`,
         time,
       }),
       prom<Vector>(env, "query", { query: p95("http_request_duration_seconds_bucket", "service_name, route", `${window}s`), time }),
       prom<Vector>(env, "query", {
-        query: `sum by (service_name, problem, status) (increase(http_problems_total{${CONTAINERS}}[${window}s]))`,
+        query: `sum by (service_name, problem, status) (${counted("http_problems_total", `${window}s`)})`,
         time,
       }),
     ]);
