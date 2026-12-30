@@ -81,6 +81,7 @@
         "aws4fetch": "catalog:",
         "class-variance-authority": "catalog:",
         "effect": "catalog:",
+        "posthog-js": "catalog:",
         "solid-js": "catalog:solid",
         "unplugin-icons": "catalog:",
       },
