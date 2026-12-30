@@ -71,6 +71,9 @@ jobs:
   front:
     needs: runner
     if: contains(github.ref_name, '-ui/')
+    permissions:
+      contents: read
+      id-token: write # sends the source maps to PostHog
     uses: ./.github/workflows/_front.yml
     with:
       runner: ${{ needs.runner.outputs.label }}

@@ -39,7 +39,7 @@ ORDER BY o.created_at ASC;
 -- name: UpdateOrganization :one
 -- @returns models.Organization
 -- @conflict uniq_profiles_handle=ErrOrgSlugTaken
--- A null keeps what's there. The profile's updated_at only moves with the profile.
+-- A null keeps what's there, but for the picture. The profile's updated_at only moves with the profile.
 WITH org AS (
     UPDATE organizations o
     SET name = COALESCE(sqlc.narg('name')::text, o.name)
@@ -50,8 +50,8 @@ WITH org AS (
     UPDATE profiles p
     SET handle     = COALESCE(sqlc.narg('slug')::text, p.handle),
         visibility = COALESCE(sqlc.narg('visibility')::text, p.visibility),
-        pfp_url    = COALESCE(sqlc.narg('pfp_url')::text, p.pfp_url),
-        updated_at = CASE WHEN COALESCE(sqlc.narg('slug')::text, sqlc.narg('visibility')::text, sqlc.narg('pfp_url')::text) IS NULL THEN p.updated_at ELSE NOW() END
+        pfp_url    = CASE WHEN @set_pfp_url::bool THEN sqlc.narg('pfp_url')::text ELSE p.pfp_url END,
+        updated_at = CASE WHEN COALESCE(sqlc.narg('slug')::text, sqlc.narg('visibility')::text) IS NULL AND NOT @set_pfp_url::bool THEN p.updated_at ELSE NOW() END
     WHERE p.organization_id = (SELECT org.id FROM org)
     RETURNING p.handle, p.pfp_url, p.visibility
 )

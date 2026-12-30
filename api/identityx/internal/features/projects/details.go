@@ -141,12 +141,12 @@ func (o *Operations) keepDetails(ctx context.Context, project *models.Project, d
 
 // checkUpdate checks and cleans the fields that need it.
 func (o *Operations) checkUpdate(ctx context.Context, project *models.Project, in *models.UpdateProjectInput) error {
-	if in.Description != nil {
-		description, err := checkDescription(*in.Description)
+	if in.Description.Value != nil {
+		description, err := checkDescription(*in.Description.Value)
 		if err != nil {
 			return err
 		}
-		in.Description = &description
+		in.Description.Value = &description
 	}
 	if in.SupportEmail != nil {
 		supportEmail, err := checkSupportEmail(*in.SupportEmail)

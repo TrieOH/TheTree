@@ -135,7 +135,7 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 		ID:         in.OrganizationID,
 		Slug:       (*string)(in.Slug),
 		Visibility: (*string)(in.Visibility),
-		PfpUrl:     (*string)(in.PfpURL),
+		SetPfpUrl:  in.PfpURL.Set, PfpUrl: (*string)(in.PfpURL.Value),
 	})
 	if err != nil {
 		return nil, err

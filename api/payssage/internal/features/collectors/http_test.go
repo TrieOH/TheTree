@@ -99,6 +99,16 @@ func TestCollector_SecretsAreReplacedWithoutDisconnecting(t *testing.T) {
 		ClientID: "client-" + s.Wallet, ClientSecret: "new-secret", WebhookSecret: "new-hook", WebhookURL: "/webhooks" + path,
 	})
 	w.Call("PATCH", path, api.Object{"client_secret": "new-secret", "webhook_secret": "new-hook"}).Is(http.StatusOK)
+	for _, c := range []struct {
+		sent api.Object
+		want string
+	}{{api.Object{"public_key": "pk"}, "pk"}, {api.Object{"name": "Renamed"}, "pk"}, {api.Object{"public_key": nil}, ""}} {
+		var got models.Collector
+		w.Call("PATCH", path, c.sent).Into(http.StatusOK, &got)
+		if got.PublicKey != c.want {
+			t.Errorf("%v left the public key %q, want %q", c.sent, got.PublicKey, c.want)
+		}
+	}
 	w.Outcome(intent, mercadopago.Approved)
 	w.Mu.Lock()
 	w.Hooks = w.Hooks[1:] // signed with the old secret

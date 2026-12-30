@@ -27,6 +27,15 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("wallet = %+v", after)
 	}
 
+	// Null clears the deadline, and leaving it out keeps it.
+	w.Call("PATCH", settings, api.Object{"default_deadline_minutes": 10}).Is(http.StatusOK)
+	var kept, cleared models.Wallet
+	w.Call("PATCH", settings, api.Object{"card_attempt_limit": 2}).Into(http.StatusOK, &kept)
+	w.Call("PATCH", settings, api.Object{"default_deadline_minutes": nil}).Into(http.StatusOK, &cleared)
+	if kept.DefaultDeadlineMinutes == nil || cleared.DefaultDeadlineMinutes != nil {
+		t.Fatalf("kept = %+v, cleared = %+v", kept, cleared)
+	}
+
 	for _, bad := range []api.Object{{"name": ""}, {"fee_bps": -1}, {"fee_bps": 10001}, {"card_attempt_limit": 0}, {"card_attempt_limit": 16}, {"default_deadline_minutes": -1}} {
 		w.Call("PATCH", settings, bad).Problem(http.StatusBadRequest, "validation")
 	}

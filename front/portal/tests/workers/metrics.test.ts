@@ -256,6 +256,19 @@ describe("syncMetrics", () => {
     ]);
   });
 
+  it("counts each run of a container from its first request", async () => {
+    const calls = stubApis();
+    await syncMetrics(env, NOW);
+
+    const queries = calls.filter((url) => url.startsWith(PROM)).map((url) => new URL(url).searchParams.get("query") ?? "");
+    expect(queries.length).toBeGreaterThan(0);
+    for (const query of queries) {
+      // increase() and rate() miss what a run counted before its first report.
+      expect(query).not.toMatch(/\b(increase|rate)\(/);
+      expect(query).toContain("max_over_time(");
+    }
+  });
+
   it("serves p95, slowest endpoints and error types from Grafana", async () => {
     stubApis();
     await syncMetrics(env, NOW);

@@ -12,6 +12,7 @@ import { AuthProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { appQueryClient } from "./shared/lib/query-client";
 import { RouteError } from "./features/admin/shell/RouteError";
 import { GatePage } from "./features/auth/ui/GatePage";
+import { reportCrash, startCrashReports } from "./shared/lib/crashes";
 import { legalUrls } from "./shared/lib/legal-urls";
 import { postHogConfig } from "./shared/lib/posthog";
 import { routeTree } from "./routeTree.gen";
@@ -20,6 +21,13 @@ import "./App.css";
 const apiURL =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? "http://localhost:8080" : undefined);
+
+startCrashReports({
+  app: "identityx",
+  version: import.meta.env.VITE_APP_VERSION,
+  key: postHogConfig.key,
+  host: postHogConfig.host,
+});
 
 if (import.meta.env.VITE_TRACING_ENABLED === "true") {
   void startBrowserTracing("identityx-web", apiURL);
@@ -38,6 +46,7 @@ const router = createRouter({
   routeTree,
   defaultPreload: "intent",
   defaultErrorComponent: RouteError,
+  defaultOnCatch: (error) => reportCrash(error),
 });
 
 declare module "@tanstack/solid-router" {

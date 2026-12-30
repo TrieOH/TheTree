@@ -1,0 +1,62 @@
+name: Front crash maps
+description: >
+  Sends a built front's source maps to PostHog, so its crash reports show our
+  files and lines, and deletes them from the build: they never ship. hog also
+  writes an ID into each JS file, which is how a crash finds its map, so this
+  runs before the build is uploaded. Logs in with the job's OIDC token
+  (`id-token: write`), which PostHog accepts from this repo's `posthog`
+  environment: it can't be told "any release tag". A failure only
+  leaves crashes harder to read, so it never stops a release.
+inputs:
+  dir:
+    description: the package dir, e.g. front/identityx-solid
+    required: true
+  app:
+    description: the site's name in PostHog, e.g. identityx
+    required: true
+  version:
+    description: the release, e.g. v0.17.0
+    required: true
+runs:
+  using: composite
+  steps:
+    # A front without crash reports builds none.
+    - name: Find the maps
+      id: maps
+      shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+      run: echo "found=$(find "$DIR/dist" -name '*.map' | wc -l)" >> "$GITHUB_OUTPUT"
+
+    - name: Setup hog
+      id: hog
+      if: steps.maps.outputs.found != '0'
+      continue-on-error: true
+      uses: PostHog/setup-hog@e31a1c5c2685a85f04962b72063ac704c4f65948 # v1.0.1
+      with:
+        # It edits what ships, so it is pinned to the byte. Both come from
+        # https://github.com/PostHog/hog/releases (SHA256SUMS, linux-x64).
+        version: 1.3.4
+        sha256: 3317cd6594995044719d79beb50a6dd5fa0464a0a5f0eaf20f1ed2751240c4ca
+
+    - name: Send the maps
+      if: steps.hog.outcome == 'success'
+      continue-on-error: true
+      shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+        APP: ${{ inputs.app }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        hog error-tracking process "$DIR/dist" --release-name "$APP" --release-version "$VERSION" --delete-after
+
+    - name: Delete the maps
+      shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+      run: |
+        set -euo pipefail
+        LEFT="$(find "$DIR/dist" -name '*.map' | wc -l)"
+        [ "$LEFT" -eq 0 ] || echo "::warning::$LEFT source maps were not sent to PostHog; crashes of this release will be hard to read"
+        find "$DIR/dist" -name '*.map' -delete

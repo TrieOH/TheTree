@@ -12,7 +12,10 @@ export interface Read<T> {
 /** For a query that joins several requests, which has to stop between them. */
 export type Signal = { signal: AbortSignal };
 
-const nothing = { invalidateQueries: () => undefined };
+const nothing = {
+  invalidateQueries: () => undefined,
+  setQueriesData: () => undefined,
+};
 /**
  * Does a generated write without its refresh, which asks for the whole feature
  * again. Whoever sends it puts the answer in the cache, or says what is old.

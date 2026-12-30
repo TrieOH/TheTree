@@ -54,7 +54,7 @@ SET
 WHERE id = @id;
 
 -- name: UpdateWalletSettings :one
--- Changes only what isn't null. A deadline of 0 turns it off.
+-- Changes only what isn't null, but for the deadline, which 0 and null turn off.
 UPDATE wallets
 SET name = COALESCE(sqlc.narg('name'), name),
     fee_bps = COALESCE(sqlc.narg('fee_bps'), fee_bps),
@@ -62,7 +62,7 @@ SET name = COALESCE(sqlc.narg('name'), name),
     donations_allowed = COALESCE(sqlc.narg('donations_allowed'), donations_allowed),
     notify = COALESCE(sqlc.narg('notify'), notify),
     card_attempt_limit = COALESCE(sqlc.narg('card_attempt_limit'), card_attempt_limit),
-    default_deadline_minutes = NULLIF(COALESCE(sqlc.narg('default_deadline_minutes'), default_deadline_minutes), 0)
+    default_deadline_minutes = CASE WHEN @set_default_deadline_minutes::bool THEN NULLIF(@default_deadline_minutes, 0) ELSE default_deadline_minutes END
 WHERE id = @id
 RETURNING *;
 
