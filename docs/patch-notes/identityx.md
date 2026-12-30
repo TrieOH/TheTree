@@ -1,5 +1,16 @@
 # IdentityX
 
+## We hear about broken pages now
+
+- **Date:** 2026-12-29
+- **Tag:** identityx-ui/v0.18.0
+- **Type:** new
+- **For:** users
+
+When a page breaks in your browser, IdentityX now reports the error to us, so we can fix it without waiting for someone to tell us. The report has the error, the page, your browser and the version of the site. It doesn't say who you are.
+
+After you log in, we also count the pages you visit and where you click, but never the text you click on. You can turn all of this off in your account settings, under usage analytics.
+
 ## Profile photo fixes and organization audit logs
 
 - **Date:** 2026-12-26
