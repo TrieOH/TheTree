@@ -108,8 +108,12 @@
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp",
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)
 		"OTEL_SERVICE_NAME": "informd-container",
+		// Where the container sends its CPU and memory profiles (Grafana's
+		// Profiles). Taking the address out turns the profiler off.
+		"PYROSCOPE_SERVER_ADDRESS": "https://profiles-prod-017.grafana.net",
+		"PYROSCOPE_BASIC_AUTH_USER": "1844539",
 	},
-	// The rest (its database, its IdentityX key, its Grafana token, ENCRYPTION_KEY, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, STAFF_IDS, SMTP_USERNAME and SMTP_PASSWORD) comes from WSPR when the container starts: the prod environment of its informd project.
+	// The rest (its database, its IdentityX key, its Grafana token, PYROSCOPE_BASIC_AUTH_PASSWORD (a Grafana token that may only write profiles), ENCRYPTION_KEY, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, STAFF_IDS, SMTP_USERNAME and SMTP_PASSWORD) comes from WSPR when the container starts: the prod environment of its informd project.
 	// This key opens it: `wspr create key`, then `wrangler secret put WSPR_KEY`.
 	"secrets": {
 		"required": [

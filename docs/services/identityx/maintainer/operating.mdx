@@ -23,7 +23,7 @@ Emails land in Mailpit at `localhost:8025`. The first time, the app sends you to
 | --- | --- |
 | `api/identityx/.env` | Everything, locally. Copy it from `.example.env`. |
 | `vars` in `cloudflare/wrangler.jsonc` | Settings that aren't secret, in production. They are reviewed with the code. |
-| Worker secrets | Database credentials, `ENCRYPTION_KEY`, `HMAC_SECRET`, the Google and GitHub client secrets, the SMTP login, the Grafana auth header (`OTEL_EXPORTER_OTLP_HEADERS`), and `JOBS_SECRET` when it is set. Set one at a time with `wrangler secret put NAME`. They stay across deploys. |
+| Worker secrets | Database credentials, `ENCRYPTION_KEY`, `HMAC_SECRET`, the Google and GitHub client secrets, the SMTP login, the Grafana auth header (`OTEL_EXPORTER_OTLP_HEADERS`), the Grafana token for profiles (`PYROSCOPE_BASIC_AUTH_PASSWORD`), and `JOBS_SECRET` when it is set. Set one at a time with `wrangler secret put NAME`. They stay across deploys. |
 
 Settings that change behavior:
 

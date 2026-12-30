@@ -115,8 +115,9 @@ Traces, metrics and logs go to Grafana Cloud over OTLP, but only when the `OTEL_
 | Signal | What you get |
 | --- | --- |
 | Traces | A boot trace for every process start. For every request, one span named after the route and one named after the operation. A span for every SQL query (pgx tracer), and one for every job. |
-| Metrics | Requests counted and timed by route and status, problems counted by slug, database pool stats, Go runtime stats |
+| Metrics | Requests counted, timed and sized by route, problems counted by slug, cached queries by hit and miss, database pool stats, Go runtime stats. Also the waits: for a database connection, for the CPU, and of a job in the queue |
 | Logs | One `http_request` line per request, plus the cause of every 5xx, all linked to their trace |
+| Profiles | Which functions use the CPU and the memory, sent every minute. Only when `PYROSCOPE_SERVER_ADDRESS` is set. CPU can be filtered by `operation`, and memory can't: look for the operation's function |
 
 Our containers live for minutes, and every run counts again from zero under its own `instance`. A service's total is the last count of each run, added up:
 
