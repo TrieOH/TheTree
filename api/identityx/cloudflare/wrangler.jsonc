@@ -106,6 +106,10 @@
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp",
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)
 		"OTEL_SERVICE_NAME": "identityx-container",
+		// Where the container sends its CPU and memory profiles (Grafana's
+		// Profiles). Taking the address out turns the profiler off.
+		"PYROSCOPE_SERVER_ADDRESS": "https://profiles-prod-017.grafana.net",
+		"PYROSCOPE_BASIC_AUTH_USER": "1844539",
 	},
 	// Credentials are Worker secrets, set one at a time with
 	// `wrangler secret put NAME` and kept across deploys. Listing them makes
@@ -130,6 +134,8 @@
 			"SMTP_PASSWORD",
 			// Authorization=Basic%20<base64(instanceID:token)>, from the stack's OpenTelemetry page.
 			"OTEL_EXPORTER_OTLP_HEADERS",
+			// A Grafana token that may only write profiles.
+			"PYROSCOPE_BASIC_AUTH_PASSWORD",
 		],
 	},
 }
