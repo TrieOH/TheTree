@@ -1,4 +1,4 @@
-package sessions_test
+package oracles_test
 
 // Oracle: the token session lifecycle.
 //
@@ -139,7 +139,7 @@ const (
 // about to run, and fails it with the error it gives. Nil when all is well.
 type faults struct{ before func(sql string) error }
 
-var errInjected = errors.New("injected database failure")
+var errTokenFault = errors.New("injected database failure")
 
 // failNth fails the nth time a query runs from now on, and reports in fired
 // that it did.
@@ -195,7 +195,7 @@ const (
 
 func (v verdict) String() string { return [...]string{"live", "expired", "revoked", "invalid"}[v] }
 
-type session struct {
+type tokenSession struct {
 	actor   int
 	iat     time.Time // whole seconds, as the JWT holds it
 	access  string
@@ -203,18 +203,18 @@ type session struct {
 	revoked bool // by a rotation or a logout
 }
 
-type model struct {
+type tokenModel struct {
 	now        time.Time
-	sessions   []*session
+	sessions   []*tokenSession
 	cutoffs    map[int]time.Time // actor → last EndSessions time
 	keyExpires time.Time         // the signing key's expires_at
 }
 
 // keyExpired: the signing key is past its lifetime, and this oracle wires
 // no key lifecycle to rotate it.
-func (m *model) keyExpired() bool { return !m.now.Before(m.keyExpires) }
+func (m *tokenModel) keyExpired() bool { return !m.now.Before(m.keyExpires) }
 
-func (m *model) ttl(k tokenKind) time.Duration {
+func (m *tokenModel) ttl(k tokenKind) time.Duration {
 	if k == accessKind {
 		return oracleAccessTTL
 	}
@@ -222,7 +222,7 @@ func (m *model) ttl(k tokenKind) time.Duration {
 }
 
 // expect is the model's answer to Verify(token of kind k, as kind as).
-func (m *model) expect(s *session, k, as tokenKind) verdict {
+func (m *tokenModel) expect(s *tokenSession, k, as tokenKind) verdict {
 	if !m.now.Before(s.iat.Add(m.ttl(k))) {
 		return expired
 	}
@@ -253,9 +253,9 @@ func matches(err error, v verdict) bool {
 
 // ── Driver ───────────────────────────────────────────────────────────────
 
-// oracleDB is the database every history runs in, one after the other: an
+// tokenDB is the database every history runs in, one after the other: an
 // actor on the platform, one in a project with a verified domain.
-type oracleDB struct {
+type tokenDB struct {
 	*testsetup.World
 
 	clock   *testdb.Clock
@@ -264,11 +264,11 @@ type oracleDB struct {
 	project *models.Project
 }
 
-func newOracleDB(t *testing.T) *oracleDB {
+func newTokenDB(t *testing.T) *tokenDB {
 	t.Helper()
 	w, clock := testsetup.At(t, time.Now())
 	f := &faults{}
-	db := &oracleDB{clock: clock, faults: f, project: w.AProject("oracle"), World: w.Hook(func(sql string) error {
+	db := &tokenDB{clock: clock, faults: f, project: w.AProject("oracle"), World: w.Hook(func(sql string) error {
 		if f.before == nil {
 			return nil
 		}
@@ -282,7 +282,7 @@ func newOracleDB(t *testing.T) *oracleDB {
 }
 
 type driver struct {
-	*oracleDB
+	*tokenDB
 
 	mgr *sessions.Manager
 	key *models.CryptoKey // signs malformed tokens, as the real key does
@@ -290,11 +290,11 @@ type driver struct {
 
 // newDriver starts a history over: no blacklist, and a signing key in each
 // scope that lasts until keyExpires.
-func newDriver(db *oracleDB, m *model) *driver {
+func newDriver(db *tokenDB, m *tokenModel) *driver {
 	db.faults.clear()
 	db.Exec(`DELETE FROM blacklist_entries`)
 	db.Exec(`DELETE FROM crypto_keys`)
-	d := &driver{oracleDB: db, key: db.SigningKey(nil)}
+	d := &driver{tokenDB: db, key: db.SigningKey(nil)}
 	db.SigningKey(&db.project.ID)
 	db.Exec(`UPDATE crypto_keys SET expires_at = $1`, m.keyExpires)
 	db.clock.Set(m.now)
@@ -361,13 +361,13 @@ func garbage(t *rapid.T, tokens []string) string {
 const b64url = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 func TestTokenLifecycleOracle(t *testing.T) {
-	db := newOracleDB(t)
+	db := newTokenDB(t)
 	rapid.Check(t, func(t *rapid.T) {
 		// Start ahead of the wall clock: the JWT library checks expiry
 		// against it, and the model clock only moves forward from here.
 		start := time.Now().Truncate(time.Second).Add(2*time.Second +
 			time.Duration(rapid.IntRange(0, 999).Draw(t, "startMs"))*time.Millisecond)
-		h := &history{m: &model{now: start, cutoffs: map[int]time.Time{}}}
+		h := &tokenHistory{m: &tokenModel{now: start, cutoffs: map[int]time.Time{}}}
 		// The signing key's lifetime ends somewhere in the history; with no
 		// key lifecycle wired, nothing rotates it (L12).
 		h.m.keyExpires = start.Add(time.Duration(rapid.IntRange(1, 96).Draw(t, "keyLifeH")) * time.Hour)
@@ -388,27 +388,27 @@ func TestTokenLifecycleOracle(t *testing.T) {
 	})
 }
 
-// history is one generated sequence of calls: the model and the driver
+// tokenHistory is one generated sequence of calls: the model and the driver
 // side by side. Each action calls the real Manager and updates the model.
-type history struct {
-	m *model
+type tokenHistory struct {
+	m *tokenModel
 	d *driver
 }
 
-func (h *history) pick(t *rapid.T) *session {
+func (h *tokenHistory) pick(t *rapid.T) *tokenSession {
 	if len(h.m.sessions) == 0 {
 		t.Skip("no session yet")
 	}
 	return h.m.sessions[rapid.IntRange(0, len(h.m.sessions)-1).Draw(t, "session")]
 }
 
-func (h *history) record(actor int, out *models.UserTokensOutput) {
-	h.m.sessions = append(h.m.sessions, &session{
+func (h *tokenHistory) record(actor int, out *models.UserTokensOutput) {
+	h.m.sessions = append(h.m.sessions, &tokenSession{
 		actor: actor, iat: h.m.now.Truncate(time.Second), access: out.AccessToken, refresh: out.RefreshToken,
 	})
 }
 
-func (h *history) mint(t *rapid.T) {
+func (h *tokenHistory) mint(t *rapid.T) {
 	i := rapid.IntRange(0, 1).Draw(t, "actor")
 	out, err := h.d.mgr.Mint(context.Background(), h.d.actors[i])
 	if h.m.keyExpired() {
@@ -424,7 +424,7 @@ func (h *history) mint(t *rapid.T) {
 	h.record(i, out)
 }
 
-func (h *history) step(t *rapid.T) {
+func (h *tokenHistory) step(t *rapid.T) {
 	h.m.now = h.m.now.Add(clockStep(t))
 	h.d.clock.Set(h.m.now)
 }
@@ -432,7 +432,7 @@ func (h *history) step(t *rapid.T) {
 // rotate redeems a session's refresh token, sometimes with a database
 // failure injected part way: the first append, the second, or the actor
 // read.
-func (h *history) rotate(t *rapid.T) {
+func (h *tokenHistory) rotate(t *rapid.T) {
 	s := h.pick(t)
 	want := h.m.expect(s, refreshKind, refreshKind)
 	fault := rapid.IntRange(0, 6).Draw(t, "fault") // 1, 2: that append fails; 3: the actor read fails
@@ -441,9 +441,9 @@ func (h *history) rotate(t *rapid.T) {
 	}
 	switch fault {
 	case 1, 2:
-		h.d.faults.failNth("AppendBlacklistEntry", fault, errInjected)
+		h.d.faults.failNth("AppendBlacklistEntry", fault, errTokenFault)
 	case 3:
-		h.d.faults.failNth("GetActorByID", 1, errInjected)
+		h.d.faults.failNth("GetActorByID", 1, errTokenFault)
 	}
 	actor, out, err := h.d.mgr.Rotate(context.Background(), s.refresh)
 	h.d.faults.clear()
@@ -476,11 +476,11 @@ func (h *history) rotate(t *rapid.T) {
 	}
 }
 
-func (h *history) logout(t *rapid.T) {
+func (h *tokenHistory) logout(t *rapid.T) {
 	s := h.pick(t)
 	fail := rapid.IntRange(0, 4).Draw(t, "fault") == 0
 	if fail {
-		h.d.faults.failNth("AppendBlacklistEntry", 1, errInjected)
+		h.d.faults.failNth("AppendBlacklistEntry", 1, errTokenFault)
 	}
 	err := h.d.logout(s.access)
 	h.d.faults.clear()
@@ -495,11 +495,11 @@ func (h *history) logout(t *rapid.T) {
 	}
 }
 
-func (h *history) reset(t *rapid.T) {
+func (h *tokenHistory) reset(t *rapid.T) {
 	i := rapid.IntRange(0, 1).Draw(t, "actor")
 	fail := rapid.IntRange(0, 4).Draw(t, "fault") == 0
 	if fail {
-		h.d.faults.failNth("PutBlacklistEntry", 1, errInjected)
+		h.d.faults.failNth("PutBlacklistEntry", 1, errTokenFault)
 	}
 	err := h.d.mgr.EndSessions(context.Background(), h.d.actors[i], "password_reset")
 	h.d.faults.clear()
@@ -518,7 +518,7 @@ func (h *history) reset(t *rapid.T) {
 // of the same refresh token, or a logout) lands between Rotate's Verify
 // and its writes. L4: of two rotations only one mints. L5: a logout that
 // gets in first ends the session, and the rotation mints nothing.
-func (h *history) race(t *rapid.T) {
+func (h *tokenHistory) race(t *rapid.T) {
 	s := h.pick(t)
 	if h.m.expect(s, refreshKind, refreshKind) != live || h.m.keyExpired() {
 		t.Skip("the session is not live, or nothing can be signed")
@@ -554,7 +554,7 @@ var apiProblem = problems.Mapper(app.Problem)
 
 // readFault verifies a session's token while one database read inside
 // Verify fails (L10).
-func (h *history) readFault(t *rapid.T) {
+func (h *tokenHistory) readFault(t *rapid.T) {
 	s := h.pick(t)
 	k := tokenKind(rapid.IntRange(0, 1).Draw(t, "kind"))
 	tok := s.access
@@ -596,7 +596,7 @@ var defects = []string{"no iat", "no exp", "no jti", "empty kid", "no kid", "num
 
 // malformed re-signs a session's token with the real key and one defect,
 // and presents it to Verify, Rotate and Revoke (L11).
-func (h *history) malformed(t *rapid.T) {
+func (h *tokenHistory) malformed(t *rapid.T) {
 	s := h.pick(t)
 	base := s.access
 	if rapid.Bool().Draw(t, "fromRefresh") {
@@ -657,7 +657,7 @@ func (d *driver) forge(t *rapid.T, tok, defect string) string {
 	return signed
 }
 
-func (h *history) garbage(t *rapid.T) {
+func (h *tokenHistory) garbage(t *rapid.T) {
 	tokens := make([]string, 0, 2*len(h.m.sessions))
 	for _, s := range h.m.sessions {
 		tokens = append(tokens, s.access, s.refresh)
@@ -677,7 +677,7 @@ func (h *history) garbage(t *rapid.T) {
 
 // check runs after every step: every token ever issued, verified as both
 // kinds, against the model.
-func (h *history) check(t *rapid.T) {
+func (h *tokenHistory) check(t *rapid.T) {
 	for n, s := range h.m.sessions {
 		for _, k := range []tokenKind{accessKind, refreshKind} {
 			tok := s.access
@@ -696,7 +696,7 @@ func (h *history) check(t *rapid.T) {
 	}
 }
 
-func cutoffString(m *model, actor int) string {
+func cutoffString(m *tokenModel, actor int) string {
 	c, ok := m.cutoffs[actor]
 	if !ok {
 		return "none"
@@ -705,7 +705,7 @@ func cutoffString(m *model, actor int) string {
 }
 
 // checkMint holds L8 on a pair Mint or Rotate just returned.
-func checkMint(t *rapid.T, d *driver, m *model, actor int, out *models.UserTokensOutput) {
+func checkMint(t *rapid.T, d *driver, m *tokenModel, actor int, out *models.UserTokensOutput) {
 	if !out.AccessExpiresAt.Equal(m.now.Add(oracleAccessTTL)) || !out.RefreshExpiresAt.Equal(m.now.Add(oracleRefreshTTL)) {
 		t.Fatalf("L8: stated expiries %v / %v, want now+%v / now+%v", out.AccessExpiresAt, out.RefreshExpiresAt, oracleAccessTTL, oracleRefreshTTL)
 	}

@@ -288,10 +288,10 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 	}, nil
 }
 
-// errExpiredSigningKey refuses to sign with a key past its lifetime. It is
+// ErrExpiredSigningKey refuses to sign with a key past its lifetime. It is
 // unmapped on purpose: the caller gets a 500 and the cause is logged as an
 // error, so a stopped rotation worker is loud, not silent.
-var errExpiredSigningKey = errors.New("the scope's signing key has expired and could not be rotated")
+var ErrExpiredSigningKey = errors.New("the scope's signing key has expired and could not be rotated")
 
 // signingKey is the scope's active signing key. A key past expires_at (the
 // rotation worker has not run) is rotated on demand first; if that fails,
@@ -302,11 +302,11 @@ func (m *Manager) signingKey(ctx context.Context, scope *uuid.UUID, now time.Tim
 		return key, err
 	}
 	if m.keys == nil {
-		return nil, fmt.Errorf("%w: key %s expired at %s", errExpiredSigningKey, key.ID, key.ExpiresAt)
+		return nil, fmt.Errorf("%w: key %s expired at %s", ErrExpiredSigningKey, key.ID, key.ExpiresAt)
 	}
 	err = m.keys.Ensure(ctx, scope)
 	if err != nil {
-		return nil, fmt.Errorf("%w: key %s expired at %s: %w", errExpiredSigningKey, key.ID, key.ExpiresAt, err)
+		return nil, fmt.Errorf("%w: key %s expired at %s: %w", ErrExpiredSigningKey, key.ID, key.ExpiresAt, err)
 	}
 	// Ensure rotates every expired key, so the scope's active key is fresh.
 	return m.db.GetActiveCryptoKey(ctx, db.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
