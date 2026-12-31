@@ -35,6 +35,10 @@ func TestCreatingAProjectInAnOrganization(t *testing.T) {
 	if project.OrganizationID == nil || *project.OrganizationID != org.ID || project.OwnerID != owner.ID {
 		t.Errorf("created = %+v, want it in the organization, its owner's", project)
 	}
+	// Whoever runs the organization runs its projects, without being in them.
+	other := f.Person("other-admin@example.com")
+	f.Join(api.OrgPath(org, ""), owner, other, models.InvitationRoleAdmin)
+	other.Call(http.MethodPatch, api.ProjectPath(project, ""), api.Object{"name": "Renamed"}).Is(http.StatusOK)
 	if n := f.Database.Count(t, `crypto_keys WHERE project_id = $1 AND status = 'active' AND expires_at IS NOT NULL`, project.ID); n != 1 {
 		t.Errorf("%d signing keys that expire, want 1", n)
 	}
