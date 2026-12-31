@@ -35,9 +35,8 @@ import (
 	"lib/crypto"
 	"lib/oauth"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/httpserver"
-	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5"
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -234,7 +233,7 @@ func (p *person) takeOver(step int) {
 type house struct {
 	*testsetup.World
 
-	clock  *testdb.Clock
+	clock  *testsetup.Clock
 	offset time.Duration // how far the clock is ahead, whole seconds
 
 	provider   *api.FakeProvider
@@ -416,7 +415,7 @@ func (h *entry) joined(t *rapid.T, p *person) {
 // verify its email, one to reset its password, or none.
 func (h *entry) post(t *rapid.T, p *person, want bool, reset bool) {
 	t.Helper()
-	sent := backendtest.Args[models.AuthEmail](t, h.Jobs.Take(), "auth_email.send")
+	sent := jobstest.Args[models.AuthEmail](t, h.Jobs.Take(), "auth_email.send")
 	if !want {
 		if len(sent) != 0 {
 			t.Fatalf("sent %d emails, want none", len(sent))
@@ -1069,7 +1068,7 @@ func (h *entry) startChange(t *rapid.T, s *session, to int) *change {
 		return nil
 	}
 	c := &change{of: p, to: to}
-	for _, sent := range backendtest.Args[models.EmailChangeEmail](t, h.Jobs.Take(), "email_change.send") {
+	for _, sent := range jobstest.Args[models.EmailChangeEmail](t, h.Jobs.Take(), "email_change.send") {
 		side, address := 0, p.email
 		if sent.Target == models.EmailChangeTargetNew {
 			side, address = 1, to
@@ -1374,7 +1373,7 @@ func (h *entry) closedFor(t *rapid.T, p *person, over bool) {
 // projects. What a ban knew of them still keeps them out.
 func (h *entry) purge(t *rapid.T) {
 	h.do(t, "purge", "", "", func(context.Context) error {
-		return backendtest.Run(t, h.eraser, "purge_deactivated_actors", nil)
+		return testsetup.RunJob(h.eraser, "purge_deactivated_actors", nil)
 	})
 	for _, p := range h.m.people {
 		if !p.over {

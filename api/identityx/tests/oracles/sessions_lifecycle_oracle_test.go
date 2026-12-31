@@ -96,7 +96,7 @@ package oracles_test
 //   - One active signing key signs everything: retiring, retired, revoked
 //     and missing keys belong with the key-rotation oracle.
 //   - JWKS publishing is not lifecycle.
-//   - Postgres and the app share one clock (testdb.Clock), so skew between
+//   - Postgres and the app share one clock (testsetup.Clock), so skew between
 //     Postgres NOW() and the app clock is not modelled.
 //   - Revoke trusts its access token: the auth middleware verifies the
 //     bearer before logout runs, so Revoke is only given tokens Mint made.
@@ -121,7 +121,6 @@ import (
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/cache"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"pgregory.net/rapid"
@@ -258,7 +257,7 @@ func matches(err error, v verdict) bool {
 type tokenDB struct {
 	*testsetup.World
 
-	clock   *testdb.Clock
+	clock   *testsetup.Clock
 	faults  *faults
 	actors  [2]*models.Actor
 	project *models.Project

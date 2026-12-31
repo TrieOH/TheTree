@@ -17,8 +17,8 @@ import (
 	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 )
 
 // ownedProject gives the fixture's project to a person, and returns them with
@@ -71,7 +71,7 @@ func tryRegister(t *testing.T, f *api.API, email string) *httptest.ResponseRecor
 // verificationMail is the emails to owners queued since the last call.
 func verificationMail(t *testing.T, f *api.API) []models.VerificationEmail {
 	t.Helper()
-	return backendtest.Args[models.VerificationEmail](t, f.Jobs.Take(), "verification_email.send")
+	return jobstest.Args[models.VerificationEmail](t, f.Jobs.Take(), "verification_email.send")
 }
 
 func wantNotice(t *testing.T, f *api.API, notice models.VerificationNotice, to string) models.VerificationEmail {
@@ -107,7 +107,7 @@ func checklist(t *testing.T, f *api.API, token string) (models.ProjectVerificati
 
 func runDaily(t *testing.T, f *api.API) {
 	t.Helper()
-	api.Must(t, "daily", f.RunJob(t, "verifications.check"))
+	f.RunJob(t, "verifications.check")
 }
 
 func inApp(t *testing.T, f *api.API, actorID uuid.UUID, kind string) int {
@@ -477,7 +477,7 @@ func TestPublishingVerifiesRealDB(t *testing.T) {
 func confirmationToken(t *testing.T, f *api.API, to string) string {
 	t.Helper()
 	token := ""
-	for _, m := range backendtest.Args[models.SupportEmailConfirmation](t, f.Jobs.Take(), "support_email_confirmation.send") {
+	for _, m := range jobstest.Args[models.SupportEmailConfirmation](t, f.Jobs.Take(), "support_email_confirmation.send") {
 		if m.ToEmail != to || m.BaseURL != "https://idx.test" || m.ExpiryHours != 48 {
 			t.Fatalf("sent %+v", m)
 		}

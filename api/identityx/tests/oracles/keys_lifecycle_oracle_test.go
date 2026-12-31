@@ -97,7 +97,6 @@ import (
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/cache"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"pgregory.net/rapid"
@@ -118,7 +117,7 @@ var errInjected = errors.New("injected database failure")
 type keyDB struct {
 	*testsetup.World
 
-	clock *testdb.Clock
+	clock *testsetup.Clock
 	owner *models.Actor
 	made  int // projects and actors made so far, to name them
 	// failNext fails the next run of that query. afterRead runs once, right

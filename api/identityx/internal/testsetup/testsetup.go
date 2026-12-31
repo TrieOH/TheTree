@@ -22,11 +22,11 @@ import (
 	"IdentityX/models"
 	"lib/apikeys"
 	"lib/crypto"
+	"lib/testing/pgtest"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/jobs"
-	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -40,55 +40,85 @@ type World struct {
 	Authz *authz.Service
 	Audit *audit_log.Log
 	// Jobs is a job queue: it keeps what is put in it, and runs nothing.
-	Jobs *backendtest.Jobs
+	Jobs *jobstest.Queue
 	// Queue puts jobs in Jobs, as the features do.
 	Queue *queued.Queue
 	// NoQueue is a job queue that refuses every job. An audit entry has to be
 	// written directly, or the test fails to find it.
 	NoQueue *queued.Queue
+	// Database is the one Pool is on.
+	Database *pgtest.Database
 }
 
-// New is a world on the package's migrated Postgres, empty again after the
-// test. It skips the test in -short mode.
+// New is a world on a migrated Postgres, only for the test. It skips the test in
+// -short mode.
 func New(tb testing.TB) *World {
 	tb.Helper()
 	database.UseConstraints(problems.Constraints())
-	return On(tb, testdb.Postgres(tb, migrations()))
+	pg := pgtest.Start(tb).Migrated(tb, migrations())
+	return on(tb, pg, pg.Pool)
 }
 
 // Broken is a world whose every query fails with err.
 func Broken(tb testing.TB, err error) *World {
 	tb.Helper()
-	return On(tb, testdb.Broken(tb, err))
+	return on(tb, nil, pgtest.Broken(tb, err))
 }
 
 // At is a world where it is the time the clock was last set to, in the
 // database too.
-func At(tb testing.TB, start time.Time) (*World, *testdb.Clock) {
+func At(tb testing.TB, start time.Time) (*World, *Clock) {
 	tb.Helper()
-	clock := testdb.NewClock(tb, New(tb).Pool, start)
-	return On(tb, clock.Pool), clock
+	w := New(tb)
+	clock := &Clock{tb: tb, database: w.Database}
+	clock.Set(start)
+	return w, clock
+}
+
+// Clock is the time in a database.
+type Clock struct {
+	tb       testing.TB
+	database *pgtest.Database
+}
+
+// Set makes it that time.
+func (c *Clock) Set(now time.Time) {
+	c.tb.Helper()
+	c.database.SetTime(c.tb, now)
 }
 
 // Hook is the same world, but before is called with the SQL of each query
 // about to run, and fails it with the error it gives.
 func (w *World) Hook(before func(sql string) error) *World {
 	w.tb.Helper()
-	return On(w.tb, testdb.Hook(w.tb, w.Pool, before))
+	return on(w.tb, w.Database, w.Database.Hook(w.tb, before))
 }
 
 // IsQuery reports whether sql is the query of a name in db/queries.
 func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+name+" ") }
 
-// On is a world on pool.
-func On(tb testing.TB, pool *pgxpool.Pool) *World {
+func on(tb testing.TB, pg *pgtest.Database, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	queries := db.NewDB(pool)
-	refuses, kept := noQueue(tb), &backendtest.Jobs{}
+	refuses, kept := noQueue(tb), jobstest.New()
 	return &World{
-		tb: tb, Pool: pool, DB: queries, Authz: authz.New(queries), Audit: audit_log.NewLog(queries, refuses),
+		tb: tb, Database: pg, Pool: pool, DB: queries, Authz: authz.New(queries), Audit: audit_log.NewLog(queries, refuses),
 		Jobs: kept, Queue: queued.NewQueue(kept), NoQueue: queued.NewQueue(refuses),
 	}
+}
+
+// RunJob runs the job of that name, one of those from declares. arg is nil for
+// one that takes nothing.
+func RunJob(from jobs.Lister, name string, arg any) error {
+	registry, err := jobs.Collect([]jobs.Lister{from})
+	if err != nil {
+		return err
+	}
+	job, err := jobs.Encode(context.Background(), jobs.New(name, arg))
+	if err != nil {
+		return err
+	}
+	return registry.Dispatch(context.Background(), job)
 }
 
 func noQueue(tb testing.TB) jobs.DelayedEnqueuer { //nolint:ireturn // a mock

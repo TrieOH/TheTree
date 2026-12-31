@@ -20,8 +20,8 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -34,7 +34,7 @@ type securityFixture struct {
 	actionTokens *sessions.ActionTokenManager
 	authnOps     *authn.Operations
 	projOps      *projects.Operations
-	enqueued     *backendtest.Jobs
+	enqueued     *jobstest.Queue
 }
 
 func newSecurityFixture(t *testing.T) *securityFixture {
@@ -166,9 +166,9 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 	mustNoErr(t, "project actor login with new password", err)
 }
 
-func extractEmailChangeTokens(t *testing.T, enqueued *backendtest.Jobs) (oldJob, newJob models.EmailChangeEmail) {
+func extractEmailChangeTokens(t *testing.T, enqueued *jobstest.Queue) (oldJob, newJob models.EmailChangeEmail) {
 	t.Helper()
-	sent := backendtest.Args[models.EmailChangeEmail](t, enqueued.Take(), "email_change.send")
+	sent := jobstest.Args[models.EmailChangeEmail](t, enqueued.Take(), "email_change.send")
 	if len(sent) != 2 {
 		t.Fatalf("expected 2 enqueued email_change jobs, got %d", len(sent))
 	}

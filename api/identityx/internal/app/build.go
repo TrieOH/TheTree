@@ -13,7 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// Build wires IdentityX on the modules main lists (postgres, email, jobs).
+// Build wires IdentityX on the modules New lists (postgres, email, jobs).
 // IdentityX issues the tokens, so it builds its own auth primitives rather
 // than listing the identityx module. The schema is never migrated here:
 // `just migrate identityx` owns it.
