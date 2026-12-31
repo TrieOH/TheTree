@@ -3,7 +3,6 @@ package oauth_providers_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -11,8 +10,6 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/testsetup"
 	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
 )
@@ -272,8 +269,6 @@ func TestPasswordSetupGateAllowlist(t *testing.T) {
 // guards, and unlinking with its last-sign-in-method guard.
 func TestExplicitIdentityLinking(t *testing.T) {
 	f := api.New(t)
-	ctx := context.Background()
-
 	email := "linker@example.com"
 	f.Register(t, email, "S3curePassw0rd!", nil)
 	alice := api.DecodeTokens(t, f.Login(t, email, "S3curePassw0rd!", nil), http.StatusOK)
@@ -326,25 +321,20 @@ func TestExplicitIdentityLinking(t *testing.T) {
 	}
 	api.WantProblem(t, f.Do(t, http.MethodDelete, "/auth/identities/google", alice.AccessToken, ""), http.StatusNotFound, "not-found")
 
-	// A password-less account keeps its last provider.
+	// A password-less account keeps its last provider. The gate answers first,
+	// unless the token is from when there was a password.
 	f.Provider.As("google-carol", "carol@example.com")
 	carol := api.DecodeTokens(t, f.OauthSignIn(t, nil), http.StatusCreated)
-	carolID := f.Introspect(t, carol.AccessToken).Sub.ID
-	carolCtx := models.WithIdentity(ctx, &models.Identity{
-		Sub:  models.Subject{ID: carolID, Type: models.HumanActorType},
-		Cred: models.Credential{Type: models.TokenCredentialType},
-	})
-	_, err := f.DB.CreateExternalIdentity(ctx, db.CreateExternalIdentityParams{
-		ActorID:  carolID,
-		Provider: models.GithubIdentityProvider,
-		Subject:  "github-carol",
-	})
-	api.Must(t, "seed github", err)
-	api.Must(t, "unlink one of two", f.OAuthProviders.UnlinkIdentity(carolCtx, testsetup.Caller(carolCtx), "github"))
-	err = f.OAuthProviders.UnlinkIdentity(carolCtx, testsetup.Caller(carolCtx), "google")
-	if !errors.Is(err, errs.ErrLastSignInMethod) {
-		t.Fatalf("want last-sign-in-method, got %v", err)
-	}
-	// The HTTP route answers the gate first for such an account.
 	api.WantProblem(t, f.Do(t, http.MethodDelete, "/auth/identities/google", carol.AccessToken, ""), http.StatusForbidden, "password-setup-required")
+	for _, provider := range []string{"google", "github"} {
+		_, err := f.DB.CreateExternalIdentity(t.Context(), db.CreateExternalIdentityParams{
+			ActorID: f.ActorByEmail(t, "bob@example.com", nil).ID, Provider: models.OAuthProvider(provider), Subject: provider + "-bob",
+		})
+		api.Must(t, "link "+provider, err)
+	}
+	f.Exec(`UPDATE actors SET password_hash = NULL WHERE email = 'bob@example.com'`)
+	if rec := f.Do(t, http.MethodDelete, "/auth/identities/github", bob.AccessToken, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("unlink one of two: %d %s", rec.Code, rec.Body.String())
+	}
+	api.WantProblem(t, f.Do(t, http.MethodDelete, "/auth/identities/google", bob.AccessToken, ""), http.StatusConflict, "last-sign-in-method")
 }
