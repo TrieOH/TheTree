@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"lib/testing/apitest"
 	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/internal/providers/fakes/script"
 	"payssage/internal/testsetup/api"
@@ -42,7 +43,7 @@ func TestSellers_AnOldLinkIsRefused(t *testing.T) {
 	s := w.NewShop()
 	var consent string
 	w.Call("POST", "/providers/mercadopago/connect", api.Object{"flow": "seller", "wallet_id": s.Wallet, "final_redirect_url": "https://app.test/done"}).Into(http.StatusOK, &consent)
-	_, err := w.Pool.Exec(t.Context(), `UPDATE oauth_states SET expires_at = now() - interval '1 second'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE oauth_states SET expires_at = now() - interval '1 second'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestSellers_Disconnecting(t *testing.T) {
 	s := w.NewShop()
 	open := w.Checkout(s, api.NewPix(s.Seller, "open"))
 	stuck := w.Checkout(s, api.NewPix(s.Seller, "stuck"))
-	_, err := w.Pool.Exec(t.Context(), `UPDATE intents SET provider_data = '{"transaction_id":"1"}' WHERE id = $1`, stuck.ID)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE intents SET provider_data = '{"transaction_id":"1"}' WHERE id = $1`, stuck.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +100,8 @@ func TestSellers_Disconnecting(t *testing.T) {
 	if got := w.Intent(stuck.ID.String()); !got.Unfollowed || got.Status != models.IntentStatusPending {
 		t.Errorf("the one that couldn't be cancelled = %s, unfollowed %t", got.Status, got.Unfollowed)
 	}
-	direct := &api.API{T: t, Handler: w.MP}
-	direct.Send("GET", "/v1/payments/"+open.TransactionID(), nil, http.Header{"Authorization": {"Bearer " + token}}).Is(http.StatusUnauthorized)
+	direct := apitest.To(t, w.MP)
+	direct.As(token).Call("GET", "/v1/payments/"+open.TransactionID(), nil).Is(http.StatusUnauthorized)
 	w.Call("POST", "/wallets/"+s.Wallet+"/intents", api.NewPix(s.Seller, "new")).Problem(http.StatusConflict, "seller-not-connected")
 	w.Receive() // the provider's own webhook about it changes nothing
 	if got := w.App.EventsAbout(true); !slices.Equal(got, []string{"seller.disconnected"}) {
@@ -158,7 +159,7 @@ func TestSellers_SameAccountInTwoWallets(t *testing.T) {
 			w := api.New(t)
 			shops := make([]api.Shop, 0, 2)
 			for _, wallet := range []string{"one", "two"} {
-				s := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": wallet}))}
+				s := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": wallet}).ID()}
 				setUp.ready(w, s.Wallet)
 				s.Seller = w.Connect(s.Wallet, account)
 				shops = append(shops, s)
@@ -188,7 +189,7 @@ func TestSellers_LeavingAtTheProviderEverywhere(t *testing.T) {
 	w := api.New(t)
 	shops := make([]api.Shop, 0, 2)
 	for _, wallet := range []string{"one", "two"} {
-		s := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": wallet}))}
+		s := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": wallet}).ID()}
 		w.NewCollector(s.Wallet, "client-same")
 		s.Seller = w.Connect(s.Wallet, 9000000700)
 		shops = append(shops, s)

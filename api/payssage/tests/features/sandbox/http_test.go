@@ -174,7 +174,7 @@ func TestSandbox_OldDataGoes(t *testing.T) {
 	connectSandbox(w, s, s.Seller)
 	test := w.Checkout(s, api.NewPix(s.Seller, "order-2"))
 	for _, table := range []string{"intents", "sandbox_accounts"} {
-		_, err := w.Pool.Exec(t.Context(), `UPDATE `+table+` SET updated_at = now() - interval '91 days'`)
+		_, err := w.DB.Pool.Exec(t.Context(), `UPDATE `+table+` SET updated_at = now() - interval '91 days'`)
 		if err != nil {
 			t.Fatal(err)
 		}

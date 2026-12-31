@@ -3,7 +3,6 @@ package groups_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"payssage/internal/testsetup/api"
 	"payssage/models"
@@ -62,6 +61,6 @@ func TestGroups(t *testing.T) {
 	// The same ID in another wallet is another group, and nobody else's.
 	other := w.NewShop()
 	w.Call("GET", "/wallets/"+other.Wallet+"/groups/summer", nil).Is(http.StatusNotFound)
-	w.CallAs(uuid.NewV7().String(), "GET", groups+"/summer", nil).Is(http.StatusForbidden)
+	w.CallAs(w.Person(), "GET", groups+"/summer", nil).Is(http.StatusForbidden)
 	w.CallKey(w.NewKey(other.Wallet).Key, "GET", groups+"/summer", nil).Is(http.StatusForbidden)
 }

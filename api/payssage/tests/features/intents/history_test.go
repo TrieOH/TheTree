@@ -60,7 +60,7 @@ func TestHistory_FiltersAndPages(t *testing.T) {
 	if got, _ := orders(w, "/intents?group_id=summer"); !slices.Equal(got, []string{"x", "2", "1"}) {
 		t.Errorf("all my wallets = %v", got)
 	}
-	w.CallAs(uuid.NewV7().String(), "GET", list, nil).Is(http.StatusForbidden)
+	w.CallAs(w.Person(), "GET", list, nil).Is(http.StatusForbidden)
 
 	var sellers struct{ Items []models.Seller }
 	w.Call("GET", "/wallets/"+s.Wallet+"/sellers?group_id=winter", nil).Into(http.StatusOK, &sellers)
@@ -132,7 +132,7 @@ func TestHistory_Timeline(t *testing.T) {
 	if !slices.Equal(what, []string{"created", "payment.pending", "payment.succeeded", "refund.requested", "refund.succeeded"}) {
 		t.Fatalf("timeline = %v", what)
 	}
-	if asked, done := timeline.Items[3], timeline.Items[4]; asked.RequestedByID != w.Owner.String() || *asked.AmountCents != 1000 || *done.RefundID != *asked.RefundID {
+	if asked, done := timeline.Items[3], timeline.Items[4]; asked.RequestedByID != w.Owner.ID.String() || *asked.AmountCents != 1000 || *done.RefundID != *asked.RefundID {
 		t.Errorf("refund = %+v, then %+v", asked, done)
 	}
 }

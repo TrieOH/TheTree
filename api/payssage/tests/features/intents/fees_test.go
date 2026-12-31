@@ -64,11 +64,11 @@ func TestStaleAnswerDoesNotUndoAFinishedPayment(t *testing.T) {
 		{models.IntentStatusCancelled, models.IntentStatusSucceeded, models.IntentStatusSucceeded}, // paid late
 		{models.IntentStatusInReview, models.IntentStatusRejected, models.IntentStatusRejected},
 	} {
-		_, err := w.Pool.Exec(t.Context(), `UPDATE intents SET status = $2 WHERE id = $1`, intent.ID, c.stored)
+		_, err := w.DB.Pool.Exec(t.Context(), `UPDATE intents SET status = $2 WHERE id = $1`, intent.ID, c.stored)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := db.NewDB(w.Pool).UpdateIntent(t.Context(), db.UpdateIntentParams{
+		got, err := db.NewDB(w.DB.Pool).UpdateIntent(t.Context(), db.UpdateIntentParams{
 			ID: intent.ID, Status: c.answer, ProviderData: json.RawMessage(`{}`), Checkout: &models.Checkout{},
 		})
 		if err != nil || got.Status != c.want {

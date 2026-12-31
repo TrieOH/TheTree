@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"uuid"
 
 	"payssage/internal/testsetup/api"
 	"payssage/models"
@@ -82,7 +81,7 @@ func TestWalletKey_RevokedAndListed(t *testing.T) {
 	if len(keys.Items) != 2 || keys.Items[0].RevokedAt == nil || keys.Items[1].LastUsedAt == nil {
 		t.Errorf("keys = %+v, want the first revoked and the second used", keys.Items)
 	}
-	stranger := uuid.NewV7().String()
+	stranger := w.Person()
 	w.CallAs(stranger, "GET", "/wallets/"+s.Wallet+"/keys", nil).Is(http.StatusForbidden)
 	w.CallAs(stranger, "POST", "/wallets/"+s.Wallet+"/keys", api.Object{"name": "mine"}).Is(http.StatusForbidden)
 }
@@ -110,5 +109,5 @@ func TestWalletKey_Limit(t *testing.T) {
 func TestIdentityXKeys_AreRefused(t *testing.T) {
 	w := api.New(t)
 	s := w.NewShop()
-	w.CallKey(w.Owner.String(), "GET", "/wallets/"+s.Wallet, nil).Problem(http.StatusUnauthorized, "invalid-api-key")
+	w.CallKey(w.Owner.ID.String(), "GET", "/wallets/"+s.Wallet, nil).Problem(http.StatusUnauthorized, "invalid-api-key")
 }

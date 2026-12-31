@@ -11,10 +11,10 @@ import (
 	"testing"
 	"uuid"
 
+	"lib/testing/pgtest"
 	"payssage/gen/db"
 	"payssage/models"
 
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"resty.dev/v3"
 )
@@ -127,7 +127,7 @@ type mpDB struct {
 
 func newDB(t *testing.T, sellers ...*models.Seller) *mpDB {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	pool := pgtest.Start(t).Migrated(t, "../../../db/migrations").Pool
 	queries := &mpDB{DB: db.NewDB(pool), t: t, pool: pool}
 	for _, seller := range sellers {
 		queries.addSeller(seller)

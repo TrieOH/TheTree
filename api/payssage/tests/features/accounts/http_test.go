@@ -5,24 +5,25 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"uuid"
 
 	"payssage/gen/db"
 	"payssage/internal/features/accounts"
 	"payssage/internal/features/audit_log"
 	"payssage/internal/testsetup/api"
 	"payssage/models"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 func TestClosing_ComesBackTogether(t *testing.T) {
 	w := api.New(t)
 	s := w.NewShop()
 	key := w.NewKey(s.Wallet).Key
-	old := w.ID(w.Call("POST", "/wallets", api.Object{"name": "Old"}))
+	old := w.Call("POST", "/wallets", api.Object{"name": "Old"}).ID()
 	w.Call("POST", "/wallets/"+old+"/deletion", nil).Is(http.StatusNoContent)
 
 	w.Call("POST", "/me/closing", nil).Is(http.StatusNoContent)
-	if w.ClosedAt(w.Owner) == nil {
+	if w.Owner.ClosedAt() == nil {
 		t.Fatal("the account is still open in IdentityX")
 	}
 	w.CallKey(key, "GET", "/wallets/"+s.Wallet+"/sellers", nil).Is(http.StatusUnauthorized)
@@ -31,7 +32,7 @@ func TestClosing_ComesBackTogether(t *testing.T) {
 	w.RunJob("accounts.check", nil)
 	w.Call("GET", "/wallets/"+s.Wallet, nil).Problem(http.StatusConflict, "wallet-deleted")
 
-	w.Closed.Delete(w.Owner) // they signed in again
+	w.Owner.Reopen() // they signed in again
 	var list struct{ Items []models.Wallet }
 	w.Call("GET", "/wallets", nil).Into(http.StatusOK, &list)
 	if len(list.Items) != 1 || list.Items[0].ID.String() != s.Wallet {
@@ -55,29 +56,31 @@ func TestClosing_EveryReason(t *testing.T) {
 	if len(preview.Organizations) != 1 || len(preview.WalletsInProgress) != 1 || len(preview.Wallets) != 1 {
 		t.Errorf("preview = %+v", preview)
 	}
-	if w.ClosedAt(w.Owner) != nil {
+	if w.Owner.ClosedAt() != nil {
 		t.Error("the account was closed")
 	}
 }
 
 func TestClosing_IdentityXFails(t *testing.T) {
 	for name, c := range map[string]struct {
-		answer func(*api.API, http.ResponseWriter, uuid.UUID)
-		status int
-		open   bool
+		closes       bool // before it answers
+		answer, want int
+		open         bool
 	}{
-		"refuses": {func(_ *api.API, rw http.ResponseWriter, _ uuid.UUID) { rw.WriteHeader(http.StatusConflict) }, http.StatusConflict, true},
-		"is down": {func(_ *api.API, rw http.ResponseWriter, _ uuid.UUID) { rw.WriteHeader(http.StatusBadGateway) }, http.StatusServiceUnavailable, true},
-		"does it and is silent": {func(w *api.API, rw http.ResponseWriter, actor uuid.UUID) {
-			w.Closed.Store(actor, time.Now())
-			rw.WriteHeader(http.StatusBadGateway)
-		}, http.StatusNoContent, false},
+		"refuses":               {false, http.StatusConflict, http.StatusConflict, true},
+		"is down":               {false, http.StatusBadGateway, http.StatusServiceUnavailable, true},
+		"does it and is silent": {true, http.StatusBadGateway, http.StatusNoContent, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := api.New(t)
-			wallet := w.ID(w.Call("POST", "/wallets", api.Object{"name": "Main"}))
-			w.IdentityX = func(rw http.ResponseWriter, actor uuid.UUID) { c.answer(w, rw, actor) }
-			w.Call("POST", "/me/closing", nil).Is(c.status)
+			wallet := w.Call("POST", "/wallets", api.Object{"name": "Main"}).ID()
+			w.Instead("POST /auth/deactivate", func(rw http.ResponseWriter, _ *http.Request) {
+				if c.closes {
+					w.Owner.Close()
+				}
+				rw.WriteHeader(c.answer)
+			})
+			w.Call("POST", "/me/closing", nil).Is(c.want)
 			if open := w.Call("GET", "/wallets/"+wallet, nil).Status == http.StatusOK; open != c.open {
 				t.Errorf("the wallet works = %v, want %v", open, c.open)
 			}
@@ -92,7 +95,7 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	key := w.NewKey(s.Wallet).Key
 	pix := w.Checkout(s, api.NewPix(s.Seller, "order-1"))
 	at := time.Now().Add(-time.Hour)
-	w.Closed.Store(w.Owner, at)
+	w.Owner.CloseAt(at)
 	w.RunJob("accounts.check", nil)
 	w.CallKey(key, "GET", "/wallets/"+s.Wallet+"/sellers", nil).Is(http.StatusUnauthorized)
 	if n := w.Count(`SELECT count(*) FROM intents WHERE id = $1`, pix.ID); n != 1 {
@@ -100,11 +103,11 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	}
 
 	// Both disappear at the same time.
-	_, err := w.Pool.Exec(t.Context(), `UPDATE closed_accounts SET closed_at = closed_at - interval '30 days'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE closed_accounts SET closed_at = closed_at - interval '30 days'`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = w.Pool.Exec(t.Context(), `UPDATE wallets SET deleted_at = deleted_at - interval '30 days'`)
+	_, err = w.DB.Pool.Exec(t.Context(), `UPDATE wallets SET deleted_at = deleted_at - interval '30 days'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,20 +122,24 @@ func TestClosing_BehindOurBack(t *testing.T) {
 // others from being checked.
 func TestClosing_UnknownToIdentityX(t *testing.T) {
 	w := api.New(t)
-	wallet := w.ID(w.Call("POST", "/wallets", api.Object{"name": "Main"}))
-	other := uuid.NewV7()
-	w.ID(w.CallAs(other.String(), "POST", "/wallets", api.Object{"name": "Other"}))
-	w.Unknown = w.Owner
-	w.Closed.Store(other, time.Now())
+	wallet := w.Call("POST", "/wallets", api.Object{"name": "Main"}).ID()
+	other := w.Person()
+	w.CallAs(other, "POST", "/wallets", api.Object{"name": "Other"}).ID()
+	w.Owner.Delete()
+	other.Close()
 
-	people, _ := w.NewPeople()
-	queries := db.NewDB(w.Pool)
-	err := accounts.New(accounts.Deps{DB: queries, IDX: people, Audit: audit_log.NewLog(queries, w.Jobs)}).Check(t.Context())
+	people, err := idx.NewClient(w.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = people.Close() })
+	queries := db.NewDB(w.DB.Pool)
+	err = accounts.New(accounts.Deps{DB: queries, IDX: people, Audit: audit_log.NewLog(queries, w.Jobs)}).Check(t.Context())
 	if err == nil {
 		t.Error("nobody is told that an account is unknown")
 	}
 	w.Call("GET", "/wallets/"+wallet, nil).Is(http.StatusOK)
-	if n := w.Count(`SELECT count(*) FROM closed_accounts WHERE actor_id = $1`, other); n != 1 {
+	if n := w.Count(`SELECT count(*) FROM closed_accounts WHERE actor_id = $1`, other.ID); n != 1 {
 		t.Error("the closed account was missed")
 	}
 }

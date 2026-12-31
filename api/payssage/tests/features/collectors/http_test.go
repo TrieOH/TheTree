@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"uuid"
 
 	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/internal/testsetup/api"
@@ -13,7 +12,7 @@ import (
 
 func TestCollector_CredentialsAreCheckedAndHidden(t *testing.T) {
 	w := api.New(t)
-	wallet := w.ID(w.Call("POST", "/wallets", api.Object{"name": "w"}))
+	wallet := w.Call("POST", "/wallets", api.Object{"name": "w"}).ID()
 	bad := api.Object{"provider": "mercadopago", "name": "x", "client_id": "nobody", "client_secret": "wrong", "webhook_secret": "x"}
 	w.Call("POST", "/wallets/"+wallet+"/collectors", bad).Problem(http.StatusBadRequest, "collector-credentials")
 
@@ -23,7 +22,7 @@ func TestCollector_CredentialsAreCheckedAndHidden(t *testing.T) {
 	}
 	list := w.Call("GET", "/wallets/"+wallet+"/collectors", nil)
 	var stored string
-	err := w.Pool.QueryRow(t.Context(), `SELECT secrets::text FROM collectors`).Scan(&stored)
+	err := w.DB.Pool.QueryRow(t.Context(), `SELECT secrets::text FROM collectors`).Scan(&stored)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +31,7 @@ func TestCollector_CredentialsAreCheckedAndHidden(t *testing.T) {
 			t.Errorf("%s shows the secrets: %s", where, text)
 		}
 	}
-	stranger := uuid.NewV7().String()
+	stranger := w.Person()
 	w.CallAs(stranger, "GET", "/wallets/"+wallet+"/collectors", nil).Is(http.StatusForbidden)
 	w.CallAs(stranger, "POST", "/collectors/"+c.ID.String()+"/enable", nil).Is(http.StatusNotFound)
 	w.CallAs(stranger, "PATCH", "/collectors/"+c.ID.String(), api.Object{"name": "x"}).Is(http.StatusNotFound)
@@ -121,13 +120,13 @@ func TestCollector_SecretsAreReplacedWithoutDisconnecting(t *testing.T) {
 // provider would pay it to us.
 func TestCollector_WalletWithoutOne(t *testing.T) {
 	w := api.New(t)
-	wallet := w.ID(w.Call("POST", "/wallets", api.Object{"name": "w"}))
+	wallet := w.Call("POST", "/wallets", api.Object{"name": "w"}).ID()
 	w.Call("PATCH", "/wallets/"+wallet+"/fee", api.Object{"fee_bps": 100}).Problem(http.StatusConflict, "fee-needs-collector")
 	s := api.Shop{Wallet: wallet, Seller: w.Connect(wallet, 9000000055)}
 	if got := w.Checkout(s, api.NewCard(s.Seller, "order-1", "card-1")); got.Status != models.IntentStatusSucceeded || got.FeeCents != 0 {
 		t.Errorf("payment = %s with a fee of %d, want succeeded without one", got.Status, got.FeeCents)
 	}
-	_, err := w.Pool.Exec(t.Context(), `UPDATE wallets SET fee_bps = 100 WHERE id = $1`, wallet)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE wallets SET fee_bps = 100 WHERE id = $1`, wallet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +137,7 @@ func TestCollector_WalletWithoutOne(t *testing.T) {
 // finishes, and is refunded, through the first one.
 func TestCollector_FromThePlatformsApp(t *testing.T) {
 	w := api.New(t)
-	s := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": "w"}))}
+	s := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": "w"}).ID()}
 	s.Seller = w.Connect(s.Wallet, 9000000055)
 	w.Listen(s.Wallet)
 	old := w.Checkout(s, api.NewPix(s.Seller, "old"))

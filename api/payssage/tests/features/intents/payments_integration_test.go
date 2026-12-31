@@ -16,11 +16,11 @@ import (
 	"payssage/internal/features/intents"
 	"payssage/internal/providers"
 	"payssage/internal/rules/authz"
+	"payssage/internal/testsetup/api"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
 // scriptedProvider is a payment provider whose answers the test writes.
@@ -51,7 +51,7 @@ type payments struct {
 
 func newPayments(t *testing.T) *payments {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	pool := api.Postgres(t).Pool
 	ownerID := uuid.NewV7()
 	p := &payments{
 		db:       db.NewDB(pool),

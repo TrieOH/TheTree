@@ -99,11 +99,11 @@ func TestReports_Files(t *testing.T) {
 func TestReports_WhoReads(t *testing.T) {
 	w := api.New(t)
 	org := w.NewOrg()
-	wallet := w.ID(w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}))
+	wallet := w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}).ID()
 	finance, member := w.Join(org, "finance"), w.Join(org, "member")
 	for _, path := range []string{"/reports/sellers", "/reports/sellers.csv", "/payments.csv"} {
-		w.CallAs(finance.String(), "GET", "/wallets/"+wallet+path, nil).Is(http.StatusOK)
-		w.CallAs(member.String(), "GET", "/wallets/"+wallet+path, nil).Is(http.StatusForbidden)
+		w.CallAs(finance, "GET", "/wallets/"+wallet+path, nil).Is(http.StatusOK)
+		w.CallAs(member, "GET", "/wallets/"+wallet+path, nil).Is(http.StatusForbidden)
 	}
 }
 

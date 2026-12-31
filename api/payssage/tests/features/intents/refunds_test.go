@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"lib/testing/apitest"
 	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/internal/providers/fakes/script"
 	"payssage/internal/testsetup/api"
@@ -35,7 +36,7 @@ func TestRefunds_ByItemByValueAndTheRest(t *testing.T) {
 	if got.Status != models.RefundStatusSucceeded || got.AmountCents != 2000 || got.FeeCents != 100 || got.Reason == "" {
 		t.Errorf("refund = %+v, want R$ 20 with R$ 1 of our cut", got)
 	}
-	if got.RequestedByKind != "actor" || got.RequestedByID != w.Owner.String() {
+	if got.RequestedByKind != "actor" || got.RequestedByID != w.Owner.ID.String() {
 		t.Errorf("asked for by %s %s, want the owner", got.RequestedByKind, got.RequestedByID)
 	}
 	w.Refund(order, api.Object{"items": []api.Object{{"item_id": ticket, "quantity": 2}}, "idempotency_key": "2"}).Problem(http.StatusConflict, "refund-item")
@@ -133,8 +134,8 @@ func TestRefunds_MadeAtTheProvider(t *testing.T) {
 	s := w.NewShop()
 	order := w.NewOrder(s)
 	token := w.SellerToken(s.Seller)
-	direct := &api.API{T: t, Handler: w.MP}
-	direct.Send("POST", "/v1/payments/"+order.TransactionID()+"/refunds", api.Object{"amount": 10}, http.Header{"Authorization": {"Bearer " + token}}).Is(http.StatusCreated)
+	direct := apitest.To(t, w.MP)
+	direct.As(token).Call("POST", "/v1/payments/"+order.TransactionID()+"/refunds", api.Object{"amount": 10}).Is(http.StatusCreated)
 	w.Receive()
 	var list struct{ Items []models.Refund }
 	w.Call("GET", "/intents/"+order.ID.String()+"/refunds", nil).Into(http.StatusOK, &list)
