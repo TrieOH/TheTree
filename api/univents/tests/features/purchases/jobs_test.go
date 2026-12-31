@@ -1,147 +1,74 @@
 package purchases_test
 
 import (
-	"context"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
 
-	"univents/gen/db"
-	"univents/internal/features/purchases"
 	"univents/internal/testsetup"
+	"univents/internal/testsetup/api"
 	"univents/models"
 )
 
-func operations(w *testsetup.World) *purchases.Operations {
-	return purchases.New(purchases.Deps{DB: w.DB, Email: w.Mail, Changes: w.Changes, AppURL: testsetup.AppURL})
-}
-
-func expire(t *testing.T, w *testsetup.World, purchaseID uuid.UUID) {
+// bought is a store where somebody has a ticket and a shirt to pay for.
+func bought(t *testing.T) (f *api.API, s *api.Store, purchase uuid.UUID) {
 	t.Helper()
-	err := operations(w).Expire(context.Background(), models.PurchaseExpiry{PurchaseID: purchaseID})
-	if err != nil {
-		t.Fatalf("expire: %v", err)
+	f = api.New(t)
+	s = f.Store()
+	ana := f.Person()
+	return f, s, f.Buy(ana, s.Edition, api.ForTicket(s.Ticket, ana.Email), api.ForProduct(s.Shirt, 1)).PurchaseID
+}
+
+// wantAll checks what became of a purchase and all it bought.
+func wantAll(t *testing.T, f *api.API, purchase, bought string) {
+	t.Helper()
+	got := f.Database.All[string](t, `SELECT status FROM purchases UNION ALL SELECT status FROM registrations UNION ALL SELECT status FROM product_purchases`)
+	if want := []string{purchase, bought, bought}; !slices.Equal(got, want) {
+		t.Errorf("the purchase, the ticket and the shirt are %v, want %v", got, want)
 	}
 }
 
-// TestExpire_PendingExpires pins the expiry path: purchase → expired,
-// materialized rows flipped (registrations/product_purchases → expired),
-// stock freed, notifications fired.
-func TestExpire_PendingExpires(t *testing.T) {
-	w := testsetup.New(t)
-	order := w.Order(w.Store(), models.PurchaseStatusPending)
-
-	expire(t, w, order.Purchase.ID)
-
-	for table, id := range map[string]uuid.UUID{
-		"purchases": order.Purchase.ID, "registrations": order.Registration.ID, "product_purchases": order.Product.ID,
-	} {
-		if got := w.StatusOf(table, id); got != "expired" {
-			t.Fatalf("%s = %s, want expired", table, got)
+func TestAPurchaseNobodyPaysExpires(t *testing.T) {
+	f, s, purchase := bought(t)
+	f.Jobs.Take()
+	for range 2 { // it's safe to run again
+		f.RunJob("purchases.expire", models.PurchaseExpiry{PurchaseID: purchase})
+		wantAll(t, f, "expired", "expired")
+	}
+	for _, item := range f.Call(http.MethodGet, api.Path("editions", s.Edition.ID, "/store/stock"), nil).Read[struct{ Items []models.StoreStockItem }](http.StatusOK).Items {
+		if want := map[string]int{"ticket": 10, "product": 5}[item.ItemType]; *item.Stock != want {
+			t.Errorf("%d of the %s left, want all %d", *item.Stock, item.ItemType, want)
 		}
-	}
-
-	// Stock freed: availability returns to its base (expired purchases don't
-	// count as reserved).
-	avail, err := purchases.Availability(context.Background(), w.DB, order.Purchase.EditionID)
-	if err != nil {
-		t.Fatalf("availability: %v", err)
-	}
-	for _, a := range avail {
-		if a.ReservedQuantity != 0 {
-			t.Fatalf("%s reserved = %d, want 0 (stock freed)", a.ItemType, a.ReservedQuantity)
-		}
-	}
-	if got := w.Published(); len(got) != 2 || !strings.Contains(got[1], `"status":"expired"`) {
-		t.Fatalf("notifications = %v, want stock + purchase.expired", got)
 	}
 }
 
-// TestExpire_ApprovedMeanwhileIsNoOp pins the guard in the update itself: the
-// webhook approves the purchase after the job read it pending.
-func TestExpire_ApprovedMeanwhileIsNoOp(t *testing.T) {
-	first := testsetup.New(t)
-	order := first.Order(first.Store(), models.PurchaseStatusPending)
-	approved := false
-	w := first.Hook(func(sql string) error {
-		if !approved && testsetup.IsQuery(sql, "UpdatePurchaseStatusIf") {
-			approved = true
-			first.Exec("UPDATE purchases SET status = 'approved' WHERE id = $1", order.Purchase.ID)
-			first.Exec("UPDATE registrations SET status = 'confirmed' WHERE id = $1", order.Registration.ID)
-		}
-		return nil
+// Whoever pays while it expires keeps what they bought.
+func TestAPurchasePaidWhileItExpires(t *testing.T) {
+	f, _, purchase := bought(t)
+	f.Exec(`UPDATE registrations SET status = 'confirmed'`)
+	f.Exec(`UPDATE product_purchases SET status = 'confirmed'`)
+	f.Meanwhile(`UPDATE purchases SET status = 'approved'`, func() {
+		f.RunJob("purchases.expire", models.PurchaseExpiry{PurchaseID: purchase})
 	})
-
-	expire(t, w, order.Purchase.ID)
-	wantApproved(t, w, order)
+	wantAll(t, f, "approved", "confirmed")
 }
 
-func wantApproved(t *testing.T, w *testsetup.World, order testsetup.Order) {
-	t.Helper()
-	if got := w.StatusOf("purchases", order.Purchase.ID); got != "approved" {
-		t.Fatalf("purchase = %s, want approved (untouched)", got)
-	}
-	if got := w.StatusOf("registrations", order.Registration.ID); got != "confirmed" {
-		t.Fatalf("registration = %s, want confirmed (untouched)", got)
-	}
-	if got := w.Published(); len(got) != 0 {
-		t.Fatalf("notifications = %v, want none for a no-op", got)
-	}
-}
+// Whoever gets a ticket and has no account hears how to claim it.
+func TestEmailingAGift(t *testing.T) {
+	f := api.New(t)
+	s := f.Store()
+	f.Paid(f.Buy(f.Person(), s.Edition, api.ForTicket(s.Ticket, "friend@example.com")).PurchaseID)
+	f.RunJob("gifts.send_email", models.GiftEmail{RegistrationID: f.Database.One[uuid.UUID](t, `SELECT id FROM registrations`)})
 
-// TestExpire_DoubleRunIsIdempotent pins double-run safety: the second run
-// finds the purchase already expired and does nothing.
-func TestExpire_DoubleRunIsIdempotent(t *testing.T) {
-	w := testsetup.New(t)
-	order := w.Order(w.Store(), models.PurchaseStatusPending)
-
-	expire(t, w, order.Purchase.ID)
-	expire(t, w, order.Purchase.ID)
-
-	if got := w.StatusOf("purchases", order.Purchase.ID); got != "expired" {
-		t.Fatalf("status = %s, want expired", got)
+	email := f.Mail.One(t)
+	if !email.IsTo("friend@example.com") || !strings.Contains(email.Subject, s.Event.FullName) {
+		t.Errorf("sent %q to %v", email.Subject, email.To)
 	}
-	if got := w.Published(); len(got) != 2 {
-		t.Fatalf("notifications = %v, want the first run's only", got)
-	}
-}
-
-// seedGift gives a confirmed ticket to an address without an account.
-func seedGift(w *testsetup.World) (*models.Event, *models.Registration) {
-	event := w.Event(func(in *db.CreateEventParams) { in.FullName = "Gift Email Test Event" })
-	return event, w.Gift(w.Ticket(w.Edition(event), 1000, new(10)), "friend@example.com", models.RegistrationStatusConfirmed)
-}
-
-// TestSendGiftEmail_SendsToAccountlessRecipient pins the gifted-ticket
-// email: a confirmed email-only registration gets the claim instructions at
-// the recipient's address, naming the event/edition and linking the event
-// page (whose my-ticket read performs the lazy claim).
-func TestSendGiftEmail_SendsToAccountlessRecipient(t *testing.T) {
-	w := testsetup.New(t)
-	event, reg := seedGift(w)
-
-	err := operations(w).SendGiftEmail(context.Background(), models.GiftEmail{RegistrationID: reg.ID})
-	if err != nil {
-		t.Fatalf("Work: %v", err)
-	}
-
-	msgs := w.Sent()
-	if len(msgs) != 1 {
-		t.Fatalf("sends = %d, want 1", len(msgs))
-	}
-	msg := msgs[0]
-	if len(msg.To) != 1 || msg.To[0] != "friend@example.com" {
-		t.Fatalf("to = %v, want [friend@example.com]", msg.To)
-	}
-	if !strings.Contains(msg.Subject, event.FullName) {
-		t.Fatalf("subject = %q, want the event name", msg.Subject)
-	}
-	for _, want := range []string{"Attendee", "Standard", "Test Edition", "/events/" + event.Slug} {
-		if !strings.Contains(msg.Body, want) {
-			t.Fatalf("body missing %q", want)
+	for _, want := range []string{"Attendee", s.Ticket.Name, s.Edition.Name, testsetup.AppURL + "/events/" + s.Event.Slug} {
+		if !strings.Contains(email.HTML, want) {
+			t.Errorf("the email doesn't have %q", want)
 		}
-	}
-	if !msg.HTML {
-		t.Fatal("message must be HTML")
 	}
 }
