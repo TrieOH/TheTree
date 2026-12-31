@@ -6,8 +6,8 @@
 //	ana := identityx.Person()
 //	// send a request with ana.Token()
 //
-// It starts empty, and always works. For one that fails, put a server of the
-// test's in front of it: it's an http.Handler.
+// It starts empty, and always works, unless the test answers something itself
+// with Instead.
 package idxtest
 
 import (
@@ -35,8 +35,9 @@ type IdentityX struct {
 	URL       string
 	ProjectID uuid.UUID
 
-	routes *http.ServeMux
-	key    ed25519.PrivateKey
+	routes  *http.ServeMux
+	instead *http.ServeMux // of routes
+	key     ed25519.PrivateKey
 
 	mu     sync.Mutex
 	people map[uuid.UUID]*Person
@@ -51,7 +52,7 @@ func New(tb testing.TB) *IdentityX {
 		tb.Fatalf("idxtest: %v", err)
 	}
 	i := &IdentityX{
-		ProjectID: uuid.NewV7(), routes: http.NewServeMux(), key: key,
+		ProjectID: uuid.NewV7(), routes: http.NewServeMux(), instead: http.NewServeMux(), key: key,
 		people: map[uuid.UUID]*Person{}, tokens: map[string]*Person{},
 	}
 	project := "/projects/" + i.ProjectID.String()
@@ -70,7 +71,24 @@ func (i *IdentityX) Config() idx.Config {
 	return idx.Config{BaseURL: i.URL, APIKey: "idxtest", ProjectID: i.ProjectID, Issuer: idx.DefaultIssuer}
 }
 
-func (i *IdentityX) ServeHTTP(w http.ResponseWriter, r *http.Request) { i.routes.ServeHTTP(w, r) }
+// Instead answers some requests in its place, like when it's down. pattern is a
+// http.ServeMux's:
+//
+//	identityx.Instead("POST /auth/deactivate", func(w http.ResponseWriter, _ *http.Request) {
+//		w.WriteHeader(http.StatusBadGateway)
+//	})
+func (i *IdentityX) Instead(pattern string, answer http.HandlerFunc) {
+	i.instead.HandleFunc(pattern, answer)
+}
+
+func (i *IdentityX) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, pattern := i.instead.Handler(r)
+	if pattern != "" {
+		i.instead.ServeHTTP(w, r)
+		return
+	}
+	i.routes.ServeHTTP(w, r)
+}
 
 // Person makes somebody new, with a verified address.
 func (i *IdentityX) Person() *Person { return i.PersonAt(rand.Text()[:8] + "@people.test") }

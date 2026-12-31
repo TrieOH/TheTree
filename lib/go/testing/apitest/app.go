@@ -40,7 +40,7 @@ func Open(tb testing.TB, app backend.App) *App {
 			tb.Errorf("close %s: %v", app.Name, err)
 		}
 	})
-	return &App{Client: &Client{tb: tb, handler: handler, header: http.Header{}}, Handler: handler}
+	return &App{Client: To(tb, handler), Handler: handler}
 }
 
 // Client sends requests, always with the same headers.
@@ -48,6 +48,12 @@ type Client struct {
 	tb      testing.TB
 	handler http.Handler
 	header  http.Header
+}
+
+// To is a client for any handler, like a fake of another service.
+func To(tb testing.TB, handler http.Handler) *Client {
+	tb.Helper()
+	return &Client{tb: tb, handler: handler, header: http.Header{}}
 }
 
 // With is another client, with one more header.

@@ -2,7 +2,6 @@ package idxtest_test
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 	"uuid"
@@ -107,17 +106,8 @@ func TestClosingAnAccount(t *testing.T) {
 
 func TestATestCanMakeItFail(t *testing.T) {
 	identityx := idxtest.New(t)
-	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/auth/deactivate" {
-			w.WriteHeader(http.StatusConflict)
-			return
-		}
-		identityx.ServeHTTP(w, r)
-	}))
-	t.Cleanup(front.Close)
-	config := identityx.Config()
-	config.BaseURL = front.URL
-	c, ana := client(t, config), identityx.Person()
+	identityx.Instead("POST /auth/deactivate", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusConflict) })
+	c, ana := client(t, identityx.Config()), identityx.Person()
 
 	err := c.Actors.Deactivate(t.Context(), ana.Token())
 	if !idx.IsConflict(err) || ana.ClosedAt() != nil {
