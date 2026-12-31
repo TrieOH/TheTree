@@ -128,9 +128,7 @@ A unit test needs no database, and sits next to the code it tests. Everything el
 
 Integration tests run on a real Postgres, so they test the SQL too. `lib/testing/pgtest` starts one, and gives each test its own database with the backend's migrations.
 
-### Over HTTP
-
-Write new tests this way. `testsetup/api` opens the same `app.New` that `main.go` runs, over a test's database, and the test sends it requests. So it also tests who may call a route, the validation, and how an error reads:
+`testsetup/api` opens the same `app.New` that `main.go` runs, over a test's database, and the test sends it requests. So it also tests who may call a route, the validation, and how an error reads:
 
 ```go
 // api/payssage/tests/features/intents/donations_test.go
@@ -142,21 +140,6 @@ What is outside the backend is a server of the test's, shared by every test: `id
 
 A helper goes in `testsetup/api` once the tests of two features need it. Until then it stays with its test. Nothing about a feature is tested in `internal/app`: that folder only has the tests of the startup, and of a type or a rule that every route shares.
 
-### Calling operations
-
-All of Univents' tests call the operations directly, because Univents has no `testsetup/api` yet. `internal/testsetup` gives a test a world with the DB, and helpers that add the rows it needs:
-
-```go
-// api/univents/tests/features/webhooks/receive_test.go
-w := testsetup.New(t)
-order := w.Order(w.Store(), models.PurchaseStatusPending)
-
-receive(t, w, order, "payment.succeeded", nil)
-
-wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
-```
-
-- `w.Hook(before)` calls `before` with each query about to run. Return an error to fail that query, or change a row there to test two requests that race.
-- What is outside the backend, like Payssage or the mail server, is a Mockio mock of its interface.
+To test what happens when a query fails, add a constraint that no row meets. To test two requests that race, hold a lock that both need, like `f.Meanwhile` in Univents. Only the oracles of IdentityX call operations, because they take thousands of steps.
 
 `just test` skips the tests that need Docker, and `just test-all` runs them all. Plain `go test` works too: `go test work` runs every module, and `go test ./tests/features/labels` one folder. The first test to need a container starts it, and it stays up for the next run.
