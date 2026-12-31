@@ -7,8 +7,8 @@ require (
 	github.com/TrieOH/ts/kit v0.21.0
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/jackc/pgx/v5 v5.13.0
-	github.com/oapi-codegen/runtime v1.10.0
+	github.com/jackc/pgx/v5 v5.14.1
+	github.com/oapi-codegen/runtime v1.11.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/term v0.49.0
