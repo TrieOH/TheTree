@@ -5,14 +5,13 @@ import (
 	"testing"
 	"uuid"
 
-	"payssage/gen/problems"
 	"payssage/models"
 )
 
 // TestDataDependentStatuses — a provider's answer and a revoked seller map
 // by what they carry.
 func TestDataDependentStatuses(t *testing.T) {
-	m := problems.Mapper(Problem)
+	m := New(Config{}).Errors
 	cases := []struct {
 		name string
 		err  error

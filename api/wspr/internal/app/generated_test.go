@@ -12,7 +12,7 @@ import (
 
 func TestGenerated(t *testing.T) {
 	apitest.Errors{
-		Mapper:      problems.Mapper(nil),
+		Mapper:      New(Config{}).Errors,
 		Constraints: problems.Constraints(),
 		Statuses: map[string]int{
 			"admins_singleton_check":       http.StatusConflict,

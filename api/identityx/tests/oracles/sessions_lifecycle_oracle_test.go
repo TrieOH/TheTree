@@ -113,7 +113,6 @@ import (
 
 	"IdentityX/gen/cachetags"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/problems"
 	"IdentityX/internal/app"
 	"IdentityX/internal/features/sessions"
 	"IdentityX/internal/testsetup"
@@ -549,7 +548,7 @@ func (h *tokenHistory) race(t *rapid.T) {
 }
 
 // apiProblem is how the API answers err: the same mapper main installs.
-var apiProblem = problems.Mapper(app.Problem)
+var apiProblem = app.New(app.Config{}).Errors
 
 // readFault verifies a session's token while one database read inside
 // Verify fails (L10).

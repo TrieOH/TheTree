@@ -16,7 +16,6 @@ import (
 
 	"IdentityX/gen/db"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/problems"
 	"IdentityX/internal/app"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
@@ -324,7 +323,7 @@ func secret(password int) types.Password {
 // whatever is a refusal whose reason no law gives.
 const whatever = "whatever"
 
-var problemOf = problems.Mapper(app.Problem)
+var problemOf = app.New(app.Config{}).Errors
 
 // do makes a request that the laws answer with want: a problem, or "" when
 // they allow it. It reports whether it was done.

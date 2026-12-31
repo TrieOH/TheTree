@@ -10,7 +10,7 @@ import (
 
 func TestGenerated(t *testing.T) {
 	apitest.Errors{
-		Mapper:      problems.Mapper(Problem),
+		Mapper:      New(Config{}).Errors,
 		Constraints: problems.Constraints(),
 		Unauthorized: []error{
 			errs.ErrInvalidToken, errs.ErrMissingKID, errs.ErrInvalidKID, errs.ErrOutdatedToken, errs.ErrSigningKeyRevoked, errs.ErrSigningKeyRetired,

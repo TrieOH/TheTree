@@ -11,7 +11,7 @@ import (
 
 func TestGenerated(t *testing.T) {
 	apitest.Errors{
-		Mapper:      problems.Mapper(nil),
+		Mapper:      New(Config{}).Errors,
 		Constraints: problems.Constraints(),
 		IdentityX:   true, Forbidden: []error{errs.ErrLegalAcceptanceOverdue},
 	}.Check(t)

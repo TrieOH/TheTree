@@ -59,7 +59,6 @@ import (
 	"uuid"
 
 	"IdentityX/gen/db"
-	"IdentityX/gen/problems"
 	"IdentityX/internal/app"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/keys"
@@ -325,7 +324,7 @@ type history struct {
 }
 
 // named is how the API answers an error; one that it has no name for is a 500.
-var named = problems.Mapper(app.Problem)
+var named = app.New(app.Config{}).Errors
 
 // ask makes a request the model allows or not, and reports whether it was
 // done. about is the place it is about, when it names one.
