@@ -146,7 +146,7 @@ just lint informd
 just run informd
 ```
 
-- The first test is in `operations_test.go`. Move it to `tests/features/<feature>`, where the tests that need a database go. It starts the feature on a real Postgres, so your tests run its queries too. `just test` skips them, so run `just test-all` before you open the pull request.
+- The first test is in `tests/features/labels/operations_test.go`. It starts the feature on a real Postgres, so your tests run its queries too. `just test` skips them, so run `just test-all` before you open the pull request.
 - Call the route, then open its trace in Grafana: the request's span is `getLabel` (the operationId), with its query underneath it.
 
 ### Open a pull request
