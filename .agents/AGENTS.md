@@ -25,7 +25,7 @@ Write commands that stop at the first error and show progress as they run. Run a
 
 ## Testing
 
-Go tests run on a real Postgres, seeded with the backend's `internal/testsetup`. Copy the style of `api/identityx/internal/features/authn/register_tos_test.go`. Mock only what's outside the backend, with Mockio; don't hand-write fakes.
+Unit tests sit next to the code. A test that needs a database goes in the backend's `tests/features/<feature>`, and an oracle in `tests/oracles` (ADR-0067). New integration tests start the whole app with `testsetup/api` and send it requests, on a real Postgres. Copy the style of `api/payssage/tests/features/intents/donations_test.go`. Fake only what's outside the backend: one fake server per service in `testsetup/api`, shared by every test, or Mockio in unit tests. Never write a fake for a single test.
 
 ## Commits & Hooks
 

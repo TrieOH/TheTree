@@ -34,6 +34,7 @@ Every API has the same layout. Using `api/identityx`:
 | `internal/rules/<name>/` | Whether something may happen, such as `authz`. A rule never changes anything. |
 | `internal/jobs/` | Jobs that involve several features, such as erasing deleted data |
 | `internal/testsetup/` | For tests only: a database, and people and projects to put in it. In some APIs, `testsetup/api` starts the whole API over it. |
+| `tests/features/<name>/`, `tests/oracles/` | The tests that need a database, one folder per feature, and the oracles. Unit tests sit next to the code. |
 | `db/migrations/`, `db/queries/` | SQL. sqlc turns the queries into Go. |
 | `models/` | Go types the features share |
 | `gen/` | Everything `just gen` writes: the bundled spec, the server and its handlers, the DB, the problems and the named errors. Never committed, never edited. |
