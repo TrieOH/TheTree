@@ -4,10 +4,11 @@ import (
 	"net/http"
 	"testing"
 	"time"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 // tree is an organization with a namespace, a group and a form that is open.
@@ -31,7 +32,7 @@ func formIn(w *api.API, group string) string {
 func deletedAgo(w *api.API, days int) {
 	w.T.Helper()
 	for _, table := range []string{"organizations", "namespaces", "groups", "forms"} {
-		_, err := w.Pool.Exec(w.T.Context(), `UPDATE `+table+` SET deleted_at = $1 WHERE deleted_at IS NOT NULL`, time.Now().AddDate(0, 0, -days))
+		_, err := w.DB.Pool.Exec(w.T.Context(), `UPDATE `+table+` SET deleted_at = $1 WHERE deleted_at IS NOT NULL`, time.Now().AddDate(0, 0, -days))
 		if err != nil {
 			w.T.Fatal(err)
 		}
@@ -40,14 +41,14 @@ func deletedAgo(w *api.API, days int) {
 
 func rows(w *api.API, table string) (n int) {
 	w.T.Helper()
-	err := w.Pool.QueryRow(w.T.Context(), `SELECT count(*) FROM `+table).Scan(&n)
+	err := w.DB.Pool.QueryRow(w.T.Context(), `SELECT count(*) FROM `+table).Scan(&n)
 	if err != nil {
 		w.T.Fatal(err)
 	}
 	return n
 }
 
-func deleted(w *api.API, who uuid.UUID) []models.DeletedThing {
+func deleted(w *api.API, who *idxtest.Person) []models.DeletedThing {
 	w.T.Helper()
 	var list struct{ Items []models.DeletedThing }
 	w.CallAs(who, "GET", "/me/deleted", nil).Into(http.StatusOK, &list)
@@ -67,7 +68,7 @@ func TestDeletingAForm(t *testing.T) {
 		t.Errorf("preview = %+v", preview)
 	}
 	w.CallAs(admin, "POST", form+"/deletion", nil).Is(http.StatusForbidden)
-	w.CallAs(uuid.NewV7(), "POST", form+"/deletion", nil).Is(http.StatusNotFound)
+	w.CallAs(w.Person(), "POST", form+"/deletion", nil).Is(http.StatusNotFound)
 	w.Call("DELETE", form+"/deletion", nil).Is(http.StatusNotFound)
 	w.Call("POST", form+"/deletion", nil).Is(http.StatusNoContent)
 	w.Call("POST", form+"/deletion", nil).Problem(http.StatusConflict, "deleted")

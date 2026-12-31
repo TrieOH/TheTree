@@ -59,7 +59,7 @@ func TestAnsweringWithFiles(t *testing.T) {
 
 	var got models.FileDownload
 	w.Anyone("GET", form+"/files/"+file.FileID.String(), nil).Is(http.StatusUnauthorized)
-	w.CallAs(uuid.NewV7(), "GET", form+"/files/"+file.FileID.String(), nil).Is(http.StatusNotFound)
+	w.CallAs(w.Person(), "GET", form+"/files/"+file.FileID.String(), nil).Is(http.StatusNotFound)
 	w.Call("GET", form+"/files/"+file.FileID.String(), nil).Into(http.StatusOK, &got)
 	res, err := http.Get(got.URL) //nolint:noctx // a test
 	if err != nil {
@@ -84,7 +84,7 @@ func TestUnusedFilesGo(t *testing.T) {
 	sent := upload()
 	w.Anyone("POST", form+"/responses", api.Object{"answers": api.Object{question: []any{sent.FileID}}}).Is(http.StatusCreated)
 	upload()
-	_, err := w.Pool.Exec(t.Context(), `UPDATE files SET created_at = now() - interval '2 days'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE files SET created_at = now() - interval '2 days'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestUnusedFilesGo(t *testing.T) {
 	}
 
 	// What a deleted response had goes too.
-	_, err = w.Pool.Exec(t.Context(), `DELETE FROM responses`)
+	_, err = w.DB.Pool.Exec(t.Context(), `DELETE FROM responses`)
 	if err != nil {
 		t.Fatal(err)
 	}

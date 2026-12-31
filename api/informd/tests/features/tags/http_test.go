@@ -8,6 +8,8 @@ import (
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 func names(form models.Form) (out []string) {
@@ -87,8 +89,8 @@ func TestFormsOfAnEdition(t *testing.T) {
 func TestWhoManagesTags(t *testing.T) {
 	w := api.New(t)
 	form := "/forms/" + w.Call("POST", "/forms", api.Object{"title": "Mine"}).ID()
-	member, stranger := w.Joined(form, "member"), uuid.NewV7()
-	set := func(who uuid.UUID, tags ...api.Object) api.Answer {
+	member, stranger := w.Joined(form, "member"), w.Person()
+	set := func(who *idxtest.Person, tags ...api.Object) api.Answer {
 		return w.CallAs(who, "PUT", form+"/tags", api.Object{"tags": tags})
 	}
 	set(member, api.Object{"name": "a"}).Is(http.StatusForbidden)
@@ -119,7 +121,7 @@ func TestTagsOnResponses(t *testing.T) {
 	workshop := api.Object{"external_id": "act-7", "name": "Go workshop"}
 	set := api.Object{"tags": []api.Object{workshop, workshop, {"name": "Read"}}}
 	w.CallAs(w.Joined(form, "member"), "PUT", response+"/tags", set).Is(http.StatusForbidden)
-	w.CallAs(uuid.NewV7(), "PUT", response+"/tags", set).Is(http.StatusNotFound)
+	w.CallAs(w.Person(), "PUT", response+"/tags", set).Is(http.StatusNotFound)
 	w.Call("PUT", w.Form(api.Object{"key": "other"})+"/responses/"+response[len(form+"/responses/"):]+"/tags", set).Is(http.StatusNotFound)
 	var tagged models.ReceivedResponse
 	w.Call("PUT", response+"/tags", set).Into(http.StatusOK, &tagged)

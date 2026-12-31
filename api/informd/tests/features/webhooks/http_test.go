@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
-	"uuid"
 
 	"Informd/internal/app"
 	"Informd/internal/testsetup/api"
@@ -182,7 +181,7 @@ func TestDeliveries(t *testing.T) {
 		t.Errorf("after an error = %+v", waiting)
 	}
 
-	_, err := w.Pool.Exec(t.Context(), `UPDATE webhook_deliveries SET created_at = now() - interval '31 days'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE webhook_deliveries SET created_at = now() - interval '31 days'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +196,7 @@ func TestWhoHasWebhooks(t *testing.T) {
 	place := "/namespaces/" + made.NamespaceID.String()
 	body := api.Object{"name": "x", "url": "https://example.com"}
 	w.CallAs(w.Joined(place, models.RoleMember), "GET", place+"/webhooks", nil).Is(http.StatusForbidden)
-	w.CallAs(uuid.NewV7(), "DELETE", "/webhooks/"+made.ID.String(), nil).Is(http.StatusNotFound)
+	w.CallAs(w.Person(), "DELETE", "/webhooks/"+made.ID.String(), nil).Is(http.StatusNotFound)
 	w.CallKey(key, "GET", place+"/webhooks", nil).Is(http.StatusUnauthorized)
 	for _, url := range []string{"http://example.com", "https://10.0.0.1", "https://localhost"} {
 		w.Call("POST", place+"/webhooks", api.Object{"name": "x", "url": url}).Problem(http.StatusBadRequest, "webhook-url-not-allowed")

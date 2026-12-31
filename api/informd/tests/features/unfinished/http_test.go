@@ -50,7 +50,7 @@ func TestSavingOnAnyDevice(t *testing.T) {
 	form := w.Form(api.Object{"key": "name"})
 	name := w.Answerable(form).Pages[0].Questions[0].ID
 	path := form + "/unfinished"
-	ana, bia := uuid.NewV7(), uuid.NewV7()
+	ana, bia := w.Person(), w.Person()
 	w.CallAs(ana, "PUT", path, api.Object{"answers": api.Object{name.String(): "A"}}).Is(http.StatusOK)
 	w.CallAs(ana, "PUT", path, api.Object{"answers": api.Object{name.String(): "Ana"}}).Is(http.StatusOK)
 	var saved models.UnfinishedForm
@@ -62,7 +62,7 @@ func TestSavingOnAnyDevice(t *testing.T) {
 	w.CallAs(bia, "DELETE", path, nil).Is(http.StatusNoContent)
 	w.CallAs(ana, "GET", path, nil).Is(http.StatusOK)
 
-	_, err := w.Pool.Exec(t.Context(), `UPDATE unfinished SET saved_at = now() - interval '31 days'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE unfinished SET saved_at = now() - interval '31 days'`)
 	if err != nil {
 		t.Fatal(err)
 	}

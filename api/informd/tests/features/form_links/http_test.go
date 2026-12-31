@@ -2,7 +2,6 @@ package form_links_test
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"Informd/internal/testsetup/api"
@@ -34,7 +33,7 @@ func TestPrivateLinks(t *testing.T) {
 		t.Fatalf("links = %+v, want one for each address", named)
 	}
 	mail := w.Sent()
-	if len(mail) != 2 || !strings.Contains(mail[0].Data+mail[1].Data, named[0].Token) {
+	if len(mail) != 2 || (!mail[0].Contains(named[0].Token) && !mail[1].Contains(named[0].Token)) {
 		t.Errorf("mail = %+v", mail)
 	}
 
@@ -64,7 +63,7 @@ func TestPrivateLinks(t *testing.T) {
 	w.Call("DELETE", form+"/links/"+named[1].ID.String(), nil).Is(http.StatusNoContent)
 	w.Call("DELETE", other+"/links/"+open.ID.String(), nil).Is(http.StatusNotFound)
 	answer(form, named[1].Token).Problem(http.StatusForbidden, "link-doesnt-work")
-	_, err := w.Pool.Exec(t.Context(), `UPDATE form_links SET expires_at = now() - interval '1 minute'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE form_links SET expires_at = now() - interval '1 minute'`)
 	if err != nil {
 		t.Fatal(err)
 	}

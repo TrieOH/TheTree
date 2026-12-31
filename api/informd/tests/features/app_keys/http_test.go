@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
@@ -107,13 +106,13 @@ func TestKey_RevokedAndListed(t *testing.T) {
 	p := setup(w)
 	old, fresh := w.Key(p.group), w.Key(p.group)
 	w.CallKey(old.Key, "GET", p.group, nil).Is(http.StatusOK)
-	w.CallAs(uuid.NewV7(), "DELETE", "/keys/"+old.ID.String(), nil).Is(http.StatusNotFound)
+	w.CallAs(w.Person(), "DELETE", "/keys/"+old.ID.String(), nil).Is(http.StatusNotFound)
 	w.CallAs(w.Joined(p.group, models.RoleMember), "POST", p.group+"/keys", api.Object{"name": "mine"}).Is(http.StatusForbidden)
 	w.Call("DELETE", "/keys/"+old.ID.String(), nil).Is(http.StatusNoContent)
 
 	w.CallKey(old.Key, "GET", p.group, nil).Problem(http.StatusUnauthorized, "invalid-app-key")
 	w.CallKey(fresh.Key+"x", "GET", p.group, nil).Problem(http.StatusUnauthorized, "invalid-app-key")
-	w.CallKey(w.Owner.String(), "GET", p.group, nil).Problem(http.StatusUnauthorized, "invalid-app-key") // an IdentityX key
+	w.CallKey(w.Owner.ID.String(), "GET", p.group, nil).Problem(http.StatusUnauthorized, "invalid-app-key") // an IdentityX key
 	w.CallKey(fresh.Key, "GET", p.group, nil).Is(http.StatusOK)
 
 	list := w.Call("GET", p.group+"/keys", nil)

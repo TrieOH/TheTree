@@ -22,7 +22,7 @@ func TestReportingAndBlocking(t *testing.T) {
 	report(form).Is(http.StatusNoContent)
 	report(form).Is(http.StatusTooManyRequests)
 	mail := w.Sent()
-	if len(mail) != 1 || mail[0].To != "staff@informd.test" || !strings.Contains(mail[0].Data, "It asks for my password") {
+	if len(mail) != 1 || !mail[0].IsTo("staff@informd.test") || !mail[0].Contains("It asks for my password") {
 		t.Fatalf("mail = %+v, want one to the staff", mail)
 	}
 
@@ -44,10 +44,10 @@ func TestReportingAndBlocking(t *testing.T) {
 	if got.BlockedReason == nil || got.BlockedAt == nil {
 		t.Error("the form's people aren't told why")
 	}
-	if mail = w.Sent(); len(mail) != 2 || mail[1].To != api.AddressOf(w.Owner) || !strings.Contains(mail[1].Data, "It asks for passwords.") {
+	if mail = w.Sent(); len(mail) != 2 || !mail[1].IsTo(w.Owner.Email) || !mail[1].Contains("It asks for passwords.") {
 		t.Errorf("mail = %+v, want the owner told", mail)
 	}
-	if e := api.Entry(t, w.AuditLog(w.Owner, form+"/audit-log"), models.AuditFormBlocked); *e.ActorID != w.Staff {
+	if e := api.Entry(t, w.AuditLog(w.Owner, form+"/audit-log"), models.AuditFormBlocked); *e.ActorID != w.Staff.ID {
 		t.Errorf("entry = %+v", e)
 	}
 	w.CallAs(w.Staff, "DELETE", block, nil).Is(http.StatusNoContent)

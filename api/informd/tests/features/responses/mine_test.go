@@ -3,7 +3,6 @@ package responses_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
@@ -39,7 +38,7 @@ func TestChangingAnswers(t *testing.T) {
 	}
 
 	// Whoever is signed in needs no token, and only reaches their own.
-	ana := uuid.NewV7()
+	ana := w.Person()
 	w.CallAs(ana, "GET", path, nil).Is(http.StatusNotFound)
 	w.CallAs(ana, "POST", form+"/responses", api.Object{"answers": api.Object{}}).Is(http.StatusCreated)
 	w.CallAs(ana, "GET", path, nil).Is(http.StatusOK)

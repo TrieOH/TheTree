@@ -18,7 +18,7 @@ import (
 func TestSDK(t *testing.T) { //nolint:gocyclo,funlen // one long story, with a check at each step
 	w := api.New(t)
 	created := w.Key(setup(w).org)
-	srv := httptest.NewServer(w.Handler)
+	srv := httptest.NewServer(w.App.Handler)
 	t.Cleanup(srv.Close)
 	client, ctx := informd.New(informd.Config{BaseURL: srv.URL, Key: created.Key}), informd.ActingFor(t.Context(), "admin-1")
 	must := func(err error) {

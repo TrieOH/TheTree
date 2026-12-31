@@ -3,17 +3,16 @@ package notifications_test
 import (
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
-func mine(w *api.API, who uuid.UUID, query string) (list models.NotificationList) {
+func mine(w *api.API, who *idxtest.Person, query string) (list models.NotificationList) {
 	w.T.Helper()
 	w.Jobs.Work(w.T)
 	w.CallAs(who, "GET", "/me/notifications"+query, nil).Into(http.StatusOK, &list)
@@ -29,8 +28,8 @@ func kinds(list models.NotificationList) (kinds []models.NotificationKind) {
 
 func TestInvitations(t *testing.T) {
 	w := api.New(t)
-	form, ana := w.Form(api.Object{"key": "name"}), uuid.NewV7()
-	id := w.Call("POST", form+"/invitations", api.Object{"email": api.AddressOf(ana), "role": "member"}).ID()
+	form, ana := w.Form(api.Object{"key": "name"}), w.Person()
+	id := w.Call("POST", form+"/invitations", api.Object{"email": ana.Email, "role": "member"}).ID()
 	list := mine(w, ana, "")
 	if len(list.Items) != 1 || list.UnreadCount != 1 || list.Items[0].Kind != models.NotificationInvitation || list.Items[0].ReferenceID.String() != id || list.Items[0].Details.Name != "Feedback" {
 		t.Fatalf("notifications = %+v", list)
@@ -60,8 +59,8 @@ func TestFollowingAForm(t *testing.T) {
 	w := api.New(t)
 	form := w.Form(api.Object{"key": "name"})
 	ana := w.Joined(form, models.RoleMember)
-	w.CallAs(uuid.NewV7(), "PUT", form+"/follow", nil).Is(http.StatusNotFound)
-	for _, who := range []uuid.UUID{ana, w.Owner} {
+	w.CallAs(w.Person(), "PUT", form+"/follow", nil).Is(http.StatusNotFound)
+	for _, who := range []*idxtest.Person{ana, w.Owner} {
 		w.CallAs(who, "PUT", form+"/follow", nil).Is(http.StatusNoContent)
 	}
 	var followed struct{ Items []uuid.UUID }
@@ -76,12 +75,12 @@ func TestFollowingAForm(t *testing.T) {
 	if got := mine(w, ana, ""); len(got.Items) != 0 {
 		t.Errorf("told of today's already: %+v", got.Items)
 	}
-	_, err := w.Pool.Exec(t.Context(), `UPDATE responses SET finished_at = finished_at - interval '1 day' WHERE id IN (SELECT id FROM responses LIMIT 2)`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE responses SET finished_at = finished_at - interval '1 day' WHERE id IN (SELECT id FROM responses LIMIT 2)`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Ana isn't in the form any more, so they hear nothing.
-	w.Call("DELETE", form+"/members/"+ana.String(), nil).Is(http.StatusNoContent)
+	w.Call("DELETE", form+"/members/"+ana.ID.String(), nil).Is(http.StatusNoContent)
 	w.RunJob("notifications.responses", nil)
 	w.RunJob("notifications.responses", nil) // told once
 	if got := mine(w, w.Owner, ""); len(got.Items) != 1 || got.Items[0].Details.Count != 2 {
@@ -103,11 +102,7 @@ func TestAWebhookThatFails(t *testing.T) {
 	for range 2 {
 		id := uuid.MustParse(w.Call("POST", "/webhooks/"+hook+"/test", nil).ID())
 		w.Jobs.Take() // it isn't sent
-		env, err := libjobs.Encode(t.Context(), libjobs.New("webhook.deliver", models.WebhookDeliveryJob{DeliveryID: id}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		w.Jobs.Registry().Handle(t.Context(), libjobs.Delivery{Envelope: env, Dead: true})
+		w.Jobs.GiveUp(t, "webhook.deliver", models.WebhookDeliveryJob{DeliveryID: id})
 		w.Jobs.Work(t)
 	}
 	// The group has no admins of its own, so it's the namespace's.
@@ -115,7 +110,7 @@ func TestAWebhookThatFails(t *testing.T) {
 		t.Errorf("notifications = %+v, want one a day", got.Items)
 	}
 	mail := w.Sent()
-	if len(mail) != 1 || mail[0].To != api.AddressOf(w.Owner) || !strings.Contains(mail[0].Data, "A webhook is failing: Shop") {
+	if len(mail) != 1 || !mail[0].IsTo(w.Owner.Email) || !mail[0].Contains("A webhook is failing: Shop") {
 		t.Errorf("mail = %+v", mail)
 	}
 }

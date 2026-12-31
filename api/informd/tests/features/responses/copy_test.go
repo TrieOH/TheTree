@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 )
@@ -22,16 +21,16 @@ func TestCopyByEmail(t *testing.T) {
 		t.Errorf("message = %v", got)
 	}
 
-	ana := uuid.NewV7()
+	ana := w.Person()
 	body := api.Object{"answers": api.Object{topic: []any{"ai", api.Object{"other": "Rust <b>"}}}}
 	w.Anyone("POST", form+"/responses", body).Is(http.StatusCreated)
 	w.CallAs(ana, "POST", form+"/responses", body).Is(http.StatusCreated)
 	mail := w.Sent()
-	if len(mail) != 1 || mail[0].To != api.AddressOf(ana) || !strings.Contains(mail[0].Data, "Artificial intelligence, Rust &lt;b&gt;") {
+	if len(mail) != 1 || !mail[0].IsTo(ana.Email) || !mail[0].Contains("Artificial intelligence, Rust &lt;b&gt;") {
 		t.Fatalf("mail = %+v, want one to Ana with what she chose", mail)
 	}
 	var saved string
-	err := w.Pool.QueryRow(t.Context(), `SELECT string_agg(r::text, ' ') FROM responses r`).Scan(&saved)
+	err := w.DB.Pool.QueryRow(t.Context(), `SELECT string_agg(r::text, ' ') FROM responses r`).Scan(&saved)
 	if err != nil || strings.Contains(saved, "@") {
 		t.Errorf("an anonymous form kept the address: %s (%v)", saved, err)
 	}

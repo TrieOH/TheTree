@@ -4,10 +4,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 type list struct{ Items []models.Invitation }
@@ -15,19 +16,19 @@ type list struct{ Items []models.Invitation }
 func TestInviting(t *testing.T) {
 	w := api.New(t)
 	form := "/forms/" + w.Call("POST", "/forms", api.Object{"title": "Feedback"}).ID()
-	ana, stranger := uuid.NewV7(), uuid.NewV7()
-	invite := func(who uuid.UUID, address, role string) api.Answer {
+	ana, stranger := w.Person(), w.Person()
+	invite := func(who *idxtest.Person, address, role string) api.Answer {
 		return w.CallAs(who, "POST", form+"/invitations", api.Object{"email": address, "role": role})
 	}
 
-	invite(w.Owner, api.AddressOf(ana), "owner").Problem(http.StatusBadRequest, "validation")
-	invite(stranger, api.AddressOf(ana), "admin").Is(http.StatusNotFound)
-	id := invite(w.Owner, strings.ToUpper(api.AddressOf(ana)), "admin").ID()
-	invite(w.Owner, api.AddressOf(ana), "member").Problem(http.StatusConflict, "invitation-pending")
+	invite(w.Owner, ana.Email, "owner").Problem(http.StatusBadRequest, "validation")
+	invite(stranger, ana.Email, "admin").Is(http.StatusNotFound)
+	id := invite(w.Owner, strings.ToUpper(ana.Email), "admin").ID()
+	invite(w.Owner, ana.Email, "member").Problem(http.StatusConflict, "invitation-pending")
 
 	mail := w.Sent()
-	if len(mail) != 1 || mail[0].To != api.AddressOf(ana) || !strings.Contains(mail[0].Data, "Feedback") ||
-		!strings.Contains(mail[0].Data, "https://app.informd.test/invitations/"+id) {
+	if len(mail) != 1 || !mail[0].IsTo(ana.Email) || !mail[0].Contains("Feedback") ||
+		!mail[0].Contains("https://app.informd.test/invitations/"+id) {
 		t.Fatalf("mail = %+v", mail)
 	}
 
@@ -56,9 +57,9 @@ func TestInviting(t *testing.T) {
 func TestInvitationsTakenBack(t *testing.T) {
 	w := api.New(t)
 	namespace := "/namespaces/" + w.Call("POST", "/namespaces", api.Object{"name": "Main"}).ID()
-	admin, ana, bia := w.Joined(namespace, "admin"), uuid.NewV7(), uuid.NewV7()
-	invite := func(who, of uuid.UUID) string {
-		return w.CallAs(who, "POST", namespace+"/invitations", api.Object{"email": api.AddressOf(of), "role": "member"}).ID()
+	admin, ana, bia := w.Joined(namespace, "admin"), w.Person(), w.Person()
+	invite := func(who, of *idxtest.Person) string {
+		return w.CallAs(who, "POST", namespace+"/invitations", api.Object{"email": of.Email, "role": "member"}).ID()
 	}
 	open := func(want int) {
 		t.Helper()
@@ -81,11 +82,11 @@ func TestInvitationsTakenBack(t *testing.T) {
 	invite(admin, ana)
 	invite(w.Owner, bia)
 	open(2)
-	w.Call("PATCH", namespace+"/members/"+admin.String(), api.Object{"role": "member"}).Is(http.StatusOK)
+	w.Call("PATCH", namespace+"/members/"+admin.ID.String(), api.Object{"role": "member"}).Is(http.StatusOK)
 	open(1)
 
 	// One that expired doesn't keep a new one out.
-	_, err := w.Pool.Exec(t.Context(), `UPDATE invitations SET expires_at = now() - interval '1 minute'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE invitations SET expires_at = now() - interval '1 minute'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestInvitationsTakenBack(t *testing.T) {
 	open(0)
 
 	for i := range 21 {
-		answer := w.CallAs(w.Owner, "POST", namespace+"/invitations", api.Object{"email": api.AddressOf(uuid.NewV7()), "role": "member"})
+		answer := w.CallAs(w.Owner, "POST", namespace+"/invitations", api.Object{"email": w.Person().Email, "role": "member"})
 		if answer.Status == http.StatusTooManyRequests {
 			answer.Problem(http.StatusTooManyRequests, "too-many-invitations")
 			return

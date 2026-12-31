@@ -3,7 +3,6 @@ package forms_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
@@ -23,9 +22,9 @@ func TestRenamingAndDuplicating(t *testing.T) {
 
 	// Whoever sees a personal form can copy it, and the copy is theirs.
 	var copied models.Form
-	w.CallAs(uuid.NewV7(), "POST", form+"/duplicate", api.Object{}).Is(http.StatusNotFound)
+	w.CallAs(w.Person(), "POST", form+"/duplicate", api.Object{}).Is(http.StatusNotFound)
 	w.CallAs(member, "POST", form+"/duplicate", api.Object{"title": "Copy"}).Into(http.StatusCreated, &copied)
-	if copied.Title != "Copy" || *copied.OwnerID != member || copied.Version != nil || copied.Status != models.FormStatusDraft {
+	if copied.Title != "Copy" || *copied.OwnerID != member.ID || copied.Version != nil || copied.Status != models.FormStatusDraft {
 		t.Errorf("copy = %+v", copied)
 	}
 	path := "/forms/" + copied.ID.String()

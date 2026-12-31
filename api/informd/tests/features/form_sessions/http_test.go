@@ -193,7 +193,7 @@ func TestSessionsThatAreRefused(t *testing.T) {
 	session, header := w.Session(key, form, api.Object{})
 	w.Send("GET", other+"/answerable", nil, header).Problem(http.StatusForbidden, "session-doesnt-work")
 	w.Send("GET", form+"/answerable", nil, http.Header{"X-Form-Session": {session.ID.String()}}).Problem(http.StatusForbidden, "session-doesnt-work")
-	_, err := w.Pool.Exec(t.Context(), `UPDATE form_sessions SET expires_at = now() - interval '2 days'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE form_sessions SET expires_at = now() - interval '2 days'`)
 	if err != nil {
 		t.Fatal(err)
 	}

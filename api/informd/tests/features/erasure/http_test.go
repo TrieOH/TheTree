@@ -3,7 +3,6 @@ package erasure_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
@@ -11,7 +10,7 @@ import (
 
 func count(w *api.API, table string) (n int) {
 	w.T.Helper()
-	err := w.Pool.QueryRow(w.T.Context(), `SELECT count(*) FROM `+table).Scan(&n)
+	err := w.DB.Pool.QueryRow(w.T.Context(), `SELECT count(*) FROM `+table).Scan(&n)
 	if err != nil {
 		w.T.Fatal(err)
 	}
@@ -70,23 +69,23 @@ func TestErasingByEmail(t *testing.T) {
 	w := api.New(t)
 	form := w.Form(api.Object{"key": "name"})
 	w.Call("PUT", form+"/settings", api.Object{"audience": "anyone", "anonymous": true}).Is(http.StatusOK)
-	ana, bia := uuid.NewV7(), uuid.NewV7()
+	ana, bia := w.Person(), w.Person()
 	body := api.Object{"answers": api.Object{}}
 	w.CallAs(ana, "POST", form+"/responses", body).Is(http.StatusCreated)
 	w.CallAs(bia, "POST", form+"/responses", body).Is(http.StatusCreated)
 	var links struct{ Items []models.FormLink }
-	w.Call("POST", form+"/links", api.Object{"emails": []string{api.AddressOf(ana), api.AddressOf(bia)}}).Into(http.StatusCreated, &links)
+	w.Call("POST", form+"/links", api.Object{"emails": []string{ana.Email, bia.Email}}).Into(http.StatusCreated, &links)
 	for _, link := range links.Items {
 		w.Send("POST", form+"/responses", body, http.Header{"X-Form-Link": {link.Token}}).Is(http.StatusCreated)
 	}
 
 	w.Call("POST", form+"/erase-person", api.Object{"kind": "email", "id": "ana"}).Problem(http.StatusBadRequest, "validation")
 	var erased models.Erasure
-	w.Call("POST", form+"/erase-person", api.Object{"kind": "email", "id": api.AddressOf(ana)}).Into(http.StatusOK, &erased)
+	w.Call("POST", form+"/erase-person", api.Object{"kind": "email", "id": ana.Email}).Into(http.StatusOK, &erased)
 	if erased.Responses != 2 || count(w, "responses") != 2 || count(w, "form_links") != 1 {
 		t.Errorf("erased = %+v, %d responses and %d links are left", erased, count(w, "responses"), count(w, "form_links"))
 	}
-	w.Call("POST", form+"/erase-person", api.Object{"kind": "account", "id": bia.String()}).Into(http.StatusOK, &erased)
+	w.Call("POST", form+"/erase-person", api.Object{"kind": "account", "id": bia.ID.String()}).Into(http.StatusOK, &erased)
 	if erased.Responses != 1 {
 		t.Errorf("by account = %+v", erased)
 	}
