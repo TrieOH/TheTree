@@ -108,7 +108,7 @@ jobs:
         with:
           mode: finish
 
-      # slowest, so last; runs against one Postgres on the runner's Docker (tools/test-db.sh)
+      # slowest, so last; the tests start their containers on the runner's Docker
       - name: Integration tests
         if: steps.tag.outputs.lane == 'full'
         uses: ./.github/actions/go/test

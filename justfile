@@ -177,24 +177,24 @@ gen-cf:
 
 # ── Checks ────────────────────────────────────────────────────────────────
 
-# Fast lane: -short skips the testcontainers tests, as CI and the
-# pre-commit hook do. Target: a backend, lib, sdk, tools, or nothing for all.
+# `go test work` does the same, for every module of go.work: these only add
+# gotestsum and the short names. The tests start the containers they need, and
+# leave them up for the next run. Target: a backend, lib, sdk, tools, cli, or
+# nothing for all.
 #
-# Go tests (fast lane).
-test TARGET="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    pkgs="$(just _go-pkgs "{{TARGET}}")"
-    gotestsum --format testdox --format-hide-empty-pkg -- -short $pkgs
+# Go tests that need no Docker, as CI and the pre-commit hook run them first.
+test TARGET="": (_go-test TARGET "-short")
 
-# Go tests including integration tests, against the shared test database
-# (started or reused by tools/test-db.sh; needs Docker).
-test-all TARGET="":
+# Every Go test (needs Docker).
+test-all TARGET="": (_go-test TARGET)
+
+[private]
+_go-test TARGET *FLAGS:
     #!/usr/bin/env bash
     set -euo pipefail
-    pkgs="$(just _go-pkgs "{{TARGET}}")"
-    export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$(tools/test-db.sh)}"
-    gotestsum --format testdox --format-hide-empty-pkg -- -count=1 $pkgs
+    pkgs=work
+    [ -z "{{TARGET}}" ] || pkgs="$(just _go-pkgs "{{TARGET}}")"
+    gotestsum --format testdox --format-hide-empty-pkg -- {{FLAGS}} $pkgs
 
 # Run the ts CLI (github.com/TrieOH/ts) at TS_VERSION, in the folder you call
 # it from: `just ts add feature labels` inside api/informd, `just ts gen
@@ -205,12 +205,6 @@ test-all TARGET="":
 [positional-arguments]
 ts *ARGS:
     {{ts_run}} "$@"
-
-# Start (or reuse) the shared test database and print its URL. Export it as
-# TEST_DATABASE_URL to run integration tests with plain `go test`; `down`
-# removes it.
-test-db ACTION="":
-    tools/test-db.sh {{ACTION}}
 
 # golangci-lint, our newpointer check and ts doctor. Target: a backend, lib, sdk, tools, or nothing for all.
 lint TARGET="":
