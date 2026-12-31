@@ -422,8 +422,8 @@ func TestBannedOwnerRealDB(t *testing.T) {
 	personal := api.DecodeAs[models.Project](t, f.CreateProject(t, ownerToken, "personal", ""), http.StatusCreated)
 	offered := api.DecodeAs[models.Project](t, f.CreateProject(t, ownerToken, "offered", ""), http.StatusCreated)
 	theirs := api.DecodeAs[models.Project](t, f.CreateProject(t, otherToken, "theirs", ""), http.StatusCreated)
-	org := f.Org(owner, "someorg")
-	f.OrgMember(org, other, models.OrganizationRoleAdmin)
+	org := f.As(ownerToken).Call(http.MethodPost, "/organizations", api.Object{"name": "someorg", "slug": "someorg"}).Read[models.Organization](http.StatusCreated)
+	api.Must(t, "admin", f.DB.AddOrganizationMember(t.Context(), db.AddOrganizationMemberParams{OrganizationID: org.ID, ActorID: other.ID, Role: models.OrganizationRoleAdmin}))
 	inOrg := api.DecodeAs[models.Project](t, f.CreateProject(t, ownerToken, "inorg", `,"organization_id":"`+org.ID.String()+`"`), http.StatusCreated)
 	for _, p := range []uuid.UUID{personal.ID, inOrg.ID} {
 		f.Register(t, "user@example.com", api.Password, &p)

@@ -1,7 +1,6 @@
 package audit_log_test
 
 import (
-	"IdentityX/internal/testsetup/api"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,7 @@ import (
 
 	spec "IdentityX"
 	"IdentityX/internal/features/audit_log"
+	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
 )
 
@@ -75,14 +75,10 @@ func TestAccountEventsAreAuditedRealDB(t *testing.T) {
 
 	// The project's owner sees them all, the unknown email's attempt too;
 	// their own login to IdentityX is not the project's business.
-	owner, err := f.DB.GetActorByID(t.Context(), f.App.OwnerID)
-	api.Must(t, "owner", err)
-	ownerTokens, err := f.Authn.Tokens.Mint(t.Context(), owner)
-	api.Must(t, "mint owner", err)
-	f.Exec("UPDATE actors SET password_hash = 'x' WHERE id = $1", owner.ID)
-	f.Authn.Audit.Observe(t.Context(), audit_log.ByUser(models.AuditUserLogin, owner))
+	owner := f.AppOwner()
+	f.Authn.Audit.Observe(t.Context(), audit_log.ByUser(models.AuditUserLogin, owner.Actor))
 	path := "/projects/" + f.App.ID.String() + "/audit-log"
-	project := f.AuditLog(t, path, ownerTokens.AccessToken)
+	project := f.AuditLog(t, path, owner.Token)
 	want = []string{"user.token_refreshed success", "user.login success", "user.login failure", "user.login failure", "user.signed_up success"}
 	if got := summary(project); !slices.Equal(got, want) {
 		t.Fatalf("project view: %v, want %v", got, want)
@@ -101,23 +97,23 @@ func TestAccountEventsAreAuditedRealDB(t *testing.T) {
 	}
 
 	// Paging and filters over HTTP.
-	page := f.AuditLog(t, path+"?limit=2&action=user.login", ownerTokens.AccessToken)
+	page := f.AuditLog(t, path+"?limit=2&action=user.login", owner.Token)
 	if len(page.Items) != 2 || page.NextCursor == nil {
 		t.Fatalf("first page: %+v", page)
 	}
-	page = f.AuditLog(t, path+"?limit=2&action=user.login&cursor="+page.NextCursor.String(), ownerTokens.AccessToken)
+	page = f.AuditLog(t, path+"?limit=2&action=user.login&cursor="+page.NextCursor.String(), owner.Token)
 	if len(page.Items) != 1 || page.NextCursor != nil {
 		t.Fatalf("last page: %+v", page)
 	}
-	api.WantProblem(t, f.Do(t, http.MethodGet, path+"?action=nope", ownerTokens.AccessToken, ""), http.StatusBadRequest, "validation")
+	api.WantProblem(t, f.Do(t, http.MethodGet, path+"?action=nope", owner.Token, ""), http.StatusBadRequest, "validation")
 
 	// Everybody else is refused.
 	api.WantProblem(t, f.Do(t, http.MethodGet, path, tokens.AccessToken, ""), http.StatusForbidden, "insufficient-role")
 	api.WantProblem(t, f.Do(t, http.MethodGet, path, "", ""), http.StatusUnauthorized, "unauthenticated")
-	api.WantProblem(t, f.Do(t, http.MethodGet, "/audit-log", ownerTokens.AccessToken, ""), http.StatusForbidden, "insufficient-role")
+	api.WantProblem(t, f.Do(t, http.MethodGet, "/audit-log", owner.Token, ""), http.StatusForbidden, "insufficient-role")
 	api.WantProblem(t, f.Do(t, http.MethodGet, "/audit-log", tokens.AccessToken, ""), http.StatusUnauthorized, "platform-only")
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		if rec := f.Do(t, method, path, ownerTokens.AccessToken, "{}"); rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
+		if rec := f.Do(t, method, path, owner.Token, "{}"); rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
 			t.Fatalf("%s %s answered %d", method, path, rec.Code)
 		}
 	}
@@ -133,7 +129,7 @@ func TestAccountEventsAreAuditedRealDB(t *testing.T) {
 	if rec := f.Do(t, http.MethodPost, "/auth/logout", tokens.AccessToken, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("logout: %d %s", rec.Code, rec.Body.String())
 	}
-	if got := summary(f.AuditLog(t, path+"?action=user.logout", ownerTokens.AccessToken)); len(got) != 1 {
+	if got := summary(f.AuditLog(t, path+"?action=user.logout", owner.Token)); len(got) != 1 {
 		t.Fatalf("logout entries: %v", got)
 	}
 }
@@ -173,7 +169,7 @@ func TestOAuthEventsAreAuditedRealDB(t *testing.T) {
 func TestRefusedLoginsAreAuditedOnceRealDB(t *testing.T) {
 	const email, password, user = "ana@example.com", "S3cure!pass", "198.51.100.4"
 	f := api.New(t)
-	key := f.APIKeyOf(t, f.Service(t, f.App.ID))
+	key := f.APIKey(t, f.AppOwner().Token, f.App.ID)
 	f.Register(t, email, password, &f.App.ID)
 	attempt := func(password string) *httptest.ResponseRecorder {
 		body := `{"email":"` + email + `","password":"` + password + `"}`

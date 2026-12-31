@@ -12,7 +12,6 @@ import (
 
 	"IdentityX/gen/cachetags"
 	"IdentityX/gen/db"
-	"IdentityX/internal/testsetup"
 	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
 
@@ -20,46 +19,37 @@ import (
 )
 
 type actorProfileHTTPFixture struct {
-	router      http.Handler
-	tokens      map[string]string // by the names the tests use
-	proxy       *idxEdgeProxy
-	platPriv    *models.Actor
-	platPub     *models.Actor
-	orgPeer     *models.Actor
-	projPeer    *models.Actor
-	outsider    *models.Actor
-	proj        *models.Project
-	projPriv    *models.Actor
-	projPub     *models.Actor
-	projOther   *models.Actor
-	projService *models.Actor
+	router    http.Handler
+	tokens    map[string]string // by the names the tests use
+	proxy     *idxEdgeProxy
+	platPriv  *api.Person
+	platPub   *api.Person
+	orgPeer   *api.Person
+	projPeer  *api.Person
+	outsider  *api.Person
+	proj      *models.Project
+	projPriv  *api.Person
+	projPub   *api.Person
+	projOther *api.Person
 }
 
-func seedProfileHTTPActors(t *testing.T, w *testsetup.World) *actorProfileHTTPFixture {
+func newActorProfileHTTPFixture(t *testing.T) *actorProfileHTTPFixture {
 	t.Helper()
-	ctx, queries := context.Background(), w.DB
-
-	regProj := func(projectID uuid.UUID, email string) *models.Actor {
-		return w.Actor(email, testsetup.InProject(projectID), testsetup.WithHash("h"))
-	}
-
+	idx := api.New(t)
 	f := &actorProfileHTTPFixture{
-		platPriv: w.Actor("priv-plat@trieoh.com", testsetup.WithHash("h")),
-		platPub:  w.Actor("pub-plat@trieoh.com", testsetup.WithHash("h")),
-		orgPeer:  w.Actor("org-peer@trieoh.com", testsetup.WithHash("h")),
-		projPeer: w.Actor("proj-peer@trieoh.com", testsetup.WithHash("h")),
-		outsider: w.Actor("outsider-plat@trieoh.com", testsetup.WithHash("h")),
+		platPriv: idx.Person("priv-plat@trieoh.com"),
+		platPub:  idx.Person("pub-plat@trieoh.com"),
+		orgPeer:  idx.Person("org-peer@trieoh.com"),
+		projPeer: idx.Person("proj-peer@trieoh.com"),
+		outsider: idx.Person("outsider-plat@trieoh.com"),
 	}
-
-	org := w.Org(f.platPriv, "http-org")
-	w.OrgMember(org, f.orgPeer, models.OrganizationRoleMember)
-	f.proj = w.Project(f.platPriv, org, "httpproj")
-	w.ProjectMember(f.proj, f.projPeer, models.ProjectRoleMember)
-
-	f.projPriv = regProj(f.proj.ID, "p1@app.com")
-	f.projPub = regProj(f.proj.ID, "p2@app.com")
-	f.projOther = regProj(f.proj.ID, "p3@app.com")
-	f.projService = w.Actor("svc@app.com", testsetup.InProject(f.proj.ID), testsetup.OfType(models.ServiceActorType))
+	org := idx.Org(f.platPriv, "http-org")
+	idx.Join(api.OrgPath(org, ""), f.platPriv, f.orgPeer, models.InvitationRoleMember)
+	f.proj = idx.Project(f.platPriv, org, "httpproj")
+	idx.Join(api.ProjectPath(f.proj, ""), f.platPriv, f.projPeer, models.InvitationRoleMember)
+	f.projPriv = idx.User(f.proj.ID, "p1@app.com")
+	f.projPub = idx.User(f.proj.ID, "p2@app.com")
+	f.projOther = idx.User(f.proj.ID, "p3@app.com")
 
 	seeds := []struct {
 		id     uuid.UUID
@@ -73,7 +63,7 @@ func seedProfileHTTPActors(t *testing.T, w *testsetup.World) *actorProfileHTTPFi
 		{f.projPub.ID, "http-proj-pub", models.ProfileVisibilityPublic, `{"bio":"proj-open"}`},
 	}
 	for _, s := range seeds {
-		_, err := queries.UpsertActorProfile(ctx, db.UpsertActorProfileParams{
+		_, err := idx.DB.UpsertActorProfile(t.Context(), db.UpsertActorProfileParams{
 			ActorID: &s.id, Handle: &s.handle, Visibility: new(string(s.vis)), Profile: json.RawMessage(s.bio), SchemaVersion: 1,
 		})
 		if err != nil {
@@ -81,22 +71,15 @@ func seedProfileHTTPActors(t *testing.T, w *testsetup.World) *actorProfileHTTPFi
 		}
 	}
 
-	return f
-}
-
-func newActorProfileHTTPFixture(t *testing.T) *actorProfileHTTPFixture {
-	t.Helper()
-	idx := api.New(t)
-	f := seedProfileHTTPActors(t, idx.World)
 	f.tokens = map[string]string{
-		"plat-priv-jwt":   idx.Token(t, f.platPriv),
-		"plat-pub-jwt":    idx.Token(t, f.platPub),
-		"org-peer-jwt":    idx.Token(t, f.orgPeer),
-		"proj-peer-jwt":   idx.Token(t, f.projPeer),
-		"outsider-jwt":    idx.Token(t, f.outsider),
-		"proj-priv-jwt":   idx.Token(t, f.projPriv),
-		"proj-other-jwt":  idx.Token(t, f.projOther),
-		"svc-key-fixture": idx.APIKeyOf(t, f.projService),
+		"plat-priv-jwt":   f.platPriv.Token,
+		"plat-pub-jwt":    f.platPub.Token,
+		"org-peer-jwt":    f.orgPeer.Token,
+		"proj-peer-jwt":   f.projPeer.Token,
+		"outsider-jwt":    f.outsider.Token,
+		"proj-priv-jwt":   f.projPriv.Token,
+		"proj-other-jwt":  f.projOther.Token,
+		"svc-key-fixture": idx.APIKey(t, f.platPriv.Token, f.proj.ID),
 	}
 	f.router = idx.Handler
 	f.proxy = newIdxEdgeProxy(f.router)

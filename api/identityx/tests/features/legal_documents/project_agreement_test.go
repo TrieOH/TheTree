@@ -156,9 +156,9 @@ func TestCreateProjectSwitchOnRealDB(t *testing.T) {
 	api.WantProblem(t, f.CreateProject(t, token, "second", details), http.StatusCreated, `"name":"Acme"`)
 
 	// An organization's project is its owner's to answer for.
-	boss, bossToken := f.SignUp(t, "boss@example.com")
-	org := f.Org(boss, "bossorg")
-	f.OrgMember(org, owner, models.OrganizationRoleAdmin)
+	_, bossToken := f.SignUp(t, "boss@example.com")
+	org := f.As(bossToken).Call(http.MethodPost, "/organizations", api.Object{"name": "bossorg", "slug": "bossorg"}).Read[models.Organization](http.StatusCreated)
+	api.Must(t, "admin", f.DB.AddOrganizationMember(t.Context(), db.AddOrganizationMemberParams{OrganizationID: org.ID, ActorID: owner.ID, Role: models.OrganizationRoleAdmin}))
 	inOrg := details + `,"organization_id":"` + org.ID.String() + `"`
 	api.WantProblem(t, f.CreateProject(t, token, "orgproject", inOrg+`,"agreement_version":"2.0"`), http.StatusConflict, "owner-agreement-required")
 	rec := f.Do(t, http.MethodPost, "/legal-documents/project_agreement/acceptances", bossToken, `{"version":"2.0"}`)
@@ -471,7 +471,7 @@ func TestShowOnProfileRealDB(t *testing.T) {
 
 	// An organization's project follows the organization, and moving a
 	// project takes it off the profile.
-	org := f.Org(owner, "makerorg")
+	org := f.As(token).Call(http.MethodPost, "/organizations", api.Object{"name": "makerorg", "slug": "makerorg"}).Read[models.Organization](http.StatusCreated)
 	api.WantProblem(t, f.Do(t, http.MethodPost, path+":transfer", token, `{"target_organization_id":"`+org.ID.String()+`"}`), http.StatusOK, `"show_on_profile":false`)
 	api.WantProblem(t, shown(""), http.StatusOK, `"items":[]`)
 	api.WantProblem(t, f.Do(t, http.MethodPatch, path, token, `{"show_on_profile":true}`), http.StatusBadRequest, "only a personal project")

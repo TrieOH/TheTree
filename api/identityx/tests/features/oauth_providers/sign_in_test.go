@@ -42,7 +42,7 @@ func invite(f *api.API, email string) {
 // invitationNotices is how many invitations an account was told of.
 func invitationNotices(t *testing.T, f *api.API, id uuid.UUID) int {
 	t.Helper()
-	return testsetup.Read[int](f.World, `SELECT count(*) FROM notifications WHERE actor_id = $1 AND kind = 'org_invitation'`, id)
+	return f.Database.One[int](t, `SELECT count(*) FROM notifications WHERE actor_id = $1 AND kind = 'org_invitation'`, id)
 }
 
 func scopes(f *api.API) []struct {
