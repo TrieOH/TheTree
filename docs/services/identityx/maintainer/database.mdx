@@ -80,7 +80,7 @@ No deploy runs migrations. Run the same recipe by hand against Neon's direct end
 
 A migration must also work with the release that is running now, because the old release keeps serving while the new one starts. Add tables, and columns that are nullable or have a default, first. Drop or rename only in a later release, once no running code reads the old shape. Rolling back a release tag does not change the schema back.
 
-Every constraint and unique index in the schema needs to be named in the spec, so it lands in `Constraints()`. Without that, a violation answers `internal-server-error` instead of its own problem. `TestConstraintsMatchSchema` in `internal/app/constraints_test.go` checks this against the migrated schema, in both directions: a constraint with no entry, and an entry that names nothing in the schema. If the two still drift apart in production, the boot logs `constraint registry drift` as a warning, with the `missing` and `unknown` names, and keeps starting.
+Every constraint and unique index in the schema needs to be named in the spec, so it lands in `Constraints()`. Without that, a violation answers `internal-server-error` instead of its own problem. `just gen` checks this against the migrations, in both directions: a constraint with no entry, and an entry that names nothing in the schema. If the two still drift apart in production, the boot logs `constraint registry drift` as a warning, with the `missing` and `unknown` names, and keeps starting.
 
 ## From the code to the database
 
