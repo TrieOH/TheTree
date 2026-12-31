@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 
 	"IdentityX/internal/testsetup/api"
@@ -58,18 +57,11 @@ func (f *fixture) token(email string, emails int) string {
 	if len(got) != emails {
 		f.T.Fatalf("%s got %d emails, want %d", email, len(got), emails)
 	}
-	last := got[len(got)-1]
-	if !last.Contains(f.name) {
+	if last := got[len(got)-1]; !last.Contains(f.name) {
 		f.T.Errorf("the email doesn't say what it invites to: %s", last.Text)
 	}
-	for _, link := range last.Links() {
-		u, err := url.Parse(link)
-		if err == nil && u.Query().Get("token") != "" {
-			return u.Query().Get("token")
-		}
-	}
-	f.T.Fatalf("no token in %s", last.Text)
-	return ""
+	_, token := f.Mailed(email)
+	return token
 }
 
 func (f *fixture) preview(token string) apitest.Answer {
@@ -216,11 +208,8 @@ func TestInvitingSomebodyWithoutAnAccount(t *testing.T) {
 		f.token(email, 1)
 
 		f.Register(t, email, api.Password, nil)
-		f.Jobs.Work(t)
-		mail := f.Mail.To(t, email)
-		_, code, _ := strings.Cut(strings.Join(mail[len(mail)-1].Links(), " ")+" ", "token=")
-		verify := f.Call(http.MethodPost, "/auth/verify-email", api.Object{"token": strings.Fields(code)[0]})
-		verify.Is(http.StatusNoContent)
+		_, code := f.Mailed(email)
+		f.Call(http.MethodPost, "/auth/verify-email", api.Object{"token": code}).Is(http.StatusNoContent)
 		actor := f.ActorByEmail(t, email, nil)
 		future := &api.Person{Actor: actor, Client: f.As(f.Token(t, actor))}
 		n, _ := f.told(future, f.kind.NotificationKind())

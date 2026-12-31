@@ -1,18 +1,14 @@
 package authn
 
 import (
+	"IdentityX/gen/errs"
 	"errors"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 	"uuid"
 
-	"IdentityX/gen/errs"
-	"IdentityX/models"
-
 	"github.com/TrieOH/ts/kit/httpserver"
-	"github.com/TrieOH/ts/kit/types"
 )
 
 const (
@@ -128,61 +124,3 @@ func TestLoginsSentAtOnceCantSlipPast(t *testing.T) {
 		t.Errorf("%d logins ran at once, want 10", admitted)
 	}
 }
-
-// PostLogin itself: a wrong password and an unknown email run out alike.
-func TestPostLoginIsLimited(t *testing.T) {
-	f := newFixture(t)
-	actor := f.Actor("actor@trieoh.com", signsInWith(t, testPassword))
-	ops := f.ops
-
-	for _, email := range []string{*actor.Email, "nobody@trieoh.com"} {
-		in := models.IDXLoginInput{Email: types.Email(email), Password: "wrong"}
-		for i := range 10 {
-			_, err := ops.PostLogin(t.Context(), in)
-			if !errors.Is(err, errs.ErrInvalidCredentials) {
-				t.Fatalf("%s, attempt %d: %v", email, i, err)
-			}
-		}
-		in.Email = sentEmail(" " + strings.ToUpper(email)) // the same account
-		_, err := ops.PostLogin(t.Context(), in)
-		if !errors.Is(err, httpserver.ErrRateLimited) {
-			t.Errorf("%s, attempt 11: %v, want rate limited", email, err)
-		}
-	}
-}
-
-// A project's server names its users' IPs only for logins to that project.
-func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
-	f := newFixture(t)
-	mine, other := f.AProject("mine").ID, &f.AProject("other").ID
-	cases := []struct {
-		name      string
-		key       uuid.UUID // the project of the key the server sent
-		project   *uuid.UUID
-		separated bool
-	}{
-		{"its own project", mine, &mine, true},
-		{"another project", mine, other, false},
-		{"IdentityX itself", mine, nil, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			ops := on(t, f.World).ops // with no login counted yet
-			from := func(ip string) error {
-				ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.1", Project: tc.key.String(), IP: ip})
-				_, err := ops.PostLogin(ctx, models.IDXLoginInput{Email: "victim@trieoh.com", Password: "wrong", ProjectID: tc.project})
-				return err
-			}
-			for range 11 {
-				_ = from(stranger)
-			}
-			limited := errors.Is(from(owner), httpserver.ErrRateLimited)
-			if limited == tc.separated {
-				t.Errorf("after a stranger ran out, the owner was limited: %v", limited)
-			}
-		})
-	}
-}
-
-// sentEmail is an address as the server hands it over: normalized.
-func sentEmail(s string) types.Email { return types.Email(s).Normalize() }

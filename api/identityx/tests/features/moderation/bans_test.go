@@ -32,12 +32,6 @@ func wantMail(t *testing.T, f *api.API, notice models.ModerationNotice, to, cont
 	return sent[0]
 }
 
-// nextSecond waits until a new token is younger than what just ended the old
-// ones: a token's time holds whole seconds.
-func nextSecond() {
-	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(1050 * time.Millisecond)))
-}
-
 func actorBan(id uuid.UUID) string { return "/actors/" + id.String() + "/ban" }
 
 type bannedProblem struct {
@@ -195,7 +189,7 @@ func TestBannedUserRealDB(t *testing.T) {
 	// Another scope isn't theirs to close.
 	api.DecodeTokens(t, oauthOrRegister(t, f, "user@example.com"), http.StatusOK)
 
-	nextSecond()
+	api.NextSecond()
 	f.Want(t, http.MethodDelete, f.UserBan(user.ID), ownerToken, "", http.StatusNoContent, "")
 	wantMail(t, f, models.AccountUnbanned, "user@example.com", "help@app.example")
 	if n := f.Scalar(t, `SELECT COUNT(*)::text FROM ban_identities`); n != "0" {
@@ -203,7 +197,7 @@ func TestBannedUserRealDB(t *testing.T) {
 	}
 	f.Want(t, http.MethodGet, "/auth/introspect", session.AccessToken, "", http.StatusUnauthorized, "token-revoked")
 	api.WantProblem(t, refresh(session.RefreshToken), http.StatusUnauthorized, "token-revoked")
-	nextSecond()
+	api.NextSecond()
 	again := api.DecodeTokens(t, f.Login(t, "user@example.com", api.Password, project), http.StatusOK)
 	f.Want(t, http.MethodGet, "/auth/introspect", again.AccessToken, "", http.StatusOK, "user@example.com")
 	api.DecodeTokens(t, refresh(again.RefreshToken), http.StatusOK)
@@ -239,7 +233,7 @@ func TestBanBeatsWhatRacedItRealDB(t *testing.T) {
 			defer func() { _ = tx.Rollback(context.Background()) }()
 			_, err = tx.Exec(t.Context(), c.insert, c.target(f.ActorByEmail(t, email, project)))
 			api.Must(t, "ban", err)
-			nextSecond() // the ban's own time is well before the tokens'
+			api.NextSecond() // the ban's own time is well before the tokens'
 			raced := []models.UserTokensOutput{
 				api.DecodeTokens(t, f.Login(t, email, api.Password, project), http.StatusOK),
 				api.DecodeTokens(t, f.Do(t, http.MethodPost, "/auth/refresh", "", "", "Refresh-Token", before.RefreshToken), http.StatusOK),
@@ -257,7 +251,7 @@ func TestBanBeatsWhatRacedItRealDB(t *testing.T) {
 				}
 			}
 			dead("banned")
-			nextSecond()
+			api.NextSecond()
 			f.Exec(`UPDATE bans SET lifted_at = NOW()`)
 			dead("lifted")
 		})

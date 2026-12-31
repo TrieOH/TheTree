@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 	"uuid"
@@ -42,6 +43,35 @@ func (f *API) person(email string, project *uuid.UUID) *Person {
 	})
 	Must(f.T, "register "+email, err)
 	return f.signedIn(actor)
+}
+
+// Account is a Person with Password, of a project's own when it isn't nil. It
+// signs up and in as anybody does.
+func (f *API) Account(email string, project *uuid.UUID) *Person {
+	f.T.Helper()
+	f.Register(f.T, email, Password, project)
+	token := DecodeTokens(f.T, f.Login(f.T, email, Password, project), http.StatusOK).AccessToken
+	return &Person{Actor: f.ActorByEmail(f.T, email, project), Client: f.As(token), Token: token}
+}
+
+// Mailed sends what waits to be sent, and gives the link and its token in the
+// last email somebody got.
+func (f *API) Mailed(email string) (link, token string) {
+	f.T.Helper()
+	f.Jobs.Work(f.T)
+	got := f.Mail.To(f.T, email)
+	if len(got) == 0 {
+		f.T.Fatalf("%s got no email", email)
+	}
+	last := got[len(got)-1]
+	for _, link := range last.Links() {
+		u, err := url.Parse(link)
+		if err == nil && u.Query().Has("token") {
+			return link, u.Query().Get("token")
+		}
+	}
+	f.T.Fatalf("no link with a token in %q: %s", last.Subject, last.Text)
+	return "", ""
 }
 
 // AppOwner is who owns App.
@@ -99,6 +129,12 @@ func (f *API) Token(t *testing.T, actor *models.Actor) string {
 	out, err := f.Sessions.Tokens.Mint(t.Context(), actor)
 	Must(t, "sign in", err)
 	return out.AccessToken
+}
+
+// NextSecond waits until a new token is younger than what just ended the old
+// ones: a token's time holds whole seconds.
+func NextSecond() {
+	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(1050 * time.Millisecond)))
 }
 
 // Exec runs SQL, for what no request can do.
