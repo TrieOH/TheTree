@@ -73,7 +73,7 @@ func normalized(address string) string { return string(types.Email(address).Norm
 func New(tb testing.TB) *World {
 	tb.Helper()
 	database.UseConstraints(problems.Constraints())
-	pg := pgtest.Start(tb).Migrated(tb, migrations())
+	pg := Postgres(tb)
 	return on(tb, pg, pg.Pool)
 }
 
@@ -124,9 +124,11 @@ func on(tb testing.TB, pg *pgtest.Database, pool *pgxpool.Pool) *World {
 	return w
 }
 
-func migrations() string {
+// Postgres is a migrated database, only for the test.
+func Postgres(tb testing.TB) *pgtest.Database {
+	tb.Helper()
 	_, file, _, _ := runtime.Caller(0) //nolint:dogsled // only the file matters
-	return filepath.Join(filepath.Dir(file), "../../db/migrations")
+	return pgtest.Start(tb).Migrated(tb, filepath.Join(filepath.Dir(file), "../../db/migrations"))
 }
 
 // ── Outside the database ─────────────────────────────────────────────────
