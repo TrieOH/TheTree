@@ -44,7 +44,7 @@ func acceptances(t *testing.T, f *api.API, actorID uuid.UUID) map[string]string 
 
 // Boot publishes nothing while documents are drafts, so nobody is asked for
 // anything, even with the switch on.
-func TestBootWithDraftDocumentsRealDB(t *testing.T) {
+func TestBootWithDraftDocuments(t *testing.T) {
 	f := api.New(t)
 	f.RequireLegal()
 	drafts, err := legal_documents.EmbeddedDocuments()
@@ -58,7 +58,7 @@ func TestBootWithDraftDocumentsRealDB(t *testing.T) {
 	f.Register(t, "drafts@example.com", api.Password, nil)
 }
 
-func TestSignUpTicksRealDB(t *testing.T) {
+func TestSignUpTicks(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	publishLegal(t, f, project, models.LegalTerms, 1, 0)
@@ -130,7 +130,7 @@ func TestSignUpTicksRealDB(t *testing.T) {
 
 // A social login asks for nothing; the new account accepts with its first
 // password.
-func TestOAuthAccountAcceptsAtSetPasswordRealDB(t *testing.T) {
+func TestOAuthAccountAcceptsAtSetPassword(t *testing.T) {
 	f := api.New(t)
 	f.RequireLegal()
 	project := &f.App.ID
@@ -160,7 +160,7 @@ func TestOAuthAccountAcceptsAtSetPasswordRealDB(t *testing.T) {
 
 // Whoever pre-registered an address they don't own ticked the boxes, not the
 // owner the provider proves later.
-func TestProvenOwnerAcceptsForThemselvesRealDB(t *testing.T) {
+func TestProvenOwnerAcceptsForThemselves(t *testing.T) {
 	f := api.New(t)
 	f.RequireLegal()
 	project := &f.App.ID

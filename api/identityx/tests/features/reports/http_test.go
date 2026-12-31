@@ -69,7 +69,7 @@ func text[T interface{ String() string }](v *T) string {
 	return (*v).String()
 }
 
-func TestReportMatchesTheProjectRealDB(t *testing.T) {
+func TestReportMatchesTheProject(t *testing.T) {
 	f := newReportFixture(t)
 	mine, ghost := f.App.ID.String(), uuid.New().String()
 	for i, c := range []struct{ target, project, website string }{
@@ -94,7 +94,7 @@ func TestReportMatchesTheProjectRealDB(t *testing.T) {
 	}
 }
 
-func TestReportIsCheckedRealDB(t *testing.T) {
+func TestReportIsChecked(t *testing.T) {
 	f := newReportFixture(t)
 	for body, want := range map[string]string{
 		`{"reason":"scam"}`:                             "project_id or website",
@@ -116,7 +116,7 @@ func TestReportIsCheckedRealDB(t *testing.T) {
 	}
 }
 
-func TestReportListRealDB(t *testing.T) {
+func TestReportList(t *testing.T) {
 	f := newReportFixture(t)
 	for i, reason := range []string{"scam", "other", "privacy", "other"} {
 		f.report(t, "203.0.113."+strconv.Itoa(i+1), `{"website":"shop.example","reason":"`+reason+`"}`)
@@ -135,7 +135,7 @@ func TestReportListRealDB(t *testing.T) {
 	f.Want(t, http.MethodGet, "/reports?status=lost", f.adminToken, "", http.StatusBadRequest, "status")
 }
 
-func TestHandleReportRealDB(t *testing.T) {
+func TestHandleReport(t *testing.T) {
 	f := newReportFixture(t)
 	f.report(t, "203.0.113.1", `{"website":"shop.example","reason":"scam"}`)
 	one := "/reports/" + f.list(t, "").Items[0].ID.String()
@@ -156,7 +156,7 @@ func TestHandleReportRealDB(t *testing.T) {
 
 // Only the platform's admins hear of a report, and only the report has what
 // the reporter sent.
-func TestReportStaysSecretRealDB(t *testing.T) {
+func TestReportStaysSecret(t *testing.T) {
 	f := newReportFixture(t)
 	f.report(t, "203.0.113.1", `{"project_id":"`+f.App.ID.String()+`","reason":"scam","details":"They lied.","contact_email":"who@example.com"}`)
 	one := "/reports/" + f.list(t, "").Items[0].ID.String()
@@ -182,7 +182,7 @@ func TestReportStaysSecretRealDB(t *testing.T) {
 }
 
 // Each address has its own limit, and no key names somebody else's address.
-func TestReportLimitRealDB(t *testing.T) {
+func TestReportLimit(t *testing.T) {
 	f := api.New(t)
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
 	f.GiveProject(t, owner)
@@ -210,7 +210,7 @@ func TestReportLimitRealDB(t *testing.T) {
 	}
 }
 
-func TestModerationRetentionRealDB(t *testing.T) {
+func TestModerationRetention(t *testing.T) {
 	f := api.New(t)
 	owner := f.Scalar(t, `SELECT owner_id::text FROM projects WHERE id = $1`, f.App.ID)
 	f.Exec(`INSERT INTO project_reports (reason, contact_email, created_at) VALUES

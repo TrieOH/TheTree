@@ -121,7 +121,7 @@ func days(f *api.API, n int) { f.Now = func() time.Time { return time.Now().AddD
 
 // ── the limit ─────────────────────────────────────────────────────────────
 
-func TestUserLimitCoversEveryWayInRealDB(t *testing.T) {
+func TestUserLimitCoversEveryWayIn(t *testing.T) {
 	f := api.New(t)
 	owner, ownerToken := ownedProject(t, f)
 	project := &f.App.ID
@@ -192,7 +192,7 @@ func TestUserLimitCoversEveryWayInRealDB(t *testing.T) {
 	api.WantProblem(t, tryRegister(t, f, "new@example.com"), http.StatusForbidden, "/project-banned")
 }
 
-func TestUserLimitHoldsWhenManySignUpAtOnceRealDB(t *testing.T) {
+func TestUserLimitHoldsWhenManySignUpAtOnce(t *testing.T) {
 	f := api.New(t)
 	owner, ownerToken := ownedProject(t, f)
 	fill(t, f, 38)
@@ -231,7 +231,7 @@ func TestUserLimitHoldsWhenManySignUpAtOnceRealDB(t *testing.T) {
 
 // ── what a project needs ──────────────────────────────────────────────────
 
-func TestEveryRequirementRealDB(t *testing.T) {
+func TestEveryRequirement(t *testing.T) {
 	f := api.New(t)
 	owner, token := ownedProject(t, f)
 	v, missing := checklist(t, f, token)
@@ -301,7 +301,7 @@ func TestEveryRequirementRealDB(t *testing.T) {
 	agreement(models.AgreementExempt, true)
 }
 
-func TestWhoSeesTheChecklistRealDB(t *testing.T) {
+func TestWhoSeesTheChecklist(t *testing.T) {
 	f := api.New(t)
 	_, owner := ownedProject(t, f)
 	adminActor, admin := f.SignUp(t, "admin@example.com")
@@ -341,7 +341,7 @@ func TestWhoSeesTheChecklistRealDB(t *testing.T) {
 
 // ── graces ────────────────────────────────────────────────────────────────
 
-func TestLosingVerificationRealDB(t *testing.T) {
+func TestLosingVerification(t *testing.T) {
 	f := api.New(t)
 	owner, token := ownedProject(t, f)
 	fill(t, f, 60)
@@ -401,7 +401,7 @@ func TestLosingVerificationRealDB(t *testing.T) {
 
 // A project that existed keeps taking people for its 60 days, whatever it
 // has, and its owner is told at the first run.
-func TestExistingProjectRealDB(t *testing.T) {
+func TestExistingProject(t *testing.T) {
 	f := api.New(t)
 	owner, token := ownedProject(t, f)
 	fill(t, f, 228)
@@ -425,7 +425,7 @@ func TestExistingProjectRealDB(t *testing.T) {
 }
 
 // Another owner starts without the last one's identity and agreement.
-func TestTransferLosesVerificationRealDB(t *testing.T) {
+func TestTransferLosesVerification(t *testing.T) {
 	f := api.New(t)
 	_, token := ownedProject(t, f)
 	next, _ := f.SignUp(t, "next@example.com")
@@ -440,7 +440,7 @@ func TestTransferLosesVerificationRealDB(t *testing.T) {
 // Publishing through the API makes the project verified at once, before the
 // documents take effect, and withdrawing one undoes it. Both purge the
 // directory.
-func TestPublishingVerifiesRealDB(t *testing.T) {
+func TestPublishingVerifies(t *testing.T) {
 	f := api.New(t)
 	_, token := ownedProject(t, f)
 	verify(t, f)
@@ -486,7 +486,7 @@ func confirmationToken(t *testing.T, f *api.API, to string) string {
 	return token
 }
 
-func TestSupportEmailConfirmationRealDB(t *testing.T) {
+func TestSupportEmailConfirmation(t *testing.T) {
 	f := api.New(t)
 	_, token := ownedProject(t, f)
 	send := func(to string) string {
@@ -557,7 +557,7 @@ func TestSupportEmailConfirmationRealDB(t *testing.T) {
 	}
 }
 
-func TestDataProtectionContactRealDB(t *testing.T) {
+func TestDataProtectionContact(t *testing.T) {
 	f := api.New(t)
 	_, token := ownedProject(t, f)
 	contact := f.Path("/data-protection-contact")

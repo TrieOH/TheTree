@@ -27,7 +27,7 @@ const (
 
 // With the switch off, what today's fronts send still creates a project, and
 // what they don't send yet is checked and kept when it comes.
-func TestCreateProjectSwitchOffRealDB(t *testing.T) {
+func TestCreateProjectSwitchOff(t *testing.T) {
 	f := api.New(t)
 	owner, token := f.SignUp(t, "maker@example.com")
 	api.WantProblem(t, f.CreateProject(t, token, "nothingnew", ""), http.StatusCreated, `"description":""`)
@@ -73,7 +73,7 @@ func TestCreateProjectSwitchOffRealDB(t *testing.T) {
 	api.WantProblem(t, f.Do(t, http.MethodGet, "/projects/"+bare.ID.String()+"/agreement", token, ""), http.StatusOK, `"state":"accepted"`)
 }
 
-func TestLegalIdentityRealDB(t *testing.T) {
+func TestLegalIdentity(t *testing.T) {
 	f := api.New(t)
 	var logs bytes.Buffer
 	was := *telemetry.Log()
@@ -133,7 +133,7 @@ func TestLegalIdentityRealDB(t *testing.T) {
 	}
 }
 
-func TestCreateProjectSwitchOnRealDB(t *testing.T) {
+func TestCreateProjectSwitchOn(t *testing.T) {
 	f := api.New(t)
 	owner, token := f.SignUp(t, "maker@example.com")
 	f.RequireLegal()
@@ -167,7 +167,7 @@ func TestCreateProjectSwitchOnRealDB(t *testing.T) {
 }
 
 // The agreement isn't one of the documents an account or a project has.
-func TestAgreementIsOnlyThePlatformsRealDB(t *testing.T) {
+func TestAgreementIsOnlyThePlatforms(t *testing.T) {
 	f := api.New(t)
 	f.PublishAgreement(t, 1, time.Now().Add(-time.Hour))
 	f.RequireLegal()
@@ -186,7 +186,7 @@ func TestAgreementIsOnlyThePlatformsRealDB(t *testing.T) {
 
 // A project whose owner is late takes no sign-in of any kind, lets people
 // take their data and leave, and opens again as soon as the owner accepts.
-func TestOverdueAgreementClosesTheProjectRealDB(t *testing.T) {
+func TestOverdueAgreementClosesTheProject(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	owner, ownerToken := f.SignUp(t, "boss@example.com")
@@ -267,7 +267,7 @@ func TestOverdueAgreementClosesTheProjectRealDB(t *testing.T) {
 
 // The projects from before the agreement keep working through its first
 // major, and a super admin's through all of them.
-func TestWhoTheAgreementSparesRealDB(t *testing.T) {
+func TestWhoTheAgreementSpares(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	owner, token := f.SignUp(t, "boss@example.com")
@@ -351,7 +351,7 @@ func wantPages(t *testing.T, f *api.API, all string) {
 	api.WantProblem(t, f.Do(t, http.MethodGet, "/directory/projects?q="+strings.Repeat("a", 101), "", ""), http.StatusBadRequest, "at most 100")
 }
 
-func TestDirectoryRealDB(t *testing.T) {
+func TestDirectory(t *testing.T) {
 	f := api.New(t)
 	owner, token := f.SignUp(t, "maker@example.com")
 	f.Exec(`UPDATE projects SET deleted_at = NOW() WHERE id = $1`, f.App.ID)
@@ -427,7 +427,7 @@ func TestDirectoryRealDB(t *testing.T) {
 	}
 }
 
-func TestShowOnProfileRealDB(t *testing.T) {
+func TestShowOnProfile(t *testing.T) {
 	f := api.New(t)
 	owner, token := f.SignUp(t, "maker@example.com")
 	admin, adminToken := f.SignUp(t, "admin@example.com")

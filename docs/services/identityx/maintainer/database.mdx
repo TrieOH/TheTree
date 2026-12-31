@@ -109,6 +109,6 @@ The `DB` uses the transaction in `ctx` when there is one, and the pool otherwise
 
 ## Tests
 
-Tests whose names end in `RealDB` start a Postgres in Docker with the migrations applied, through `lib/testing/pgtest`. `go test -short` skips them, and that is what the commit hook runs. Run them with `go test -run RealDB ./...` in `api/identityx`.
+The tests in `tests/` start a Postgres in Docker with the migrations applied, through `lib/testing/pgtest`. `go test -short` skips them, and that is what the commit hook runs. Run one feature's with `go test ./tests/features/sessions` in `api/identityx`.
 
 `TestGenerated` in `internal/app/generated_test.go` checks that every constraint in `Constraints()` answers a problem: `409` for a name starting with `uniq_`, and `400` for the rest.

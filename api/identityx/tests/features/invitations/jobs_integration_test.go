@@ -9,9 +9,9 @@ import (
 	"IdentityX/internal/testsetup/api"
 )
 
-// TestDeleteEndedInvitationsRealDB — 30 days from when each one ended, with
+// TestDeleteEndedInvitations — 30 days from when each one ended, with
 // the notifications that repeat it.
-func TestDeleteEndedInvitationsRealDB(t *testing.T) {
+func TestDeleteEndedInvitations(t *testing.T) {
 	const oneDay = 24 * time.Hour
 	const justUnder = invitations.InvitationRetention - time.Minute
 	f := api.New(t)

@@ -45,9 +45,9 @@ func summary(l models.AuditEntryList) []string {
 	return out
 }
 
-// TestAccountEventsAreAuditedRealDB drives sign-up, logins, a refresh and a
+// TestAccountEventsAreAudited drives sign-up, logins, a refresh and a
 // logout over HTTP, and reads them back through the routes.
-func TestAccountEventsAreAuditedRealDB(t *testing.T) {
+func TestAccountEventsAreAudited(t *testing.T) {
 	f := api.New(t)
 	const email, password = "maria@example.com", "S3curePassw0rd!"
 	pid := &f.App.ID
@@ -134,9 +134,9 @@ func TestAccountEventsAreAuditedRealDB(t *testing.T) {
 	}
 }
 
-// TestOAuthEventsAreAuditedRealDB — a first sign-in with a provider is a
+// TestOAuthEventsAreAudited — a first sign-in with a provider is a
 // sign-up and a login, and linking a second one is recorded too.
-func TestOAuthEventsAreAuditedRealDB(t *testing.T) {
+func TestOAuthEventsAreAudited(t *testing.T) {
 	f := api.New(t)
 	f.Provider.As("sub-1", "ana@example.com")
 	rec := f.OauthSignIn(t, &f.App.ID)
@@ -162,11 +162,11 @@ func TestOAuthEventsAreAuditedRealDB(t *testing.T) {
 	}
 }
 
-// TestRefusedLoginsAreAuditedOnceRealDB — once an address runs out of
+// TestRefusedLoginsAreAuditedOnce — once an address runs out of
 // attempts, the refusal is recorded as a failed login, but only the first of
 // many. The entry has the IP the limit counted by: the user's, as the
 // project's server named it with its API key.
-func TestRefusedLoginsAreAuditedOnceRealDB(t *testing.T) {
+func TestRefusedLoginsAreAuditedOnce(t *testing.T) {
 	const email, password, user = "ana@example.com", "S3cure!pass", "198.51.100.4"
 	f := api.New(t)
 	key := f.APIKey(t, f.AppOwner().Token, f.App.ID)
