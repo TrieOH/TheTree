@@ -9,8 +9,8 @@ import (
 	"uuid"
 
 	"Informd/gen/db"
-	"Informd/internal/storage"
 	"Informd/models"
+	"lib/storage"
 
 	"github.com/TrieOH/ts/kit/fielderr"
 )
@@ -23,10 +23,7 @@ func (o *Operations) UploadImage(ctx context.Context, formID uuid.UUID, body mod
 	}
 	id := uuid.New()
 	key := "images/" + id.String()
-	address, headers, err := o.Bucket.UploadURL(ctx, key, body.ContentType, body.Size)
-	if err != nil {
-		return nil, err
-	}
+	address, headers := o.Bucket.UploadURL(key, body.ContentType, body.Size)
 	err = o.DB.CreateImage(ctx, db.CreateImageParams{ID: id, Key: key, ContentType: body.ContentType, Size: body.Size})
 	if err != nil {
 		return nil, err
@@ -63,10 +60,7 @@ func (o *Operations) Show(ctx context.Context, d *models.Definition) error {
 	}
 	for _, image := range d.Images() {
 		if key := keys[image.ID]; key != "" {
-			image.URL, err = o.Bucket.ImageURL(ctx, key)
-			if err != nil {
-				return err
-			}
+			image.URL = o.Bucket.ImageURL(key)
 		}
 	}
 	return nil

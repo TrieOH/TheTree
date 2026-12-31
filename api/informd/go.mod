@@ -7,7 +7,6 @@ require (
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.3.0
 	github.com/TrieOH/TheTree/sdk/go/Informd v0.0.0
 	github.com/TrieOH/ts/kit v0.21.0
-	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oapi-codegen/runtime v1.10.0
@@ -16,7 +15,6 @@ require (
 
 require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
-	github.com/aws/smithy-go v1.32.0 // indirect
 	github.com/caarlos0/env/v11 v11.4.2 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

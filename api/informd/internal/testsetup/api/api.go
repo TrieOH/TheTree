@@ -11,9 +11,9 @@ import (
 	"uuid"
 
 	"Informd/internal/app"
-	"Informd/internal/storage"
 	"Informd/internal/testsetup"
 	"Informd/models"
+	"lib/storage"
 
 	"lib/testing/apitest"
 	"lib/testing/mailtest"
