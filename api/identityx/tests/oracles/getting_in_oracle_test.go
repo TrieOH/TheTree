@@ -29,8 +29,8 @@ import (
 	"IdentityX/internal/rules/signin"
 	"IdentityX/internal/testsetup"
 	"IdentityX/internal/testsetup/api"
-	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
+	"IdentityX/tests/oracles/oracletest"
 	"lib/crypto"
 	"lib/oauth"
 
@@ -230,9 +230,9 @@ func (p *person) takeOver(step int) {
 // house is the operations every history calls. Each history has its own
 // projects and emails.
 type house struct {
-	*testsetup.World
+	*oracletest.World
 
-	clock  *testsetup.Clock
+	clock  *oracletest.Clock
 	offset time.Duration // how far the clock is ahead, whole seconds
 
 	provider   *api.FakeProvider
@@ -260,7 +260,7 @@ func (w *house) now() time.Time { return time.Now().Add(w.offset) }
 func newHouse(t *testing.T) *house {
 	t.Helper()
 	w := &house{lateNow: map[uuid.UUID]bool{}, hashes: map[string]int{}, tally: map[string]*[2]int{}}
-	w.World, w.clock = testsetup.At(t, time.Now())
+	w.World, w.clock = oracletest.At(t, time.Now())
 	ctrl := mock.NewMockController(t)
 	agreement := mock.Mock[signin.ProjectChecker](ctrl)
 	_ = mock.When(agreement.ProjectClosed(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenAnswer(func(args []any) []any {
@@ -272,8 +272,8 @@ func newHouse(t *testing.T) *house {
 	gate := sessions.NewGate(signIn, action)
 	manager := sessions.NewManager(w.DB, sessions.Config{Issuer: "https://idx.test", AccessTTL: 24 * time.Hour, RefreshTTL: 48 * time.Hour, Vault: testsetup.Vault},
 		sessions.WithClock(w.now), sessions.WithSessionGate(gate))
-	legal, sender := ops.Legal(w.World), emails.NewSender(action, "https://idx.test", "IdentityX", w.Queue)
-	invites := invitations.New(invitations.Deps{Members: ops.Members(w.World), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: w.Queue})
+	legal, sender := w.Legal(), emails.NewSender(action, "https://idx.test", "IdentityX", w.Queue)
+	invites := invitations.New(invitations.Deps{Members: w.Members(), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: w.Queue})
 	keys := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	w.keys, w.action = keys, action
 	w.provider = api.NewFakeProvider(t)
@@ -288,7 +288,7 @@ func newHouse(t *testing.T) *house {
 	})
 	w.actors = actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, SignIn: signIn})
 	w.moderation = moderation.New(moderation.Deps{
-		DB: w.DB, Authz: w.Authz, Hasher: testsetup.Hasher, Transfers: ops.Transfers(w.World, legal), Invitations: invites,
+		DB: w.DB, Authz: w.Authz, Hasher: testsetup.Hasher, Transfers: w.Transfers(legal), Invitations: invites,
 		Audit: w.Audit, Queue: w.Queue, AppName: "IdentityX",
 	})
 	w.renewals = sessions.New(sessions.Deps{DB: w.DB, Tokens: manager, Legal: legal, Audit: w.Audit, Now: w.now})
@@ -297,9 +297,9 @@ func newHouse(t *testing.T) *house {
 	w.eraser = jobs.NewEraser(jobs.Deps{DB: w.DB, Audit: w.Audit, Hasher: testsetup.Hasher, Queue: w.Queue})
 
 	w.SigningKey(nil)
-	w.admin = w.Actor("admin@trieoh.com", testsetup.Verified)
+	w.admin = w.Actor("admin@trieoh.com", oracletest.Verified)
 	w.PlatformRole(w.admin, models.PlatformRoleAdmin)
-	w.org = w.Org(w.Actor("owner@trieoh.com", testsetup.Verified), "org")
+	w.org = w.Org(w.Actor("owner@trieoh.com", oracletest.Verified), "org")
 	return w
 }
 
@@ -365,7 +365,7 @@ func (h *entry) opened(t *rapid.T, p *person, out *models.UserTokensOutput) {
 	if err != nil {
 		t.Fatalf("a new session of %s doesn't work: %v", p.name, err)
 	}
-	me := testsetup.Caller(ctx)
+	me := oracletest.Caller(ctx)
 	if me.Sub.ID != p.id {
 		t.Fatalf("G2: a key of %s opened another account, %v", p.name, me.Sub.ID)
 	}
@@ -494,7 +494,7 @@ func (h *entry) as(t *rapid.T, s *session, name, what, want string, request func
 		if err != nil {
 			return err
 		}
-		return request(ctx, testsetup.Caller(ctx))
+		return request(ctx, oracletest.Caller(ctx))
 	})
 }
 
@@ -1143,7 +1143,7 @@ func (h *entry) leave(t *rapid.T) {
 		if err != nil {
 			return err
 		}
-		me := testsetup.Caller(ctx)
+		me := oracletest.Caller(ctx)
 		if me.Sub.ID != d.of.id {
 			t.Fatalf("G10: a data access token of %s is of another account", d.of.name)
 		}
@@ -1195,11 +1195,11 @@ func (h *entry) ban(t *rapid.T) {
 		want = whatever
 	}
 	if !h.do(t, "ban", p.name, want, func(context.Context) (err error) {
-		ctx := testsetup.As(h.admin)
+		ctx := oracletest.As(h.admin)
 		if p.in.id == nil {
-			_, err = h.moderation.BanPlatformUser(ctx, testsetup.Caller(ctx), p.id, "Broke the rules.")
+			_, err = h.moderation.BanPlatformUser(ctx, oracletest.Caller(ctx), p.id, "Broke the rules.")
 		} else {
-			_, err = h.moderation.BanProjectUser(ctx, testsetup.Caller(ctx), *p.in.id, p.id, "Broke the rules.")
+			_, err = h.moderation.BanProjectUser(ctx, oracletest.Caller(ctx), *p.in.id, p.id, "Broke the rules.")
 		}
 		return err
 	}) {
@@ -1255,11 +1255,11 @@ func (h *entry) lift(t *rapid.T, b *ban) {
 		want = whatever
 	}
 	if !h.do(t, "lift", b.of.name, want, func(context.Context) error {
-		ctx := testsetup.As(h.admin)
+		ctx := oracletest.As(h.admin)
 		if b.in.id == nil {
-			return h.moderation.UnbanPlatformUser(ctx, testsetup.Caller(ctx), b.id)
+			return h.moderation.UnbanPlatformUser(ctx, oracletest.Caller(ctx), b.id)
 		}
-		return h.moderation.UnbanProjectUser(ctx, testsetup.Caller(ctx), *b.in.id, b.id)
+		return h.moderation.UnbanProjectUser(ctx, oracletest.Caller(ctx), *b.in.id, b.id)
 	}) {
 		return
 	}
@@ -1290,13 +1290,13 @@ func (h *entry) closeProject(t *rapid.T) {
 		h.lateNow[*r.id] = r.late
 		return
 	}
-	ctx, want := testsetup.As(h.admin), ""
+	ctx, want := oracletest.As(h.admin), ""
 	if r.banned {
 		if r.gone {
 			want = whatever
 		}
 		if h.do(t, "unbanProject", r.name, want, func(context.Context) error {
-			return h.moderation.UnbanProject(ctx, testsetup.Caller(ctx), *r.id)
+			return h.moderation.UnbanProject(ctx, oracletest.Caller(ctx), *r.id)
 		}) {
 			r.banned, r.since = false, h.step
 		}
@@ -1306,7 +1306,7 @@ func (h *entry) closeProject(t *rapid.T) {
 		want = whatever
 	}
 	if h.do(t, "banProject", r.name, want, func(context.Context) error {
-		_, err := h.moderation.BanProject(ctx, testsetup.Caller(ctx), *r.id, "Broke the rules.")
+		_, err := h.moderation.BanProject(ctx, oracletest.Caller(ctx), *r.id, "Broke the rules.")
 		return err
 	}) {
 		r.banned = true
@@ -1372,7 +1372,7 @@ func (h *entry) closedFor(t *rapid.T, p *person, over bool) {
 // projects. What a ban knew of them still keeps them out.
 func (h *entry) purge(t *rapid.T) {
 	h.do(t, "purge", "", "", func(context.Context) error {
-		return testsetup.RunJob(h.eraser, "purge_deactivated_actors", nil)
+		return oracletest.RunJob(h.eraser, "purge_deactivated_actors", nil)
 	})
 	for _, p := range h.m.people {
 		if !p.over {
