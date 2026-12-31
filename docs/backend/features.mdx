@@ -144,7 +144,7 @@ A helper goes in `testsetup/api` once the tests of two features need it. Until t
 
 ### Calling operations
 
-Many tests in IdentityX, and all of Univents', call the operations directly. Univents has no `testsetup/api` yet, so its new tests do too. `internal/testsetup` gives a test a world with the DB, and helpers that add the rows it needs:
+All of Univents' tests call the operations directly, because Univents has no `testsetup/api` yet. `internal/testsetup` gives a test a world with the DB, and helpers that add the rows it needs:
 
 ```go
 // api/univents/tests/features/webhooks/receive_test.go

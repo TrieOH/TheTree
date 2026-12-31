@@ -94,6 +94,7 @@ import (
 	"IdentityX/internal/features/sessions"
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
+	"IdentityX/tests/oracles/oracletest"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/cache"
@@ -115,9 +116,9 @@ var errInjected = errors.New("injected database failure")
 
 // keyDB is the database every history runs in, one after the other.
 type keyDB struct {
-	*testsetup.World
+	*oracletest.World
 
-	clock *testsetup.Clock
+	clock *oracletest.Clock
 	owner *models.Actor
 	made  int // projects and actors made so far, to name them
 	// failNext fails the next run of that query. afterRead runs once, right
@@ -130,14 +131,14 @@ type keyDB struct {
 
 func newKeyDB(t *testing.T) *keyDB {
 	t.Helper()
-	w, clock := testsetup.At(t, time.Now())
+	w, clock := oracletest.At(t, time.Now())
 	db := &keyDB{clock: clock, owner: w.Actor("owner@example.com")}
 	db.World = w.Hook(db.before)
 	return db
 }
 
 func (db *keyDB) before(sql string) error {
-	if db.failNext != "" && testsetup.IsQuery(sql, db.failNext) {
+	if db.failNext != "" && oracletest.IsQuery(sql, db.failNext) {
 		db.failNext = ""
 		return errInjected
 	}
@@ -148,7 +149,7 @@ func (db *keyDB) before(sql string) error {
 			rival()
 			return nil
 		}
-		db.wasRead = testsetup.IsQuery(sql, "GetActiveCryptoKey") || testsetup.IsQuery(sql, "ListActiveCryptoKeys")
+		db.wasRead = oracletest.IsQuery(sql, "GetActiveCryptoKey") || oracletest.IsQuery(sql, "ListActiveCryptoKeys")
 	}
 	return nil
 }
@@ -303,7 +304,7 @@ func (h *keyHistory) actorFor(scope *uuid.UUID) *models.Actor {
 	if scope == nil {
 		a = h.db.Actor(h.db.name() + "@example.com")
 	} else {
-		a = h.db.Actor("user@example.com", testsetup.InProject(*scope))
+		a = h.db.Actor("user@example.com", oracletest.InProject(*scope))
 	}
 	h.actors[id] = a
 	return a

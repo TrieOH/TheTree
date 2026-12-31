@@ -67,9 +67,8 @@ import (
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/transfers"
-	"IdentityX/internal/testsetup"
-	"IdentityX/internal/testsetup/ops"
 	"IdentityX/models"
+	"IdentityX/tests/oracles/oracletest"
 	"lib/crypto"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -270,7 +269,7 @@ func (m *model) state() []string {
 // town is the operations and the people every history happens to. Each
 // history makes its own organizations and projects.
 type town struct {
-	*testsetup.World
+	*oracletest.World
 
 	legal       *legal_documents.Operations
 	orgs        *organizations.Operations
@@ -286,25 +285,25 @@ type town struct {
 
 func newTown(t *testing.T) *town {
 	t.Helper()
-	w := &town{World: testsetup.New(t)}
-	w.legal = ops.Legal(w.World)
-	w.transfers = ops.Transfers(w.World, w.legal)
-	w.orgs = organizations.New(organizations.Deps{Members: ops.Members(w.World), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: w.transfers})
+	w := &town{World: oracletest.New(t)}
+	w.legal = w.Legal()
+	w.transfers = w.Transfers(w.legal)
+	w.orgs = organizations.New(organizations.Deps{Members: w.Members(), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: w.transfers})
 	w.projects = projects.New(projects.Deps{
-		Members: ops.Members(w.World), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: w.legal, Transfers: w.transfers,
+		Members: w.Members(), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: w.legal, Transfers: w.transfers,
 		Keys: keys.NewManager(w.DB, keys.Config{KeyLifetime: time.Hour}, keys.WithKeyGen(func() (*crypto.KeyPair, error) {
 			return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 		})),
 	})
-	w.members = members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: ops.Members(w.World), Audit: w.Audit})
-	w.invitations = invitations.New(invitations.Deps{Members: ops.Members(w.World), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: w.Queue})
+	w.members = members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: w.Members(), Audit: w.Audit})
+	w.invitations = invitations.New(invitations.Deps{Members: w.Members(), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Queue: w.Queue})
 	w.emails[stranger] = "stranger@example.com"
 	for i := range people {
 		w.emails[i] = fmt.Sprintf("p%d@example.com", i)
 		if i == unverified {
 			w.who[i] = w.Actor(w.emails[i])
 		} else {
-			w.who[i] = w.Actor(w.emails[i], testsetup.Verified)
+			w.who[i] = w.Actor(w.emails[i], oracletest.Verified)
 		}
 	}
 	_, err := w.DB.InsertLegalDocument(t.Context(), db.InsertLegalDocumentParams{
@@ -330,8 +329,8 @@ var named = app.New(app.Config{}).Errors
 // done. about is the place it is about, when it names one.
 func (h *history) ask(t *rapid.T, allowed bool, who int, about *place, what string, do func(ctx context.Context, me *models.Identity) error) (done bool, err error) {
 	t.Helper()
-	ctx := testsetup.As(h.who[who])
-	err = do(ctx, testsetup.Caller(ctx))
+	ctx := oracletest.As(h.who[who])
+	err = do(ctx, oracletest.Caller(ctx))
 	t.Logf("p%d: %s: %v", who, what, err)
 	switch {
 	case err != nil && named(err).Status >= http.StatusInternalServerError:

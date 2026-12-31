@@ -96,7 +96,7 @@ package oracles_test
 //   - One active signing key signs everything: retiring, retired, revoked
 //     and missing keys belong with the key-rotation oracle.
 //   - JWKS publishing is not lifecycle.
-//   - Postgres and the app share one clock (testsetup.Clock), so skew between
+//   - Postgres and the app share one clock (oracletest.Clock), so skew between
 //     Postgres NOW() and the app clock is not modelled.
 //   - Revoke trusts its access token: the auth middleware verifies the
 //     bearer before logout runs, so Revoke is only given tokens Mint made.
@@ -117,6 +117,7 @@ import (
 	"IdentityX/internal/features/sessions"
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
+	"IdentityX/tests/oracles/oracletest"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/cache"
@@ -144,7 +145,7 @@ var errTokenFault = errors.New("injected database failure")
 func (f *faults) failNth(query string, n int, err error) (fired *bool) {
 	fired = new(false)
 	f.before = func(sql string) error {
-		if !testsetup.IsQuery(sql, query) {
+		if !oracletest.IsQuery(sql, query) {
 			return nil
 		}
 		n--
@@ -160,7 +161,7 @@ func (f *faults) failNth(query string, n int, err error) (fired *bool) {
 // rivalBefore runs another request once, right before a query runs.
 func (f *faults) rivalBefore(query string, rival func()) {
 	f.before = func(sql string) error {
-		if testsetup.IsQuery(sql, query) {
+		if oracletest.IsQuery(sql, query) {
 			f.before = nil
 			rival()
 		}
@@ -254,9 +255,9 @@ func matches(err error, v verdict) bool {
 // tokenDB is the database every history runs in, one after the other: an
 // actor on the platform, one in a project with a verified domain.
 type tokenDB struct {
-	*testsetup.World
+	*oracletest.World
 
-	clock   *testsetup.Clock
+	clock   *oracletest.Clock
 	faults  *faults
 	actors  [2]*models.Actor
 	project *models.Project
@@ -264,7 +265,7 @@ type tokenDB struct {
 
 func newTokenDB(t *testing.T) *tokenDB {
 	t.Helper()
-	w, clock := testsetup.At(t, time.Now())
+	w, clock := oracletest.At(t, time.Now())
 	f := &faults{}
 	db := &tokenDB{clock: clock, faults: f, project: w.AProject("oracle"), World: w.Hook(func(sql string) error {
 		if f.before == nil {
@@ -275,7 +276,7 @@ func newTokenDB(t *testing.T) *tokenDB {
 	db.project.Domain = new("app.example.com")
 	db.Exec(`UPDATE projects SET domain = $2, domain_token = 'token', domain_verified_at = NOW() WHERE id = $1`, db.project.ID, db.project.Domain)
 	db.actors[0] = db.Actor("alice@example.com")
-	db.actors[1] = db.Actor("bob@example.com", testsetup.InProject(db.project.ID))
+	db.actors[1] = db.Actor("bob@example.com", oracletest.InProject(db.project.ID))
 	return db
 }
 

@@ -48,8 +48,8 @@ When something fails, the code returns a named error from `gen/errs`. `gen/probl
 | `internal/jobs` | Erasing deleted accounts, projects and organizations. Every other job is in its feature. |
 | `gen` | Generated code: the server and its handlers, the DB, the problems and the named errors. `just gen identityx` writes it. |
 | `models` | Shared types, and the few errors the spec can't declare. |
-| `internal/testsetup` | For tests only: a database to start from, and helpers that add rows to it. `testsetup/api` starts the whole of IdentityX over it, to send requests to. |
-| `tests/features/<name>`, `tests/oracles` | The tests that need a database, one folder per feature, and the oracles. Unit tests sit next to the code. |
+| `internal/testsetup` | For tests only: a migrated database, and the keys the tests encrypt with. `testsetup/api` starts the whole of IdentityX over them, to send requests to. |
+| `tests/features/<name>`, `tests/oracles` | The tests that need a database, one folder per feature, and the oracles, which run on `tests/oracles/oracletest`. Unit tests sit next to the code. |
 | `db/migrations`, `db/queries` | The schema and the SQL. |
 | `cloudflare` | The Worker in front of the container. |
 
