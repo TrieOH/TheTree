@@ -6,7 +6,6 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/github"
-	"golang.org/x/oauth2/google"
 )
 
 // Credentials are the per-deployment client credentials for a provider.
@@ -46,6 +45,14 @@ func (p Provider) Config(creds Credentials) *oauth2.Config {
 	}
 }
 
+// googleEndpoint is google.Endpoint, whose package also brings a client for
+// Google Cloud.
+var googleEndpoint = oauth2.Endpoint{ //nolint:gosec // an address, not a secret
+	AuthURL:   "https://accounts.google.com/o/oauth2/auth",
+	TokenURL:  "https://oauth2.googleapis.com/token",
+	AuthStyle: oauth2.AuthStyleInParams,
+}
+
 type UserInfo struct {
 	Sub   json.RawMessage `json:"id"`
 	Email string          `json:"email"`
@@ -61,7 +68,7 @@ func (u UserInfo) SubString() string {
 func NewRegistry(redirects map[string]string) map[string]Provider {
 	return map[string]Provider{
 		"google": {
-			Endpoint:    google.Endpoint,
+			Endpoint:    googleEndpoint,
 			Scopes:      []string{"email", "profile"},
 			Userinfo:    "https://www.googleapis.com/oauth2/v2/userinfo",
 			RedirectURL: redirects["google"],
