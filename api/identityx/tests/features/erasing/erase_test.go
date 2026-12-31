@@ -1,4 +1,6 @@
-package jobs
+// Package erasing_test covers internal/jobs: what is deleted for good, 30 days
+// after somebody deletes it.
+package erasing_test
 
 import (
 	"fmt"
@@ -11,78 +13,65 @@ import (
 
 	"IdentityX/gen/cachetags"
 	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/api"
 
 	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 )
 
-type eraseFixture struct {
-	*testsetup.World
+type fixture struct {
+	*api.API
 
-	eraser *Eraser
-	n      int
+	n int
 }
 
-func newEraseFixture(t *testing.T) *eraseFixture {
+// newFixture has nobody in it. Its tests write rows, because what counts is
+// when something was deleted, and which rows name it.
+func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &eraseFixture{World: testsetup.New(t)}
-	f.eraser = NewEraser(Deps{DB: f.DB, Audit: f.Audit, Hasher: testsetup.Hasher, Queue: f.Queue})
+	f := &fixture{API: api.New(t)}
+	f.Exec(`TRUNCATE actors, organizations, projects, audit_log CASCADE`)
 	return f
 }
 
-func (f *eraseFixture) id(t *testing.T, sql string, args ...any) uuid.UUID {
+// eraseDeleted and purgeAccounts are the jobs.
+func (f *fixture) eraseDeleted(t *testing.T) { t.Helper(); f.RunJob(t, "erase_deleted") }
+
+func (f *fixture) purgeAccounts(t *testing.T) { t.Helper(); f.RunJob(t, "purge_deactivated_actors") }
+
+func (f *fixture) id(t *testing.T, sql string, args ...any) uuid.UUID {
 	t.Helper()
-	var id uuid.UUID
-	err := f.Pool.QueryRow(t.Context(), sql, args...).Scan(&id)
-	if err != nil {
-		t.Fatalf("%s: %v", sql, err)
-	}
-	return id
+	return f.Database.One[uuid.UUID](t, sql, args...)
 }
 
-func (f *eraseFixture) count(t *testing.T, sql string, args ...any) int {
-	t.Helper()
-	var n int
-	err := f.Pool.QueryRow(t.Context(), sql, args...).Scan(&n)
-	if err != nil {
-		t.Fatalf("%s: %v", sql, err)
-	}
-	return n
-}
-
-func (f *eraseFixture) human(t *testing.T, project *uuid.UUID) uuid.UUID {
+func (f *fixture) human(t *testing.T, project *uuid.UUID) uuid.UUID {
 	t.Helper()
 	f.n++
 	return f.id(t, `INSERT INTO actors (project_id, password_hash, email, type) VALUES ($1, 'h', $2, 'human') RETURNING id`,
 		project, fmt.Sprintf("user%d@example.com", f.n))
 }
 
-func (f *eraseFixture) project(t *testing.T, owner uuid.UUID, org *uuid.UUID) uuid.UUID {
+func (f *fixture) project(t *testing.T, owner uuid.UUID, org *uuid.UUID) uuid.UUID {
 	t.Helper()
 	return f.id(t, `INSERT INTO projects (owner_id, organization_id, name, brand_slug) VALUES ($1, $2, 'Acme', 'acme') RETURNING id`, owner, org)
 }
 
-func (f *eraseFixture) org(t *testing.T, owner uuid.UUID) uuid.UUID {
+func (f *fixture) org(t *testing.T, owner uuid.UUID) uuid.UUID {
 	t.Helper()
 	return f.id(t, `INSERT INTO organizations (owner_id, name) VALUES ($1, 'Org') RETURNING id`, owner)
 }
 
 // ago sets a table's column to some time ago.
-func (f *eraseFixture) ago(t *testing.T, table, column string, id uuid.UUID, d time.Duration) {
+func (f *fixture) ago(t *testing.T, table, column string, id uuid.UUID, d time.Duration) {
 	t.Helper()
 	f.Exec(`UPDATE `+table+` SET `+column+` = $2 WHERE id = $1`, id, time.Now().Add(-d))
 }
 
-func (f *eraseFixture) wantRows(t *testing.T, what, table string, id uuid.UUID, want int) {
+func (f *fixture) wantRows(t *testing.T, what, table string, id uuid.UUID, want int) {
 	t.Helper()
-	if n := f.count(t, `SELECT COUNT(*) FROM `+table+` WHERE id = $1`, id); n != want {
+	if n := f.Database.Count(t, ``+table+` WHERE id = $1`, id); n != want {
 		t.Errorf("%s: %d rows in %s, want %d", what, n, table, want)
-	}
-}
-
-func mustErase(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatalf("erase: %v", err)
 	}
 }
 
@@ -91,9 +80,9 @@ const (
 	justUnder = 30*oneDay - time.Minute
 )
 
-// TestEraseBoundariesRealDB — only what was deleted 30 days ago or more goes.
-func TestEraseBoundariesRealDB(t *testing.T) {
-	f := newEraseFixture(t)
+// TestEraseBoundaries — only what was deleted 30 days ago or more goes.
+func TestEraseBoundaries(t *testing.T) {
+	f := newFixture(t)
 	owner := f.human(t, nil)
 
 	type seeded struct {
@@ -132,7 +121,7 @@ func TestEraseBoundariesRealDB(t *testing.T) {
 	kept := f.project(t, owner, &active)
 	f.ago(t, "projects", "deleted_at", kept, 40*oneDay)
 
-	mustErase(t, f.eraser.eraseDeleted(t.Context()))
+	f.eraseDeleted(t)
 
 	for name, s := range projects {
 		want := 0
@@ -162,39 +151,24 @@ var outlives = []string{
 }
 
 // mentions counts the rows of each table.column that hold one of the ids.
-func (f *eraseFixture) mentions(t *testing.T, ids ...uuid.UUID) map[string]int {
+func (f *fixture) mentions(t *testing.T, ids ...uuid.UUID) map[string]int {
 	t.Helper()
-	rows, err := f.Pool.Query(t.Context(), `
+	columns := f.Database.All[string](t, `
 		SELECT c.table_name || '.' || c.column_name
 		FROM information_schema.columns c
 		JOIN information_schema.tables t USING (table_schema, table_name)
 		WHERE t.table_schema = current_schema() AND t.table_type = 'BASE TABLE' AND c.data_type = 'uuid'`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var columns []string
-	for rows.Next() {
-		var column string
-		err = rows.Scan(&column)
-		if err != nil {
-			t.Fatal(err)
-		}
-		columns = append(columns, column)
-	}
-	if rows.Err() != nil {
-		t.Fatal(rows.Err())
-	}
 	out := map[string]int{}
 	for _, column := range columns {
 		table, name, _ := strings.Cut(column, ".")
-		out[column] = f.count(t, `SELECT COUNT(*) FROM `+table+` WHERE `+name+` = ANY($1)`, ids)
+		out[column] = f.Database.Count(t, ``+table+` WHERE `+name+` = ANY($1)`, ids)
 	}
 	return out
 }
 
 // fill puts a row about the project, its user and the organization in every
 // table that can have one.
-func (f *eraseFixture) fill(t *testing.T, project, user, org, owner uuid.UUID) (terms uuid.UUID) {
+func (f *fixture) fill(t *testing.T, project, user, org, owner uuid.UUID) (terms uuid.UUID) {
 	t.Helper()
 	service := f.id(t, `INSERT INTO actors (project_id, auth_method, type) VALUES ($1, 'api_key', 'service') RETURNING id`, project)
 	for _, sql := range []string{
@@ -244,11 +218,11 @@ func (f *eraseFixture) fill(t *testing.T, project, user, org, owner uuid.UUID) (
 	return terms
 }
 
-// TestEraseLeavesNothingBehindRealDB looks for the erased ids in every uuid
+// TestEraseLeavesNothingBehind looks for the erased ids in every uuid
 // column there is, so a new table that names a project, an organization or a
 // user has to decide what happens to it.
-func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
-	f := newEraseFixture(t)
+func TestEraseLeavesNothingBehind(t *testing.T) {
+	f := newFixture(t)
 	owner, bystander := f.human(t, nil), f.human(t, nil)
 	org := f.org(t, owner)
 	project := f.project(t, owner, &org)
@@ -271,7 +245,7 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 
 	f.ago(t, "projects", "deleted_at", project, 31*oneDay)
 	f.ago(t, "organizations", "deleted_at", org, 31*oneDay)
-	mustErase(t, f.eraser.eraseDeleted(t.Context()))
+	f.eraseDeleted(t)
 
 	for column, n := range f.mentions(t, project, user, org) {
 		if slices.Contains(outlives, column) {
@@ -299,22 +273,22 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 		`SELECT COUNT(*) FROM audit_log WHERE action = 'organization.erased' AND actor_kind = 'system' AND important`:                            1,
 		`SELECT COUNT(*) FROM audit_log WHERE action = 'user.deleted' AND actor_kind = 'system' AND project_id IS NOT NULL`:                      2,
 	} {
-		if n := f.count(t, sql); n != want {
+		if n := f.Database.One[int](t, sql); n != want {
 			t.Errorf("%s: %d, want %d", sql, n, want)
 		}
 	}
 	f.wantRows(t, "another project's user", "actors", otherUser, 1)
 
 	// The 10 years of the acceptance start now, with a trace of the email.
-	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances WHERE document_id = $1 AND actor_id = $2 AND ip IS NOT NULL
+	if n := f.Database.Count(t, `legal_acceptances WHERE document_id = $1 AND actor_id = $2 AND ip IS NOT NULL
 		AND account_deleted_at > NOW() - INTERVAL '1 minute' AND last_email_hash = $3`,
 		terms, user, testsetup.Hasher.Email("user3@example.com")); n != 1 {
 		t.Error("the acceptance wasn't closed as the account purge does it")
 	}
 
 	purges := 0
-	for _, job := range f.Jobs.Take() {
-		if job.Kind == httpcache.PurgeKind && strings.Contains(string(job.Args), cachetags.Profiles(project)) {
+	for _, purge := range jobstest.Args[httpcache.PurgeMessage](t, f.Jobs.Take(), httpcache.PurgeKind) {
+		if slices.Contains(purge.Tags, cachetags.Profiles(project)) {
 			purges++
 		}
 	}
@@ -323,69 +297,60 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 	}
 
 	// A second run finds nothing to do.
-	entries := f.count(t, `SELECT COUNT(*) FROM audit_log`)
-	mustErase(t, f.eraser.eraseDeleted(t.Context()))
-	if n := f.count(t, `SELECT COUNT(*) FROM audit_log`); n != entries {
+	entries := f.Database.Count(t, `audit_log`)
+	f.eraseDeleted(t)
+	if n := f.Database.Count(t, `audit_log`); n != entries {
 		t.Errorf("the second run wrote %d entries", n-entries)
 	}
 }
 
-// TestEraseAtOnceRealDB — both jobs run at the same minute, and a queue can
+// TestEraseAtOnce — both jobs run at the same minute, and a queue can
 // deliver either twice.
-func TestEraseAtOnceRealDB(t *testing.T) {
-	f := newEraseFixture(t)
-	f.eraser.batch = 3
-	for range 4 {
+func TestEraseAtOnce(t *testing.T) {
+	f := newFixture(t)
+	const owners, users = 2, 201 // more users in each project than a transaction deletes
+	for range owners {
 		owner := f.human(t, nil)
 		deleted, paused := f.project(t, owner, nil), f.project(t, owner, nil)
-		for range 7 {
-			f.human(t, &deleted)
-			f.human(t, &paused)
+		for _, project := range []uuid.UUID{deleted, paused} {
+			f.Exec(`INSERT INTO actors (project_id, password_hash, email, type) SELECT $1, 'h', n || '@example.com', 'human' FROM generate_series(1, $2) n`, project, users)
 		}
 		f.ago(t, "projects", "deleted_at", deleted, 31*oneDay)
 		f.ago(t, "projects", "deactivated_at", paused, 31*oneDay)
 		f.ago(t, "actors", "deactivated_at", owner, 31*oneDay)
 	}
-	run := func() []error {
-		var wg sync.WaitGroup
-		failures := make([]error, 8)
-		for i := range failures {
+	var wg sync.WaitGroup
+	for range 4 {
+		for _, job := range []string{"erase_deleted", "purge_deactivated_actors"} {
 			wg.Go(func() {
-				if i%2 == 0 {
-					failures[i] = f.eraser.eraseDeleted(t.Context())
-				} else {
-					failures[i] = f.eraser.purgeAccounts(t.Context())
+				if got := f.Jobs.Run(t, job, nil); got != jobs.Done {
+					t.Errorf("%s: %s", job, got)
 				}
 			})
 		}
-		wg.Wait()
-		return failures
 	}
-	for _, err := range run() {
-		if err != nil {
-			t.Errorf("a run failed: %v", err)
-		}
-	}
+	wg.Wait()
 	// A run skips what another holds, so what is left goes in the next one.
-	mustErase(t, f.eraser.purgeAccounts(t.Context()))
+	f.purgeAccounts(t)
+	const gone = owners + 2*owners*users
 	for sql, want := range map[string]int{
 		`SELECT COUNT(*) FROM actors`:                                                   0,
 		`SELECT COUNT(*) FROM projects`:                                                 0,
-		`SELECT COUNT(*) FROM audit_log WHERE action = 'project.erased'`:                8,
-		`SELECT COUNT(*) FROM audit_log WHERE action = 'project.deleted'`:               4,
-		`SELECT COUNT(*) FROM audit_log WHERE action = 'user.deleted'`:                  4 + 4*14,
-		`SELECT COUNT(DISTINCT target_id) FROM audit_log WHERE action = 'user.deleted'`: 4 + 4*14,
+		`SELECT COUNT(*) FROM audit_log WHERE action = 'project.erased'`:                2 * owners,
+		`SELECT COUNT(*) FROM audit_log WHERE action = 'project.deleted'`:               owners,
+		`SELECT COUNT(*) FROM audit_log WHERE action = 'user.deleted'`:                  gone,
+		`SELECT COUNT(DISTINCT target_id) FROM audit_log WHERE action = 'user.deleted'`: gone,
 	} {
-		if n := f.count(t, sql); n != want {
+		if n := f.Database.One[int](t, sql); n != want {
 			t.Errorf("%s: %d, want %d", sql, n, want)
 		}
 	}
 }
 
-// TestPurgeAccountsRealDB — an account takes its paused projects and their
+// TestPurgeAccounts — an account takes its paused projects and their
 // users with it, and nothing of anybody else's.
-func TestPurgeAccountsRealDB(t *testing.T) {
-	f := newEraseFixture(t)
+func TestPurgeAccounts(t *testing.T) {
+	f := newFixture(t)
 	leaving, almost, staying := f.human(t, nil), f.human(t, nil), f.human(t, nil)
 	own, almostOwn, org := f.project(t, leaving, nil), f.project(t, almost, nil), new(f.org(t, staying))
 	shared := f.project(t, staying, org)
@@ -404,7 +369,7 @@ func TestPurgeAccountsRealDB(t *testing.T) {
 	lost := new(uuid.New())
 	orphan := f.human(t, lost)
 
-	mustErase(t, f.eraser.purgeAccounts(t.Context()))
+	f.purgeAccounts(t)
 	for what, row := range map[string]struct {
 		table string
 		id    uuid.UUID
@@ -422,7 +387,7 @@ func TestPurgeAccountsRealDB(t *testing.T) {
 	} {
 		f.wantRows(t, what, row.table, row.id, row.want)
 	}
-	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances WHERE actor_id = $1 AND account_deleted_at IS NOT NULL AND last_email_hash IS NOT NULL`, user); n != 1 {
+	if n := f.Database.Count(t, `legal_acceptances WHERE actor_id = $1 AND account_deleted_at IS NOT NULL AND last_email_hash IS NOT NULL`, user); n != 1 {
 		t.Error("the project user's acceptance wasn't closed")
 	}
 }
