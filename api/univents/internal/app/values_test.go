@@ -1,31 +1,18 @@
-package app
+package app_test
 
 import (
 	"net/http"
 	"strings"
 	"testing"
 
-	"lib/testing/apitest"
-	"lib/testing/pgtest"
-
-	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
-	"github.com/TrieOH/ts/kit/backend/identityx"
-	"github.com/TrieOH/ts/kit/backend/jobs"
-	"github.com/TrieOH/ts/kit/jobs/jobstest"
+	"univents/internal/testsetup/api"
 )
 
 // What people send is checked by its type, in every route.
 func TestValuesOverHTTP(t *testing.T) {
-	people := idxtest.New(t)
-	login := people.Config()
-	cfg := Config{
-		AppURL: "https://events.test", HmacSecret: "secret", PayssageURL: "http://127.0.0.1:1",
-		IdentityX: identityx.Config{URL: login.BaseURL, APIKey: login.APIKey, ProjectID: login.ProjectID},
-		Postgres:  pgtest.Start(t).Migrated(t, "../../db/migrations").Config(),
-	}
-	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "univents", "http://univents.test", "none", true, true
-	ana := apitest.Open(t, New(cfg, jobs.OnQueue(jobstest.New()))).As(people.Person().Token())
-	send := func(method, path, body string, status int, contains string) apitest.Answer {
+	f := api.New(t)
+	ana := f.Person()
+	send := func(method, path, body string, status int, contains string) api.Answer {
 		t.Helper()
 		answer := ana.Call(method, path, body)
 		answer.Is(status)
