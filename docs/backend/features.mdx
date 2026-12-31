@@ -159,4 +159,4 @@ wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 - `w.Hook(before)` calls `before` with each query about to run. Return an error to fail that query, or change a row there to test two requests that race.
 - What is outside the backend, like Payssage or the mail server, is a Mockio mock of its interface.
 
-`just test` skips the tests that need a database, and `just test-all` runs them all.
+`just test` skips the tests that need Docker, and `just test-all` runs them all. Plain `go test` works too: `go test work` runs every module, and `go test ./tests/features/labels` one folder. The first test to need a container starts it, and it stays up for the next run.
