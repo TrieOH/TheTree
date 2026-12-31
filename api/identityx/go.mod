@@ -7,9 +7,9 @@ require (
 	github.com/TrieOH/ts/kit v0.21.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/microcosm-cc/bluemonday v1.0.27
-	github.com/oapi-codegen/runtime v1.10.0
+	github.com/oapi-codegen/runtime v1.11.0
 	github.com/ovechkin-dm/mockio/v2 v2.0.5
 	github.com/yuin/goldmark v1.8.8
 	go.opentelemetry.io/otel v1.48.0

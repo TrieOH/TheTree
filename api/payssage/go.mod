@@ -7,8 +7,8 @@ require (
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.3.0
 	github.com/TrieOH/ts/kit v0.21.0
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/jackc/pgx/v5 v5.13.0
-	github.com/oapi-codegen/runtime v1.10.0
+	github.com/jackc/pgx/v5 v5.14.1
+	github.com/oapi-codegen/runtime v1.11.0
 	golang.org/x/time v0.16.0
 	resty.dev/v3 v3.0.0-rc.4
 )
