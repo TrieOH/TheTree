@@ -12,7 +12,6 @@ import (
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/cache"
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
 const (
@@ -32,7 +31,7 @@ type fixture struct {
 	key   *models.CryptoKey
 	actor *models.Actor
 	now   time.Time
-	clock *testdb.Clock
+	clock *testsetup.Clock
 }
 
 func newFixture(t *testing.T) *fixture {

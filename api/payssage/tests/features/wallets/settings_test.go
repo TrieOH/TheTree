@@ -3,7 +3,6 @@ package wallets_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"payssage/internal/testsetup/api"
 	"payssage/models"
@@ -39,10 +38,10 @@ func TestSettings(t *testing.T) {
 	for _, bad := range []api.Object{{"name": ""}, {"fee_bps": -1}, {"fee_bps": 10001}, {"card_attempt_limit": 0}, {"card_attempt_limit": 16}, {"default_deadline_minutes": -1}} {
 		w.Call("PATCH", settings, bad).Problem(http.StatusBadRequest, "validation")
 	}
-	other := w.ID(w.Call("POST", "/wallets", api.Object{"name": "Other"}))
+	other := w.Call("POST", "/wallets", api.Object{"name": "Other"}).ID()
 	w.Call("PATCH", "/wallets/"+other+"/settings", api.Object{"name": "Shows"}).Problem(http.StatusConflict, "personal-wallet-taken")
 	w.Call("PATCH", "/wallets/"+other+"/settings", api.Object{"fee_bps": 1}).Problem(http.StatusConflict, "fee-needs-collector")
-	w.CallAs(uuid.NewV7().String(), "PATCH", settings, api.Object{"name": "Mine"}).Is(http.StatusForbidden)
+	w.CallAs(w.Person(), "PATCH", settings, api.Object{"name": "Mine"}).Is(http.StatusForbidden)
 	w.CallKey(w.NewKey(s.Wallet).Key, "PATCH", settings, api.Object{"refunds_allowed": true}).Is(http.StatusUnauthorized)
 }
 

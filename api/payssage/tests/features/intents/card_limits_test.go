@@ -28,7 +28,7 @@ func TestCardTesting(t *testing.T) {
 		w.TryCards(neighbour, 1, each, api.FullBuyer()).Is(http.StatusCreated)
 
 		// A day later it's forgotten, and so are the fingerprints.
-		_, err := w.Pool.Exec(t.Context(), `UPDATE card_attempts SET created_at = now() - interval '25 hours'`)
+		_, err := w.DB.Pool.Exec(t.Context(), `UPDATE card_attempts SET created_at = now() - interval '25 hours'`)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"uuid"
 
 	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/internal/testsetup/api"
@@ -17,7 +16,7 @@ import (
 // deletedAgo moves a deletion into the past.
 func deletedAgo(w *api.API, table, id string, days int) {
 	w.T.Helper()
-	_, err := w.Pool.Exec(w.T.Context(), `UPDATE `+table+` SET deleted_at = $1 WHERE id = $2`, time.Now().AddDate(0, 0, -days), id)
+	_, err := w.DB.Pool.Exec(w.T.Context(), `UPDATE `+table+` SET deleted_at = $1 WHERE id = $2`, time.Now().AddDate(0, 0, -days), id)
 	if err != nil {
 		w.T.Fatal(err)
 	}
@@ -38,7 +37,7 @@ func TestDeletion_WalletOffAndBack(t *testing.T) {
 	w.Call("POST", wallet+"/deletion", nil).Problem(http.StatusConflict, "payments-in-progress")
 	w.Call("POST", "/intents/"+open.ID.String()+"/cancel", nil).Is(http.StatusOK)
 	w.Receive()
-	w.CallAs(uuid.NewV7().String(), "POST", wallet+"/deletion", nil).Is(http.StatusForbidden)
+	w.CallAs(w.Person(), "POST", wallet+"/deletion", nil).Is(http.StatusForbidden)
 	w.Call("POST", wallet+"/deletion", nil).Is(http.StatusNoContent)
 
 	// Off, for the owner and for its keys.
@@ -111,15 +110,15 @@ func TestDeletion_Organization(t *testing.T) {
 	org := w.NewOrg()
 	admin := w.Join(org, "admin")
 	path := "/organizations/" + org
-	s := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}))}
-	gone := w.ID(w.Call("POST", "/wallets", api.Object{"name": "Old", "organization_id": org}))
+	s := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}).ID()}
+	gone := w.Call("POST", "/wallets", api.Object{"name": "Old", "organization_id": org}).ID()
 	w.Call("POST", "/wallets/"+gone+"/deletion", nil).Is(http.StatusNoContent)
 	key := w.NewKey(s.Wallet).Key
 
-	w.CallAs(admin.String(), "POST", path+"/deletion", nil).Is(http.StatusForbidden)
+	w.CallAs(admin, "POST", path+"/deletion", nil).Is(http.StatusForbidden)
 	w.Call("POST", path+"/deletion", nil).Is(http.StatusNoContent)
-	w.CallAs(admin.String(), "GET", path+"/members", nil).Problem(http.StatusConflict, "organization-deleted")
-	w.CallAs(admin.String(), "GET", "/wallets/"+s.Wallet, nil).Problem(http.StatusConflict, "wallet-deleted")
+	w.CallAs(admin, "GET", path+"/members", nil).Problem(http.StatusConflict, "organization-deleted")
+	w.CallAs(admin, "GET", "/wallets/"+s.Wallet, nil).Problem(http.StatusConflict, "wallet-deleted")
 	w.CallKey(key, "GET", "/wallets/"+s.Wallet+"/sellers", nil).Is(http.StatusUnauthorized)
 	w.Jobs.Work(t)
 	if got := w.Notifications(admin, "?limit=1"); got.Items[0].Kind != models.NotificationDeleted {
@@ -128,7 +127,7 @@ func TestDeletion_Organization(t *testing.T) {
 
 	// Its wallets come back with it, but not one that was deleted before.
 	w.Call("DELETE", path+"/deletion", nil).Is(http.StatusNoContent)
-	w.CallAs(admin.String(), "GET", "/wallets/"+s.Wallet, nil).Is(http.StatusOK)
+	w.CallAs(admin, "GET", "/wallets/"+s.Wallet, nil).Is(http.StatusOK)
 	w.Call("GET", "/wallets/"+gone, nil).Problem(http.StatusConflict, "wallet-deleted")
 
 	w.Call("POST", path+"/deletion", nil).Is(http.StatusNoContent)
@@ -169,7 +168,7 @@ func TestExport(t *testing.T) {
 	if rows[0][0] != "id" || rows[1][1] != "'=cmd()" || rows[1][7] != "succeeded" || rows[1][10] != "5000" || rows[2][1] != "order-2" {
 		t.Errorf("rows = %v", rows)
 	}
-	w.CallAs(uuid.NewV7().String(), "GET", "/wallets/"+s.Wallet+"/payments.csv", nil).Is(http.StatusForbidden)
+	w.CallAs(w.Person(), "GET", "/wallets/"+s.Wallet+"/payments.csv", nil).Is(http.StatusForbidden)
 }
 
 // Erasing a wallet, on its own or with its owner's account, disconnects its
@@ -184,19 +183,19 @@ func TestDeletion_SellersLeaveWithTheWallet(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := api.New(t)
-			gone := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": "gone"}))}
+			gone := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": "gone"}).ID()}
 			w.Connect(gone.Wallet, shared)
 			w.Connect(gone.Wallet, alone)
-			other := uuid.NewV7().String()
+			other := w.Person()
 			var kept models.Wallet
 			w.CallAs(other, "POST", "/wallets", api.Object{"name": "kept"}).Into(http.StatusCreated, &kept)
-			_, err := w.Pool.Exec(t.Context(), `UPDATE wallets SET owner_id = $1 WHERE id = $2`, w.Owner, kept.ID)
+			_, err := w.DB.Pool.Exec(t.Context(), `UPDATE wallets SET owner_id = $1 WHERE id = $2`, w.Owner.ID, kept.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			stays := api.Shop{Wallet: kept.ID.String()}
 			stays.Seller = w.Connect(stays.Wallet, shared)
-			_, err = w.Pool.Exec(t.Context(), `UPDATE wallets SET owner_id = $1 WHERE id = $2`, other, kept.ID)
+			_, err = w.DB.Pool.Exec(t.Context(), `UPDATE wallets SET owner_id = $1 WHERE id = $2`, other.ID, kept.ID)
 			if err != nil {
 				t.Fatal(err)
 			}

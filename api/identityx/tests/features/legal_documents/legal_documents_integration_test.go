@@ -18,16 +18,16 @@ import (
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 )
 
 // queue keeps the jobs, or refuses them with err.
 type queue struct {
-	*backendtest.Jobs
+	*jobstest.Queue
 
 	tb  testing.TB
 	err error
@@ -35,7 +35,7 @@ type queue struct {
 
 func newQueue(t *testing.T) *queue {
 	t.Helper()
-	return &queue{Jobs: &backendtest.Jobs{}, tb: t}
+	return &queue{Queue: jobstest.New(), tb: t}
 }
 
 func (q *queue) Enqueue(ctx context.Context, job libjobs.Job) error {
@@ -46,12 +46,12 @@ func (q *queue) EnqueueAfter(ctx context.Context, job libjobs.Job, after time.Du
 	if q.err != nil {
 		return q.err
 	}
-	return q.Jobs.EnqueueAfter(ctx, job, after)
+	return q.Queue.EnqueueAfter(ctx, job, after)
 }
 
 // take empties the queue and returns the notices that were in it.
 func (q *queue) take() []models.LegalNoticeJob {
-	return backendtest.Args[models.LegalNoticeJob](q.tb, q.Take(), "legal_notice.send")
+	return jobstest.Args[models.LegalNoticeJob](q.tb, q.Take(), "legal_notice.send")
 }
 
 type fixture struct {
@@ -106,7 +106,7 @@ func (f *fixture) human(address string) *models.Actor {
 // send runs the job of one notice as the queue does.
 func (f *fixture) send(t *testing.T, notice models.LegalNoticeJob) error {
 	t.Helper()
-	return backendtest.Run(t, f.ops, "legal_notice.send", notice)
+	return testsetup.RunJob(f.ops, "legal_notice.send", notice)
 }
 
 // as is ctx with the actor signed in.
@@ -351,7 +351,7 @@ func (f *fixture) purge(t *testing.T, actor *models.Actor) {
 	must(t, "pause projects", f.DB.DeactivatePersonalProjectsByOwner(t.Context(), &actor.ID))
 	_, err := f.Pool.Exec(t.Context(), `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, actor.ID)
 	must(t, "backdate", err)
-	must(t, "purge", backendtest.Run(t, erase.NewEraser(erase.Deps{DB: f.DB, Audit: f.Audit, Hasher: testsetup.Hasher, Queue: f.NoQueue}), "purge_deactivated_actors", nil))
+	must(t, "purge", testsetup.RunJob(erase.NewEraser(erase.Deps{DB: f.DB, Audit: f.Audit, Hasher: testsetup.Hasher, Queue: f.NoQueue}), "purge_deactivated_actors", nil))
 }
 
 type record struct {
@@ -523,7 +523,7 @@ func TestPlatformSyncRealDB(t *testing.T) {
 	if purges != 3 || len(queued) != 4 {
 		t.Errorf("want 3 purges and a notice, got %+v", queued)
 	}
-	if told := backendtest.Args[models.LegalNoticeJob](t, queued, "legal_notice.send"); len(told) != 1 || told[0].DocumentID != v21.ID {
+	if told := jobstest.Args[models.LegalNoticeJob](t, queued, "legal_notice.send"); len(told) != 1 || told[0].DocumentID != v21.ID {
 		t.Errorf("notices went out for %+v", told)
 	}
 	var bySystem int

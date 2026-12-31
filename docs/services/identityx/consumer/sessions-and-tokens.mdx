@@ -114,10 +114,10 @@ The token header names its key in `kid`, and the JWKS lists each key under the s
 <Tabs labels={["Go backend", "Any other language"]}>
 <Tab>
 
-Add the IdentityX module where the backend starts. Informd does it in `api/informd/cmd/informd/main.go`:
+Add the IdentityX module to the ones the backend lists. Informd does it in `api/informd/internal/app/app.go`:
 
 ```go
-import "lib/backend/identityx"
+import "github.com/TrieOH/ts/kit/backend/identityx"
 
 identityx.Module(cfg.IdentityX),
 ```

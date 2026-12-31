@@ -3,7 +3,6 @@ package notifications_test
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"testing"
 	"uuid"
 
@@ -11,7 +10,7 @@ import (
 	"payssage/internal/testsetup/api"
 	"payssage/models"
 
-	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 func TestNotifications_ADispute(t *testing.T) {
@@ -28,17 +27,17 @@ func TestNotifications_ADispute(t *testing.T) {
 	if len(list.Items) != 1 || list.UnreadCount != 1 || list.Items[0].Kind != models.NotificationDisputeOpened || list.Items[0].ReferenceID != intent.ID {
 		t.Fatalf("notifications = %+v, want the dispute, once", list)
 	}
-	mail := w.Mail.To(w.Owner)
-	if len(mail) != 1 || !strings.Contains(mail[0], "was disputed") || !strings.Contains(mail[0], "https://app.payssage.test") {
-		t.Fatalf("mail = %q, want one about the dispute", mail)
+	mail := w.Mail.To(t, w.Owner.Email)
+	if len(mail) != 1 || !mail[0].Contains("was disputed") || !mail[0].Contains("https://app.payssage.test") {
+		t.Fatalf("mail = %+v, want one about the dispute", mail)
 	}
-	if strings.Contains(mail[0], "ada@") {
-		t.Errorf("the mail has the buyer in it: %s", mail[0])
+	if mail[0].Contains("ada@") {
+		t.Errorf("the mail has the buyer in it: %+v", mail[0])
 	}
 
 	// Nobody reads another's.
-	stranger, read := uuid.NewV7(), "/me/notifications/"+list.Items[0].ID.String()+"/read"
-	w.CallAs(stranger.String(), "POST", read, nil).Is(http.StatusNotFound)
+	stranger, read := w.Person(), "/me/notifications/"+list.Items[0].ID.String()+"/read"
+	w.CallAs(stranger, "POST", read, nil).Is(http.StatusNotFound)
 	if got := w.Notifications(stranger, ""); len(got.Items) != 0 {
 		t.Errorf("a stranger sees %+v", got)
 	}
@@ -51,7 +50,7 @@ func TestNotifications_ADispute(t *testing.T) {
 func TestNotifications_WhoHears(t *testing.T) {
 	w := api.New(t)
 	org := w.NewOrg()
-	s := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}))}
+	s := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}).ID()}
 	w.NewCollector(s.Wallet, "client-org")
 	s.Seller = w.Connect(s.Wallet, 9000000500)
 	admin, member := w.Join(org, "admin"), w.Join(org, "member")
@@ -61,16 +60,16 @@ func TestNotifications_WhoHears(t *testing.T) {
 		w.Outcome(intent, mercadopago.Disputed)
 		w.Receive()
 	}
-	heard := func(person uuid.UUID, want int) {
+	heard := func(person *idxtest.Person, want int) {
 		t.Helper()
 		got := 0
-		for _, mail := range w.Mail.To(person) {
-			if strings.Contains(mail, "disputed") {
+		for _, mail := range w.Mail.To(t, person.Email) {
+			if mail.Contains("disputed") {
 				got++
 			}
 		}
 		if got != want {
-			t.Errorf("%s got %d emails, want %d", person, got, want)
+			t.Errorf("%s got %d emails, want %d", person.Email, got, want)
 		}
 	}
 	dispute("1")
@@ -125,7 +124,7 @@ func TestNotifications_ManyRefundsAndPages(t *testing.T) {
 		t.Fatalf("notifications = %+v, want one about the seller", got.Items)
 	}
 
-	_, err := w.Pool.Exec(t.Context(), `INSERT INTO notifications (actor_id, kind, reference_id, details) SELECT $1, 'dispute_opened', gen_random_uuid(), '{"name":"x"}' FROM generate_series(1, 4)`, w.Owner)
+	_, err := w.DB.Pool.Exec(t.Context(), `INSERT INTO notifications (actor_id, kind, reference_id, details) SELECT $1, 'dispute_opened', gen_random_uuid(), '{"name":"x"}' FROM generate_series(1, 4)`, w.Owner.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,16 +139,12 @@ func TestNotifications_ManyRefundsAndPages(t *testing.T) {
 func giveUpDeliveries(w *api.API) {
 	w.T.Helper()
 	var pending []uuid.UUID
-	err := w.Pool.QueryRow(w.T.Context(), `SELECT array_agg(id) FROM webhook_deliveries WHERE status = 'pending'`).Scan(&pending)
+	err := w.DB.Pool.QueryRow(w.T.Context(), `SELECT array_agg(id) FROM webhook_deliveries WHERE status = 'pending'`).Scan(&pending)
 	if err != nil {
 		w.T.Fatal(err)
 	}
 	for _, id := range pending {
-		env, err := libjobs.Encode(w.T.Context(), libjobs.New("webhook.deliver", models.WebhookDeliveryJob{DeliveryID: id}))
-		if err != nil {
-			w.T.Fatal(err)
-		}
-		w.Jobs.Registry().Handle(w.T.Context(), libjobs.Delivery{Envelope: env, Dead: true})
+		w.Jobs.GiveUp(w.T, "webhook.deliver", models.WebhookDeliveryJob{DeliveryID: id})
 	}
 	w.Jobs.Work(w.T)
 }

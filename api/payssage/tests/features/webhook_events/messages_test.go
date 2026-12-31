@@ -15,13 +15,13 @@ func TestOldProviderMessagesGo(t *testing.T) {
 	w.Receive()
 	w.Call("POST", "/intents/"+intent.ID.String()+"/refunds", api.Object{"idempotency_key": "all"}).Is(http.StatusCreated)
 	messages := `SELECT count(*) FROM webhook_events WHERE event_type LIKE 'payment.%' AND payload <> '{}'`
-	_, err := w.Pool.Exec(t.Context(), `UPDATE webhook_events SET payload = '{"payer":"ada"}' WHERE event_type LIKE 'payment.%'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE webhook_events SET payload = '{"payer":"ada"}' WHERE event_type LIKE 'payment.%'`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	count := w.Count(messages)
 	age := func(days int) {
-		_, err := w.Pool.Exec(t.Context(), `UPDATE webhook_events SET received_at = now() - make_interval(days => $1)`, days)
+		_, err := w.DB.Pool.Exec(t.Context(), `UPDATE webhook_events SET received_at = now() - make_interval(days => $1)`, days)
 		if err != nil {
 			t.Fatal(err)
 		}

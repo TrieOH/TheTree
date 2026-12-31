@@ -3,10 +3,11 @@ package members_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 // The four places work the same.
@@ -20,12 +21,12 @@ func TestMembersEverywhere(t *testing.T) {
 		"/forms/" + w.Call("POST", "/forms", api.Object{"title": "Feedback"}).ID(),
 	} {
 		t.Run(place, func(t *testing.T) {
-			admin, other, member, stranger := w.Joined(place, "admin"), w.Joined(place, "admin"), w.Joined(place, "member"), uuid.NewV7()
-			role := func(who, of uuid.UUID, to string) api.Answer {
-				return w.CallAs(who, "PATCH", place+"/members/"+of.String(), api.Object{"role": to})
+			admin, other, member, stranger := w.Joined(place, "admin"), w.Joined(place, "admin"), w.Joined(place, "member"), w.Person()
+			role := func(who, of *idxtest.Person, to string) api.Answer {
+				return w.CallAs(who, "PATCH", place+"/members/"+of.ID.String(), api.Object{"role": to})
 			}
-			remove := func(who, of uuid.UUID) api.Answer {
-				return w.CallAs(who, "DELETE", place+"/members/"+of.String(), nil)
+			remove := func(who, of *idxtest.Person) api.Answer {
+				return w.CallAs(who, "DELETE", place+"/members/"+of.ID.String(), nil)
 			}
 
 			w.CallAs(stranger, "GET", place+"/members", nil).Is(http.StatusNotFound)
@@ -43,12 +44,12 @@ func TestMembersEverywhere(t *testing.T) {
 			w.CallAs(member, "GET", place+"/members", nil).Is(http.StatusNotFound)
 
 			log := w.AuditLog(w.Owner, place+"/audit-log")
-			if e := api.Entry(t, log, models.AuditMemberRemoved); *e.ActorID != member || *e.TargetID != member {
+			if e := api.Entry(t, log, models.AuditMemberRemoved); *e.ActorID != member.ID || *e.TargetID != member.ID {
 				t.Errorf("leaving = %+v", e)
 			}
 		})
 	}
-	w.Call("DELETE", "/namespaces/"+namespace+"/members/"+w.Owner.String(), nil).Problem(http.StatusConflict, "owner-stays")
+	w.Call("DELETE", "/namespaces/"+namespace+"/members/"+w.Owner.ID.String(), nil).Problem(http.StatusConflict, "owner-stays")
 }
 
 // Access goes down, never up or sideways.

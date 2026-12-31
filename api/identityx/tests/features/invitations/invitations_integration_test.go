@@ -22,7 +22,7 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -35,7 +35,7 @@ type invDBFixture struct {
 	notifOps *notifications.Operations
 	orgOps   *organizations.Operations
 	projOps  *projects.Operations
-	jobs     *backendtest.Jobs
+	jobs     *jobstest.Queue
 	enqueued []models.InvitationEmail
 	owner    *models.Actor
 	invitee  *models.Actor
@@ -46,7 +46,7 @@ type invDBFixture struct {
 // sent are the invitation emails queued so far.
 func (f *invDBFixture) sent(t *testing.T) []models.InvitationEmail {
 	t.Helper()
-	f.enqueued = append(f.enqueued, backendtest.Args[models.InvitationEmail](t, f.jobs.Take(), "invitation.send")...)
+	f.enqueued = append(f.enqueued, jobstest.Args[models.InvitationEmail](t, f.jobs.Take(), "invitation.send")...)
 	return f.enqueued
 }
 

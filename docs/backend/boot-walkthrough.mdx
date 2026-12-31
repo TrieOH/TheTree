@@ -25,8 +25,14 @@ Keep that in mind. It comes back in step 4.
 ```go
 // api/informd/cmd/informd/main.go
 func main() {
-	cfg := libconfig.Load[app.Config]()
-	errx.Exit(backend.Run(backend.App{
+	errx.Exit(backend.Run(app.New(libconfig.Load[app.Config]())), "informd exited with error")
+}
+```
+
+```go
+// api/informd/internal/app/app.go
+func New(cfg Config, queue ...jobs.Option) backend.App {
+	return backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,
 		Server: cfg.Server,
@@ -35,19 +41,19 @@ func main() {
 			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
 			identityx.Module(cfg.IdentityX),
 			email.Module(cfg.SMTP),
-			jobs.Module(cfg.Jobs),
+			jobs.Module(cfg.Jobs, queue...),
 		},
-		Build:      app.Build(cfg),
+		Build:      Build(cfg),
 		Errors:     problems.Mapper(nil),
 		Problems:   problems.Docs,
 		Operations: problems.Operations,
-	}), "informd exited with error")
+	}
 }
 ```
 
-That's the whole file. Everything Informd is made of shows up here: its config, its spec, the modules it needs, how it's wired (`app.Build`) and how it answers errors (`problems.Mapper`).
+Everything Informd is made of shows up here: its config, its spec, the modules it needs, how it's wired (`Build`) and how it answers errors (`problems.Mapper`). It isn't in `main` because the tests open the same `app.New`, with a config that points at the test's database, IdentityX and mail server. `queue` is for them too: they run the jobs when they want.
 
-The first line reads the environment into a struct. `Config` is built from the shared blocks in `lib/config`, the IdentityX block from its module, plus anything only Informd needs:
+`libconfig.Load` reads the environment into a struct. `Config` is built from the shared blocks in `lib/config`, the IdentityX block from its module, plus anything only Informd needs:
 
 ```go
 // api/informd/internal/app/config.go
@@ -126,7 +132,7 @@ type Module struct {
 
 **`problems.Constraints()`** maps each named constraint in Informd's schema to the error it should become. `just gen` writes it from the constraints the spec lists next to each error. It's covered in [Errors](/docs/backend/errors).
 
-**`problems.Mapper(nil)`** and **`problems.Docs`** come from `gen/problems/problems.gen.go`, generated from the spec. The mapper turns any error into its problem. `nil` means Informd has no hand-written cases to add. Payssage passes `errmap.Problem` here instead.
+**`problems.Mapper(nil)`** and **`problems.Docs`** come from `gen/problems/problems.gen.go`, generated from the spec. The mapper turns any error into its problem. `nil` means Informd has no hand-written cases to add. Payssage passes its own `Problem` here instead.
 
 ## 3. backend.Run reads the spec
 
@@ -641,6 +647,7 @@ The next request starts again from step 0.
 | --- | --- |
 | Config | `ts/kit/config/config.go`, `api/<api>/internal/app/config.go` |
 | `main` | `api/<api>/cmd/<api>/main.go` |
+| What the backend is made of | `api/<api>/internal/app/app.go` |
 | Spec parsing, `Run`, modules, `Deps` | `ts/kit/backend/backend.go` |
 | Telemetry, boot span, serving, shutdown | `ts/kit/backend/lifecycle.go`, `ts/kit/backend/bootspan.go` |
 | Modules | `ts/kit/backend/postgres`, `identityx`, `email`, `jobs` |

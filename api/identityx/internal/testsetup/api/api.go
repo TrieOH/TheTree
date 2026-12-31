@@ -1,4 +1,4 @@
-// Package api is for tests only: IdentityX as app.Start puts it together, over a
+// Package api is for tests only: IdentityX as it runs in production, over a
 // test's database, with a fake Google and GitHub to sign in with. Its tests are
 // in the external test package of the feature they are about, because it
 // imports every feature.
@@ -10,13 +10,15 @@ import (
 	"testing"
 	"time"
 
-	spec "IdentityX"
-	"IdentityX/gen/problems"
 	"IdentityX/internal/app"
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
+	"lib/testing/apitest"
+	"lib/testing/mailtest"
 
 	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/jobs"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -39,6 +41,7 @@ func New(t *testing.T) *API {
 	ctx := context.Background()
 	f := &API{World: testsetup.New(t), Provider: NewFakeProvider(t), Now: time.Now}
 	cfg := app.Config{
+		Postgres: f.Database.Config(), SMTP: mailtest.Start(t).Inbox(t).Config(),
 		AppName: "IdentityX", APIURL: "http://identityx.test", ClientIPHeader: "none", DisableRateLimit: true,
 		AppURL: "https://idx.test", Issuer: "https://identityx.test", ContactEmail: "contact@idx.test",
 		EncryptionKey: testsetup.EncryptionKey, HmacSecret: "test-hmac-secret-32-bytes-long!!",
@@ -47,21 +50,13 @@ func New(t *testing.T) *API {
 		EmailVerifyTokenTTL: time.Hour, EmailResetTokenTTL: time.Hour,
 		GoogleClientID: "plat-google", GoogleClientSecret: "s", GithubClientID: "plat-github", GithubClientSecret: "s",
 	}
-	handler, closeAll, err := backend.Open(ctx, backend.App{
-		Name: cfg.AppName, Spec: spec.OpenAPISpec, Operations: problems.Operations, Server: cfg.Server,
-		Errors: problems.Mapper(app.Problem), Problems: problems.Docs,
-		Modules: []backend.Module{{Name: "test", Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
-			d.DB, d.Jobs = f.Pool, f.Jobs
-			return backend.NoClose, nil
-		}}},
-		Build: func(ctx context.Context, d *backend.Deps, r chi.Router) (err error) {
-			f.Features, err = app.Start(ctx, cfg, d, r)
-			return err
-		},
-	})
-	Must(t, "start", err)
-	t.Cleanup(func() { Must(t, "close", closeAll(context.Background())) })
-	f.Handler = handler
+	idx := app.New(cfg, jobs.OnQueue(f.Jobs))
+	// What app.Build does, but it keeps the features.
+	idx.Build = func(ctx context.Context, d *backend.Deps, r chi.Router) (err error) {
+		f.Features, err = app.Start(ctx, cfg, d, r)
+		return err
+	}
+	f.Handler = apitest.Open(t, idx).Handler
 	f.Authn.DisableLoginLimit = false // only the limit per address is off
 	f.OAuthProviders.Meta = f.Provider.Meta()
 	f.Verification.Now = func() time.Time { return f.Now() }
@@ -75,9 +70,11 @@ func New(t *testing.T) *API {
 }
 
 // RunJob runs one of the jobs, by name.
-func (f *API) RunJob(t *testing.T, name string) error {
+func (f *API) RunJob(t *testing.T, name string) {
 	t.Helper()
-	return f.Jobs.Run(name, nil)
+	if got := f.Jobs.Run(t, name, nil); got != libjobs.Done {
+		t.Fatalf("%s: %s", name, got)
+	}
 }
 
 // Token signs somebody in, without asking for a password.

@@ -3,22 +3,15 @@ package db_test
 import (
 	"testing"
 
-	"github.com/TrieOH/ts/kit/testdb"
-	"github.com/pressly/goose/v3"
+	"lib/testing/pgtest"
 )
 
 // TestVerificationMigration runs migration 034 over a database with projects
 // in it, and back.
 func TestVerificationMigration(t *testing.T) {
-	pool, sqlDB := openIsolatedDB(t, testdb.Postgres(t, "migrations"))
+	db := pgtest.Start(t).Empty(t)
+	pool := db.Pool
 	ctx := t.Context()
-	const dir = "migrations"
-	migrate := func(what string, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatalf("%s: %v", what, err)
-		}
-	}
 	count := func(sql string, want int) {
 		t.Helper()
 		var n int
@@ -27,8 +20,7 @@ func TestVerificationMigration(t *testing.T) {
 			t.Errorf("%s: %d, want %d (%v)", sql, n, want, err)
 		}
 	}
-	migrate("dialect", goose.SetDialect("postgres"))
-	migrate("up to 33", goose.UpToContext(ctx, sqlDB, dir, 33))
+	db.MigrateTo(t, "migrations", 33)
 	owner := mustQueryUUID(t, pool, `INSERT INTO actors (auth_method, password_hash, email, type) VALUES ('password', 'h', 'owner@test.dev', 'human') RETURNING id`)
 	mustExec(t, pool, `
 		INSERT INTO projects (owner_id, name, brand_slug, support_email) VALUES
@@ -50,7 +42,7 @@ func TestVerificationMigration(t *testing.T) {
 		// Nobody confirmed the address it had.
 		count(`SELECT COUNT(*) FROM projects WHERE support_email_confirmed_at IS NOT NULL OR data_protection_email IS NOT NULL`, 0)
 	}
-	migrate("up", goose.UpToContext(ctx, sqlDB, dir, 34))
+	db.MigrateTo(t, "migrations", 34)
 	check()
 
 	// One made afterwards has no grace.
@@ -70,13 +62,13 @@ func TestVerificationMigration(t *testing.T) {
 	mustExec(t, pool, `INSERT INTO action_tokens (jti, purpose, actor_id, expires_at) VALUES (uuidv7(), 'support_email_confirm', $1, NOW())`, owner)
 	mustExec(t, pool, `UPDATE projects SET support_email_confirmed_at = NOW(), data_protection_name = 'Ana', data_protection_email = 'p@test.dev' WHERE name = 'Active'`)
 	mustExec(t, pool, `DELETE FROM projects WHERE name = 'New'`)
-	migrate("down", goose.DownToContext(ctx, sqlDB, dir, 33))
+	db.MigrateTo(t, "migrations", 33)
 	count(`SELECT COUNT(*) FROM listed_projects`, 1)
 	count(`SELECT COUNT(*) FROM action_tokens`, 1)
 	count(`SELECT COUNT(*) FROM projects WHERE support_email = 'help@test.dev'`, 1)
 	if execErr(t, pool, `INSERT INTO action_tokens (jti, purpose, actor_id, expires_at) VALUES (uuidv7(), 'support_email_confirm', $1, NOW())`, owner) == nil {
 		t.Error("down kept the new purpose")
 	}
-	migrate("up again", goose.UpToContext(ctx, sqlDB, dir, 34))
+	db.MigrateTo(t, "migrations", 34)
 	check()
 }

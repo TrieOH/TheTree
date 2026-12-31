@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"lib/testing/apitest"
 	"payssage/internal/providers/fakes/script"
 	"payssage/internal/providers/fakes/stripe"
 	"payssage/internal/testsetup/api"
@@ -29,7 +30,7 @@ func newStripeShop(w *api.API) api.Shop {
 
 func stripeWallet(w *api.API) api.Shop {
 	w.T.Helper()
-	s := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": "stripe"}))}
+	s := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": "stripe"}).ID()}
 	app := stripe.App{SecretKey: "sk_live_1", ClientID: "ca_1", WebhookSecret: "whsec_1"}
 	w.Stripe.AddApp(app)
 	w.Stripe.AddApp(stripe.App{SecretKey: "sk_test_1", ClientID: "ca_test_1", WebhookSecret: "whsec_t"})
@@ -60,8 +61,8 @@ func stripeSeller(w *api.API, s api.Shop, done string) string {
 
 func finishSignUp(w *api.API, page, done string) {
 	w.T.Helper()
-	browser := &api.API{T: w.T, Handler: w.Stripe}
-	back := browser.Send("GET", strings.TrimPrefix(page, "http://stripe.test")+"?done="+done, nil, http.Header{}).Header.Get("Location")
+	browser := apitest.To(w.T, w.Stripe)
+	back := browser.Call("GET", strings.TrimPrefix(page, "http://stripe.test")+"?done="+done, nil).Header.Get("Location")
 	home := w.Send("GET", strings.TrimPrefix(back, "http://payssage.test"), nil, http.Header{})
 	home.Is(http.StatusFound)
 	if to := home.Header.Get("Location"); to != "https://app.test/done" {
@@ -283,7 +284,7 @@ func TestStripe_WebhooksKeepNoBuyer(t *testing.T) {
 	w.Hooks = []script.Webhook{hook}
 	w.Receive()
 	var kept string
-	err := w.Pool.QueryRow(t.Context(), `SELECT payload::text FROM webhook_events WHERE intent_id = $1`, intent.ID).Scan(&kept)
+	err := w.DB.Pool.QueryRow(t.Context(), `SELECT payload::text FROM webhook_events WHERE intent_id = $1`, intent.ID).Scan(&kept)
 	if err != nil || strings.Contains(kept, "private@example.com") {
 		t.Errorf("kept %s (%v)", kept, err)
 	}

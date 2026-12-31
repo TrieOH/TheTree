@@ -3,17 +3,16 @@ package app
 import (
 	"testing"
 
-	spec "Informd"
 	"Informd/gen/errs"
 	"Informd/gen/problems"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
+	"lib/testing/apitest"
 )
 
 func TestGenerated(t *testing.T) {
-	backendtest.Check(t, backendtest.Generated{
-		Spec: spec.OpenAPISpec, Operations: problems.Operations, Errors: problems.Mapper(nil),
-		Constraints: problems.Constraints(), Migrations: "../../db/migrations",
-		IdentityX: true, Forbidden: []error{errs.ErrLegalAcceptanceOverdue},
-	})
+	apitest.Errors{
+		Mapper:      New(Config{}).Errors,
+		Constraints: problems.Constraints(),
+		IdentityX:   true, Forbidden: []error{errs.ErrLegalAcceptanceOverdue},
+	}.Check(t)
 }

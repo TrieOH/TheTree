@@ -91,7 +91,7 @@ func (w *API) Refund(intent models.Intent, body Object) Answer {
 // PassDeadline moves a payment's deadline into the past and runs its check.
 func (w *API) PassDeadline(intent models.Intent) {
 	w.T.Helper()
-	_, err := w.Pool.Exec(w.T.Context(), `UPDATE intents SET expires_at = now() - interval '1 minute' WHERE id = $1`, intent.ID)
+	_, err := w.DB.Pool.Exec(w.T.Context(), `UPDATE intents SET expires_at = now() - interval '1 minute' WHERE id = $1`, intent.ID)
 	if err != nil {
 		w.T.Fatal(err)
 	}

@@ -42,7 +42,7 @@ func TestFormat_BuyerIsPassedOnAndNotSaved(t *testing.T) {
 		}
 	}
 
-	rows, err := w.Pool.Query(t.Context(), `
+	rows, err := w.DB.Pool.Query(t.Context(), `
 		SELECT to_jsonb(i)::text FROM intents i UNION ALL SELECT to_jsonb(e)::text FROM webhook_events e
 		UNION ALL SELECT to_jsonb(d)::text FROM webhook_deliveries d`)
 	if err != nil {

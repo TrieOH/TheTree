@@ -23,7 +23,7 @@ IdentityX has two secrets the other backends don't:
 | `ENCRYPTION_KEY` | The master key. It seals every private key and every project's OAuth client secret before they reach the database. | The stored keys can't be opened, and the boot fails. |
 | `HMAC_SECRET` | Signs the links in verify and reset emails, and hashes API keys. | Every API key and every open email link stops working. |
 
-`cmd/identityx/main.go` lists three modules: Postgres, email and jobs. Migrations run separately, with `just migrate identityx`.
+`internal/app/app.go` lists three modules: Postgres, email and jobs. Migrations run separately, with `just migrate identityx`.
 
 ## The path of a request
 
@@ -42,7 +42,7 @@ When something fails, the code returns a named error from `gen/errs`. `gen/probl
 
 | Path | What it holds |
 | --- | --- |
-| `internal/app` | Startup: `build.go` has the steps in order, `features.go` builds each feature, `guards.go` says which checks run on which routes, and `startup.go` is what the database is asked at boot. |
+| `internal/app` | Startup: `app.go` says what IdentityX is made of, for `main.go` and the tests, `build.go` has the steps in order, `features.go` builds each feature, `guards.go` says which checks run on which routes, and `startup.go` is what the database is asked at boot. |
 | `internal/features/<name>` | One folder per feature: `spec.yml` (its routes and problems), `operations.go`, and `handlers.go` for a handler that does more than translate. |
 | `internal/rules/<name>` | Whether something may happen: `authz` (access and the `platform-only` scope), `members` (joining, leaving and roles) and `signin` (who is banned, or in a closed project). A rule never changes anything. |
 | `internal/jobs` | Erasing deleted accounts, projects and organizations. Every other job is in its feature. |

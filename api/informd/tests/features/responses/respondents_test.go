@@ -5,10 +5,11 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 func settings(audience string, once, anonymous bool) api.Object {
@@ -18,8 +19,8 @@ func settings(audience string, once, anonymous bool) api.Object {
 func TestWhoAnswers(t *testing.T) {
 	w := api.New(t)
 	form := w.Form(api.Object{"key": "name"})
-	ana, bia := uuid.NewV7(), uuid.NewV7()
-	answer := func(who uuid.UUID) api.Answer {
+	ana, bia := w.Person(), w.Person()
+	answer := func(who *idxtest.Person) api.Answer {
 		return w.CallAs(who, "POST", form+"/responses", api.Object{"answers": api.Object{}})
 	}
 	nobody := func() api.Answer { return w.Anyone("POST", form+"/responses", api.Object{"answers": api.Object{}}) }
@@ -29,7 +30,7 @@ func TestWhoAnswers(t *testing.T) {
 	w.Send("POST", form+"/responses", api.Object{"answers": api.Object{}}, http.Header{"Authorization": {"Bearer old"}}).Is(http.StatusCreated)
 	var known models.Response
 	answer(ana).Into(http.StatusCreated, &known)
-	if known.Respondent == nil || known.Respondent.ID != ana.String() || *known.Respondent.Email != api.AddressOf(ana) {
+	if known.Respondent == nil || known.Respondent.ID != ana.ID.String() || *known.Respondent.Email != ana.Email {
 		t.Errorf("respondent = %+v, want ana", known.Respondent)
 	}
 
@@ -39,7 +40,7 @@ func TestWhoAnswers(t *testing.T) {
 	w.Anyone("GET", form+"/answerable", nil).Problem(http.StatusUnauthorized, "sign-in-to-answer")
 
 	// Ana's earlier response counts for what is shown to her.
-	shown := func(who uuid.UUID) (got models.AnswerableForm) {
+	shown := func(who *idxtest.Person) (got models.AnswerableForm) {
 		w.CallAs(who, "GET", form+"/answerable", nil).Into(http.StatusOK, &got)
 		return got
 	}
@@ -60,16 +61,16 @@ func TestAnonymous(t *testing.T) {
 	w.Save(form, api.Object{"title": "Page", "questions": api.Questions(api.Object{"id": question, "key": "opinion"}, api.Object{"key": "cpf", "type": "cpf"})})
 	w.Call("POST", form+"/publish", nil).Problem(http.StatusBadRequest, "validation")
 
-	ana := uuid.NewV7()
-	body := api.Object{"answers": api.Object{question: "Bad"}, "idempotency_key": ana.String()}
+	ana := w.Person()
+	body := api.Object{"answers": api.Object{question: "Bad"}, "idempotency_key": ana.ID.String()}
 	first := w.CallAs(ana, "POST", form+"/responses", body).ID()
 	if again := w.CallAs(ana, "POST", form+"/responses", body).ID(); again != first {
 		t.Error("a retry of an anonymous response isn't the same one")
 	}
 	body["idempotency_key"] = nil
 	w.CallAs(ana, "POST", form+"/responses", body).Problem(http.StatusConflict, "already-answered")
-	body["email"] = api.AddressOf(ana)
-	w.CallAs(uuid.NewV7(), "POST", form+"/responses", body).Problem(http.StatusBadRequest, "validation")
+	body["email"] = ana.Email
+	w.CallAs(w.Person(), "POST", form+"/responses", body).Problem(http.StatusBadRequest, "validation")
 
 	// Nothing that is shown or saved says it was Ana, or when.
 	var list models.ResponsePage
@@ -79,8 +80,8 @@ func TestAnonymous(t *testing.T) {
 		t.Errorf("response = %+v", got)
 	}
 	var row string
-	err := w.Pool.QueryRow(t.Context(), `SELECT r::text FROM responses r`).Scan(&row)
-	if err != nil || strings.Contains(row, ana.String()) {
+	err := w.DB.Pool.QueryRow(t.Context(), `SELECT r::text FROM responses r`).Scan(&row)
+	if err != nil || strings.Contains(row, ana.ID.String()) {
 		t.Errorf("the database says who it was: %s (%v)", row, err)
 	}
 

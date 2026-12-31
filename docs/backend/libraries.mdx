@@ -59,7 +59,6 @@ These packages boot and serve every backend. [From main to the first request](/d
 | Package | What it does |
 | --- | --- |
 | `kit/edgeroutes` | Writes and checks the route list the API's Worker uses before waking the container |
-| `kit/testdb` | A disposable Postgres in a container for database tests, with the backend's migrations applied. `Hook` runs a function before each query, to count them, fail one or change something in between, and `Clock` sets the time `now()` gives. |
 
 ## lib/go
 
@@ -69,6 +68,18 @@ These packages boot and serve every backend. [From main to the first request](/d
 | `lib/apikeys` | IdentityX | Hashing and checking API keys |
 | `lib/oauth` | IdentityX | OAuth provider definitions and their credentials |
 | `lib/jsonschema` | IdentityX, Payssage | Validating a JSON document against a JSON Schema |
+
+### For tests
+
+They run the real code, and stand only for what is outside of it. The containers need Docker, and `go test` starts them by itself.
+
+| Package | What it does |
+| --- | --- |
+| `lib/testing/pgtest` | A Postgres in a container. Each test gets its own database, with the backend's migrations. `Hook` runs a function before each query, to count them, fail one or change something in between, and `SetTime` sets the time `now()` gives. |
+| `lib/testing/mailtest` | A mail server in a container, with an inbox for each test |
+| `lib/testing/apitest` | Opens a whole backend, sends it requests and checks the answers |
+| `idxtest`, in IdentityX's Go SDK | An IdentityX with the people a test makes, whose tokens are signed for real |
+| `kit/jobs/jobstest` | A job queue that runs the jobs when the test says so |
 
 ## The generators
 

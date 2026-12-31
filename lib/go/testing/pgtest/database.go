@@ -5,9 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TrieOH/ts/kit/config"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// maxConns is per pool, of the server's 300.
+const maxConns = 10
 
 // Database belongs to one test, and is dropped when it ends. What it doesn't
 // have, its Pool does.
@@ -28,19 +32,19 @@ type TB interface {
 
 func open(tb testing.TB, server *Postgres, name string) *Database {
 	tb.Helper()
-	config, err := pgxpool.ParseConfig(server.URL(name))
+	pool, err := pgxpool.ParseConfig(server.URL(name))
 	if err != nil {
 		tb.Fatalf("pgtest: %v", err)
 	}
-	config.MaxConns = 10 // of the server's 300
+	pool.MaxConns = maxConns
 	db := &Database{Name: name, server: server}
-	db.Pool = db.connect(tb, config)
+	db.Pool = db.connect(tb, pool)
 	return db
 }
 
-func (db *Database) connect(tb testing.TB, config *pgxpool.Config) *pgxpool.Pool {
+func (db *Database) connect(tb testing.TB, settings *pgxpool.Config) *pgxpool.Pool {
 	tb.Helper()
-	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	pool, err := pgxpool.NewWithConfig(context.Background(), settings)
 	if err != nil {
 		tb.Fatalf("pgtest: %v", err)
 	}
@@ -51,6 +55,14 @@ func (db *Database) connect(tb testing.TB, config *pgxpool.Config) *pgxpool.Pool
 
 // URL is for code that connects by itself.
 func (db *Database) URL() string { return db.server.URL(db.Name) }
+
+// Config is for a backend, to open its own pool as in production.
+func (db *Database) Config() config.Postgres {
+	return config.Postgres{
+		Host: db.server.Host, Port: db.server.Port("5432"), DB: db.Name, User: "postgres", Password: password,
+		SSLMode: "disable", ChannelBinding: "disable", MaxConns: maxConns,
+	}
+}
 
 // Copy makes another database with what this one has now. It closes this one's
 // connections, because Postgres copies no database in use.

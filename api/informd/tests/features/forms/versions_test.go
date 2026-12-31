@@ -47,7 +47,7 @@ func TestDraftsAndVersions(t *testing.T) {
 	}
 	var before models.FormVersion
 	w.Call("GET", form+"/versions/1", nil).Into(http.StatusOK, &before)
-	if len(before.Definition.Pages[0].Questions) != 2 || *before.PublishedBy != w.Owner {
+	if len(before.Definition.Pages[0].Questions) != 2 || *before.PublishedBy != w.Owner.ID {
 		t.Errorf("version 1 = %+v", before)
 	}
 	w.Call("GET", form+"/versions/3", nil).Is(http.StatusNotFound)
@@ -60,7 +60,7 @@ func TestDraftsAndVersions(t *testing.T) {
 	if !strings.Contains(string(answer.Body), "pages[0].questions[0].type") {
 		t.Errorf("the problem isn't at the question: %s", answer.Body)
 	}
-	_, err := w.Pool.Exec(t.Context(), `UPDATE form_versions SET definition = '{}'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE form_versions SET definition = '{}'`)
 	if err == nil {
 		t.Error("a published version changed")
 	}

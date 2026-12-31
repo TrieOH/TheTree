@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"lib/testing/apitest"
 	"payssage/internal/testsetup/api"
 	"payssage/models"
 
@@ -13,7 +14,7 @@ import (
 
 func storedTokens(w *api.API, seller string) (stored string) {
 	w.T.Helper()
-	err := w.Pool.QueryRow(w.T.Context(), `SELECT credentials::text FROM seller_connections WHERE seller_id = $1`, seller).Scan(&stored)
+	err := w.DB.Pool.QueryRow(w.T.Context(), `SELECT credentials::text FROM seller_connections WHERE seller_id = $1`, seller).Scan(&stored)
 	if err != nil {
 		w.T.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestSellerTokens_AreEncrypted(t *testing.T) {
 	var pair map[string]any
 	exchange(w, "client-"+s.Wallet, account, &pair)
 	plain := `{"access_token":"` + pair["access_token"].(string) + `","refresh_token":"` + pair["refresh_token"].(string) + `","expires_at":"2099-01-01T00:00:00Z"}`
-	_, err := w.Pool.Exec(t.Context(), `UPDATE seller_connections SET credentials = $2 WHERE seller_id = $1`, s.Seller, plain)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE seller_connections SET credentials = $2 WHERE seller_id = $1`, s.Seller, plain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,8 +53,8 @@ func TestSellerTokens_AreEncrypted(t *testing.T) {
 // exchange trades a code at the fake, as if Payssage weren't there.
 func exchange(w *api.API, clientID, code string, pair any) {
 	w.T.Helper()
-	direct := &api.API{T: w.T, Handler: w.MP}
-	direct.Send("POST", "/oauth/token", api.Object{
+	direct := apitest.To(w.T, w.MP)
+	direct.Call("POST", "/oauth/token", api.Object{
 		"client_id": clientID, "client_secret": "secret-of-" + clientID, "grant_type": "authorization_code", "code": code,
-	}, http.Header{}).Into(http.StatusOK, pair)
+	}).Into(http.StatusOK, pair)
 }

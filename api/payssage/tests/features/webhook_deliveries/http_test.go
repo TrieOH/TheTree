@@ -5,13 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	payssage "sdk/payssage"
 	"testing"
 	"uuid"
 
 	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/internal/testsetup/api"
 	"payssage/models"
-	payssage "sdk/payssage"
 )
 
 func firstEndpoint(w *api.API, s api.Shop) (endpoint models.WebhookEndpoint) {
@@ -60,7 +60,7 @@ func TestWebhookTools_TestAndResend(t *testing.T) {
 	if w.App.Last()["event_id"] != first {
 		t.Error("the second one has another event_id")
 	}
-	stranger := uuid.NewV7().String()
+	stranger := w.Person()
 	w.CallAs(stranger, "POST", "/webhooks/deliveries/"+delivery.ID.String()+"/resend", nil).Is(http.StatusForbidden)
 	w.CallAs(stranger, "POST", "/webhooks/endpoints/"+endpoint.ID.String()+"/secret", nil).Is(http.StatusForbidden)
 }
@@ -77,7 +77,7 @@ func TestSDK(t *testing.T) {
 	s := w.NewShop()
 	key := w.NewKey(s.Wallet)
 	w.Call("PATCH", "/wallets/"+s.Wallet+"/keys/"+key.ID.String(), api.Object{"can_refund": true}).Is(http.StatusOK)
-	srv := httptest.NewServer(w.Handler)
+	srv := httptest.NewServer(w.Payssage.Handler)
 	defer srv.Close()
 	client := payssage.New(payssage.Config{BaseURL: srv.URL, APIKey: key.Key})
 	wallet, seller := uuid.MustParse(s.Wallet), uuid.MustParse(s.Seller)

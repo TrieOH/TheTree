@@ -3,15 +3,16 @@ package transfers_test
 import (
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
-func offers(w *api.API, who uuid.UUID) (ids []string) {
+func offers(w *api.API, who *idxtest.Person) (ids []string) {
 	w.T.Helper()
 	var list struct{ Items []models.Transfer }
 	w.CallAs(who, "GET", "/me/transfers", nil).Into(http.StatusOK, &list)
@@ -21,7 +22,7 @@ func offers(w *api.API, who uuid.UUID) (ids []string) {
 	return ids
 }
 
-func told(w *api.API, who uuid.UUID, kind models.NotificationKind) bool {
+func told(w *api.API, who *idxtest.Person, kind models.NotificationKind) bool {
 	w.T.Helper()
 	w.Jobs.Work(w.T)
 	var list models.NotificationList
@@ -29,12 +30,12 @@ func told(w *api.API, who uuid.UUID, kind models.NotificationKind) bool {
 	return slices.ContainsFunc(list.Items, func(n models.Notification) bool { return n.Kind == kind })
 }
 
-func role(w *api.API, place string, who uuid.UUID) (role models.Role) {
+func role(w *api.API, place string, who *idxtest.Person) (role models.Role) {
 	w.T.Helper()
 	var list struct{ Items []models.Member }
 	w.CallAs(who, "GET", place+"/members", nil).Into(http.StatusOK, &list)
 	for _, m := range list.Items {
-		if m.UserID == who {
+		if m.UserID == who.ID {
 			role = m.Role
 		}
 	}
@@ -45,15 +46,15 @@ func TestHandingAnOrganizationOver(t *testing.T) {
 	w := api.New(t)
 	org := "/organizations/" + w.Call("POST", "/organizations", api.Object{"name": "Univents"}).ID()
 	w.Key(org)
-	ana, admin := uuid.NewV7(), w.Joined(org, models.RoleAdmin)
-	offer := func(who uuid.UUID, to uuid.UUID) api.Answer {
-		return w.CallAs(who, "POST", org+"/transfer", api.Object{"email": api.AddressOf(to)})
+	ana, admin := w.Person(), w.Joined(org, models.RoleAdmin)
+	offer := func(who *idxtest.Person, to *idxtest.Person) api.Answer {
+		return w.CallAs(who, "POST", org+"/transfer", api.Object{"email": to.Email})
 	}
 	offer(admin, admin).Is(http.StatusForbidden)
 	id := offer(w.Owner, ana).ID()
 	offer(w.Owner, admin).Problem(http.StatusConflict, "transfer-pending")
 	mail := w.Sent()
-	if len(mail) != 1 || mail[0].To != api.AddressOf(ana) || !strings.Contains(mail[0].Data, "/transfers/"+id) || !told(w, ana, models.NotificationTransferOffered) {
+	if len(mail) != 1 || !mail[0].IsTo(ana.Email) || !mail[0].Contains("/transfers/"+id) || !told(w, ana, models.NotificationTransferOffered) {
 		t.Errorf("mail = %+v", mail)
 	}
 	if len(offers(w, admin)) != 0 || len(offers(w, ana)) != 1 || len(offers(w, w.Owner)) != 1 {
@@ -77,11 +78,11 @@ func TestHandingAnOrganizationOver(t *testing.T) {
 
 func TestHandingANamespaceOver(t *testing.T) {
 	w := api.New(t)
-	ana := uuid.NewV7()
+	ana := w.Person()
 	namespace := "/namespaces/" + w.Call("POST", "/namespaces", api.Object{"name": "UENF"}).ID()
 	org := w.CallAs(ana, "POST", "/organizations", api.Object{"name": "Univents"}).ID()
 	w.Call("POST", namespace+"/transfer", api.Object{}).Problem(http.StatusBadRequest, "validation")
-	w.Call("POST", namespace+"/transfer", api.Object{"organization_id": org, "email": api.AddressOf(ana)}).Problem(http.StatusBadRequest, "validation")
+	w.Call("POST", namespace+"/transfer", api.Object{"organization_id": org, "email": ana.Email}).Problem(http.StatusBadRequest, "validation")
 	w.Call("POST", namespace+"/transfer", api.Object{"organization_id": uuid.NewV7()}).Is(http.StatusNotFound)
 	id := w.Call("POST", namespace+"/transfer", api.Object{"organization_id": org}).ID()
 	if !told(w, ana, models.NotificationTransferOffered) || len(offers(w, ana)) != 1 {
@@ -95,8 +96,8 @@ func TestHandingANamespaceOver(t *testing.T) {
 	}
 
 	// And back to a person.
-	w.Call("POST", namespace+"/transfer", api.Object{"email": api.AddressOf(w.Owner)}).Is(http.StatusForbidden)
-	id = w.CallAs(ana, "POST", namespace+"/transfer", api.Object{"email": api.AddressOf(w.Owner)}).ID()
+	w.Call("POST", namespace+"/transfer", api.Object{"email": w.Owner.Email}).Is(http.StatusForbidden)
+	id = w.CallAs(ana, "POST", namespace+"/transfer", api.Object{"email": w.Owner.Email}).ID()
 	w.Call("POST", "/me/transfers/"+id+"/accept", nil).Is(http.StatusNoContent)
 	if role(w, namespace, w.Owner) != models.RoleOwner {
 		t.Error("the new owner isn't one")
@@ -106,7 +107,7 @@ func TestHandingANamespaceOver(t *testing.T) {
 
 func TestHandingFormsAndGroupsOver(t *testing.T) {
 	w := api.New(t)
-	ana := uuid.NewV7()
+	ana := w.Person()
 	theirs := "/namespaces/" + w.CallAs(ana, "POST", "/namespaces", api.Object{"name": "UFRJ"}).ID()
 	namespace := "/namespaces/" + w.Call("POST", "/namespaces", api.Object{"name": "UENF"}).ID()
 	group := "/groups/" + w.Call("POST", namespace+"/groups", api.Object{"name": "SECOMP"}).ID()
@@ -118,9 +119,9 @@ func TestHandingFormsAndGroupsOver(t *testing.T) {
 	w.Call("GET", form, nil).Is(http.StatusNotFound)
 
 	// A form of a namespace can't go to a person, and one's own can.
-	w.CallAs(ana, "POST", form+"/transfer", api.Object{"email": api.AddressOf(w.Owner)}).Problem(http.StatusConflict, "form-of-namespace")
+	w.CallAs(ana, "POST", form+"/transfer", api.Object{"email": w.Owner.Email}).Problem(http.StatusConflict, "form-of-namespace")
 	own := w.Form(api.Object{"key": "name"})
-	id = w.Call("POST", own+"/transfer", api.Object{"email": api.AddressOf(ana)}).ID()
+	id = w.Call("POST", own+"/transfer", api.Object{"email": ana.Email}).ID()
 	w.CallAs(ana, "POST", "/me/transfers/"+id+"/accept", nil).Is(http.StatusNoContent)
 	if role(w, own, ana) != models.RoleOwner || role(w, own, w.Owner) != models.RoleAdmin {
 		t.Error("the form's owner is wrong")
@@ -136,9 +137,9 @@ func TestHandingFormsAndGroupsOver(t *testing.T) {
 
 func TestOffersThatEnd(t *testing.T) {
 	w := api.New(t)
-	form, ana, bia := w.Form(api.Object{"key": "name"}), uuid.NewV7(), uuid.NewV7()
-	offer := func(who, to uuid.UUID) string {
-		return "/me/transfers/" + w.CallAs(who, "POST", form+"/transfer", api.Object{"email": api.AddressOf(to)}).ID()
+	form, ana, bia := w.Form(api.Object{"key": "name"}), w.Person(), w.Person()
+	offer := func(who, to *idxtest.Person) string {
+		return "/me/transfers/" + w.CallAs(who, "POST", form+"/transfer", api.Object{"email": to.Email}).ID()
 	}
 	first := offer(w.Owner, ana)
 	w.CallAs(bia, "DELETE", first, nil).Is(http.StatusNotFound)
@@ -151,14 +152,14 @@ func TestOffersThatEnd(t *testing.T) {
 	// An address nobody checked could be anybody's.
 	third := offer(w.Owner, w.Unverified)
 	w.CallAs(w.Unverified, "POST", third+"/accept", nil).Is(http.StatusNotFound)
-	_, err := w.Pool.Exec(t.Context(), `UPDATE transfers SET expires_at = now() - interval '1 minute' WHERE status = 'pending'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE transfers SET expires_at = now() - interval '1 minute' WHERE status = 'pending'`)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Whoever offered it doesn't own it any more.
 	fourth := offer(w.Owner, ana)
-	_, err = w.Pool.Exec(t.Context(), `UPDATE members SET role = 'admin' WHERE user_id = $1`, w.Owner)
+	_, err = w.DB.Pool.Exec(t.Context(), `UPDATE members SET role = 'admin' WHERE user_id = $1`, w.Owner.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

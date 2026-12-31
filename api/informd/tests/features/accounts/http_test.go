@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
@@ -17,11 +16,6 @@ func namespaceWithForm(w *api.API) (namespace, form string) {
 	form = "/forms/" + w.Call("POST", "/forms", api.Object{"title": "Sign-up", "namespace_id": id}).ID()
 	w.Publish(form, api.Object{"title": "Page", "questions": api.Questions(api.Object{"key": "name"})})
 	return "/namespaces/" + id, form
-}
-
-func closed(w *api.API, who uuid.UUID) bool {
-	_, closed := w.Closed.Load(who)
-	return closed
 }
 
 func TestClosing_ComesBackTogether(t *testing.T) {
@@ -36,7 +30,7 @@ func TestClosing_ComesBackTogether(t *testing.T) {
 		t.Errorf("preview = %+v", preview)
 	}
 	w.Call("POST", "/me/closing", nil).Is(http.StatusNoContent)
-	if !closed(w, w.Owner) {
+	if w.Owner.ClosedAt() == nil {
 		t.Fatal("the account is still open in IdentityX")
 	}
 	for _, f := range []string{form, own} {
@@ -47,7 +41,7 @@ func TestClosing_ComesBackTogether(t *testing.T) {
 	w.RunJob("accounts.check", nil)
 	w.Call("GET", namespace, nil).Problem(http.StatusConflict, "deleted")
 
-	w.Closed.Delete(w.Owner) // they signed in again
+	w.Owner.Reopen() // they signed in again
 	w.Call("GET", "/namespaces", nil).Is(http.StatusOK)
 	for _, f := range []string{form, own} {
 		w.Anyone("GET", f+"/answerable", nil).Is(http.StatusOK)
@@ -60,7 +54,7 @@ func TestClosing_WhoOwnsAnOrganization(t *testing.T) {
 	org := w.Call("POST", "/organizations", api.Object{"name": "Univents"}).ID()
 	refused := w.Call("POST", "/me/closing", nil)
 	refused.Problem(http.StatusConflict, "account-in-use")
-	if !strings.Contains(string(refused.Body), "Univents") || closed(w, w.Owner) {
+	if !strings.Contains(string(refused.Body), "Univents") || w.Owner.ClosedAt() != nil {
 		t.Errorf("refused = %s", refused.Body)
 	}
 	w.Call("POST", "/organizations/"+org+"/deletion", nil).Is(http.StatusNoContent)
@@ -69,22 +63,24 @@ func TestClosing_WhoOwnsAnOrganization(t *testing.T) {
 
 func TestClosing_IdentityXFails(t *testing.T) {
 	for name, c := range map[string]struct {
-		answer func(*api.API, http.ResponseWriter, uuid.UUID)
-		status int
-		open   bool
+		closes       bool // before it answers
+		answer, want int
+		open         bool
 	}{
-		"refuses": {func(_ *api.API, rw http.ResponseWriter, _ uuid.UUID) { rw.WriteHeader(http.StatusConflict) }, http.StatusConflict, true},
-		"is down": {func(_ *api.API, rw http.ResponseWriter, _ uuid.UUID) { rw.WriteHeader(http.StatusBadGateway) }, http.StatusServiceUnavailable, true},
-		"does it and is silent": {func(w *api.API, rw http.ResponseWriter, who uuid.UUID) {
-			w.Closed.Store(who, time.Now())
-			rw.WriteHeader(http.StatusBadGateway)
-		}, http.StatusNoContent, false},
+		"refuses":               {false, http.StatusConflict, http.StatusConflict, true},
+		"is down":               {false, http.StatusBadGateway, http.StatusServiceUnavailable, true},
+		"does it and is silent": {true, http.StatusBadGateway, http.StatusNoContent, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := api.New(t)
+			w.Instead("POST /auth/deactivate", func(rw http.ResponseWriter, _ *http.Request) {
+				if c.closes {
+					w.Owner.Close()
+				}
+				rw.WriteHeader(c.answer)
+			})
 			_, form := namespaceWithForm(w)
-			w.Closing = func(rw http.ResponseWriter, who uuid.UUID) { c.answer(w, rw, who) }
-			w.Call("POST", "/me/closing", nil).Is(c.status)
+			w.Call("POST", "/me/closing", nil).Is(c.want)
 			if open := w.Anyone("GET", form+"/answerable", nil).Status == http.StatusOK; open != c.open {
 				t.Errorf("the form is open = %v, want %v", open, c.open)
 			}
@@ -96,10 +92,10 @@ func TestClosing_IdentityXFails(t *testing.T) {
 func TestClosing_BehindOurBack(t *testing.T) {
 	w := api.New(t)
 	_, form := namespaceWithForm(w)
-	other := uuid.NewV7()
+	other := w.Person()
 	theirs := "/namespaces/" + w.CallAs(other, "POST", "/namespaces", api.Object{"name": "UFRJ"}).ID()
 	w.Join(theirs, w.Owner, models.RoleMember)
-	w.Closed.Store(w.Owner, time.Now().Add(-time.Hour))
+	w.Owner.CloseAt(time.Now().Add(-time.Hour))
 	w.RunJob("accounts.check", nil)
 	w.Anyone("GET", form+"/answerable", nil).Is(http.StatusNotFound)
 
@@ -109,7 +105,7 @@ func TestClosing_BehindOurBack(t *testing.T) {
 		`UPDATE namespaces SET deleted_at = deleted_at - interval '30 days'`,
 		`UPDATE forms SET deleted_at = deleted_at - interval '30 days'`,
 	} {
-		_, err := w.Pool.Exec(t.Context(), update)
+		_, err := w.DB.Pool.Exec(t.Context(), update)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +113,7 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	w.RunJob("deletion.erase", nil)
 	w.RunJob("accounts.check", nil)
 	var left int
-	err := w.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM closed_accounts) + (SELECT count(*) FROM forms) + (SELECT count(*) FROM members WHERE user_id = $1)`, w.Owner).Scan(&left)
+	err := w.DB.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM closed_accounts) + (SELECT count(*) FROM forms) + (SELECT count(*) FROM members WHERE user_id = $1)`, w.Owner.ID).Scan(&left)
 	if err != nil || left != 0 {
 		t.Errorf("%d rows are left, %v", left, err)
 	}

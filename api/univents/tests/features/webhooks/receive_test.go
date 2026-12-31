@@ -294,7 +294,7 @@ func TestReceive_RefundEndToEnd(t *testing.T) {
 	order := w.Order(w.Store(), models.PurchaseStatusPending)
 	receive(t, w, order, "payment.succeeded", nil)
 
-	refunds := testsetup.On(t, w.Pool) // publishes apart from the approval
+	refunds := w.Another() // publishes apart from the approval
 	receive(t, refunds, order, "payment.refunded", nil)
 
 	wantStatuses(t, w, order, "refunded", "cancelled", "cancelled")

@@ -37,7 +37,7 @@ func TestAudit_WhoDidWhat(t *testing.T) {
 		t.Error("a payment is an everyday action")
 	}
 	fee := api.Entry(t, all, models.AuditWalletSettings)
-	if fee.ActorKind != models.AuditActorPerson || *fee.ActorID != w.Owner || string(*fee.Before) != `{"fee_bps":0}` || string(*fee.After) != `{"fee_bps":500}` {
+	if fee.ActorKind != models.AuditActorPerson || *fee.ActorID != w.Owner.ID || string(*fee.Before) != `{"fee_bps":0}` || string(*fee.After) != `{"fee_bps":500}` {
 		t.Errorf("fee = %+v, before %s, after %s", fee, *fee.Before, *fee.After)
 	}
 	for _, action := range []models.AuditAction{models.AuditWalletCreated, models.AuditCollectorCreated, models.AuditSellerConnected, models.AuditKeyCreated, models.AuditEndpointCreated} {
@@ -47,7 +47,7 @@ func TestAudit_WhoDidWhat(t *testing.T) {
 	// What fails is there too.
 	w.MP.Fail(mercadopago.OpRefund, script.Failure{Status: http.StatusBadRequest})
 	w.Call("POST", "/intents/"+intent.ID.String()+"/refunds", api.Object{"idempotency_key": "2"})
-	if e := api.Entry(t, w.AuditLog(w.Owner, log+"?action=payment.refunded"), models.AuditPaymentRefunded); !e.Failed || *e.ActorID != w.Owner {
+	if e := api.Entry(t, w.AuditLog(w.Owner, log+"?action=payment.refunded"), models.AuditPaymentRefunded); !e.Failed || *e.ActorID != w.Owner.ID {
 		t.Errorf("the newest refund = %+v, want a failed one", e)
 	}
 
@@ -80,7 +80,7 @@ func TestAudit_NothingSecret(t *testing.T) {
 	w.Checkout(s, api.NewCard(s.Seller, "order-1", "card-1"))
 	w.Call("PATCH", "/wallets/"+s.Wallet+"/settings", api.Object{"name": "Ada 123.456.789-09"}).Is(http.StatusOK)
 	var all string
-	err := w.Pool.QueryRow(t.Context(), `SELECT string_agg(a::text, ' ') FROM audit_log a`).Scan(&all)
+	err := w.DB.Pool.QueryRow(t.Context(), `SELECT string_agg(a::text, ' ') FROM audit_log a`).Scan(&all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestAudit_WhoSees(t *testing.T) {
 	w := api.New(t)
 	org := w.NewOrg()
 	admin, finance := w.Join(org, "admin"), w.Join(org, "finance")
-	wallet := w.ID(w.CallAs(admin.String(), "POST", "/wallets", api.Object{"name": "Main", "organization_id": org}))
+	wallet := w.CallAs(admin, "POST", "/wallets", api.Object{"name": "Main", "organization_id": org}).ID()
 
 	seen := w.AuditLog(w.Owner, "/organizations/"+org+"/audit-log")
 	api.Entry(t, seen, models.AuditOrganizationCreated)
@@ -108,23 +108,23 @@ func TestAudit_WhoSees(t *testing.T) {
 	if len(mine.Items) != 2 {
 		t.Errorf("the admin did %+v, want joining and making the wallet", mine.Items)
 	}
-	w.CallAs(finance.String(), "GET", "/organizations/"+org+"/audit-log", nil).Is(http.StatusForbidden)
-	w.CallAs(finance.String(), "GET", "/wallets/"+wallet+"/audit-log", nil).Is(http.StatusForbidden)
-	w.CallAs(uuid.NewV7().String(), "GET", "/organizations/"+org+"/audit-log", nil).Is(http.StatusNotFound)
+	w.CallAs(finance, "GET", "/organizations/"+org+"/audit-log", nil).Is(http.StatusForbidden)
+	w.CallAs(finance, "GET", "/wallets/"+wallet+"/audit-log", nil).Is(http.StatusForbidden)
+	w.CallAs(w.Person(), "GET", "/organizations/"+org+"/audit-log", nil).Is(http.StatusNotFound)
 }
 
 func TestAudit_OnlyGrows(t *testing.T) {
 	w := api.New(t)
 	s := w.NewShop()
 	for _, change := range []string{`UPDATE audit_log SET failed = true`, `DELETE FROM audit_log`} {
-		_, err := w.Pool.Exec(t.Context(), change)
+		_, err := w.DB.Pool.Exec(t.Context(), change)
 		if err == nil {
 			t.Errorf("%s went through", change)
 		}
 	}
 	// Old ones go, each kind at its own time.
 	age := func(id uuid.UUID, important bool, months int) {
-		_, err := w.Pool.Exec(t.Context(), `INSERT INTO audit_log (id, occurred_at, action, important, failed, actor_kind, key_name, claimed_user, ip) VALUES ($1, $2, 'x', $3, false, 'payssage', '', '', '')`,
+		_, err := w.DB.Pool.Exec(t.Context(), `INSERT INTO audit_log (id, occurred_at, action, important, failed, actor_kind, key_name, claimed_user, ip) VALUES ($1, $2, 'x', $3, false, 'payssage', '', '', '')`,
 			id, time.Now().AddDate(0, -months, -1), important)
 		if err != nil {
 			t.Fatal(err)
@@ -136,13 +136,13 @@ func TestAudit_OnlyGrows(t *testing.T) {
 	age(ids[2], true, 60)
 	w.RunJob("audit.cleanup", nil)
 	var kept int
-	err := w.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE id = ANY($1)`, ids).Scan(&kept)
+	err := w.DB.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE id = ANY($1)`, ids).Scan(&kept)
 	if err != nil || kept != 1 {
 		t.Errorf("kept %d of 3, want the important one of 6 months (%v)", kept, err)
 	}
 
 	// A change that can't be recorded doesn't happen, and a payment does.
-	_, err = w.Pool.Exec(t.Context(), `ALTER TABLE audit_log RENAME TO gone`)
+	_, err = w.DB.Pool.Exec(t.Context(), `ALTER TABLE audit_log RENAME TO gone`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestAudit_OnlyGrows(t *testing.T) {
 		t.Error("the name changed without its entry")
 	}
 	w.Checkout(s, api.NewCard(s.Seller, "order-1", "card-1"))
-	_, err = w.Pool.Exec(t.Context(), `ALTER TABLE gone RENAME TO audit_log`)
+	_, err = w.DB.Pool.Exec(t.Context(), `ALTER TABLE gone RENAME TO audit_log`)
 	if err != nil {
 		t.Fatal(err)
 	}

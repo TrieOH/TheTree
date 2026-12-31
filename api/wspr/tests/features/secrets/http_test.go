@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +18,8 @@ import (
 	"wspr/internal/testsetup/api"
 	"wspr/models"
 
+	"lib/testing/apitest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"trieoh.com/wspr/servicekey"
@@ -31,8 +32,8 @@ func newProd(t *testing.T) (a *api.API, token string) {
 	t.Helper()
 	a = api.New(t)
 	token = a.Login()
-	a.Call(token, http.MethodPost, "/projects", models.CreateProjectInput{Slug: "shop"}).Into(http.StatusCreated, new(models.Project))
-	a.Call(token, http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "prod"}).
+	a.As(token).Call(http.MethodPost, "/projects", models.CreateProjectInput{Slug: "shop"}).Into(http.StatusCreated, new(models.Project))
+	a.As(token).Call(http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "prod"}).
 		Into(http.StatusCreated, new(models.Environment))
 	return a, token
 }
@@ -40,25 +41,21 @@ func newProd(t *testing.T) (a *api.API, token string) {
 func change(a *api.API, token string, body models.ChangeSecretsInput) (version int64) {
 	a.T.Helper()
 	var v models.EnvironmentVersion
-	a.Call(token, http.MethodPatch, prod+"/secrets", body).Into(http.StatusOK, &v)
+	a.As(token).Call(http.MethodPatch, prod+"/secrets", body).Into(http.StatusOK, &v)
 	return v.Version
 }
 
 func newKey(a *api.API, token string) models.CreatedServiceKey {
 	a.T.Helper()
 	var key models.CreatedServiceKey
-	a.Call(token, http.MethodPost, prod+"/keys", models.CreateServiceKeyInput{Name: "shop"}).Into(http.StatusCreated, &key)
+	a.As(token).Call(http.MethodPost, prod+"/keys", models.CreateServiceKeyInput{Name: "shop"}).Into(http.StatusCreated, &key)
 	return key
 }
 
 // bundle asks for a bundle with this X-API-Key.
-func bundle(a *api.API, apiKey string) api.Answer {
+func bundle(a *api.API, apiKey string) apitest.Answer {
 	a.T.Helper()
-	req := httptest.NewRequestWithContext(a.T.Context(), http.MethodGet, "/bundle", http.NoBody)
-	req.Header.Set("X-API-Key", apiKey)
-	rec := httptest.NewRecorder()
-	a.Handler.ServeHTTP(rec, req)
-	return api.Answer{T: a.T, Status: rec.Code, Body: rec.Body.Bytes()}
+	return a.WithKey(apiKey).Call(http.MethodGet, "/bundle", nil)
 }
 
 // open does what wspr run does: fetch the bundle and decrypt it.
@@ -88,11 +85,11 @@ func TestSecretsReachTheService(t *testing.T) {
 	require.Equal(t, int64(3), version)
 
 	var names, withValues api.List[models.Secret]
-	a.Call(token, http.MethodGet, prod+"/secrets", nil).Into(http.StatusOK, &names)
+	a.As(token).Call(http.MethodGet, prod+"/secrets", nil).Into(http.StatusOK, &names)
 	require.Len(t, names.Items, 2)
 	require.Equal(t, "A", names.Items[0].Name)
 	require.Nil(t, names.Items[0].Value, "names only, unless asked")
-	a.Call(token, http.MethodGet, prod+"/secrets?values=true", nil).Into(http.StatusOK, &withValues)
+	a.As(token).Call(http.MethodGet, prod+"/secrets?values=true", nil).Into(http.StatusOK, &withValues)
 	require.Equal(t, "changed", *withValues.Items[0].Value)
 }
 
@@ -101,7 +98,7 @@ func TestAWriteHappensWhollyOrNotAtAll(t *testing.T) {
 	key := newKey(a, token)
 	change(a, token, models.ChangeSecretsInput{Set: map[string]string{"A": "1"}})
 
-	a.Call(token, http.MethodPatch, prod+"/secrets", models.ChangeSecretsInput{
+	a.As(token).Call(http.MethodPatch, prod+"/secrets", models.ChangeSecretsInput{
 		Set: map[string]string{"A": "2", "B": "2"}, Delete: []string{"MISSING"},
 	}).Problem(http.StatusNotFound, "not-found")
 
@@ -115,7 +112,7 @@ func TestAWriteHappensWhollyOrNotAtAll(t *testing.T) {
 		"set and delete": {Set: map[string]string{"A": "2"}, Delete: []string{"A"}},
 		"deleted twice":  {Delete: []string{"A", "A"}},
 	} {
-		answer := a.Call(token, http.MethodPatch, prod+"/secrets", body)
+		answer := a.As(token).Call(http.MethodPatch, prod+"/secrets", body)
 		require.Equal(t, http.StatusBadRequest, answer.Status, name)
 	}
 
@@ -134,8 +131,8 @@ func TestOnlyTheLookupValueGetsABundle(t *testing.T) {
 	bundle(a, "made-up").Problem(http.StatusUnauthorized, "invalid-api-key")
 	bundle(a, key.Key).Problem(http.StatusUnauthorized, "invalid-api-key")
 	bundle(a, string(secrets.HashLookup(derived.Lookup))).Problem(http.StatusUnauthorized, "invalid-api-key")
-	a.Call(token, http.MethodGet, "/bundle", nil).Problem(http.StatusUnauthorized, "unauthenticated")
-	a.Call(derived.Lookup, http.MethodGet, prod+"/secrets", nil).Problem(http.StatusUnauthorized, "invalid-token")
+	a.As(token).Call(http.MethodGet, "/bundle", nil).Problem(http.StatusUnauthorized, "unauthenticated")
+	a.As(derived.Lookup).Call(http.MethodGet, prod+"/secrets", nil).Problem(http.StatusUnauthorized, "invalid-token")
 }
 
 func TestARevokedKeyStopsForGood(t *testing.T) {
@@ -145,7 +142,7 @@ func TestARevokedKeyStopsForGood(t *testing.T) {
 	require.NoError(t, err)
 
 	for range 2 { // revoking twice is fine
-		require.Equal(t, http.StatusNoContent, a.Call(token, http.MethodDelete, prod+"/keys/"+revoked.ID.String(), nil).Status)
+		require.Equal(t, http.StatusNoContent, a.As(token).Call(http.MethodDelete, prod+"/keys/"+revoked.ID.String(), nil).Status)
 	}
 	bundle(a, derived.Lookup).Problem(http.StatusUnauthorized, "invalid-api-key")
 	change(a, token, models.ChangeSecretsInput{Set: map[string]string{"A": "1"}})
@@ -154,16 +151,16 @@ func TestARevokedKeyStopsForGood(t *testing.T) {
 	require.Equal(t, map[string]string{"A": "1"}, values)
 
 	var all api.List[models.ServiceKey]
-	answer := a.Call(token, http.MethodGet, prod+"/keys", nil)
+	answer := a.As(token).Call(http.MethodGet, prod+"/keys", nil)
 	answer.Into(http.StatusOK, &all)
 	require.Len(t, all.Items, 2)
 	require.NotContains(t, string(answer.Body), kept.Key)
 
-	a.Call(token, http.MethodDelete, prod+"/keys/"+uuid.New().String(), nil).Problem(http.StatusNotFound, "not-found")
+	a.As(token).Call(http.MethodDelete, prod+"/keys/"+uuid.New().String(), nil).Problem(http.StatusNotFound, "not-found")
 	// A key can't be revoked through another environment.
-	a.Call(token, http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "dev"}).
+	a.As(token).Call(http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "dev"}).
 		Into(http.StatusCreated, new(models.Environment))
-	a.Call(token, http.MethodDelete, "/projects/sophia/shop/environments/dev/keys/"+kept.ID.String(), nil).
+	a.As(token).Call(http.MethodDelete, "/projects/sophia/shop/environments/dev/keys/"+kept.ID.String(), nil).
 		Problem(http.StatusNotFound, "not-found")
 	open(a, kept.Key)
 }
@@ -171,23 +168,23 @@ func TestARevokedKeyStopsForGood(t *testing.T) {
 func TestOnlyRevokedKeysAreDeleted(t *testing.T) {
 	a, token := newProd(t)
 	revoked, kept := newKey(a, token), newKey(a, token)
-	remove := func(environment string, id uuid.UUID) api.Answer {
-		return a.Call(token, http.MethodDelete, "/projects/sophia/shop/environments/"+environment+"/revoked-keys/"+id.String(), nil)
+	remove := func(environment string, id uuid.UUID) apitest.Answer {
+		return a.As(token).Call(http.MethodDelete, "/projects/sophia/shop/environments/"+environment+"/revoked-keys/"+id.String(), nil)
 	}
 	remove("prod", revoked.ID).Problem(http.StatusNotFound, "not-found") // it still works
-	require.Equal(t, http.StatusNoContent, a.Call(token, http.MethodDelete, prod+"/keys/"+revoked.ID.String(), nil).Status)
+	require.Equal(t, http.StatusNoContent, a.As(token).Call(http.MethodDelete, prod+"/keys/"+revoked.ID.String(), nil).Status)
 
-	a.Call(token, http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "dev"}).
+	a.As(token).Call(http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "dev"}).
 		Into(http.StatusCreated, new(models.Environment))
 	remove("dev", revoked.ID).Problem(http.StatusNotFound, "not-found") // not through another environment
-	a.Call("", http.MethodDelete, prod+"/revoked-keys/"+revoked.ID.String(), nil).Problem(http.StatusUnauthorized, "unauthenticated")
+	a.Call(http.MethodDelete, prod+"/revoked-keys/"+revoked.ID.String(), nil).Problem(http.StatusUnauthorized, "unauthenticated")
 
 	require.Equal(t, http.StatusNoContent, remove("prod", revoked.ID).Status)
 	remove("prod", revoked.ID).Problem(http.StatusNotFound, "not-found")
 	remove("prod", kept.ID).Problem(http.StatusNotFound, "not-found")
 
 	var all api.List[models.ServiceKey]
-	a.Call(token, http.MethodGet, prod+"/keys", nil).Into(http.StatusOK, &all)
+	a.As(token).Call(http.MethodGet, prod+"/keys", nil).Into(http.StatusOK, &all)
 	require.Len(t, all.Items, 1)
 	require.Equal(t, kept.ID, all.Items[0].ID)
 	open(a, kept.Key)
@@ -280,7 +277,7 @@ func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 	change(a, token, models.ChangeSecretsInput{Set: map[string]string{"A": "very-secret-value"}})
 
 	var dump string
-	require.NoError(t, a.Pool.QueryRow(t.Context(),
+	require.NoError(t, a.DB.Pool.QueryRow(t.Context(),
 		"SELECT (SELECT string_agg(s::text, '') FROM secrets s) || (SELECT string_agg(k::text, '') FROM service_keys k)").Scan(&dump))
 	for _, hidden := range []string{"very-secret-value", key.Key, derived.Lookup, string(derived.BundleKey)} {
 		require.NotContains(t, dump, hidden)
@@ -291,7 +288,7 @@ func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 
 func TestAnotherRootKeyStopsTheBoot(t *testing.T) {
 	a, token := newProd(t)
-	queries := db.NewDB(a.Pool)
+	queries := db.NewDB(a.DB.Pool)
 	other := secrets.NewVault(bytes.Repeat([]byte{8}, 32))
 	require.NoError(t, other.Check(t.Context(), queries), "an empty database takes any")
 
@@ -305,13 +302,13 @@ func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
 	key := newKey(a, token)
 	change(a, token, models.ChangeSecretsInput{Set: map[string]string{"A": "1"}})
 
-	queries := db.NewDB(a.Pool)
+	queries := db.NewDB(a.DB.Pool)
 	az := authz.New(queries)
 	writer := secrets.Writer{DB: queries}
 	secretOps := secrets.New(secrets.Deps{DB: queries, Authz: az, Writer: writer, Vault: api.Vault})
 	keyOps := keys.New(keys.Deps{DB: queries, Authz: az, Writer: writer, Vault: api.Vault})
 	var other uuid.UUID
-	require.NoError(t, a.Pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
+	require.NoError(t, a.DB.Pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
 	ctx, caller := t.Context(), authz.Caller{OwnerID: other, Handle: "other"}
 
 	_, err := secretOps.ListSecrets(ctx, caller, "sophia", "shop", "prod", nil)

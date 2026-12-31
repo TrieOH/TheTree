@@ -15,7 +15,7 @@ func TestThereIsOnlyOneAdmin(t *testing.T) {
 	a := api.New(t)
 	ctx := t.Context()
 
-	a.Call("", http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: api.AdminPassword}).
+	a.Call(http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: api.AdminPassword}).
 		Problem(http.StatusUnauthorized, "invalid-credentials")
 	require.ErrorIs(t, a.Admins.ResetPassword(ctx, api.AdminPassword), errs.ErrNoAdmin)
 
@@ -35,7 +35,7 @@ func TestThereIsOnlyOneAdmin(t *testing.T) {
 
 	// The refused admin leaves no owner behind.
 	var owners int
-	require.NoError(t, a.Pool.QueryRow(ctx, "SELECT count(*) FROM owners").Scan(&owners))
+	require.NoError(t, a.DB.Pool.QueryRow(ctx, "SELECT count(*) FROM owners").Scan(&owners))
 	require.Equal(t, 1, owners)
 }
 
@@ -44,33 +44,33 @@ func TestSessions(t *testing.T) {
 	token := a.Login()
 
 	var me models.Me
-	a.Call(token, http.MethodGet, "/me", nil).Into(http.StatusOK, &me)
+	a.As(token).Call(http.MethodGet, "/me", nil).Into(http.StatusOK, &me)
 	require.Equal(t, "sophia", me.Handle)
 
-	a.Call("", http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: "wrong"}).
+	a.Call(http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: "wrong"}).
 		Problem(http.StatusUnauthorized, "invalid-credentials")
-	a.Call("", http.MethodPost, "/admin/login", models.LoginInput{Email: "x@example.com", Password: api.AdminPassword}).
+	a.Call(http.MethodPost, "/admin/login", models.LoginInput{Email: "x@example.com", Password: api.AdminPassword}).
 		Problem(http.StatusUnauthorized, "invalid-credentials")
 
 	var second models.Session
-	a.Call("", http.MethodPost, "/admin/login", models.LoginInput{Email: " Sophia@Example.com ", Password: api.AdminPassword}).
+	a.Call(http.MethodPost, "/admin/login", models.LoginInput{Email: " Sophia@Example.com ", Password: api.AdminPassword}).
 		Into(http.StatusOK, &second)
 
 	// Only the hash is stored.
 	var stored int
-	require.NoError(t, a.Pool.QueryRow(t.Context(),
+	require.NoError(t, a.DB.Pool.QueryRow(t.Context(),
 		"SELECT count(*) FROM admin_sessions WHERE position($1::bytea in token_hash) > 0", []byte(token)).Scan(&stored))
 	require.Zero(t, stored)
 
 	// Logging out ends that session and no other.
-	require.Equal(t, http.StatusNoContent, a.Call(token, http.MethodPost, "/admin/logout", nil).Status)
-	a.Call(token, http.MethodGet, "/me", nil).Problem(http.StatusUnauthorized, "invalid-token")
-	require.Equal(t, http.StatusOK, a.Call(second.Token, http.MethodGet, "/me", nil).Status)
+	require.Equal(t, http.StatusNoContent, a.As(token).Call(http.MethodPost, "/admin/logout", nil).Status)
+	a.As(token).Call(http.MethodGet, "/me", nil).Problem(http.StatusUnauthorized, "invalid-token")
+	require.Equal(t, http.StatusOK, a.As(second.Token).Call(http.MethodGet, "/me", nil).Status)
 
 	// An expired one stops working.
-	_, err := a.Pool.Exec(t.Context(), "UPDATE admin_sessions SET expires_at = now()")
+	_, err := a.DB.Pool.Exec(t.Context(), "UPDATE admin_sessions SET expires_at = now()")
 	require.NoError(t, err)
-	a.Call(second.Token, http.MethodGet, "/me", nil).Problem(http.StatusUnauthorized, "invalid-token")
+	a.As(second.Token).Call(http.MethodGet, "/me", nil).Problem(http.StatusUnauthorized, "invalid-token")
 }
 
 func TestResetPasswordEndsEverySession(t *testing.T) {
@@ -79,9 +79,9 @@ func TestResetPasswordEndsEverySession(t *testing.T) {
 
 	require.NoError(t, a.Admins.ResetPassword(t.Context(), "another long password"))
 
-	a.Call(token, http.MethodGet, "/me", nil).Problem(http.StatusUnauthorized, "invalid-token")
-	a.Call("", http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: api.AdminPassword}).
+	a.As(token).Call(http.MethodGet, "/me", nil).Problem(http.StatusUnauthorized, "invalid-token")
+	a.Call(http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: api.AdminPassword}).
 		Problem(http.StatusUnauthorized, "invalid-credentials")
-	a.Call("", http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: "another long password"}).
+	a.Call(http.MethodPost, "/admin/login", models.LoginInput{Email: api.AdminEmail, Password: "another long password"}).
 		Into(http.StatusOK, new(models.Session))
 }

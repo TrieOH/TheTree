@@ -229,7 +229,7 @@ func TestModerationRetentionRealDB(t *testing.T) {
 	f.Exec(`UPDATE projects SET deleted_at = NOW() WHERE id = $1`, gone.ID)
 
 	for _, job := range []string{"cleanup_moderation", "cleanup_reports"} {
-		api.Must(t, job, f.RunJob(t, job))
+		f.RunJob(t, job)
 	}
 	left := f.Scalar(t, `SELECT concat_ws(' | ',
 		(SELECT string_agg(contact_email, ' ') FROM project_reports),

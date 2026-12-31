@@ -17,7 +17,7 @@ import (
 )
 
 // TestCreateOrgProjectRealDB pins org project creation against a real
-// Postgres (testcontainers): the project ships with its signing key
+// Postgres: the project ships with its signing key
 // in the same transaction, belongs to the org's owner, and gets no
 // member rows, since org members reach it through their org role.
 func TestCreateOrgProjectRealDB(t *testing.T) {

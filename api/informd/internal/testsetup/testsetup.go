@@ -13,9 +13,10 @@ import (
 	"Informd/gen/problems"
 	"Informd/internal/rules/authz"
 
+	"lib/testing/pgtest"
+
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,19 +27,21 @@ type World struct {
 	Authz *authz.Service
 }
 
-// New is a world on the package's migrated Postgres, empty again after the
-// test. It skips the test in -short mode.
+// New is a world on a migrated Postgres, only for the test. It skips the test in
+// -short mode.
 func New(tb testing.TB) *World {
 	tb.Helper()
 	database.UseConstraints(problems.Constraints())
-	pool := testdb.Postgres(tb, migrations())
+	pool := Postgres(tb).Pool
 	queries := db.NewDB(pool)
 	return &World{Pool: pool, DB: queries, Authz: authz.New(queries)}
 }
 
-func migrations() string {
+// Postgres is a migrated database, only for the test.
+func Postgres(tb testing.TB) *pgtest.Database {
+	tb.Helper()
 	_, file, _, _ := runtime.Caller(0) //nolint:dogsled // only the file matters
-	return filepath.Join(filepath.Dir(file), "../../db/migrations")
+	return pgtest.Start(tb).Migrated(tb, filepath.Join(filepath.Dir(file), "../../db/migrations"))
 }
 
 // Person is a signed-in user.

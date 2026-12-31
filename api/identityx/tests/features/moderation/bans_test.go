@@ -14,13 +14,13 @@ import (
 	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
 
-	"github.com/TrieOH/ts/kit/backend/backendtest"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 )
 
 // mail is the emails about moderation queued since the last call.
 func mail(t *testing.T, f *api.API) []models.ModerationEmail {
 	t.Helper()
-	return backendtest.Args[models.ModerationEmail](t, f.Jobs.Take(), "moderation_email.send")
+	return jobstest.Args[models.ModerationEmail](t, f.Jobs.Take(), "moderation_email.send")
 }
 
 func wantMail(t *testing.T, f *api.API, notice models.ModerationNotice, to, contact string) models.ModerationEmail {
@@ -289,7 +289,7 @@ func TestBanEvasionRealDB(t *testing.T) {
 	f.Exec(`UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, bad.ID)
 	// Something they managed to link after the ban goes in the hashes too.
 	f.Exec(`INSERT INTO actor_external_identities (actor_id, provider, subject, email) VALUES ($1, 'github', 'gh-bad', 'hub@example.com')`, bad.ID)
-	api.Must(t, "purge", f.RunJob(t, "purge_deactivated_actors"))
+	f.RunJob(t, "purge_deactivated_actors")
 	if f.CountHumans(t, "bad@example.com", project) != 0 {
 		t.Fatal("a ban must not hold back the purge")
 	}

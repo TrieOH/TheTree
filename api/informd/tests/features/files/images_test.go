@@ -54,7 +54,7 @@ func TestNotesAndPictures(t *testing.T) {
 	w.Save(form, only)
 	w.Call("POST", form+"/publish", nil).Problem(http.StatusConflict, "nothing-to-ask")
 
-	_, err = w.Pool.Exec(t.Context(), `UPDATE images SET created_at = now() - interval '2 days'`)
+	_, err = w.DB.Pool.Exec(t.Context(), `UPDATE images SET created_at = now() - interval '2 days'`)
 	if err != nil {
 		t.Fatal(err)
 	}

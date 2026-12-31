@@ -2,12 +2,13 @@ package orgs_test
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 	"uuid"
 
 	"payssage/internal/testsetup/api"
 	"payssage/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 func members(w *api.API, org string) map[uuid.UUID]models.OrganizationRole {
@@ -24,34 +25,34 @@ func members(w *api.API, org string) map[uuid.UUID]models.OrganizationRole {
 func TestOrganizations_Invitation(t *testing.T) {
 	w := api.New(t)
 	org := w.NewOrg()
-	person, stranger := uuid.NewV7(), uuid.NewV7()
+	person, stranger := w.Person(), w.Person()
 	invitation := w.Invite(org, person, "finance")
 	accept := "/me/invitations/" + invitation.ID.String() + "/accept"
 
-	if mail := w.Mail.To(person); len(mail) != 1 || !strings.Contains(mail[0], "invited to Shows") {
-		t.Errorf("mail = %q, want the invitation", mail)
+	if mail := w.Mail.To(t, person.Email); len(mail) != 1 || !mail[0].Contains("invited to Shows") {
+		t.Errorf("mail = %+v, want the invitation", mail)
 	}
 	if got := w.Notifications(person, ""); len(got.Items) != 1 || got.Items[0].ReferenceID != invitation.ID {
 		t.Errorf("notifications = %+v, want the invitation", got.Items)
 	}
-	w.Call("POST", "/organizations/"+org+"/invitations", api.Object{"email": api.AddressOf(person), "role": "admin"}).Problem(http.StatusConflict, "invitation-pending")
+	w.Call("POST", "/organizations/"+org+"/invitations", api.Object{"email": person.Email, "role": "admin"}).Problem(http.StatusConflict, "invitation-pending")
 	if len(members(w, org)) != 1 {
 		t.Error("someone is a member before accepting")
 	}
 
 	// It is for who has the address, and only once that was checked.
-	w.CallAs(stranger.String(), "POST", accept, nil).Is(http.StatusNotFound)
-	w.Unverified = person
-	w.CallAs(person.String(), "POST", accept, nil).Problem(http.StatusUnauthorized, "email-not-verified")
-	w.Unverified = uuid.UUID{}
+	w.CallAs(stranger, "POST", accept, nil).Is(http.StatusNotFound)
+	person.Unverify()
+	w.CallAs(person, "POST", accept, nil).Problem(http.StatusUnauthorized, "email-not-verified")
+	person.Verify()
 	var mine struct{ Items []models.Invitation }
-	w.CallAs(person.String(), "GET", "/me/invitations", nil).Into(http.StatusOK, &mine)
+	w.CallAs(person, "GET", "/me/invitations", nil).Into(http.StatusOK, &mine)
 	if len(mine.Items) != 1 || mine.Items[0].OrganizationName != "Shows" {
 		t.Errorf("my invitations = %+v", mine.Items)
 	}
-	w.CallAs(person.String(), "POST", accept, nil).Is(http.StatusNoContent)
-	w.CallAs(person.String(), "POST", accept, nil).Is(http.StatusNotFound) // once
-	if got := members(w, org)[person]; got != models.OrganizationRoleFinance {
+	w.CallAs(person, "POST", accept, nil).Is(http.StatusNoContent)
+	w.CallAs(person, "POST", accept, nil).Is(http.StatusNotFound) // once
+	if got := members(w, org)[person.ID]; got != models.OrganizationRoleFinance {
 		t.Errorf("role = %q, want finance", got)
 	}
 	w.Jobs.Work(t)
@@ -60,24 +61,24 @@ func TestOrganizations_Invitation(t *testing.T) {
 	}
 
 	// Declined, taken back, or too old: none of them lets anyone in.
-	for name, end := range map[string]func(models.Invitation, uuid.UUID){
-		"declined": func(i models.Invitation, p uuid.UUID) {
-			w.CallAs(p.String(), "POST", "/me/invitations/"+i.ID.String()+"/decline", nil).Is(http.StatusNoContent)
+	for name, end := range map[string]func(models.Invitation, *idxtest.Person){
+		"declined": func(i models.Invitation, p *idxtest.Person) {
+			w.CallAs(p, "POST", "/me/invitations/"+i.ID.String()+"/decline", nil).Is(http.StatusNoContent)
 		},
-		"revoked": func(i models.Invitation, _ uuid.UUID) {
+		"revoked": func(i models.Invitation, _ *idxtest.Person) {
 			w.Call("DELETE", "/organizations/"+org+"/invitations/"+i.ID.String(), nil).Is(http.StatusNoContent)
 		},
-		"expired": func(i models.Invitation, _ uuid.UUID) {
-			_, err := w.Pool.Exec(t.Context(), `UPDATE invitations SET expires_at = now() WHERE id = $1`, i.ID)
+		"expired": func(i models.Invitation, _ *idxtest.Person) {
+			_, err := w.DB.Pool.Exec(t.Context(), `UPDATE invitations SET expires_at = now() WHERE id = $1`, i.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 		},
 	} {
-		p := uuid.NewV7()
+		p := w.Person()
 		i := w.Invite(org, p, "member")
 		end(i, p)
-		if got := w.CallAs(p.String(), "POST", "/me/invitations/"+i.ID.String()+"/accept", nil); got.Status != http.StatusNotFound {
+		if got := w.CallAs(p, "POST", "/me/invitations/"+i.ID.String()+"/accept", nil); got.Status != http.StatusNotFound {
 			t.Errorf("%s: accepting = %d, want 404", name, got.Status)
 		}
 		w.Invite(org, p, "member") // and they can be invited again
@@ -91,24 +92,22 @@ func TestOrganizations_InvitingWithoutAccount(t *testing.T) {
 	org := w.NewOrg()
 	w.Call("POST", "/organizations/"+org+"/invitations", api.Object{"email": "new@people.test", "role": "member"}).Is(http.StatusCreated)
 	w.Jobs.Work(t)
-	w.Mail.Mu.Lock()
-	defer w.Mail.Mu.Unlock()
-	if len(w.Mail.Mail) != 1 || w.Mail.Mail[0].To != "new@people.test" {
-		t.Errorf("mail = %+v, want one to new@people.test", w.Mail.Mail)
+	if mail := w.Mail.All(t); len(mail) != 1 || !mail[0].IsTo("new@people.test") {
+		t.Errorf("mail = %+v, want one to new@people.test", mail)
 	}
 }
 
 func TestOrganizations_Roles(t *testing.T) {
 	w := api.New(t)
 	org := w.NewOrg()
-	s := api.Shop{Wallet: w.ID(w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}))}
+	s := api.Shop{Wallet: w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}).ID()}
 	w.NewCollector(s.Wallet, "client-org")
 	s.Seller = w.Connect(s.Wallet, 9000000500)
 	intent := w.Checkout(s, api.NewCard(s.Seller, "order-1", "card-1"))
 	admin, finance, member := w.Join(org, "admin"), w.Join(org, "finance"), w.Join(org, "member")
-	as := func(person uuid.UUID, method, path string, body any, want int) {
+	as := func(person *idxtest.Person, method, path string, body any, want int) {
 		t.Helper()
-		if got := w.CallAs(person.String(), method, path, body); got.Status != want {
+		if got := w.CallAs(person, method, path, body); got.Status != want {
 			t.Errorf("%s %s = %d, want %d: %s", method, path, got.Status, want, got.Body)
 		}
 	}
@@ -124,20 +123,20 @@ func TestOrganizations_Roles(t *testing.T) {
 	as(finance, "PATCH", wallet+"/settings", api.Object{"name": "x"}, http.StatusForbidden)
 
 	// An admin changes everyone but other admins and the owner.
-	role := func(of uuid.UUID) string { return "/organizations/" + org + "/member/" + of.String() }
+	role := func(of *idxtest.Person) string { return "/organizations/" + org + "/member/" + of.ID.String() }
 	other := w.Join(org, "admin")
 	as(admin, "PATCH", role(member), api.Object{"role": "finance"}, http.StatusOK)
 	as(admin, "PATCH", role(other), api.Object{"role": "member"}, http.StatusForbidden)
 	as(admin, "PATCH", role(w.Owner), api.Object{"role": "member"}, http.StatusBadRequest)
 	as(admin, "PATCH", role(admin), api.Object{"role": "member"}, http.StatusBadRequest)
 	as(admin, "PATCH", role(member), api.Object{"role": "owner"}, http.StatusBadRequest)
-	as(admin, "DELETE", "/organizations/"+org+"/members", api.Object{"actor_email": api.AddressOf(other)}, http.StatusForbidden)
+	as(admin, "DELETE", "/organizations/"+org+"/members", api.Object{"actor_email": other.Email}, http.StatusForbidden)
 
 	// Whoever goes takes their open invitations with them.
-	invited := uuid.NewV7()
+	invited := w.Person()
 	var open models.Invitation
-	w.CallAs(other.String(), "POST", "/organizations/"+org+"/invitations", api.Object{"email": api.AddressOf(invited), "role": "admin"}).Into(http.StatusCreated, &open)
-	as(w.Owner, "DELETE", "/organizations/"+org+"/members", api.Object{"actor_email": api.AddressOf(other)}, http.StatusNoContent)
+	w.CallAs(other, "POST", "/organizations/"+org+"/invitations", api.Object{"email": invited.Email, "role": "admin"}).Into(http.StatusCreated, &open)
+	as(w.Owner, "DELETE", "/organizations/"+org+"/members", api.Object{"actor_email": other.Email}, http.StatusNoContent)
 	as(invited, "POST", "/me/invitations/"+open.ID.String()+"/accept", nil, http.StatusNotFound)
 	as(finance, "POST", "/organizations/"+org+"/leave", nil, http.StatusNoContent)
 	as(w.Owner, "POST", "/organizations/"+org+"/leave", nil, http.StatusConflict)
@@ -152,37 +151,37 @@ func TestOrganizations_Roles(t *testing.T) {
 func TestOrganizations_HandingOver(t *testing.T) {
 	w := api.New(t)
 	org := w.NewOrg()
-	wallet := w.ID(w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}))
+	wallet := w.Call("POST", "/wallets", api.Object{"name": "Main", "organization_id": org}).ID()
 	next, member := w.Join(org, "admin"), w.Join(org, "member")
-	offer := func(to uuid.UUID) api.Answer {
-		return w.Call("POST", "/organizations/"+org+"/transfer", api.Object{"member_id": to})
+	offer := func(to *idxtest.Person) api.Answer {
+		return w.Call("POST", "/organizations/"+org+"/transfer", api.Object{"member_id": to.ID})
 	}
-	offer(uuid.NewV7()).Problem(http.StatusBadRequest, "not-org-member")
+	offer(w.Person()).Problem(http.StatusBadRequest, "not-org-member")
 	offer(w.Owner).Problem(http.StatusConflict, "transfer-to-self")
-	w.CallAs(next.String(), "POST", "/organizations/"+org+"/transfer", api.Object{"member_id": next}).Is(http.StatusForbidden)
+	w.CallAs(next, "POST", "/organizations/"+org+"/transfer", api.Object{"member_id": next.ID}).Is(http.StatusForbidden)
 
 	var transfer models.Transfer
 	offer(next).Into(http.StatusCreated, &transfer)
 	offer(member).Problem(http.StatusConflict, "transfer-pending")
 	accept := "/me/transfers/" + transfer.ID.String() + "/accept"
-	w.CallAs(member.String(), "POST", accept, nil).Is(http.StatusNotFound)
-	w.CallAs(next.String(), "DELETE", "/me/transfers/"+transfer.ID.String(), nil).Is(http.StatusNoContent)
-	w.CallAs(next.String(), "POST", accept, nil).Is(http.StatusNotFound)
+	w.CallAs(member, "POST", accept, nil).Is(http.StatusNotFound)
+	w.CallAs(next, "DELETE", "/me/transfers/"+transfer.ID.String(), nil).Is(http.StatusNoContent)
+	w.CallAs(next, "POST", accept, nil).Is(http.StatusNotFound)
 
 	offer(next).Into(http.StatusCreated, &transfer)
 	w.Jobs.Work(t)
 	if got := w.Notifications(next, "?limit=1"); got.Items[0].Kind != models.NotificationTransferOffered {
 		t.Errorf("notifications = %+v, want the offer", got.Items)
 	}
-	if members(w, org)[w.Owner] != models.OrganizationRoleOwner {
+	if members(w, org)[w.Owner.ID] != models.OrganizationRoleOwner {
 		t.Error("the owner changed before the other accepted")
 	}
-	w.CallAs(next.String(), "POST", "/me/transfers/"+transfer.ID.String()+"/accept", nil).Is(http.StatusNoContent)
-	if got := members(w, org); got[next] != models.OrganizationRoleOwner || got[w.Owner] != models.OrganizationRoleAdmin {
+	w.CallAs(next, "POST", "/me/transfers/"+transfer.ID.String()+"/accept", nil).Is(http.StatusNoContent)
+	if got := members(w, org); got[next.ID] != models.OrganizationRoleOwner || got[w.Owner.ID] != models.OrganizationRoleAdmin {
 		t.Errorf("members = %v, want the roles swapped", got)
 	}
 	// The old owner has nothing left of their own in the wallet.
 	w.Call("POST", "/organizations/"+org+"/leave", nil).Is(http.StatusNoContent)
 	w.Call("GET", "/wallets/"+wallet, nil).Is(http.StatusForbidden)
-	w.CallAs(next.String(), "GET", "/wallets/"+wallet, nil).Is(http.StatusOK)
+	w.CallAs(next, "GET", "/wallets/"+wallet, nil).Is(http.StatusOK)
 }

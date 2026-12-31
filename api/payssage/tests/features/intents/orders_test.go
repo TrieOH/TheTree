@@ -3,7 +3,6 @@ package intents_test
 import (
 	"net/http"
 	"testing"
-	"uuid"
 
 	"payssage/internal/providers/fakes/mercadopago"
 	"payssage/internal/testsetup/api"
@@ -43,7 +42,7 @@ func TestOrders_GrantNoAccess(t *testing.T) {
 	w := api.New(t)
 	s, other := w.NewShop(), w.NewShop()
 	w.Checkout(s, api.NewCard(s.Seller, "order-1", "card-1"))
-	stranger := uuid.NewV7().String()
+	stranger := w.Person()
 	for _, call := range []struct{ method, path string }{{"GET", ""}, {"POST", "/cancel"}, {"POST", "/refunds"}} {
 		w.CallAs(stranger, call.method, "/wallets/"+s.Wallet+"/orders/order-1"+call.path, api.Object{"idempotency_key": "1"}).Is(http.StatusForbidden)
 		w.Call(call.method, "/wallets/"+other.Wallet+"/orders/order-1"+call.path, api.Object{"idempotency_key": "1"}).Is(http.StatusNotFound)
@@ -72,14 +71,14 @@ func TestWebhooks_CarryTheOrder(t *testing.T) {
 	w.Checkout(s, api.NewCard(s.Seller, "order-1", "card-1"))
 	w.Receive()
 	w.App.Failing(false)
-	_, err := w.Pool.Exec(t.Context(), `UPDATE webhook_deliveries SET attempts = 0, created_at = now() - interval '1 hour'`)
+	_, err := w.DB.Pool.Exec(t.Context(), `UPDATE webhook_deliveries SET attempts = 0, created_at = now() - interval '1 hour'`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.RunJob("webhook.redrive", nil)
 	event := w.App.Last()
 	var id string
-	err = w.Pool.QueryRow(t.Context(), `SELECT id FROM webhook_events WHERE event_type LIKE 'payment.%'`).Scan(&id)
+	err = w.DB.Pool.QueryRow(t.Context(), `SELECT id FROM webhook_events WHERE event_type LIKE 'payment.%'`).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}

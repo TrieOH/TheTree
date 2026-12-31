@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"slices"
 	"testing"
-	"uuid"
 
 	"Informd/internal/testsetup/api"
 	"Informd/models"
@@ -20,7 +19,7 @@ func TestFindingResponses(t *testing.T) {
 	)
 	q := w.Answerable(form).Pages[0].Questions
 	name, age, likes := q[0].ID.String(), q[1].ID.String(), q[2].ID.String()
-	ana, bia := uuid.NewV7(), uuid.NewV7()
+	ana, bia := w.Person(), w.Person()
 	first := w.CallAs(ana, "POST", form+"/responses", api.Object{"answers": api.Object{name: "Ana", age: 20, likes: []string{"ai", "web"}}}).ID()
 	second := w.CallAs(bia, "POST", form+"/responses", api.Object{"email": "Typed@People.test", "answers": api.Object{name: "Bia", likes: []string{"web"}}}).ID()
 	w.Call("PUT", form+"/responses/"+first+"/tags", api.Object{"tags": []api.Object{{"external_id": "act-7", "name": "Go"}}}).Is(http.StatusOK)
@@ -45,15 +44,15 @@ func TestFindingResponses(t *testing.T) {
 		{nil, []string{second, first}},
 		{[]string{"external_tag_id", "act-7"}, []string{first}},
 		{[]string{"external_tag_id", "act-8"}, nil},
-		{[]string{"respondent_id", bia.String()}, []string{second}},
+		{[]string{"respondent_id", bia.ID.String()}, []string{second}},
 		{[]string{"email", "typed@people.test"}, []string{second}},
-		{[]string{"email", api.AddressOf(ana)}, []string{first}},
+		{[]string{"email", ana.Email}, []string{first}},
 		{[]string{"question_id", age}, []string{first}},
 		{[]string{"question_id", age, "answer", "20"}, []string{first}},
 		{[]string{"question_id", name, "answer", "Bia"}, []string{second}},
 		{[]string{"question_id", likes, "answer", "web"}, []string{second, first}},
 		{[]string{"question_id", likes, "answer", "ai"}, []string{first}},
-		{[]string{"question_id", likes, "answer", "ai", "respondent_id", bia.String()}, nil},
+		{[]string{"question_id", likes, "answer", "ai", "respondent_id", bia.ID.String()}, nil},
 		{[]string{"since", "2100-01-01T00:00:00Z"}, nil},
 		{[]string{"until", "2100-01-01T00:00:00Z"}, []string{second, first}},
 	} {
@@ -82,7 +81,7 @@ func TestReadingAResponse(t *testing.T) {
 	if full.Version != 1 || full.Asked.Pages[0].Questions[0].Key != "name" {
 		t.Errorf("full = %+v, want what the first version asked", full)
 	}
-	w.CallAs(uuid.NewV7(), "GET", response, nil).Is(http.StatusNotFound)
+	w.CallAs(w.Person(), "GET", response, nil).Is(http.StatusNotFound)
 	w.Anyone("GET", response, nil).Is(http.StatusUnauthorized)
 }
 
@@ -106,7 +105,7 @@ func TestCorrectingAResponse(t *testing.T) {
 	}
 	var kept struct{ Items []models.Correction }
 	w.Call("GET", response+"/corrections", nil).Into(http.StatusOK, &kept)
-	if len(kept.Items) != 1 || kept.Items[0].CorrectedBy != admin || string(kept.Items[0].Before[name]) != `"Ana"` {
+	if len(kept.Items) != 1 || kept.Items[0].CorrectedBy != admin.ID || string(kept.Items[0].Before[name]) != `"Ana"` {
 		t.Errorf("corrections = %+v, want what it said before", kept.Items)
 	}
 	var mine models.MyResponse
@@ -117,7 +116,7 @@ func TestCorrectingAResponse(t *testing.T) {
 
 	// The audit log says who, and never what.
 	entry := api.Entry(t, w.AuditLog(w.Owner, form+"/audit-log"), models.AuditResponseCorrected)
-	if entry.ActorID == nil || *entry.ActorID != admin || entry.Before != nil || entry.After != nil {
+	if entry.ActorID == nil || *entry.ActorID != admin.ID || entry.Before != nil || entry.After != nil {
 		t.Errorf("entry = %+v", entry)
 	}
 }
@@ -126,7 +125,7 @@ func TestDeletingAResponse(t *testing.T) {
 	w := api.New(t)
 	form := w.Form(api.Object{"key": "name"})
 	w.Call("PUT", form+"/settings", api.Object{"audience": "signed_in", "once": true}).Is(http.StatusOK)
-	ana, send := uuid.NewV7(), api.Object{"answers": api.Object{}}
+	ana, send := w.Person(), api.Object{"answers": api.Object{}}
 	response := form + "/responses/" + w.CallAs(ana, "POST", form+"/responses", send).ID()
 	w.CallAs(ana, "POST", form+"/responses", send).Problem(http.StatusConflict, "already-answered")
 

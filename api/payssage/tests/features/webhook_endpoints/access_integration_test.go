@@ -8,10 +8,10 @@ import (
 	"payssage/gen/db"
 	"payssage/internal/features/webhook_endpoints"
 	"payssage/internal/rules/authz"
+	"payssage/internal/testsetup/api"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/TrieOH/ts/kit/types"
 )
 
@@ -19,7 +19,7 @@ import (
 // endpoints: an endpoint gets every payment event, and holds the secret that
 // signs them.
 func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	pool := api.Postgres(t).Pool
 	ctx := context.Background()
 	owner, admin, member := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 

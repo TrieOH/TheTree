@@ -15,6 +15,7 @@ import (
 	"time"
 	"uuid"
 
+	"lib/testing/pgtest"
 	"univents/gen/db"
 	"univents/gen/jobs"
 	"univents/gen/problems"
@@ -27,7 +28,6 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/email"
 	kitjobs "github.com/TrieOH/ts/kit/jobs"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/TrieOH/ts/kit/types"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,6 +45,7 @@ const HmacSecret = "test-secret"
 // outside of it.
 type World struct {
 	tb       testing.TB
+	Database *pgtest.Database // the one Pool is on
 	Pool     *pgxpool.Pool
 	DB       *db.DB
 	Authz    *authz.Service
@@ -67,32 +68,39 @@ type Notifier interface {
 
 func normalized(address string) string { return string(types.Email(address).Normalize()) }
 
-// New is a world on the package's migrated Postgres, empty again after the
-// test. It skips the test in -short mode.
+// New is a world on a migrated Postgres, only for the test. It skips the test in
+// -short mode.
 func New(tb testing.TB) *World {
 	tb.Helper()
 	database.UseConstraints(problems.Constraints())
-	return On(tb, testdb.Postgres(tb, migrations()))
+	pg := pgtest.Start(tb).Migrated(tb, migrations())
+	return on(tb, pg, pg.Pool)
 }
 
 // Broken is a world whose every query fails with err.
 func Broken(tb testing.TB, err error) *World {
 	tb.Helper()
-	return On(tb, testdb.Broken(tb, err))
+	return on(tb, nil, pgtest.Broken(tb, err))
 }
 
 // Hook is the same database in another world, but before is called with the
 // SQL of each query about to run, and fails it with the error it gives.
 func (w *World) Hook(before func(sql string) error) *World {
 	w.tb.Helper()
-	return On(w.tb, testdb.Hook(w.tb, w.Pool, before))
+	return on(w.tb, w.Database, w.Database.Hook(w.tb, before))
+}
+
+// Another is the same database in another world, which tells apart what the
+// service did from then on.
+func (w *World) Another() *World {
+	w.tb.Helper()
+	return on(w.tb, w.Database, w.Pool)
 }
 
 // IsQuery reports whether sql is the query of a name in db/queries.
 func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+name+" ") }
 
-// On is a world on pool.
-func On(tb testing.TB, pool *pgxpool.Pool) *World {
+func on(tb testing.TB, pg *pgtest.Database, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	ctrl := mock.NewMockController(tb)
 	queue := mock.Mock[kitjobs.DelayedEnqueuer](ctrl)
@@ -100,7 +108,7 @@ func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	mail := mock.Mock[Mailer](ctrl)
 	queries := db.NewDB(pool)
 	w := &World{
-		tb: tb, Pool: pool, DB: queries, Authz: authz.New(queries),
+		tb: tb, Database: pg, Pool: pool, DB: queries, Authz: authz.New(queries),
 		Queue: jobs.NewQueue(queue), Mail: mail, Changes: database.Publisher{Channel: models.ChangesChannel, To: notifier},
 		people: &people{byEmail: map[string]*idx.Actor{}, byID: map[uuid.UUID]*idx.Actor{}},
 		queued: mock.Captor[kitjobs.Job](), sent: mock.Captor[email.Message](),
