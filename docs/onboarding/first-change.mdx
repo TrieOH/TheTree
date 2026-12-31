@@ -125,7 +125,7 @@ If `ts gen` can't match an operation, it names it and the reason. Then write tha
 
 ### Test it
 
-Unit tests sit next to the code. A test that needs a database goes in `tests/features/<feature>`: `api.New(t)` from `testsetup/api` starts the whole API on a real Postgres that starts empty, and the test sends it requests. `tests/features/api_keys/http_test.go` is a good one to copy from. Something outside the API, like the mail server, is a fake server in `testsetup/api` that every test shares.
+Unit tests sit next to the code. A test that needs a database goes in `tests/features/<feature>`: `api.New(t)` from `testsetup/api` starts the whole API on a real Postgres that starts empty, and the test sends it requests. `tests/features/api_keys/http_test.go` is a good one to copy from. Something outside the API, like the mail server, is a server of the test's that `testsetup/api` starts and every test shares.
 
 ```sh
 just test identityx       # only what needs no database

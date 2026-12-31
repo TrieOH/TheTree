@@ -126,11 +126,11 @@ The function can still fill the event in, like with the ID of what it created.
 
 A unit test needs no database, and sits next to the code it tests. Everything else is an integration test, and goes in the backend's `tests/features/<feature>` ([ADR-0067](/docs/decisions/adr-0067)).
 
-Integration tests run on a real Postgres, so they test the SQL too. `ts/kit/testdb` starts one with the backend's migrations, and empties it after each test.
+Integration tests run on a real Postgres, so they test the SQL too. `lib/testing/pgtest` starts one, and gives each test its own database with the backend's migrations.
 
 ### Over HTTP
 
-Write new tests this way. `testsetup/api` starts the whole API over a test's database, as production does, and the test sends it requests. So it also tests who may call a route, the validation, and how an error reads:
+Write new tests this way. `testsetup/api` opens the same `app.New` that `main.go` runs, over a test's database, and the test sends it requests. So it also tests who may call a route, the validation, and how an error reads:
 
 ```go
 // api/payssage/tests/features/intents/donations_test.go
@@ -138,7 +138,7 @@ w := api.New(t)
 s := w.NewShop()
 ```
 
-What is outside the backend, like MercadoPago or the mail server, is a fake server in `testsetup/api`, shared by every test. Don't write one for a single test.
+What is outside the backend is a server of the test's, shared by every test: `idxtest` for IdentityX, `mailtest` for the mail, and for the rest, like MercadoPago, a fake in `testsetup/api`. The config points at them, as it points at the real ones in production. Don't write one for a single test.
 
 A helper goes in `testsetup/api` once the tests of two features need it. Until then it stays with its test. Nothing about a feature is tested in `internal/app`: that folder only has the tests of the startup, and of a type or a rule that every route shares.
 
