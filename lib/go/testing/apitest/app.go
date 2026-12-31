@@ -1,6 +1,6 @@
 // Package apitest starts a whole backend in a test, and sends it requests.
 //
-//	app := apitest.Open(t, backend.App{...})
+//	app := apitest.Open(t, app.New(cfg)) // the same one that main.go runs
 //	ana := app.As(identityx.Person().Token())
 //	ana.Call("POST", "/forms", apitest.Object{"name": "Signup"}).Is(201)
 //	form := ana.Call("GET", "/forms/1", nil).Read[models.Form](200)
@@ -15,8 +15,6 @@ import (
 	"testing"
 
 	"github.com/TrieOH/ts/kit/backend"
-	"github.com/TrieOH/ts/kit/database"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Object is a JSON object.
@@ -43,15 +41,6 @@ func Open(tb testing.TB, app backend.App) *App {
 		}
 	})
 	return &App{Client: &Client{tb: tb, handler: handler, header: http.Header{}}, Handler: handler}
-}
-
-// Postgres is the module that gives the backend a test's database.
-func Postgres(pool *pgxpool.Pool, constraints map[string]error) backend.Module {
-	return backend.Module{Name: "postgres", Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
-		database.UseConstraints(constraints)
-		d.DB = pool
-		return backend.NoClose, nil
-	}}
 }
 
 // Client sends requests, always with the same headers.

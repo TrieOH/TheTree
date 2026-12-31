@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/TrieOH/ts/kit/config"
 )
 
 // Inbox is the mail one test sent. Its fields are the SMTP settings to send
@@ -20,6 +22,11 @@ type Inbox struct {
 
 	server  *Mailpit
 	cleaned int // how many of the oldest emails Clean left out
+}
+
+// Config is for a backend, to send its mail here as in production.
+func (i *Inbox) Config() config.SMTP {
+	return config.SMTP{Host: i.Host, Port: i.Port, Username: i.Username, Password: i.Password, From: "tests@people.test"}
 }
 
 // Email is one email, already decoded.
