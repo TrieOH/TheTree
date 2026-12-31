@@ -1,5 +1,6 @@
 // Package api is for tests only: IdentityX as it runs in production, over a
-// test's database, with a fake Google and GitHub to sign in with. Its tests are
+// test's database, with a fake Google and GitHub to sign in with,
+// and a fake DNS. Its tests are
 // in the external test package of the feature they are about, because it
 // imports every feature.
 package api
@@ -41,6 +42,7 @@ type API struct {
 	Jobs     *jobstest.Queue
 	Mail     *mailtest.Inbox
 	Provider *FakeProvider
+	DNS      *FakeDNS
 	// App is a project with its own Google login.
 	App *models.Project
 	// Now is the clock of the verification.
@@ -53,7 +55,7 @@ func New(t *testing.T) *API {
 	ctx, database := context.Background(), testsetup.Postgres(t)
 	f := &API{
 		T: t, Database: database, Pool: database.Pool, DB: db.NewDB(database.Pool), Jobs: jobstest.New(), Mail: mailtest.Start(t).Inbox(t),
-		Provider: NewFakeProvider(t), Now: time.Now,
+		Provider: NewFakeProvider(t), DNS: newFakeDNS(t), Now: time.Now,
 	}
 	cfg := app.Config{
 		Postgres: f.Database.Config(), SMTP: f.Mail.Config(),
@@ -63,6 +65,7 @@ func New(t *testing.T) *API {
 		KeyLifetime: 168 * time.Hour, RotateKeysJobDuration: time.Hour,
 		AccessTokenLifetime: time.Hour, RefreshTokenLifetime: 7 * 24 * time.Hour,
 		EmailVerifyTokenTTL: time.Hour, EmailResetTokenTTL: time.Hour,
+		DomainDoHURL:   f.DNS.url,
 		GoogleClientID: "plat-google", GoogleClientSecret: "s", GithubClientID: "plat-github", GithubClientSecret: "s",
 	}
 	idx := app.New(cfg, jobs.OnQueue(f.Jobs))
