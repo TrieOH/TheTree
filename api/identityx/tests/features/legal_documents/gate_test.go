@@ -49,7 +49,7 @@ func claimsOf(t *testing.T, token string) models.AccessSub {
 
 // A token signed before the deadline, while the switch was off, is held by
 // the same token once the deadline passes and the switch is on.
-func TestLegalGateHoldsOldTokensRealDB(t *testing.T) {
+func TestLegalGateHoldsOldTokens(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	f.Register(t, "held@example.com", api.Password, project)
@@ -107,7 +107,7 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 
 // A blocked person is refused on every route a session can call, but for
 // the ones that let them read, accept, take their data and leave.
-func TestLegalGateRoutesRealDB(t *testing.T) {
+func TestLegalGateRoutes(t *testing.T) {
 	f := api.New(t)
 	f.Register(t, "blocked@example.com", api.Password, nil)
 	publishLegalAt(t, f, nil, time.Now().Add(-time.Hour))
@@ -178,7 +178,7 @@ func TestLegalGateRoutesRealDB(t *testing.T) {
 
 // Who came in by a social login and refuses the documents can't set a
 // password without accepting, but can take their data and leave.
-func TestLeavingWithoutAcceptingRealDB(t *testing.T) {
+func TestLeavingWithoutAccepting(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	publishLegalAt(t, f, project, time.Now().Add(-time.Hour))
@@ -197,7 +197,7 @@ func TestLeavingWithoutAcceptingRealDB(t *testing.T) {
 }
 
 // Publishing, the stats and the CSV over HTTP, with a real session.
-func TestLegalPublishingRoutesRealDB(t *testing.T) {
+func TestLegalPublishingRoutes(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	f.Register(t, "boss@example.com", api.Password, nil)

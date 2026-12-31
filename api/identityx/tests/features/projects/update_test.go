@@ -9,7 +9,7 @@ import (
 )
 
 // A field left out stays, and null clears the ones a project can go without.
-func TestUpdateProjectClearsWithNullRealDB(t *testing.T) {
+func TestUpdateProjectClearsWithNull(t *testing.T) {
 	f := api.New(t)
 	owner, token := f.SignUp(t, "owner@example.com")
 	f.GiveProject(t, owner)

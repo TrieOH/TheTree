@@ -17,7 +17,7 @@ import (
 
 // The routes let a project's service in, and take a user's key only where a
 // user may do something with it. The rules themselves are the oracle's.
-func TestAPIKeyRoutesRealDB(t *testing.T) {
+func TestAPIKeyRoutes(t *testing.T) {
 	f := api.New(t)
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
 	f.GiveProject(t, owner)

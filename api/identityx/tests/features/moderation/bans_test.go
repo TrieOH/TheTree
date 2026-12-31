@@ -51,7 +51,7 @@ func wantBanned(t *testing.T, rec *httptest.ResponseRecorder, contact string) {
 	}
 }
 
-func TestWhoCanBanWhomRealDB(t *testing.T) {
+func TestWhoCanBanWhom(t *testing.T) {
 	f := api.New(t)
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
 	f.GiveProject(t, owner)
@@ -127,7 +127,7 @@ func TestWhoCanBanWhomRealDB(t *testing.T) {
 }
 
 // The platform's log has the admin; the project's only what happened.
-func TestAuditLogOfABanRealDB(t *testing.T) {
+func TestAuditLogOfABan(t *testing.T) {
 	f := api.New(t)
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
 	f.GiveProject(t, owner)
@@ -151,7 +151,7 @@ func TestAuditLogOfABanRealDB(t *testing.T) {
 	}
 }
 
-func TestBannedUserRealDB(t *testing.T) {
+func TestBannedUser(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
@@ -212,7 +212,7 @@ func oauthOrRegister(t *testing.T, f *api.API, email string) *httptest.ResponseR
 
 // A login, a sign-up or a refresh that read the database before the ban
 // committed gets its tokens after. They must be dead.
-func TestBanBeatsWhatRacedItRealDB(t *testing.T) {
+func TestBanBeatsWhatRacedIt(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	for name, c := range map[string]struct {
@@ -258,7 +258,7 @@ func TestBanBeatsWhatRacedItRealDB(t *testing.T) {
 	}
 }
 
-func TestBanEvasionRealDB(t *testing.T) {
+func TestBanEvasion(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
@@ -333,7 +333,7 @@ func TestBanEvasionRealDB(t *testing.T) {
 	f.Register(t, "bad@example.com", api.Password, project)
 }
 
-func TestBannedProjectRealDB(t *testing.T) {
+func TestBannedProject(t *testing.T) {
 	f := api.New(t)
 	project := &f.App.ID
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
@@ -407,7 +407,7 @@ func TestBannedProjectRealDB(t *testing.T) {
 
 // The personal projects of a banned owner close, and their organizations'
 // don't. What they offered or were offered is settled.
-func TestBannedOwnerRealDB(t *testing.T) {
+func TestBannedOwner(t *testing.T) {
 	f := api.New(t)
 	f.PublishAgreement(t, 1, time.Now().Add(-time.Hour))
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
@@ -487,7 +487,7 @@ func TestBannedOwnerRealDB(t *testing.T) {
 	}
 }
 
-func TestWarningsRealDB(t *testing.T) {
+func TestWarnings(t *testing.T) {
 	f := api.New(t)
 	owner, ownerToken := f.SignUp(t, "owner@example.com")
 	api.Must(t, "hand over", f.DB.TransferOrganizationOwnership(t.Context(), db.TransferOrganizationOwnershipParams{OwnerID: owner.ID, ID: *f.App.OrganizationID}))
