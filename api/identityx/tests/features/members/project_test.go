@@ -1,208 +1,112 @@
 package members_test
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
+	"net/http"
 	"testing"
-	"uuid"
 
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/features/members"
-	"IdentityX/internal/testsetup"
-	"IdentityX/internal/testsetup/ops"
+	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
-
-	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
-// projectFixture is a project the caller may hold a role on, and a target
-// actor.
 type projectFixture struct {
-	*testsetup.World
+	*orgFixture
 
-	ops     *members.Operations
-	ctx     context.Context
-	caller  *models.Actor
-	owner   *models.Actor
-	target  *models.Actor
-	org     *models.Organization // nil for a personal project
-	project *models.Project
+	project string // its path
 }
 
-func (f *projectFixture) who() *models.Identity { return testsetup.Caller(f.ctx) }
-
-func newProjectFixture(t *testing.T, inOrg bool) *projectFixture {
+// newProject is a project of the owner's, where a caller and a target have those
+// roles.
+func newProject(t *testing.T, caller, target models.InvitationRole) *projectFixture {
 	t.Helper()
-	w := testsetup.New(t)
-	f := &projectFixture{
-		World: w, ops: members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: ops.Members(w), Audit: w.Audit}),
-		caller: w.Actor("caller@trieoh.com"), owner: w.Actor("owner@trieoh.com"), target: w.Actor(targetEmail),
+	f := &projectFixture{orgFixture: newOrg(t, nobody, nobody)}
+	f.project = api.ProjectPath(f.Project(f.owner, nil, "acmeapp"), "")
+	for who, role := range map[*api.Person]models.InvitationRole{f.caller: caller, f.target: target} {
+		if role != nobody {
+			f.Join(f.project, f.owner, who, role)
+		}
 	}
-	if inOrg {
-		f.org = w.Org(f.owner, "acme")
-	}
-	f.project = w.Project(f.owner, f.org, "acmeapp")
-	f.ctx = testsetup.As(f.caller)
 	return f
 }
 
-// newMemberOps seeds a personal project the caller holds callerRole on.
-func newMemberOps(t *testing.T, callerRole models.ProjectRole) *projectFixture {
+// newOrgProject is a project of an organization, where a caller and a target
+// have those roles. Neither is in the project itself.
+func newOrgProject(t *testing.T, caller, target models.InvitationRole) *projectFixture {
 	t.Helper()
-	f := newProjectFixture(t, false)
-	f.ProjectMember(f.project, f.caller, callerRole)
-	return f
-}
-
-// newOwned seeds a personal project whose primary owner is the caller.
-func newOwned(t *testing.T) *projectFixture {
-	t.Helper()
-	f := newMemberOps(t, models.ProjectRoleOwner)
-	f.Exec(`UPDATE projects SET owner_id = $1 WHERE id = $2`, f.caller.ID, f.project.ID)
-	return f
-}
-
-// newOrgProject seeds a project inside an org. The caller holds callerOrgRole
-// in the org (none when empty) and callerProjectRole directly on the project
-// (none when empty); the target holds targetOrgRole in the org (none when
-// empty) and no row on the project.
-func newOrgProject(t *testing.T, callerOrgRole models.OrganizationRole, callerProjectRole models.ProjectRole, targetOrgRole models.OrganizationRole) *projectFixture {
-	t.Helper()
-	f := newProjectFixture(t, true)
-	if callerProjectRole != "" {
-		f.ProjectMember(f.project, f.caller, callerProjectRole)
-	}
-	if callerOrgRole != "" {
-		f.OrgMember(f.org, f.caller, callerOrgRole)
-	}
-	if targetOrgRole != "" {
-		f.OrgMember(f.org, f.target, targetOrgRole)
-	}
+	f := &projectFixture{orgFixture: newOrg(t, caller, target)}
+	f.project = api.ProjectPath(f.Project(f.owner, f.org, "acmeapp"), "")
 	return f
 }
 
 func TestProjectAdminCannotRemoveAnAdmin(t *testing.T) {
-	f := newMemberOps(t, models.ProjectRoleAdmin)
-	f.ProjectMember(f.project, f.target, models.ProjectRoleAdmin)
-
-	err := f.ops.RemoveProjectMember(f.ctx, f.who(), models.RemoveProjectMemberInput{ProjectID: f.project.ID, ActorEmail: targetEmail})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("expected insufficient role, got %v", err)
-	}
+	f := newProject(t, models.InvitationRoleAdmin, models.InvitationRoleAdmin)
+	remove(f.caller, f.project, f.target).Problem(http.StatusForbidden, "insufficient-role")
 }
 
-// A project admin added directly manages the project's own members, but an
-// org member's membership is the org's.
+// A project's admin manages the project's own members, but being one through
+// the organization is up to the organization.
 func TestProjectAdminCantRemoveOrgMember(t *testing.T) {
-	f := newOrgProject(t, "", models.ProjectRoleAdmin, models.OrganizationRoleMember)
-
-	err := f.ops.RemoveProjectMember(f.ctx, f.who(), models.RemoveProjectMemberInput{ProjectID: f.project.ID, ActorEmail: targetEmail})
-	if !errors.Is(err, errs.ErrRemoveOrgMemberFromProject) {
-		t.Fatalf("expected remove org member from project, got %v", err)
-	}
+	f := newOrgProject(t, nobody, models.InvitationRoleMember)
+	f.Join(f.project, f.owner, f.caller, models.InvitationRoleAdmin)
+	remove(f.caller, f.project, f.target).Problem(http.StatusBadRequest, "remove-org-member-from-project")
 }
 
-// An org project's members list its own rows and the org's members, marked
-// inherited; whoever has both is listed once, with the higher role.
+// The members of an organization's project are its own and the organization's,
+// marked inherited. Whoever is both is there once, with the higher role.
 func TestOrgProjectMembersIncludeTheOrg(t *testing.T) {
-	f := newOrgProject(t, models.OrganizationRoleMember, "", "")
-	outsider, both := f.Actor("direct@example.com"), f.Actor("both@example.com")
-	profile := func(actor *models.Actor, handle string, pfp *string) {
-		t.Helper()
-		_, err := f.DB.UpsertActorProfile(f.ctx, db.UpsertActorProfileParams{
-			ActorID: &actor.ID, Handle: &handle, PfpUrl: pfp, Profile: json.RawMessage(`{}`), SchemaVersion: 1,
-		})
-		if err != nil {
-			t.Fatalf("profile of %s: %v", handle, err)
-		}
-	}
-	const orgPfp = "https://cdn.example.com/org.png"
-	profile(outsider, "direct-admin", nil)
-	profile(f.owner, "org-owner", new(orgPfp))
-	f.ProjectMember(f.project, outsider, models.ProjectRoleAdmin)
-	f.ProjectMember(f.project, both, models.ProjectRoleMember)
-	f.OrgMember(f.org, both, models.OrganizationRoleAdmin)
+	f := newOrgProject(t, models.InvitationRoleMember, nobody)
+	outsider, both := f.Person("direct@example.com"), f.Person("both@example.com")
+	const pfp = "https://cdn.example.com/org.png"
+	profile(outsider, api.Object{"handle": "direct-admin"})
+	profile(f.owner, api.Object{"handle": "org-owner", "pfp_url": pfp})
+	f.Join(f.project, f.owner, outsider, models.InvitationRoleAdmin)
+	f.Join(f.project, f.owner, both, models.InvitationRoleMember) // the organization can't be first
+	f.Join(f.path, f.owner, both, models.InvitationRoleAdmin)
 
-	members, err := f.ops.ListProjectMembers(f.ctx, f.project.ID)
-	if err != nil {
-		t.Fatalf("list: %v", err)
+	list := f.caller.Call(http.MethodGet, f.project+"/members", nil).Read[struct{ Items []models.ProjectMember }](http.StatusOK).Items
+	got := map[string]models.ProjectMember{}
+	for _, m := range list {
+		got[*m.Email] = m
 	}
-	got := map[uuid.UUID]models.ProjectMember{}
-	for _, m := range members {
-		got[m.ActorID] = m
+	// The outsider, both, the organization's owner, and the caller, a member of it.
+	if len(list) != 4 {
+		t.Fatalf("got %d members, want 4: %+v", len(list), list)
 	}
-	// The outsider, both, the org's owner, and the caller, a member of the org.
-	if len(members) != 4 {
-		t.Fatalf("got %d members, want 4: %+v", len(members), members)
+	if m := got[*outsider.Email]; m.Inherited || m.Role != models.ProjectRoleAdmin || m.ActorID != outsider.ID || !is(m.Handle, "direct-admin") {
+		t.Errorf("outsider = %+v, want an admin of the project's own", m)
 	}
-	is := func(s *string, want string) bool { return s != nil && *s == want }
-	if m := got[outsider.ID]; m.Inherited || m.Role != models.ProjectRoleAdmin || !is(m.Email, "direct@example.com") || !is(m.Handle, "direct-admin") {
-		t.Fatalf("outsider = %+v, want a direct admin with email/handle", m)
+	if m := got[*both.Email]; m.Inherited || m.Role != models.ProjectRoleAdmin {
+		t.Errorf("member of both = %+v, want their higher role, from the organization", m)
 	}
-	if m := got[both.ID]; m.Inherited || m.Role != models.ProjectRoleAdmin {
-		t.Fatalf("member of both = %+v, want their higher role, from the org", m)
-	}
-	if m := got[f.owner.ID]; !m.Inherited || m.Role != models.ProjectRoleOwner || !is(m.Email, "owner@trieoh.com") || !is(m.Handle, "org-owner") || !is(m.PfpURL, orgPfp) {
-		t.Fatalf("org owner = %+v, want an inherited owner with email/handle/pfp", m)
+	if m := got[*f.owner.Email]; !m.Inherited || m.Role != models.ProjectRoleOwner || !is(m.Handle, "org-owner") || !is(m.PfpURL, pfp) {
+		t.Errorf("the organization's owner = %+v, want an inherited owner", m)
 	}
 }
 
-func TestUpdateProjectMemberRoleAndLeaveGuards(t *testing.T) {
-	update := func(f *projectFixture, actor *models.Actor, role models.ProjectRole) error {
-		_, err := f.ops.UpdateProjectMemberRole(f.ctx, f.who(), models.UpdateProjectMemberRoleInput{
-			ProjectID: f.project.ID, ActorID: actor.ID, Role: role,
-		})
-		return err
-	}
+func TestWhoChangesAProjectMembersRole(t *testing.T) {
+	const member, admin, owner = models.InvitationRoleMember, models.InvitationRoleAdmin, models.InvitationRoleOwner
 
-	t.Run("cannot change own role", func(t *testing.T) {
-		f := newMemberOps(t, models.ProjectRoleAdmin)
-		err := update(f, f.caller, models.ProjectRoleMember)
-		if !errors.Is(err, errs.ErrCannotChangeOwnRole) {
-			t.Fatalf("want ErrCannotChangeOwnRole, got %v", err)
-		}
+	t.Run("their own", func(t *testing.T) {
+		f := newProject(t, admin, nobody)
+		setRole(f.caller, f.project, f.caller, member).Problem(http.StatusBadRequest, "cannot-change-own-role")
 	})
+	t.Run("the project's owner's", func(t *testing.T) {
+		f := newProject(t, owner, nobody)
+		setRole(f.caller, f.project, f.owner, admin).Problem(http.StatusBadRequest, "cannot-demote-project-owner")
+	})
+	t.Run("an admin, to owner", func(t *testing.T) {
+		f := newProject(t, admin, member)
+		setRole(f.caller, f.project, f.target, owner).Problem(http.StatusForbidden, "insufficient-role")
+	})
+	t.Run("of a member through the organization", func(t *testing.T) {
+		f := newOrgProject(t, owner, member)
+		setRole(f.caller, f.project, f.target, admin).Problem(http.StatusBadRequest, "not-project-member")
+	})
+}
 
-	t.Run("cannot demote primary project owner", func(t *testing.T) {
-		f := newMemberOps(t, models.ProjectRoleOwner)
-		err := update(f, f.owner, models.ProjectRoleAdmin)
-		if !errors.Is(err, errs.ErrCannotDemoteProjectOwner) {
-			t.Fatalf("want ErrCannotDemoteProjectOwner, got %v", err)
-		}
-	})
+func TestLeavingAProject(t *testing.T) {
+	f := newProject(t, nobody, nobody)
+	leave(f.owner, f.project).Problem(http.StatusBadRequest, "owner-cannot-leave-project")
 
-	t.Run("admin cannot promote to owner", func(t *testing.T) {
-		f := newMemberOps(t, models.ProjectRoleAdmin)
-		f.ProjectMember(f.project, f.target, models.ProjectRoleMember)
-		err := update(f, f.target, models.ProjectRoleOwner)
-		if !errors.Is(err, libauthz.ErrInsufficientRole) {
-			t.Fatalf("want ErrInsufficientRole, got %v", err)
-		}
-	})
-
-	t.Run("non-direct member returns not-project-member", func(t *testing.T) {
-		f := newOrgProject(t, models.OrganizationRoleOwner, "", models.OrganizationRoleMember)
-		err := update(f, f.target, models.ProjectRoleAdmin)
-		if !errors.Is(err, errs.ErrNotProjectMember) {
-			t.Fatalf("want ErrNotProjectMember, got %v", err)
-		}
-	})
-
-	t.Run("primary owner cannot leave project", func(t *testing.T) {
-		f := newOwned(t)
-		err := f.ops.LeaveProject(f.ctx, f.who(), f.project.ID)
-		if !errors.Is(err, errs.ErrOwnerCannotLeaveProject) {
-			t.Fatalf("want ErrOwnerCannotLeaveProject, got %v", err)
-		}
-	})
-
-	t.Run("inherited-only org member cannot leave project", func(t *testing.T) {
-		f := newOrgProject(t, models.OrganizationRoleMember, "", "")
-		err := f.ops.LeaveProject(f.ctx, f.who(), f.project.ID)
-		if !errors.Is(err, errs.ErrNotDirectProjectMember) {
-			t.Fatalf("want ErrNotDirectProjectMember, got %v", err)
-		}
-	})
+	f = newOrgProject(t, models.InvitationRoleMember, nobody)
+	leave(f.caller, f.project).Problem(http.StatusBadRequest, "not-direct-project-member")
 }
