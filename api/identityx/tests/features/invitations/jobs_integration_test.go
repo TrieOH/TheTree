@@ -6,7 +6,7 @@ import (
 	"uuid"
 
 	"IdentityX/internal/features/invitations"
-	"IdentityX/internal/testsetup"
+	"IdentityX/internal/testsetup/api"
 )
 
 // TestDeleteEndedInvitationsRealDB — 30 days from when each one ended, with
@@ -14,16 +14,9 @@ import (
 func TestDeleteEndedInvitationsRealDB(t *testing.T) {
 	const oneDay = 24 * time.Hour
 	const justUnder = invitations.InvitationRetention - time.Minute
-	f := testsetup.New(t)
-	owner := f.Actor("owner@example.com")
+	f := api.New(t)
+	owner := f.Person("owner@example.com")
 	org := f.Org(owner, "acme").ID
-	count := func(sql string, args ...any) (n int) {
-		err := f.Pool.QueryRow(t.Context(), sql, args...).Scan(&n)
-		if err != nil {
-			t.Fatalf("%s: %v", sql, err)
-		}
-		return n
-	}
 	type invitation struct {
 		id    uuid.UUID
 		stays bool
@@ -54,19 +47,16 @@ func TestDeleteEndedInvitationsRealDB(t *testing.T) {
 	add("just-expired", "pending", time.Minute, nil, true)
 	f.Exec(`INSERT INTO notifications (actor_id, kind, reference_id) SELECT $1, 'something_else', id FROM invitations`, owner.ID)
 
-	err := invitations.New(invitations.Deps{DB: f.DB}).ExpirePending(t.Context())
-	if err != nil {
-		t.Fatalf("expire: %v", err)
-	}
+	f.RunJob(t, "cleanup_invitations")
 	for name, inv := range all {
 		rows, notified := 0, 1
 		if inv.stays {
 			rows, notified = 1, 3
 		}
-		if n := count(`SELECT COUNT(*) FROM invitations WHERE id = $1`, inv.id); n != rows {
+		if n := f.Database.Count(t, `invitations WHERE id = $1`, inv.id); n != rows {
 			t.Errorf("%s: %d rows, want %d", name, n, rows)
 		}
-		if n := count(`SELECT COUNT(*) FROM notifications WHERE reference_id = $1`, inv.id); n != notified {
+		if n := f.Database.Count(t, `notifications WHERE reference_id = $1`, inv.id); n != notified {
 			t.Errorf("%s: %d notifications, want %d", name, n, notified)
 		}
 	}
