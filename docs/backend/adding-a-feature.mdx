@@ -31,7 +31,7 @@ The name is the table's name: lowercase and plural, with `_` between words (`lab
 | `internal/features/labels/spec.yml` | Describe the routes |
 | `internal/features/labels/operations.go` | Write the logic |
 
-It also writes the `Label` type (`models/labels.go`), the file for its queries (`db/queries/labels.sql`) and a first test. In an API with a `problems.yml`, it adds `ErrLabelNotFound` there, under the shared `not-found` problem, and makes it what a missing label answers in the queries. Then it runs `ts gen`, and the API builds right away.
+It also writes the `Label` type (`models/labels.go`) and the file for its queries (`db/queries/labels.sql`). In an API with a `problems.yml`, it adds `ErrLabelNotFound` there, under the shared `not-found` problem, and makes it what a missing label answers in the queries. Then it runs `ts gen`, and the API builds right away.
 
 ### Shape the table
 
@@ -62,7 +62,19 @@ WHERE id = @id;
 
 Each one becomes a method of the DB your operations call. `GetLabel` returns a `*models.Label`, or `ErrLabelNotFound` when there is none. `just ts help queries` explains the annotations that change that.
 
-Apply the migration to your local database and regenerate:
+### Map the constraint
+
+A write that breaks `uniq_label_name_per_form` should answer a clear 409. Give the constraint its own problem:
+
+```sh
+just ts add problem label-name-taken --feature labels --status 409 \
+  --constraint uniq_label_name_per_form \
+  --detail "another label on this form already has this name; pick another"
+```
+
+The problem goes in the feature's `spec.yml`, and `ts gen` makes the Go error `ErrLabelNameTaken` from its slug. Do this even if no route writes to the table yet: `ts gen` refuses a unique, check or exclusion constraint that no problem lists, because violating it would answer a 500.
+
+Then apply the migration to your local database and regenerate:
 
 ```sh
 just migrate informd
@@ -121,21 +133,9 @@ A real route also checks access first, like the projects routes do in [Your firs
 
 Delete the `//nolint:revive` comment together with the stub. `just lint` reminds you if it stays.
 
-In `spec.yml`, set the route's `x-problems` to the problems it can answer. `GetLabel` returns `ErrLabelNotFound`, which the shared `not-found` problem answers, so the list is `[not-found]`. Then run `just ts gen` again.
+In `spec.yml`, set the route's `x-problems` to the problems it can answer. A route that writes labels also lists `label-name-taken`. `GetLabel` returns `ErrLabelNotFound`, which the shared `not-found` problem answers, so the list is `[not-found]`. Then run `just ts gen` again.
 
 `ts gen` writes the handler when each parameter name matches a request field (`labelID` or `labelId` for `label_id`, `body` for the whole request body). When it can't match one, it names the operation and the reason. Then write that handler yourself in `handlers.go`: a hand-written handler always wins over the generated one.
-
-### Map the constraint
-
-This step is for routes that write to the table. A write that breaks `uniq_label_name_per_form` should answer a clear 409. Give the constraint its own problem:
-
-```sh
-just ts add problem label-name-taken --feature labels --status 409 \
-  --constraint uniq_label_name_per_form \
-  --detail "another label on this form already has this name; pick another"
-```
-
-The problem goes in the feature's `spec.yml`. Run `just ts gen`: it makes the Go error `ErrLabelNameTaken` (from the slug) and maps the constraint to it. Add the slug to the `x-problems` of every route that writes labels. `TestConstraintsMatchSchema` checks that every named constraint in the schema has a problem.
 
 ### Test and run
 
@@ -146,7 +146,7 @@ just lint informd
 just run informd
 ```
 
-- The first test is in `tests/features/labels/operations_test.go`. It starts the feature on a real Postgres, so your tests run its queries too. `just test` skips them, so run `just test-all` before you open the pull request.
+- `ts` writes no tests. Yours go in `tests/features/labels/` and send requests to the API on a real Postgres, so they run your queries too. `just test` skips them, so run `just test-all` before you open the pull request.
 - Call the route, then open its trace in Grafana: the request's span is `getLabel` (the operationId), with its query underneath it.
 
 ### Open a pull request
@@ -159,6 +159,6 @@ Commit the new files too (`git add api/informd`), then follow the last step of [
 
 - Every stub is written, and its `//nolint:revive` comment is gone
 - Each route's `x-problems` lists what it can answer (`just ts gen` checks it)
-- Every constraint is named and has a problem
+- Every constraint is named and has a problem (`just ts gen` checks it)
 - `Deps` holds only what the feature uses, and every query is called (`just lint` checks both)
 - `just ts gen`, `just test-all informd` and `just lint informd` pass
