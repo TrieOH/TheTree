@@ -1,4 +1,4 @@
-package authz_test
+package oracles_test
 
 // Oracle: people and ownership.
 //

@@ -1,4 +1,4 @@
-package domains
+package oracles_test
 
 // Oracle: domain normalization.
 //
@@ -56,6 +56,7 @@ import (
 	"testing"
 
 	"IdentityX/gen/errs"
+	"IdentityX/internal/features/domains"
 
 	"pgregory.net/rapid"
 )
@@ -189,7 +190,7 @@ func numeric(l string) bool {
 }
 
 func refused(t *rapid.T, in, why string) {
-	out, err := Normalize(in)
+	out, err := domains.Normalize(in)
 	if !errors.Is(err, errs.ErrInvalidDomain) {
 		t.Fatalf("N4: Normalize(%q) = %q, %v; want ErrInvalidDomain (%s)", in, out, err, why)
 	}
@@ -202,12 +203,12 @@ func TestNormalizeOracle(t *testing.T) {
 			h := host(t)
 			want := asciiOf(h)
 			in := dress(t, h)
-			got, err := Normalize(in)
+			got, err := domains.Normalize(in)
 			if err != nil || got != want {
 				t.Fatalf("N3: Normalize(%q) = %q, %v; want %q", in, got, err, want)
 			}
 			checkShape(t, in, got)
-			again, err := Normalize(got)
+			again, err := domains.Normalize(got)
 			if err != nil || again != got {
 				t.Fatalf("N1: Normalize(%q) = %q, %v; want it unchanged", got, again, err)
 			}
@@ -220,7 +221,7 @@ func TestNormalizeOracle(t *testing.T) {
 				refused(t, "http://"+strings.TrimSuffix(ip, ".")+":8080/x", "an IP")
 			}
 			// A hex-looking label that isn't hex is a name.
-			got, err := Normalize("example.0xg1")
+			got, err := domains.Normalize("example.0xg1")
 			if err != nil || got != "example.0xg1" {
 				t.Fatalf("N3: Normalize(%q) = %q, %v; want it accepted", "example.0xg1", got, err)
 			}
@@ -236,7 +237,7 @@ func TestNormalizeOracle(t *testing.T) {
 			l63 := strings.Repeat("a", 63)
 			full := strings.Join([]string{l63, l63, l63, strings.Repeat("b", 61)}, ".")
 			for _, in := range []string{l63 + ".example", full} {
-				got, err := Normalize(in)
+				got, err := domains.Normalize(in)
 				if err != nil || got != in {
 					t.Fatalf("N2: Normalize(%q) = %q, %v; want it accepted as is", in, got, err)
 				}
@@ -247,7 +248,7 @@ func TestNormalizeOracle(t *testing.T) {
 				rapid.String(),
 				rapid.StringOf(rapid.RuneFrom([]rune("abcXYZ09-._:/@?#[] üßÉ。．ｂ̈*0x"))),
 			).Draw(t, "text")
-			got, err := Normalize(in)
+			got, err := domains.Normalize(in)
 			if err != nil {
 				if !errors.Is(err, errs.ErrInvalidDomain) {
 					t.Fatalf("N4: Normalize(%q) = %v; want ErrInvalidDomain when refused", in, err)
@@ -255,7 +256,7 @@ func TestNormalizeOracle(t *testing.T) {
 				return
 			}
 			checkShape(t, in, got)
-			again, err := Normalize(got)
+			again, err := domains.Normalize(got)
 			if err != nil || again != got {
 				t.Fatalf("N1: Normalize(%q) = %q, %v; want it unchanged", got, again, err)
 			}
@@ -268,7 +269,7 @@ func TestRegisterOracle(t *testing.T) {
 		if rapid.Bool().Draw(t, "blank") {
 			blank := rapid.SampledFrom([]string{"", " ", "\t", " \n "}).Draw(t, "blankText")
 			for _, raw := range []*string{nil, &blank} {
-				d, tok, err := Register(raw)
+				d, tok, err := domains.Register(raw)
 				if d != nil || tok != nil || err != nil {
 					t.Fatalf("N5: Register(blank %q) = %v, %v, %v; want no domain", blank, d, tok, err)
 				}
@@ -277,8 +278,8 @@ func TestRegisterOracle(t *testing.T) {
 		}
 		h := host(t)
 		in := dress(t, h)
-		d1, tok1, err1 := Register(&in)
-		_, tok2, err2 := Register(&in)
+		d1, tok1, err1 := domains.Register(&in)
+		_, tok2, err2 := domains.Register(&in)
 		if err1 != nil || err2 != nil || d1 == nil || *d1 != asciiOf(h) {
 			t.Fatalf("N5: Register(%q) = %v, %v; want %q", in, d1, err1, asciiOf(h))
 		}

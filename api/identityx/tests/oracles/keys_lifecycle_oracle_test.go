@@ -1,4 +1,4 @@
-package keys
+package oracles_test
 
 // Oracle: the signing-key lifecycle.
 //
@@ -90,6 +90,7 @@ import (
 
 	"IdentityX/gen/cachetags"
 	"IdentityX/gen/errs"
+	"IdentityX/internal/features/keys"
 	"IdentityX/internal/features/sessions"
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
@@ -113,8 +114,8 @@ var errInjected = errors.New("injected database failure")
 
 // ── Database ─────────────────────────────────────────────────────────────
 
-// oracleDB is the database every history runs in, one after the other.
-type oracleDB struct {
+// keyDB is the database every history runs in, one after the other.
+type keyDB struct {
 	*testsetup.World
 
 	clock *testdb.Clock
@@ -128,15 +129,15 @@ type oracleDB struct {
 	wasRead   bool
 }
 
-func newOracleDB(t *testing.T) *oracleDB {
+func newKeyDB(t *testing.T) *keyDB {
 	t.Helper()
 	w, clock := testsetup.At(t, time.Now())
-	db := &oracleDB{clock: clock, owner: w.Actor("owner@example.com")}
+	db := &keyDB{clock: clock, owner: w.Actor("owner@example.com")}
 	db.World = w.Hook(db.before)
 	return db
 }
 
-func (db *oracleDB) before(sql string) error {
+func (db *keyDB) before(sql string) error {
 	if db.failNext != "" && testsetup.IsQuery(sql, db.failNext) {
 		db.failNext = ""
 		return errInjected
@@ -154,7 +155,7 @@ func (db *oracleDB) before(sql string) error {
 }
 
 // reset empties what a history leaves behind.
-func (db *oracleDB) reset() {
+func (db *keyDB) reset() {
 	db.failNext, db.afterRead, db.wasRead = "", nil, false
 	db.Exec(`DELETE FROM blacklist_entries`)
 	db.Exec(`DELETE FROM crypto_keys`)
@@ -162,7 +163,7 @@ func (db *oracleDB) reset() {
 }
 
 // rows are every key there is.
-func (db *oracleDB) rows(t *rapid.T) []models.CryptoKey {
+func (db *keyDB) rows(t *rapid.T) []models.CryptoKey {
 	rows, err := db.Pool.Query(context.Background(), `SELECT id, project_id, type, status, public_key, encrypted_private_key, algorithm, rotated_at, expires_at FROM crypto_keys ORDER BY id`)
 	if err != nil {
 		t.Fatalf("read keys: %v", err)
@@ -176,14 +177,14 @@ func (db *oracleDB) rows(t *rapid.T) []models.CryptoKey {
 	return keys
 }
 
-func (db *oracleDB) active(t *rapid.T, scope *uuid.UUID) []models.CryptoKey {
+func (db *keyDB) active(t *rapid.T, scope *uuid.UUID) []models.CryptoKey {
 	return slices.DeleteFunc(db.rows(t), func(k models.CryptoKey) bool {
 		return k.Status != models.CryptoKeyStatusActive || scopeOf(k.ProjectID) != scopeOf(scope)
 	})
 }
 
 // name is a lowercase word no other project or actor has.
-func (db *oracleDB) name() string {
+func (db *keyDB) name() string {
 	db.made++
 	name := []byte("oracle")
 	for n := db.made; n > 0; n /= 26 {
@@ -193,6 +194,14 @@ func (db *oracleDB) name() string {
 }
 
 // ── Model and driver ─────────────────────────────────────────────────────
+
+// scopeOf keys a scope in a map: uuid.Nil() stands for the platform.
+func scopeOf(scope *uuid.UUID) uuid.UUID {
+	if scope == nil {
+		return uuid.Nil()
+	}
+	return *scope
+}
 
 type minted struct {
 	tok   string
@@ -205,8 +214,8 @@ type minted struct {
 
 type keyHistory struct {
 	now       time.Time
-	db        *oracleDB
-	keys      *Manager
+	db        *keyDB
+	keys      *keys.Manager
 	tok       *sessions.Manager
 	scopes    []*uuid.UUID // nil is the platform
 	actors    map[uuid.UUID]*models.Actor
@@ -216,15 +225,15 @@ type keyHistory struct {
 	pairs     int // pairs signed so far
 }
 
-func newKeyHistory(t *rapid.T, db *oracleDB) *keyHistory {
+func newKeyHistory(t *rapid.T, db *keyDB) *keyHistory {
 	db.reset()
 	start := time.Now().Truncate(time.Second).Add(2 * time.Second)
 	h := &keyHistory{db: db, now: start, revoked: map[uuid.UUID]bool{}, actors: map[uuid.UUID]*models.Actor{}}
 	db.clock.Set(start)
 	now := func() time.Time { return h.now }
-	h.keys = NewManager(db.DB, Config{KeyLifetime: okLifetime, RefreshTTL: okRefresh, RotateInterval: okRotate, Vault: testsetup.Vault},
-		WithClock(now),
-		WithOnChange(func(context.Context) {
+	h.keys = keys.NewManager(db.DB, keys.Config{KeyLifetime: okLifetime, RefreshTTL: okRefresh, RotateInterval: okRotate, Vault: testsetup.Vault},
+		keys.WithClock(now),
+		keys.WithOnChange(func(context.Context) {
 			h.announced++
 			if h.tok != nil {
 				cache.Forget(context.Background(), cachetags.SigningKeys)
@@ -311,7 +320,7 @@ func (h *keyHistory) injectFailure(t *rapid.T) {
 // start is EnsureAll as a boot runs it: startup's batch loads and sweeps, and
 // Start does the rest. A batch that fails changes nothing.
 func (h *keyHistory) start(ctx context.Context) error {
-	l := Loaded{}
+	l := keys.Loaded{}
 	err := h.db.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		l.Projects, err = h.db.DB.ListProjects(ctx)
@@ -711,7 +720,7 @@ func (h *keyHistory) checkKeys(t *rapid.T) {
 func (h *keyHistory) checkJWKS(t *rapid.T) map[uuid.UUID]map[string]bool {
 	jwks := map[uuid.UUID]map[string]bool{}
 	for _, sc := range h.scopes {
-		doc, err := New(Deps{DB: h.db.DB}).GetJWKS(context.Background(), sc)
+		doc, err := keys.New(keys.Deps{DB: h.db.DB}).GetJWKS(context.Background(), sc)
 		if err != nil {
 			t.Fatalf("K5: JWKS(%v) = %v", scopeOf(sc), err)
 		}
@@ -762,7 +771,7 @@ func (h *keyHistory) checkTokens(t *rapid.T, jwks map[uuid.UUID]map[string]bool)
 }
 
 func TestKeyLifecycleOracle(t *testing.T) {
-	db := newOracleDB(t)
+	db := newKeyDB(t)
 	rapid.Check(t, func(t *rapid.T) {
 		h := newKeyHistory(t, db)
 		t.Repeat(map[string]func(*rapid.T){

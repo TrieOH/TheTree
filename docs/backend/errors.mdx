@@ -206,7 +206,7 @@ To point at the request fields that caused an error, wrap it with `lib/fielderr`
 Tests check the status a client would get, not the error's text:
 
 ```go
-// api/univents/internal/features/checkouts/status_test.go
+// api/univents/tests/features/checkouts/status_test.go
 func statusOf(err error) int {
 	return problems.Mapper(nil)(err).Status
 }

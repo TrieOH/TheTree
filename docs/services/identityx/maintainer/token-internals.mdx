@@ -96,4 +96,4 @@ Verifying an email twice succeeds when the account is already verified. `Redeem`
 
 ## Tests
 
-`internal/features/sessions/lifecycle_oracle_test.go` checks these rules against generated call sequences and injected database failures. `manager_test.go` keeps what it doesn't cover: a tampered signature and the signing key cache. Action tokens are tested through what uses them, such as the password reset and the support email.
+`tests/oracles/sessions_lifecycle_oracle_test.go` checks these rules against generated call sequences and injected database failures. `manager_test.go`, next to the code, keeps what it doesn't cover: a tampered signature and the signing key cache. Action tokens are tested through what uses them, such as the password reset and the support email.
