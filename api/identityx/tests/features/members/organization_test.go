@@ -1,220 +1,159 @@
 package members_test
 
 import (
-	"context"
-	"errors"
+	"maps"
+	"net/http"
 	"testing"
 	"uuid"
 
-	"IdentityX/gen/db"
-	"IdentityX/gen/errs"
-	"IdentityX/internal/features/members"
-	"IdentityX/internal/testsetup"
-	"IdentityX/internal/testsetup/ops"
+	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
-
-	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
+	"lib/testing/apitest"
 )
 
-const targetEmail = "target@trieoh.com"
+// nobody is a role that isn't one: they aren't a member.
+const nobody models.InvitationRole = ""
 
 type orgFixture struct {
-	*testsetup.World
+	*api.API
 
-	caller *models.Actor
-	owner  *models.Actor
-	target *models.Actor
-	org    *models.Organization
-	ops    *members.Operations
+	org                   *models.Organization
+	path                  string // the organization's
+	owner, caller, target *api.Person
 }
 
-// newOrgAccess seeds an org the caller holds callerRole in (or no membership when
-// callerRole is empty), and a target actor (an org member with targetRole, or
-// none when empty).
-func newOrgAccess(t *testing.T, callerRole, targetRole models.OrganizationRole) *orgFixture {
+// newOrg is an organization with a caller and a target, who have those roles in
+// it.
+func newOrg(t *testing.T, caller, target models.InvitationRole) *orgFixture {
 	t.Helper()
-	w := testsetup.New(t)
-	f := &orgFixture{
-		World: w, caller: w.Actor("caller@trieoh.com"), owner: w.Actor("owner@trieoh.com"), target: w.Actor(targetEmail),
-		ops: members.New(members.Deps{DB: w.DB, Authz: w.Authz, Rules: ops.Members(w), Audit: w.Audit}),
-	}
-	f.org = w.Org(f.owner, "acme")
-	if callerRole != "" {
-		w.OrgMember(f.org, f.caller, callerRole)
-	}
-	if targetRole != "" {
-		w.OrgMember(f.org, f.target, targetRole)
+	f := &orgFixture{API: api.New(t)}
+	f.owner, f.caller, f.target = f.Person("theowner@trieoh.com"), f.Person("caller@trieoh.com"), f.Person("target@trieoh.com")
+	f.org = f.Org(f.owner, "acme")
+	f.path = api.OrgPath(f.org, "")
+	for who, role := range map[*api.Person]models.InvitationRole{f.caller: caller, f.target: target} {
+		if role != nobody {
+			f.Join(f.path, f.owner, who, role)
+		}
 	}
 	return f
 }
 
-// newOwnedOrg is an org whose primary owner is the caller.
-func newOwnedOrg(t *testing.T) *orgFixture {
-	t.Helper()
-	f := newOrgAccess(t, models.OrganizationRoleOwner, "")
-	f.Exec(`UPDATE organizations SET owner_id = $1 WHERE id = $2`, f.caller.ID, f.org.ID)
-	return f
+// remove, setRole and leave are what somebody does to a member of a place, an
+// organization or a project.
+func remove(by *api.Person, place string, who *api.Person) apitest.Answer {
+	return by.Call(http.MethodDelete, place+"/members", api.Object{"actor_email": who.Email})
 }
 
-func (f *orgFixture) ctx() context.Context { return testsetup.As(f.caller) }
+func setRole(by *api.Person, place string, who *api.Person, role models.InvitationRole) apitest.Answer {
+	return by.Call(http.MethodPatch, place+"/members/"+who.ID.String(), api.Object{"role": role})
+}
 
-func TestOrgAdminCannotRemoveAnAdmin(t *testing.T) {
-	f := newOrgAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleAdmin)
+func leave(who *api.Person, place string) apitest.Answer {
+	return who.Call(http.MethodPost, place+":leave", nil)
+}
 
-	err := f.ops.RemoveOrganizationMember(f.ctx(), testsetup.Caller(f.ctx()), models.RemoveOrganizationMemberInput{
-		OrganizationID: f.org.ID, ActorEmail: targetEmail,
-	})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("expected insufficient role, got %v", err)
+func TestWhoRemovesAnOrgMember(t *testing.T) {
+	for name, c := range map[string]struct {
+		caller, target models.InvitationRole
+		status         int
+		problem        string
+	}{
+		"an admin, another admin": {models.InvitationRoleAdmin, models.InvitationRoleAdmin, http.StatusForbidden, "insufficient-role"},
+		"a member":                {models.InvitationRoleMember, nobody, http.StatusForbidden, "insufficient-role"},
+		"a stranger":              {nobody, nobody, http.StatusNotFound, "not-found"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newOrg(t, c.caller, c.target)
+			remove(f.caller, f.path, f.target).Problem(c.status, c.problem)
+		})
+	}
+
+	f := newOrg(t, models.InvitationRoleAdmin, models.InvitationRoleMember)
+	remove(f.caller, f.path, f.target).Is(http.StatusNoContent)
+	f.target.Call(http.MethodGet, f.path, nil).Problem(http.StatusNotFound, "not-found")
+}
+
+// Nobody learns that an organization or a person exists: to a stranger, it's
+// as if the organization weren't there.
+func TestAStrangerLearnsNothingOfAnOrg(t *testing.T) {
+	f := newOrg(t, nobody, nobody)
+	for _, path := range []string{f.path, "/organizations/" + uuid.New().String()} {
+		f.caller.Call(http.MethodGet, path+"/members", nil).Problem(http.StatusNotFound, "not-found")
+		remove(f.caller, path, f.target).Problem(http.StatusNotFound, "not-found")
+		setRole(f.caller, path, f.target, models.InvitationRoleAdmin).Problem(http.StatusNotFound, "not-found")
+		leave(f.caller, path).Problem(http.StatusNotFound, "not-found")
 	}
 }
 
-func TestOrgMemberInsufficientRoleReturnsForbidden(t *testing.T) {
-	f := newOrgAccess(t, models.OrganizationRoleMember, "")
+func TestWhoChangesAnOrgMembersRole(t *testing.T) {
+	const member, admin, owner = models.InvitationRoleMember, models.InvitationRoleAdmin, models.InvitationRoleOwner
+	target := func(f *orgFixture) *api.Person { return f.target }
+	for name, c := range map[string]struct {
+		caller, target models.InvitationRole
+		whose          func(*orgFixture) *api.Person
+		to             models.InvitationRole
+		status         int
+		problem        string
+	}{
+		"a member":                             {member, member, target, admin, http.StatusForbidden, "insufficient-role"},
+		"their own":                            {admin, admin, func(f *orgFixture) *api.Person { return f.caller }, member, http.StatusBadRequest, "cannot-change-own-role"},
+		"the organization's owner's":           {owner, owner, func(f *orgFixture) *api.Person { return f.owner }, admin, http.StatusBadRequest, "cannot-demote-org-owner"},
+		"of somebody who isn't in it":          {admin, nobody, target, admin, http.StatusBadRequest, "not-org-member"},
+		"an admin, to owner":                   {admin, member, target, owner, http.StatusForbidden, "insufficient-role"},
+		"an admin, of one of the other owners": {admin, owner, target, admin, http.StatusForbidden, "insufficient-role"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newOrg(t, c.caller, c.target)
+			setRole(f.caller, f.path, c.whose(f), c.to).Problem(c.status, c.problem)
+		})
+	}
 
-	err := f.ops.RemoveOrganizationMember(f.ctx(), testsetup.Caller(f.ctx()), models.RemoveOrganizationMemberInput{
-		OrganizationID: f.org.ID, ActorEmail: targetEmail,
-	})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("RemoveOrganizationMember as member: expected insufficient role (403), got %v", err)
+	f := newOrg(t, admin, member)
+	changed := setRole(f.caller, f.path, f.target, admin).Read[models.OrganizationMember](http.StatusOK)
+	if changed.Role != models.OrganizationRoleAdmin || changed.Email == nil || *changed.Email != *f.target.Email {
+		t.Errorf("changed = %+v, want the target, an admin", changed)
+	}
+	if got := orgMembers(f)[f.target.ID]; got.Role != models.OrganizationRoleAdmin {
+		t.Errorf("listed = %+v, want an admin", got)
 	}
 }
 
-func TestOrgNonMemberReturnsNotFoundConstantQuery(t *testing.T) {
-	f := newOrgAccess(t, "", "")
-
-	_, err := f.ops.ListOrganizationMembers(f.ctx(), f.org.ID)
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("ListOrganizationMembers as non-member: expected NotFound (404), got %v", err)
-	}
-	err = f.ops.RemoveOrganizationMember(f.ctx(), testsetup.Caller(f.ctx()), models.RemoveOrganizationMemberInput{
-		OrganizationID: f.org.ID, ActorEmail: targetEmail,
-	})
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("RemoveOrganizationMember as non-member: expected NotFound (404), got %v", err)
-	}
-
-	// No one learns the org or the target exists: the answers are the same as
-	// for an org that isn't there (TestNonExistentOrgReturnsNotFound).
+func TestLeavingAnOrg(t *testing.T) {
+	f := newOrg(t, models.InvitationRoleMember, nobody)
+	leave(f.owner, f.path).Problem(http.StatusBadRequest, "owner-cannot-leave-org")
+	leave(f.caller, f.path).Is(http.StatusNoContent)
+	f.caller.Call(http.MethodGet, f.path, nil).Problem(http.StatusNotFound, "not-found")
 }
 
-func TestNonExistentOrgReturnsNotFound(t *testing.T) {
-	f := newOrgAccess(t, models.OrganizationRoleOwner, "")
-	unknownOrg := uuid.New()
+func TestOrgMembersComeWithTheirProfile(t *testing.T) {
+	f := newOrg(t, models.InvitationRoleMember, nobody)
+	const pfp = "https://cdn.example.com/owner.png"
+	profile(f.owner, api.Object{"handle": "the-owner", "pfp_url": pfp})
+	profile(f.caller, api.Object{"handle": "the-caller"})
 
-	_, err := f.ops.ListOrganizationMembers(f.ctx(), unknownOrg)
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("ListOrganizationMembers on unknown org: expected NotFound (404), got %v", err)
+	got := orgMembers(f)
+	if m := got[f.owner.ID]; !is(m.Email, *f.owner.Email) || !is(m.Handle, "the-owner") || !is(m.PfpURL, pfp) || m.Role != models.OrganizationRoleOwner {
+		t.Errorf("owner = %+v", m)
 	}
-	err = f.ops.RemoveOrganizationMember(f.ctx(), testsetup.Caller(f.ctx()), models.RemoveOrganizationMemberInput{
-		OrganizationID: unknownOrg, ActorEmail: targetEmail,
-	})
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("RemoveOrganizationMember on unknown org: expected NotFound (404), got %v", err)
+	if m := got[f.caller.ID]; !is(m.Email, *f.caller.Email) || !is(m.Handle, "the-caller") || m.Role != models.OrganizationRoleMember {
+		t.Errorf("member = %+v", m)
 	}
 }
 
-func TestUpdateOrganizationMemberRoleHierarchy(t *testing.T) {
-	t.Run("non-member returns 404", func(t *testing.T) {
-		f := newOrgAccess(t, "", "")
-		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
-		})
-		if !errors.Is(err, database.ErrNotFound) {
-			t.Fatalf("want NotFound, got %v", err)
-		}
-	})
-
-	t.Run("member returns 403", func(t *testing.T) {
-		f := newOrgAccess(t, models.OrganizationRoleMember, models.OrganizationRoleMember)
-		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
-		})
-		if !errors.Is(err, libauthz.ErrInsufficientRole) {
-			t.Fatalf("want ErrInsufficientRole, got %v", err)
-		}
-	})
-
-	t.Run("cannot change own role", func(t *testing.T) {
-		f := newOrgAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleAdmin)
-		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.caller.ID, Role: models.OrganizationRoleMember,
-		})
-		if !errors.Is(err, errs.ErrCannotChangeOwnRole) {
-			t.Fatalf("want ErrCannotChangeOwnRole, got %v", err)
-		}
-	})
-
-	t.Run("cannot demote primary org owner", func(t *testing.T) {
-		f := newOrgAccess(t, models.OrganizationRoleOwner, models.OrganizationRoleOwner)
-		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.owner.ID, Role: models.OrganizationRoleAdmin,
-		})
-		if !errors.Is(err, errs.ErrCannotDemoteOrgOwner) {
-			t.Fatalf("want ErrCannotDemoteOrgOwner, got %v", err)
-		}
-	})
-
-	t.Run("target not a member returns not-org-member", func(t *testing.T) {
-		f := newOrgAccess(t, models.OrganizationRoleAdmin, "")
-		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
-		})
-		if !errors.Is(err, errs.ErrNotOrgMember) {
-			t.Fatalf("want ErrNotOrgMember, got %v", err)
-		}
-	})
-
-	t.Run("admin cannot promote to owner", func(t *testing.T) {
-		f := newOrgAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleMember)
-		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleOwner,
-		})
-		if !errors.Is(err, libauthz.ErrInsufficientRole) {
-			t.Fatalf("want ErrInsufficientRole, got %v", err)
-		}
-	})
-
-	t.Run("admin cannot change existing owner role", func(t *testing.T) {
-		f := newOrgAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleOwner)
-		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
-		})
-		if !errors.Is(err, libauthz.ErrInsufficientRole) {
-			t.Fatalf("want ErrInsufficientRole, got %v", err)
-		}
-	})
-
-	t.Run("admin can promote member to admin", func(t *testing.T) {
-		f := newOrgAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleMember)
-		got, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), testsetup.Caller(f.ctx()), models.UpdateOrganizationMemberRoleInput{
-			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
-		})
-		if err != nil || got.Role != models.OrganizationRoleAdmin {
-			t.Fatalf("got (%+v, %v), want admin", got, err)
-		}
-		stored, err := f.DB.GetOrganizationMember(f.ctx(), db.GetOrganizationMemberParams{ActorID: f.target.ID, OrganizationID: f.org.ID})
-		if err != nil || stored.Role != models.OrganizationRoleAdmin {
-			t.Fatalf("stored (%+v, %v), want admin", stored, err)
-		}
-	})
+// profile gives somebody a profile.
+func profile(who *api.Person, more api.Object) {
+	body := api.Object{"visibility": "public", "profile": api.Object{}}
+	maps.Copy(body, more)
+	who.Call(http.MethodPut, "/actors/"+who.ID.String()+"/profile", body).Is(http.StatusOK)
 }
 
-func TestLeaveOrganizationGuards(t *testing.T) {
-	t.Run("leave as non-member returns 404", func(t *testing.T) {
-		f := newOrgAccess(t, "", "")
-		err := f.ops.LeaveOrganization(f.ctx(), testsetup.Caller(f.ctx()), f.org.ID)
-		if !errors.Is(err, database.ErrNotFound) {
-			t.Fatalf("want NotFound, got %v", err)
-		}
-	})
+func is(got *string, want string) bool { return got != nil && *got == want }
 
-	t.Run("leave as primary owner refused", func(t *testing.T) {
-		f := newOwnedOrg(t)
-		err := f.ops.LeaveOrganization(f.ctx(), testsetup.Caller(f.ctx()), f.org.ID)
-		if !errors.Is(err, errs.ErrOwnerCannotLeaveOrg) {
-			t.Fatalf("want ErrOwnerCannotLeaveOrg, got %v", err)
-		}
-	})
+func orgMembers(f *orgFixture) map[uuid.UUID]models.OrganizationMember {
+	list := f.owner.Call(http.MethodGet, f.path+"/members", nil).Read[struct{ Items []models.OrganizationMember }](http.StatusOK)
+	byID := map[uuid.UUID]models.OrganizationMember{}
+	for _, m := range list.Items {
+		byID[m.ActorID] = m
+	}
+	return byID
 }
