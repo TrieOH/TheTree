@@ -2,12 +2,10 @@ package oauth_providers_test
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/testsetup"
 	"IdentityX/internal/testsetup/api"
 )
 
@@ -18,7 +16,7 @@ import (
 // refused for that.
 func TestOAuthProviderBlankCredentialsAreRefused(t *testing.T) {
 	f := api.New(t)
-	token := f.Token(t, f.Actor("somebody@example.com", testsetup.WithHash("h")))
+	somebody := f.Person("somebody@example.com")
 	update := "/oauth-providers/" + uuid.New().String()
 	create := "/projects/" + uuid.New().String() + "/oauth-providers"
 
@@ -29,16 +27,10 @@ func TestOAuthProviderBlankCredentialsAreRefused(t *testing.T) {
 		{"create secret", http.MethodPost, create, "client_secret", `{"provider":"google","client_id":"id","client_secret":"","callback_url":"https://app.test/cb"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, strings.NewReader(tc.body))
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Authorization", "Bearer "+token)
-			rec := httptest.NewRecorder()
-			f.Handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("want 400, got %d %s", rec.Code, rec.Body.String())
-			}
-			if !strings.Contains(rec.Body.String(), tc.field) {
-				t.Fatalf("want the answer to name %s, got %s", tc.field, rec.Body.String())
+			answer := somebody.Call(tc.method, tc.path, tc.body)
+			answer.Is(http.StatusBadRequest)
+			if !strings.Contains(string(answer.Body), tc.field) {
+				t.Fatalf("want the answer to name %s, got %s", tc.field, answer.Body)
 			}
 		})
 	}

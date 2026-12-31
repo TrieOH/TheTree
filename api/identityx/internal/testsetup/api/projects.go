@@ -73,23 +73,37 @@ type OverdueProblem struct {
 	ExpiresIn int    `json:"data_access_expires_in"`
 }
 
-// seedProject creates an organization, a project and its google provider.
+// seedProject makes an organization, a project and its google provider. It
+// writes the rows, so nothing of it is in the audit log or on the queue.
 func (f *API) seedProject(t *testing.T) *models.Project {
 	t.Helper()
 	ctx := context.Background()
-	owner := f.Actor("owner@trieoh.com")
-	proj := f.Project(owner, f.Org(owner, "org"), "app")
+	owner, err := f.DB.RegisterActor(ctx, db.RegisterActorParams{
+		AuthMethod: models.PasswordAuthMethod, PasswordHash: new("h"), Email: new("owner@trieoh.com"), Type: models.HumanActorType,
+	})
+	Must(t, "owner", err)
+	org, err := f.DB.CreateOrganization(ctx, db.CreateOrganizationParams{
+		OwnerID: &owner.ID, Name: "org", Slug: "org", Visibility: models.ProfileVisibilityPublic,
+	})
+	Must(t, "organization", err)
+	Must(t, "organization's owner", f.DB.AddOrganizationMember(ctx, db.AddOrganizationMemberParams{
+		OrganizationID: org.ID, ActorID: owner.ID, Role: models.OrganizationRoleOwner,
+	}))
+	project, err := f.DB.CreateProject(ctx, db.CreateProjectParams{
+		OwnerID: &owner.ID, OrganizationID: &org.ID, BrandSlug: "app", Name: "app", Metadata: json.RawMessage(`{}`),
+	})
+	Must(t, "project", err)
 	secret, err := testsetup.Vault.EncryptPrivateKey([]byte("proj-secret"))
 	Must(t, "seal", err)
 	_, err = f.DB.CreateProjectOAuthProvider(ctx, db.CreateProjectOAuthProviderParams{
-		ProjectID:             proj.ID,
+		ProjectID:             project.ID,
 		Provider:              models.GoogleIdentityProvider,
 		ClientID:              "proj-google",
 		EncryptedClientSecret: secret,
 		CallbackUrl:           "https://app.test/callback",
 	})
 	Must(t, "provider", err)
-	return proj
+	return project
 }
 
 const Password = "S3curePassw0rd!"

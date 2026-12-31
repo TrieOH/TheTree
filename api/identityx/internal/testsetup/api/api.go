@@ -10,24 +10,36 @@ import (
 	"testing"
 	"time"
 
+	"IdentityX/gen/db"
 	"IdentityX/internal/app"
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/testing/apitest"
 	"lib/testing/mailtest"
+	"lib/testing/pgtest"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/jobs"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// API is a running IdentityX.
+// API is a running IdentityX. Its requests aren't signed in: As is, and a
+// Person's are.
 type API struct {
-	*testsetup.World
-	*app.Features
+	*apitest.Client
+	*app.Features // for what no setting or request can do, like moving a clock
 
+	T        *testing.T
 	Handler  http.Handler
+	Database *pgtest.Database
+	Pool     *pgxpool.Pool // the Database's
+	// DB is for what a request can't do, like something that happened a month ago.
+	DB       *db.DB
+	Jobs     *jobstest.Queue
+	Mail     *mailtest.Inbox
 	Provider *FakeProvider
 	// App is a project with its own Google login.
 	App *models.Project
@@ -38,10 +50,13 @@ type API struct {
 // New starts IdentityX over an empty database.
 func New(t *testing.T) *API {
 	t.Helper()
-	ctx := context.Background()
-	f := &API{World: testsetup.New(t), Provider: NewFakeProvider(t), Now: time.Now}
+	ctx, database := context.Background(), testsetup.Postgres(t)
+	f := &API{
+		T: t, Database: database, Pool: database.Pool, DB: db.NewDB(database.Pool), Jobs: jobstest.New(), Mail: mailtest.Start(t).Inbox(t),
+		Provider: NewFakeProvider(t), Now: time.Now,
+	}
 	cfg := app.Config{
-		Postgres: f.Database.Config(), SMTP: mailtest.Start(t).Inbox(t).Config(),
+		Postgres: f.Database.Config(), SMTP: f.Mail.Config(),
 		AppName: "IdentityX", APIURL: "http://identityx.test", ClientIPHeader: "none", DisableRateLimit: true,
 		AppURL: "https://idx.test", Issuer: "https://identityx.test", ContactEmail: "contact@idx.test",
 		EncryptionKey: testsetup.EncryptionKey, HmacSecret: "test-hmac-secret-32-bytes-long!!",
@@ -56,7 +71,8 @@ func New(t *testing.T) *API {
 		f.Features, err = app.Start(ctx, cfg, d, r)
 		return err
 	}
-	f.Handler = apitest.Open(t, idx).Handler
+	running := apitest.Open(t, idx)
+	f.Client, f.Handler = running.Client, running.Handler
 	f.Authn.DisableLoginLimit = false // only the limit per address is off
 	f.OAuthProviders.Meta = f.Provider.Meta()
 	f.Verification.Now = func() time.Time { return f.Now() }
@@ -75,26 +91,4 @@ func (f *API) RunJob(t *testing.T, name string) {
 	if got := f.Jobs.Run(t, name, nil); got != libjobs.Done {
 		t.Fatalf("%s: %s", name, got)
 	}
-}
-
-// Token signs somebody in, without asking for a password.
-func (f *API) Token(t *testing.T, actor *models.Actor) string {
-	t.Helper()
-	Must(t, "keys of its project", f.Keys.Rotate(t.Context()))
-	pair, err := f.Sessions.Tokens.Mint(t.Context(), actor)
-	Must(t, "sign in", err)
-	return pair.AccessToken
-}
-
-// APIKeyOf is a key of a service, made by its project's owner.
-func (f *API) APIKeyOf(t *testing.T, service *models.Actor) string {
-	t.Helper()
-	project, err := f.DB.GetProjectByID(t.Context(), *service.ProjectID)
-	Must(t, "project", err)
-	owner, err := f.DB.GetActorByID(t.Context(), project.OwnerID)
-	Must(t, "owner", err)
-	ctx := testsetup.As(owner)
-	key, err := f.APIKeys.CreateAPIKey(ctx, testsetup.Caller(ctx), service.ID, new("server"), nil, nil, project.ID)
-	Must(t, "key", err)
-	return key.RawKey
 }

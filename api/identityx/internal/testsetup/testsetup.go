@@ -55,7 +55,7 @@ type World struct {
 func New(tb testing.TB) *World {
 	tb.Helper()
 	database.UseConstraints(problems.Constraints())
-	pg := pgtest.Start(tb).Migrated(tb, migrations())
+	pg := Postgres(tb)
 	return on(tb, pg, pg.Pool)
 }
 
@@ -130,9 +130,11 @@ func noQueue(tb testing.TB) jobs.DelayedEnqueuer { //nolint:ireturn // a mock
 	return q
 }
 
-func migrations() string {
+// Postgres is a migrated database, only for the test.
+func Postgres(tb testing.TB) *pgtest.Database {
+	tb.Helper()
 	_, file, _, _ := runtime.Caller(0) //nolint:dogsled // only the file matters
-	return filepath.Join(filepath.Dir(file), "../../db/migrations")
+	return pgtest.Start(tb).Migrated(tb, filepath.Join(filepath.Dir(file), "../../db/migrations"))
 }
 
 // Actor registers a human who signs in with a password. Each edit changes

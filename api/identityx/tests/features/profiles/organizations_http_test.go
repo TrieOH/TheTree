@@ -26,12 +26,12 @@ type orgHandleHTTPFixture struct {
 func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	t.Helper()
 	idx := api.New(t)
-	w := idx.World
-	owner, outsider := w.Actor("http-owner@trieoh.com"), w.Actor("http-outsider@trieoh.com")
-	pubOrg, privOrg := w.Org(owner, "public-co"), w.Org(owner, "private-co")
-	w.Exec(`UPDATE profiles SET visibility = 'private' WHERE organization_id = $1`, privOrg.ID)
-	w.Project(owner, privOrg, "privproj")
-	_, err := w.DB.CreateProject(context.Background(), db.CreateProjectParams{
+	owner, outsider := idx.Person("http-owner@trieoh.com"), idx.Person("http-outsider@trieoh.com")
+	pubOrg := new(owner.Call(http.MethodPost, "/organizations", api.Object{"name": "public-co", "slug": "public-co", "visibility": "public"}).
+		Read[models.Organization](http.StatusCreated))
+	privOrg := idx.Org(owner, "private-co")
+	idx.Project(owner, privOrg, "privproj")
+	_, err := idx.DB.CreateProject(context.Background(), db.CreateProjectParams{
 		OrganizationID: &pubOrg.ID,
 		OwnerID:        new(owner.ID),
 		Name:           "Public Project",
@@ -45,7 +45,7 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 		t.Fatalf("create pub project: %v", err)
 	}
 
-	return &orgHandleHTTPFixture{router: idx.Handler, tokens: map[string]string{"owner-tok": idx.Token(t, owner), "outsider-tok": idx.Token(t, outsider)}, pubOrg: pubOrg, privOrg: privOrg}
+	return &orgHandleHTTPFixture{router: idx.Handler, tokens: map[string]string{"owner-tok": owner.Token, "outsider-tok": outsider.Token}, pubOrg: pubOrg, privOrg: privOrg}
 }
 
 func (f *orgHandleHTTPFixture) get(path, bearer string) *httptest.ResponseRecorder {
