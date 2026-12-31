@@ -15,8 +15,8 @@ import (
 	"Informd/gen/errs"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
-	"Informd/internal/storage"
 	"Informd/models"
+	"lib/storage"
 
 	"github.com/TrieOH/ts/kit/fielderr"
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -66,10 +66,7 @@ func (o *Operations) UploadFile(ctx context.Context, formID uuid.UUID, body mode
 
 	id := uuid.New() // hard to guess: whoever answers with it says it's theirs
 	key := "responses/" + formID.String() + "/" + id.String()
-	address, headers, err := o.Bucket.UploadURL(ctx, key, contentType, body.Size)
-	if err != nil {
-		return nil, err
-	}
+	address, headers := o.Bucket.UploadURL(key, contentType, body.Size)
 	_, err = o.DB.CreateFile(ctx, db.CreateFileParams{
 		ID: id, FormID: &formID, QuestionID: body.QuestionID, Key: key, Name: fileName(body.Name), ContentType: contentType, Size: body.Size,
 	})
@@ -97,10 +94,7 @@ func (o *Operations) DownloadFile(ctx context.Context, formID, fileID uuid.UUID)
 	if file.FormID == nil || *file.FormID != formID || file.ResponseID == nil {
 		return nil, errs.ErrFileNotFound
 	}
-	address, err := o.Bucket.DownloadURL(ctx, file.Key, file.Name)
-	if err != nil {
-		return nil, err
-	}
+	address := o.Bucket.DownloadURL(file.Key, file.Name)
 	return &models.FileDownload{File: *file, URL: address, ExpiresAt: time.Now().Add(storage.Lifetime)}, nil
 }
 

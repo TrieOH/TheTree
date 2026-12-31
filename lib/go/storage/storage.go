@@ -10,11 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
-
-	"github.com/aws/aws-sdk-go-v2/aws"
-	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )
 
 type Config struct {
@@ -27,83 +23,79 @@ type Config struct {
 	SecretAccessKey string `env:"S3_SECRET_ACCESS_KEY,required"`
 }
 
-// Lifetime is how long a signed address works.
-const Lifetime = 10 * time.Minute
-
 const (
-	region   = "auto" // R2 has one, and others ignore it
-	unsigned = "UNSIGNED-PAYLOAD"
-	expires  = "X-Amz-Expires"
+	// Lifetime is how long a signed address works.
+	Lifetime = 10 * time.Minute
 	// imageLifetime is longer: people take their time on a page.
 	imageLifetime = 24 * time.Hour
 	timeout       = 10 * time.Second
 )
 
+// Bucket signs addresses for the files of one bucket. Signing asks nobody, so
+// it's fast and can't fail.
 type Bucket struct {
-	Config
-
-	signer *v4.Signer
-	client *http.Client
+	name             string
+	endpoint, public *url.URL
+	signer           signer
+	client           *http.Client
 }
 
-func New(cfg Config) *Bucket {
-	if cfg.PublicEndpoint == "" {
-		cfg.PublicEndpoint = cfg.Endpoint
+// New is the bucket of a config. It fails when an endpoint isn't an address.
+func New(cfg Config) (*Bucket, error) {
+	endpoint, err := parse(cfg.Endpoint)
+	if err != nil {
+		return nil, err
+	}
+	public := endpoint
+	if cfg.PublicEndpoint != "" {
+		public, err = parse(cfg.PublicEndpoint)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &Bucket{
-		Config: cfg,
-		signer: v4.NewSigner(func(o *v4.SignerOptions) { o.DisableURIPathEscaping = true }),
+		name: cfg.Bucket, endpoint: endpoint, public: public,
+		signer: signer{keyID: cfg.AccessKeyID, secret: cfg.SecretAccessKey},
 		client: &http.Client{Timeout: timeout},
-	}
+	}, nil
 }
 
-func (b *Bucket) sign(ctx context.Context, endpoint, method, key string, query url.Values, headers map[string]string) (string, error) {
-	if !query.Has(expires) {
-		query.Set(expires, strconv.Itoa(int(Lifetime.Seconds())))
-	}
-	address := strings.TrimRight(endpoint, "/") + "/" + b.Bucket + "/" + key + "?" + query.Encode()
-	req, err := http.NewRequestWithContext(ctx, method, address, http.NoBody)
+func parse(endpoint string) (*url.URL, error) {
+	address, err := url.Parse(endpoint)
 	if err != nil {
-		return "", err
+		return nil, fmt.Errorf("%w: %w", ErrStorage, err)
 	}
-	for name, value := range headers {
-		if name == "Content-Length" {
-			req.ContentLength, err = strconv.ParseInt(value, 10, 64)
-			if err != nil {
-				return "", err
-			}
-			continue
-		}
-		req.Header.Set(name, value)
+	if address.Scheme != "http" && address.Scheme != "https" || address.Host == "" {
+		return nil, fmt.Errorf("%w: the endpoint %q isn't an http address", ErrStorage, endpoint)
 	}
-	signed, _, err := b.signer.PresignHTTP(ctx, aws.Credentials{AccessKeyID: b.AccessKeyID, SecretAccessKey: b.SecretAccessKey},
-		req, unsigned, "s3", region, time.Now())
-	return signed, err
+	return address, nil
 }
 
 // UploadURL is where a browser sends one file, and the headers it has to send.
 // Both the type and the size are signed, so nothing else is taken.
-func (b *Bucket) UploadURL(ctx context.Context, key, contentType string, size int64) (address string, headers map[string]string, err error) {
-	headers = map[string]string{"Content-Type": contentType}
-	address, err = b.sign(ctx, b.PublicEndpoint, http.MethodPut, key, url.Values{}, map[string]string{
-		"Content-Type": contentType, "Content-Length": strconv.FormatInt(size, 10),
-	})
-	return address, headers, err
+func (b *Bucket) UploadURL(key, contentType string, size int64) (address string, headers map[string]string) {
+	return b.signer.sign(request{
+		method: http.MethodPut, endpoint: b.public, path: b.name + "/" + key, lifetime: Lifetime,
+		headers: map[string]string{"content-type": contentType, "content-length": strconv.FormatInt(size, 10)},
+	}, time.Now()), map[string]string{"Content-Type": contentType}
 }
 
 // DownloadURL is where a browser reads one file. It's always saved and never
 // shown, so a page someone uploaded can't run.
-func (b *Bucket) DownloadURL(ctx context.Context, key, name string) (string, error) {
-	return b.sign(ctx, b.PublicEndpoint, http.MethodGet, key, url.Values{
-		"response-content-disposition": {"attachment; filename*=UTF-8''" + url.PathEscape(name)},
-		"response-content-type":        {"application/octet-stream"},
-	}, nil)
+func (b *Bucket) DownloadURL(key, name string) string {
+	return b.signer.sign(request{
+		method: http.MethodGet, endpoint: b.public, path: b.name + "/" + key, lifetime: Lifetime,
+		query: url.Values{
+			"response-content-disposition": {"attachment; filename*=UTF-8''" + escape(name)},
+			"response-content-type":        {"application/octet-stream"},
+		},
+	}, time.Now())
 }
 
 // ImageURL is where a browser shows one picture. The type was checked when it
 // was sent, so it's one of a few that can't run anything.
-func (b *Bucket) ImageURL(ctx context.Context, key string) (string, error) {
-	return b.sign(ctx, b.PublicEndpoint, http.MethodGet, key, url.Values{expires: {strconv.Itoa(int(imageLifetime.Seconds()))}}, nil)
+func (b *Bucket) ImageURL(key string) string {
+	return b.signer.sign(request{method: http.MethodGet, endpoint: b.public, path: b.name + "/" + key, lifetime: imageLifetime}, time.Now())
 }
 
 // ErrStorage is a storage that didn't do what it was asked.
@@ -111,10 +103,7 @@ var ErrStorage = errors.New("storage")
 
 // do is the status and the length a request answers with.
 func (b *Bucket) do(ctx context.Context, method, key string) (status int, length int64, err error) {
-	address, err := b.sign(ctx, b.Endpoint, method, key, url.Values{}, nil)
-	if err != nil {
-		return 0, 0, err
-	}
+	address := b.signer.sign(request{method: method, endpoint: b.endpoint, path: b.name + "/" + key, lifetime: Lifetime}, time.Now())
 	req, err := http.NewRequestWithContext(ctx, method, address, http.NoBody)
 	if err != nil {
 		return 0, 0, err
