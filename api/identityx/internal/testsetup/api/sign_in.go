@@ -26,6 +26,7 @@ type FakeProvider struct {
 	sub      string
 	email    string
 	verified *bool
+	secret   string
 	srv      *httptest.Server
 }
 
@@ -42,11 +43,21 @@ func (p *FakeProvider) AsUnverified(sub, email string) {
 	p.sub, p.email, p.verified = sub, email, f
 }
 
+// Secret is the client's secret in the last sign-in.
+func (p *FakeProvider) Secret() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.secret
+}
+
 func NewFakeProvider(t *testing.T) *FakeProvider {
 	t.Helper()
 	p := &FakeProvider{}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		_, p.secret, _ = r.BasicAuth()
+		p.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"access_token": "fake-access", "token_type": "bearer", "expires_in": "3600",
