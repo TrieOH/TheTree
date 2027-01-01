@@ -110,7 +110,7 @@ export function WalletSettings(props: { wallet: Wallet }) {
               error={
                 form.error("fee_bps") && "Use um número de 0 a 100, como 2,5."
               }
-              hint="A parte da carteira em cada novo pagamento. Doações não têm taxa."
+              hint="Percentual de cada novo pagamento que fica com a carteira. Doações são isentas."
               onInput={(event) => {
                 setFee(event.currentTarget.value);
                 form.set("fee_bps", readFee(event.currentTarget.value));
@@ -119,10 +119,10 @@ export function WalletSettings(props: { wallet: Wallet }) {
             />
             <InputLabel
               {...accessInput}
-              label="Prazo (minutos)"
+              label="Prazo para pagar (minutos)"
               inputmode="numeric"
               disabled={locked()}
-              hint="Para pagar, quando o app não manda um. Vazio, não há prazo."
+              hint="Usado quando o app não informa um prazo para o pagamento. Deixe em branco para não aplicar um prazo padrão."
               {...deadline}
             />
             <InputLabel
