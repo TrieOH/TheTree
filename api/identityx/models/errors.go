@@ -12,14 +12,6 @@ func (e *TemplateRenderError) Error() string {
 
 func (e *TemplateRenderError) Unwrap() error { return e.Err }
 
-// ProfileSchemaViolationError is a profile its scope's schema rejects; the
-// message is the validator's.
-type ProfileSchemaViolationError struct{ Err error }
-
-func (e *ProfileSchemaViolationError) Error() string { return e.Err.Error() }
-
-func (e *ProfileSchemaViolationError) Unwrap() error { return e.Err }
-
 // ProviderNotConfiguredError is a known provider with no credentials in the
 // scope: the platform's env, or the project's provider row. It stays by
 // hand because ForProject, which isn't a member, picks the message.

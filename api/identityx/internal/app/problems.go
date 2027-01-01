@@ -22,15 +22,12 @@ func Problem(err error) *fp.Problem {
 	var (
 		notConfigured *models.ProviderNotConfiguredError
 		render        *models.TemplateRenderError
-		violation     *models.ProfileSchemaViolationError
 	)
 	switch {
 	case errors.As(err, &notConfigured):
 		return problems.ProviderNotConfigured(notConfigured.Error(), notConfigured.Provider)
 	case errors.As(err, &render):
 		return problems.TemplateRender(render.Error())
-	case errors.As(err, &violation):
-		return problems.ProfileSchemaViolation(violation.Error())
 	}
 	return nil
 }

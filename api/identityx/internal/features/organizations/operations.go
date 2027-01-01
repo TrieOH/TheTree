@@ -15,6 +15,7 @@ import (
 	"lib/jsonschema"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/fielderr"
 	"github.com/TrieOH/ts/kit/validator"
 )
 
@@ -163,9 +164,12 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 
 	version := 1
 	if schema != nil && schema.Active {
-		verr := jsonschema.Validate(schema.Schema, in.Profile)
-		if verr != nil {
-			return nil, &models.ProfileSchemaViolationError{Err: verr}
+		err = jsonschema.Validate(schema.Schema, in.Profile)
+		if invalid, ok := errors.AsType[*jsonschema.InvalidError](err); ok {
+			return nil, fielderr.Wrap(errs.ErrProfileSchemaViolation, invalid.Fields("profile")...)
+		}
+		if err != nil {
+			return nil, err
 		}
 		version = schema.Version
 	}

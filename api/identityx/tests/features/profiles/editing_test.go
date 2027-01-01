@@ -2,7 +2,6 @@ package profiles_test
 
 import (
 	"encoding/json"
-	"errors"
 
 	"IdentityX/gen/errs"
 	"IdentityX/models"
@@ -62,5 +61,6 @@ func (s *Profiles) TestProfileHasToFitTheSchema() {
 
 	body := models.UpsertProfileInput{Profile: json.RawMessage(`{"nickname": "Aninha"}`)}
 	_, problem := ana.UpsertPlatformProfile(ana.ID, body)
-	s.IsProblem(problem, &models.ProfileSchemaViolationError{Err: errors.New("unknown field")})
+	s.IsProblem(problem, errs.ErrProfileSchemaViolation)
+	s.JSONEqual(problem.Extensions["errors"], `[{"field": "profile.nickname", "message": "the schema has no such field"}]`)
 }

@@ -3,6 +3,7 @@ package profiles
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 	"uuid"
@@ -15,6 +16,7 @@ import (
 	"lib/jsonschema"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/fielderr"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/xslices"
 )
@@ -235,8 +237,11 @@ func validateAndStamp(schema *models.ProjectProfileSchema, profile json.RawMessa
 		return 1, nil
 	}
 	err := jsonschema.Validate(schema.Schema, profile)
+	if invalid, ok := errors.AsType[*jsonschema.InvalidError](err); ok {
+		return 0, fielderr.Wrap(errs.ErrProfileSchemaViolation, invalid.Fields("profile")...)
+	}
 	if err != nil {
-		return 0, &models.ProfileSchemaViolationError{Err: err}
+		return 0, err
 	}
 	return schema.Version, nil
 }
