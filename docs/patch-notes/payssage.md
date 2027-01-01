@@ -11,9 +11,12 @@ We rebuilt the Payssage website from the ground up. You now pick a wallet at the
 
 ![The new overview of a wallet, with its approved volume and an open dispute](../../assets/patch-notes/payssage/2026-12-31-overview.webp)
 
+![Customizing the overview, with blocks to move, add or remove](../../assets/patch-notes/payssage/2026-12-31-dashboard.webp)
+
 **Your money**
 
 - **Overview**: see what needs your attention, such as open disputes and webhooks that are failing.
+- **Your own overview**: choose which blocks to show, move them around, or start from a ready-made layout.
 - **Transactions**: filter by period, follow charts, open a payment to see its timeline, and export the list to a spreadsheet.
 - **Refunds and disputes**: refund all of a payment, an amount or single items, and cancel a payment that is still waiting.
 - **Sellers and groups**: pause a seller, and see the totals of each group of payments.
