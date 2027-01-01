@@ -44,37 +44,6 @@ func (f *fixture) human(email string) *api.Person {
 	return f.User(f.project.ID, email)
 }
 
-// major and revision are what publishing one sends. A major says how many people
-// it reaches.
-func (f *fixture) major(content string) api.Object {
-	f.T.Helper()
-	reached := f.Database.Count(f.T, `actors WHERE project_id = $1 AND type = 'human' AND deactivated_at IS NULL AND deleted_at IS NULL`, f.project.ID)
-	return api.Object{"change": "major", "summary": "Changed.", "content": content, "affected_users": reached}
-}
-
-func revision(content string) api.Object {
-	return api.Object{"change": "revision", "summary": "Changed.", "content": content}
-}
-
-func (f *fixture) tryPublish(who *apitest.Client, body api.Object) apitest.Answer {
-	f.T.Helper()
-	return who.Call(http.MethodPost, f.terms+"/versions", body)
-}
-
-func (f *fixture) publish(body api.Object) *models.LegalDocument {
-	f.T.Helper()
-	return new(f.tryPublish(f.owner.Client, body).Read[models.LegalDocument](http.StatusOK))
-}
-
-// version is a version of the terms, or the current one.
-func (f *fixture) version(number string) apitest.Answer {
-	f.T.Helper()
-	if number == "" {
-		return f.Call(http.MethodGet, f.terms, nil)
-	}
-	return f.Call(http.MethodGet, f.terms+"/versions/"+number, nil)
-}
-
 func (f *fixture) tryAccept(who *apitest.Client, version string) apitest.Answer {
 	f.T.Helper()
 	return who.Call(http.MethodPost, f.terms+"/acceptances", api.Object{"version": version})
