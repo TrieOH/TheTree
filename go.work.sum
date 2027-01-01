@@ -360,6 +360,8 @@ github.com/Shopify/goreferrer v0.0.0-20220729165902-8cddb4f5de06 h1:KkH3I3sJuOLP
 github.com/Shopify/goreferrer v0.0.0-20220729165902-8cddb4f5de06/go.mod h1:7erjKLwalezA0k99cWs5L11HWOAPNjdUZ6RxH1BXbbM=
 github.com/TrieOH/ts/kit v0.20.0 h1:FClPCdLTJDuZg+3MWmHWJ8Va673POdNzkbBrZ7SL4s4=
 github.com/TrieOH/ts/kit v0.20.0/go.mod h1:H702SW8YKNFdI/EXd6Kxs+VQ66TexMWZA+6vAx2rG/M=
+github.com/TrieOH/ts/kit v0.22.0 h1:4HLtG/7LQc/VJH+ZOgA8e24r0/zs93RFPud4YEQfCxc=
+github.com/TrieOH/ts/kit v0.22.0/go.mod h1:xe+bzidpNIu/YzyrXKIdBagPR7R2Atm4muViFKnwpmw=
 github.com/ajstarks/svgo v0.0.0-20211024235047-1546f124cd8b h1:slYM766cy2nI3BwyRiyQj/Ud48djTMtMebDqepE95rw=
 github.com/ajstarks/svgo v0.0.0-20211024235047-1546f124cd8b/go.mod h1:1KcenG0jGWcpt8ov532z81sp/kMMUG485J2InIOyADM=
 github.com/alecthomas/chroma/v2 v2.21.1 h1:FaSDrp6N+3pphkNKU6HPCiYLgm8dbe5UXIXcoBhZSWA=

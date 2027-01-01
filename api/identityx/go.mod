@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/MintzyG/problematic v1.1.0
-	github.com/TrieOH/ts/kit v0.21.0
+	github.com/TrieOH/ts/kit v0.22.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
@@ -77,7 +77,6 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
 replace github.com/TrieOH/TheTree/sdk/go/IdentityX => ../../sdk/go/IdentityX
