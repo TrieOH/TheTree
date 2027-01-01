@@ -16,16 +16,7 @@ export function ReportSummary(props: {
 }) {
   return (
     <div class="grid gap-3">
-      <Show when={props.view.currencies().length > 1}>
-        <ToggleGroup
-          ariaLabel="Moeda"
-          items={props.view
-            .currencies()
-            .map((currency) => ({ value: currency, label: currency }))}
-          value={props.view.currency()}
-          onChange={props.view.setCurrency}
-        />
-      </Show>
+      <ReportCurrency view={props.view} />
       <VolumeCard
         currency={props.view.currency()}
         totals={props.view.totals()}
@@ -46,5 +37,20 @@ export function ReportSummary(props: {
         }
       />
     </div>
+  );
+}
+
+export function ReportCurrency(props: { view: ReportView }) {
+  return (
+    <Show when={props.view.currencies().length > 1}>
+      <ToggleGroup
+        ariaLabel="Moeda"
+        items={props.view
+          .currencies()
+          .map((currency) => ({ value: currency, label: currency }))}
+        value={props.view.currency()}
+        onChange={props.view.setCurrency}
+      />
+    </Show>
   );
 }

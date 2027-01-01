@@ -79,6 +79,15 @@ export function Shares(props: {
   );
 }
 
+export function statusRows(items: Intent[]) {
+  return byStatus(items).map(({ status, count }) => ({
+    id: status,
+    label: statuses[status],
+    value: count,
+    marker: statusDots[status],
+  }));
+}
+
 /** How much of the approved volume came from each method. */
 export function MethodShares(props: { items: Intent[]; currency: string }) {
   const rows = createMemo((): Share[] =>
@@ -114,22 +123,9 @@ export function ReportCharts(
       hint: `${row.approvedCount} de ${payments(row.count)} aprovados`,
     })),
   );
-  const week = createMemo(() => byMoment(props.items));
-  const byState = createMemo(() =>
-    byStatus(props.items).map(({ status, count }) => ({
-      id: status,
-      label: statuses[status],
-      value: count,
-      marker: statusDots[status],
-    })),
-  );
-  const refused = createMemo(() =>
-    byRefusal(props.items).map(({ reason, count }) => ({
-      id: reason,
-      label: refusals[reason],
-      value: count,
-    })),
-  );
+
+  const byState = createMemo(() => statusRows(props.items));
+  const refused = createMemo(() => refusalRows(props.items));
   return (
     <div class="grid gap-4 lg:grid-cols-6">
       <ChartDeck
@@ -166,17 +162,7 @@ export function ReportCharts(
           {
             id: "moment",
             label: "Horários",
-            render: () => (
-              <Heatmap
-                caption="Pagamentos criados por dia da semana e horário"
-                rows={weekdays}
-                columns={hours}
-                values={week()}
-                valueFormatter={payments}
-                peakLabel="Mais movimento"
-                cellHeight={36}
-              />
-            ),
+            render: () => <PaymentHours items={props.items} />,
           },
         ]}
       />
@@ -233,5 +219,28 @@ export function ReportCharts(
         ]}
       />
     </div>
+  );
+}
+
+export function refusalRows(items: Intent[]) {
+  return byRefusal(items).map(({ reason, count }) => ({
+    id: reason,
+    label: refusals[reason],
+    value: count,
+  }));
+}
+
+export function PaymentHours(props: { items: Intent[] }) {
+  const week = createMemo(() => byMoment(props.items));
+  return (
+    <Heatmap
+      caption="Pagamentos criados por dia da semana e horário"
+      rows={weekdays}
+      columns={hours}
+      values={week()}
+      valueFormatter={payments}
+      peakLabel="Mais movimento"
+      cellHeight={36}
+    />
   );
 }

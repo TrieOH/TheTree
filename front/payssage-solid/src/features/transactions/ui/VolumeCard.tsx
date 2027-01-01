@@ -21,7 +21,7 @@ function Stat(props: {
   delta?: MetricDeltaProps;
 }) {
   return (
-    <div class="min-w-0 border-l border-border pl-4">
+    <div class="min-w-0">
       <dt class="truncate text-[13px] text-muted-foreground">{props.label}</dt>
       <dd class="mt-0.5 truncate font-heading text-lg font-semibold tracking-tight tabular-nums">
         {props.value}
@@ -29,7 +29,7 @@ function Stat(props: {
       <Show
         when={props.delta}
         fallback={
-          <dd class="mt-0.5 truncate text-xs text-muted-foreground">
+          <dd class="mt-0.5 truncate text-xs leading-relaxed text-muted-foreground">
             {props.hint}
           </dd>
         }
@@ -70,7 +70,7 @@ export function VolumeCard(props: {
   return (
     <section
       aria-label="Resumo financeiro"
-      class="@container rounded-xl border border-border bg-card p-4 sm:px-5"
+      class="@container rounded-2xl border border-border/60 bg-card bg-linear-to-br from-accent/5 via-transparent to-transparent p-5"
     >
       <div class="grid items-center gap-x-8 gap-y-5 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div class="min-w-0">
@@ -142,7 +142,7 @@ export function VolumeCard(props: {
             </For>
           </dl>
         </div>
-        <dl class="grid grid-cols-2 gap-y-4 @xl:grid-cols-4">
+        <dl class="grid grid-cols-2 gap-4 @xl:grid-cols-4">
           <Stat
             label="Aprovados"
             value={props.totals.approvedCount.toLocaleString("pt-BR")}
@@ -173,8 +173,8 @@ export function VolumeCard(props: {
           />
         </dl>
       </div>
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p class="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">
+      <div class="mt-4 flex flex-wrap items-center justify-between border-t border-border/50 pt-3 gap-x-4 gap-y-2">
+        <p class="min-w-0 flex-1 basis-60 text-xs leading-relaxed text-muted-foreground">
           {props.note}
           <Show when={props.before}>
             {" "}

@@ -115,7 +115,7 @@ function Details(props: { payment: Intent }) {
           {dateTimeText(props.payment.created_at)}
         </time>
       </PageBand>
-      <div class={pageWidth + " py-5 sm:py-6"}>
+      <div class={pageWidth + " py-4 sm:py-5"}>
         <Toolbar payment={props.payment} onRefund={() => setRefunding(true)} />
         <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div class="grid gap-4">
@@ -191,7 +191,7 @@ export function Payment(props: { id: string }) {
     <Show
       when={query().data}
       fallback={
-        <div class={pageWidth + " py-6 sm:py-8"}>
+        <div class={pageWidth + " py-4 sm:py-5"}>
           <Show
             when={!missing()}
             fallback={

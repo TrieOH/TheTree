@@ -1,5 +1,5 @@
 import type { Intent, Wallet } from "@trieoh/payssage-api/schemas";
-import { Button, Tabs } from "@trieoh/ui-solid";
+import { Button } from "@trieoh/ui-solid";
 import { useSearch } from "@tanstack/solid-router";
 import { createSignal, Show } from "solid-js";
 import Undo from "~icons/lucide/undo-2";
@@ -13,11 +13,6 @@ import { disputeStatuses, refundStatuses } from "../model/refunds";
 import { FindPaymentDialog } from "./FindPaymentDialog";
 import { Refunds } from "./Refunds";
 import { Disputes } from "./Disputes";
-
-const views = [
-  { id: "refunds", label: "Devoluções" },
-  { id: "disputes", label: "Disputas" },
-] as const;
 
 export function MoneyBack(props: { wallet: Wallet }) {
   const { may } = useConsoleWorkspace();
@@ -37,29 +32,10 @@ export function MoneyBack(props: { wallet: Wallet }) {
     Boolean(search().status || search().seller || search().group);
   return (
     <>
-      <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <Tabs
-          ariaLabel="Devoluções ou disputas"
-          items={views}
-          value={disputes() ? "disputes" : "refunds"}
-          onChange={(view) =>
-            change({
-              view: view === "disputes" ? view : undefined,
-              status: undefined,
-            })
-          }
-        />
-        <Show when={may("finance")}>
-          <Button onClick={() => setFinding(true)}>
-            <Undo class="size-4" />
-            Nova devolução
-          </Button>
-        </Show>
-      </div>
       <div
         role="group"
         aria-label="Filtros"
-        class="mb-4 flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2"
+        class="mb-4 flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2"
       >
         <Show
           when={disputes()}
@@ -89,6 +65,12 @@ export function MoneyBack(props: { wallet: Wallet }) {
           group={search().group}
           onChange={change}
         />
+        <Show when={may("finance")}>
+          <Button class="max-sm:col-span-2 sm:ml-auto" onClick={() => setFinding(true)}>
+            <Undo class="size-4" />
+            Nova devolução
+          </Button>
+        </Show>
       </div>
       <Show
         when={disputes()}

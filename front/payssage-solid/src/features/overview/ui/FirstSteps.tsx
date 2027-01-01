@@ -17,32 +17,32 @@ export function FirstSteps(props: ParentProps<{ wallet: Wallet }>) {
   const sellers = useSellers(props.wallet);
   const keys = useKeys(props.wallet);
   const endpoints = useEndpoints(props.wallet);
-  const steps = () => [
+  const steps = [
     {
       to: "/admin/sellers",
       title: "Conecte um vendedor",
       description: "É a conta do provedor que recebe o dinheiro.",
       action: "Conectar",
-      done: sellers().data?.some((seller) => seller.connected),
+      done: () => Boolean(sellers().data?.some((seller) => seller.connected)),
     },
     {
       to: "/admin/keys",
       title: "Crie uma chave",
       description: "Com ela, o seu servidor cria os pagamentos.",
       action: "Criar chave",
-      done: keys().data?.some((key) => !key.revoked_at),
+      done: () => Boolean(keys().data?.some((key) => !key.revoked_at)),
     },
     {
       to: "/admin/webhooks",
       title: "Cadastre um webhook",
       description: "O seu app fica sabendo na hora quando alguém paga.",
       action: "Cadastrar",
-      done: Boolean(endpoints().data?.length),
+      done: () => Boolean(endpoints().data?.length),
     },
   ] as const;
   const known = () =>
     [sellers(), keys(), endpoints()].every((query) => query.isSuccess);
-  const next = () => steps().findIndex((step) => !step.done);
+  const next = () => steps.findIndex((step) => !step.done());
   return (
     <Show
       when={may("admin") && known() && next() >= 0}
@@ -63,20 +63,20 @@ export function FirstSteps(props: ParentProps<{ wallet: Wallet }>) {
           </p>
         </header>
         <ol class="divide-y divide-border">
-          <For each={steps()}>
+          <For each={steps}>
             {(step, index) => (
               <li class="flex items-center gap-3.5 px-4 py-3.5 text-sm sm:px-6">
                 <span
                   class={cn(
                     "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold",
-                    step.done
+                    step.done()
                       ? "bg-success/15 text-success"
                       : index() === next()
                         ? "bg-accent text-accent-foreground"
                         : "bg-muted text-muted-foreground",
                   )}
                 >
-                  <Show when={step.done} fallback={index() + 1}>
+                  <Show when={step.done()} fallback={index() + 1}>
                     <Check class="size-3.5" aria-label="Pronto" />
                   </Show>
                 </span>
@@ -84,7 +84,7 @@ export function FirstSteps(props: ParentProps<{ wallet: Wallet }>) {
                   <p
                     class={cn(
                       "font-medium",
-                      step.done && "text-muted-foreground",
+                      step.done() && "text-muted-foreground",
                     )}
                   >
                     {step.title}
@@ -93,7 +93,7 @@ export function FirstSteps(props: ParentProps<{ wallet: Wallet }>) {
                     {step.description}
                   </p>
                 </div>
-                <Show when={!step.done}>
+                <Show when={!step.done()}>
                   <Link
                     to={step.to}
                     search={{ org: search().org, wallet: props.wallet.id }}

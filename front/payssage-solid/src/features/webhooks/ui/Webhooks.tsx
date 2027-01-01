@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/solid-router";
 import type { Wallet, WebhookEndpoint } from "@trieoh/payssage-api/schemas";
-import { Button, EmptyState, Tabs } from "@trieoh/ui-solid";
+import { Button, EmptyState } from "@trieoh/ui-solid";
 import { createSignal, Show } from "solid-js";
 import Plus from "~icons/lucide/plus";
 import Webhook from "~icons/lucide/webhook";
@@ -53,11 +53,6 @@ function EndpointLink(props: {
   );
 }
 
-const views = [
-  { id: "endpoints", label: "Endpoints" },
-  { id: "events", label: "Eventos" },
-] as const;
-
 export function Webhooks(props: { wallet: Wallet }) {
   const { may } = useConsoleWorkspace();
   const search = useSearch({ from: "/admin/webhooks" });
@@ -72,15 +67,6 @@ export function Webhooks(props: { wallet: Wallet }) {
     endpoints().find((item) => item.id === search().endpoint) ?? endpoints()[0];
   return (
     <>
-      <Tabs
-        class="mb-5"
-        ariaLabel="Endpoints ou eventos"
-        items={views}
-        value={events() ? "events" : "endpoints"}
-        onChange={(view) =>
-          change({ view: view === "events" ? view : undefined })
-        }
-      />
       <Show
         when={!events()}
         fallback={

@@ -123,7 +123,7 @@ function Details(props: { org: Organization }) {
           Criada em {dateText(props.org.created_at)}
         </time>
       </PageBand>
-      <div class={pageWidth + " py-5 sm:py-6"}>
+      <div class={pageWidth + " py-4 sm:py-5"}>
         <Switch
           fallback={
             <QueryState query={members()} noun="a equipe">
@@ -149,7 +149,7 @@ export function OrganizationPage(props: { id: string }) {
     <Show
       when={organization()?.id === props.id ? organization() : undefined}
       fallback={
-        <div class={pageWidth + " py-6 sm:py-8"}>
+        <div class={pageWidth + " py-4 sm:py-5"}>
           <QueryState query={organizations()} noun="a organização">
             <EmptyState
               glow={false}

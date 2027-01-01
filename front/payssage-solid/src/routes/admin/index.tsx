@@ -40,7 +40,7 @@ function Overview() {
       {(current) => (
         <>
           <WalletSummary wallet={current} />
-          <div class={pageWidth + " py-6 sm:py-8"}>
+          <div class={pageWidth + " py-4 sm:py-5"}>
             <FinancialOverview wallet={current} />
           </div>
         </>

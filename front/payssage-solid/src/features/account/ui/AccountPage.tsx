@@ -153,7 +153,7 @@ export function AccountPage() {
                 close={() => setEditing(false)}
               />
             </Show>
-            <div class={pageWidth + " py-6 sm:py-8"}>
+            <div class={pageWidth + " py-4 sm:py-5"}>
               <Show when={!verified()}>
                 <Notices label="Verificação do e-mail">
                   <Notice

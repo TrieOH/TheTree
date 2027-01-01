@@ -35,6 +35,7 @@ export function CurrentWallet(props: {
 export function WalletPage(props: {
   title: string;
   description?: string;
+  tabs?: JSX.Element;
   children: (wallet: Wallet) => JSX.Element;
 }) {
   const { wallet } = useConsoleWorkspace();
@@ -42,6 +43,7 @@ export function WalletPage(props: {
     <AdminPage
       title={props.title}
       description={props.description}
+      tabs={props.tabs}
       badge={
         <Show when={wallet()?.sandbox}>
           <Environment sandbox />
