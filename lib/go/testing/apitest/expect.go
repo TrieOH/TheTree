@@ -19,6 +19,8 @@ func (s *Suite) NoProblem(problem *testclient.Problem) {
 }
 
 // IsProblem checks that a request was refused with an error of the backend's.
+// Many errors share a problem, like not-found, and only the detail tells them
+// apart.
 func (s *Suite) IsProblem(problem *testclient.Problem, err error) {
 	s.Helper()
 	want := s.start().Errors(err)
@@ -27,6 +29,9 @@ func (s *Suite) IsProblem(problem *testclient.Problem, err error) {
 	}
 	if problem.Status != want.Status || problem.Slug() != want.Type {
 		s.Fatalf("want %d %s, got %s", want.Status, want.Type, problem)
+	}
+	if problem.Detail != want.Detail {
+		s.Fatalf("want %q, got %s", want.Detail, problem)
 	}
 }
 
