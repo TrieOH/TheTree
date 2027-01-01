@@ -10,7 +10,6 @@ import (
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
-	"lib/testing/apitest"
 
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/jobs/jobstest"
@@ -42,16 +41,6 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) human(email string) *api.Person {
 	f.T.Helper()
 	return f.User(f.project.ID, email)
-}
-
-func (f *fixture) tryAccept(who *apitest.Client, version string) apitest.Answer {
-	f.T.Helper()
-	return who.Call(http.MethodPost, f.terms+"/acceptances", api.Object{"version": version})
-}
-
-func (f *fixture) accept(who *apitest.Client, version string) {
-	f.T.Helper()
-	f.tryAccept(who, version).Is(http.StatusOK)
 }
 
 // unchangeable checks that the database refuses each of these.

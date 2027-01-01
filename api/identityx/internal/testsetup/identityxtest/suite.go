@@ -30,10 +30,19 @@ func (s *Suite) Migrated(tb testing.TB) *pgtest.Database {
 	return testsetup.Postgres(tb)
 }
 
-// Backend is the same app that main.go runs.
-func (s *Suite) Backend() backend.App {
-	s.Seed = Seed{s}
-	return app.New(app.Config{
+// Backend is the same app that main.go runs. A suite that needs other settings
+// has a Backend of its own, which changes Config and gives it to App.
+func (s *Suite) Backend() backend.App { return s.App(s.Config()) }
+
+// App is the app with some settings.
+func (s *Suite) App(cfg app.Config) backend.App {
+	s.Seed = Seed{suite: s, legalRequired: cfg.LegalAcceptanceRequired}
+	return app.New(cfg, jobs.OnQueue(s.Jobs))
+}
+
+// Config is the settings that most tests run with.
+func (s *Suite) Config() app.Config {
+	return app.Config{
 		Postgres: s.DB.Config(), SMTP: s.Mail.Config(),
 		AppName: "IdentityX", APIURL: "http://identityx.test", ClientIPHeader: "none", DisableRateLimit: true,
 		AppURL: "https://idx.test", Issuer: "https://identityx.test", ContactEmail: "contact@idx.test",
@@ -41,7 +50,7 @@ func (s *Suite) Backend() backend.App {
 		KeyLifetime: 168 * time.Hour, RotateKeysJobDuration: time.Hour,
 		AccessTokenLifetime: time.Hour, RefreshTokenLifetime: 7 * 24 * time.Hour,
 		EmailVerifyTokenTTL: time.Hour, EmailResetTokenTTL: time.Hour,
-	}, jobs.OnQueue(s.Jobs))
+	}
 }
 
 // Person is somebody signed in: their requests are theirs.

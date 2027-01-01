@@ -22,7 +22,11 @@ import (
 // app. What a test is about goes through the API.
 //
 // Each method makes something whole, as the app would leave it.
-type Seed struct{ suite *Suite }
+type Seed struct {
+	suite *Suite
+	// legalRequired is whether a project needs to say who answers for it.
+	legalRequired bool
+}
 
 func (s Seed) db() *db.DB { return db.NewDB(s.suite.DB.Pool) }
 
@@ -33,10 +37,11 @@ func (s Seed) must(err error) {
 	}
 }
 
-const password = "S3curePassw0rd!"
+// Password is everybody's.
+const Password = "S3curePassw0rd!"
 
 // Hashing takes long, so everybody has the same hash.
-var passwordHash = sync.OnceValues(func() (string, error) { return crypto.Hash(password, crypto.Default) })
+var passwordHash = sync.OnceValues(func() (string, error) { return crypto.Hash(Password, crypto.Default) })
 
 // Person has a verified account on the platform, and is signed in. Their email
 // is name@example.com.
@@ -61,7 +66,7 @@ func (s Seed) person(name string, project *uuid.UUID) *Person {
 		Email: &email, PasswordHash: &hash, VerifiedAt: new(time.Now()),
 	})
 	s.must(err)
-	body := models.IDXLoginInput{Email: types.Email(email), Password: password}
+	body := models.IDXLoginInput{Email: types.Email(email), Password: Password}
 	path := "/auth/login"
 	if project != nil {
 		path += "?project_id=" + project.String()
@@ -140,6 +145,10 @@ func (s Seed) OrgProject(slug string, owner *Person, org models.Organization, me
 func (s Seed) project(slug string, owner *Person, org *uuid.UUID, members []*Person) models.Project {
 	s.suite.Helper()
 	body := models.CreateProjectInput{Name: slug, BrandSlug: models.BrandSlug(slug), OrganizationID: org}
+	if s.legalRequired {
+		body.SupportEmail, body.AgreementVersion = new("help@example.com"), new("1.0")
+		body.LegalName, body.TaxID = &owner.Name, new("111.444.777-35") // the made-up CPF of its documentation
+	}
 	project, problem := owner.CreateProject(body)
 	s.suite.NoProblem(problem)
 	for _, member := range members {
