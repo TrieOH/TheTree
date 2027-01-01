@@ -122,6 +122,37 @@ func (s *LegalRequired) TestALateOwnerClosesTheProject() {
 	s.NoProblem(problem)
 }
 
+// Nor does it take a social login: of who has one, of who would link theirs, or
+// of somebody new.
+func (s *LegalRequired) TestAClosedProjectTakesNoSocialLogin() {
+	google := s.withGoogle()
+	owner := s.Seed.Person("owner")
+	shop := s.Seed.Project("shop", owner)
+	s.Seed.GoogleLogin(shop)
+	s.Seed.User("leo", shop)
+	google.As("ana", "ana@example.com")
+	_, problem := s.signInWithGoogle(shop)
+	s.NoProblem(problem)
+	s.Seed.Agreement("2.0")
+	s.DB.TimePasses(s, 31*day)
+
+	// Who has an account gets a token to take their data and leave.
+	_, problem = s.signInWithGoogle(shop)
+	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
+	s.JSONEqual(problem.Extensions["data_access_expires_in"], `900`)
+	google.As("leo", "leo@example.com")
+	_, problem = s.signInWithGoogle(shop)
+	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
+	s.JSONEqual(problem.Extensions["data_access_expires_in"], `900`)
+
+	// Somebody new has nothing to take, and gets no account.
+	google.As("bia", "bia@example.com")
+	_, problem = s.signInWithGoogle(shop)
+	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
+	s.JSONEqual(problem.Extensions["data_access_token"], `""`)
+	s.Equal(s.DB.Count(s, `actors WHERE email = 'bia@example.com'`), 0)
+}
+
 // It closes the project, and not the owner's own account.
 func (s *LegalRequired) TestALateOwnerStillSignsIn() {
 	owner := s.Seed.Person("owner")
