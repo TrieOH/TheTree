@@ -1,5 +1,41 @@
 # Payssage
 
+## Stripe, sandbox wallets and refunds by item
+
+- **Date:** 2027-01-01
+- **Tag:** payssage/v0.27.0
+- **Type:** breaking
+- **For:** users, developers
+
+The new Payssage API is out, and it's what the new website runs on. Apps that already use Payssage have to change a few things first, listed at the end.
+
+**Payments**
+
+- **Stripe**: sellers can now connect a Stripe account, besides MercadoPago.
+- **Sandbox**: a sandbox wallet no longer charges anyone. Try your whole checkout there, then switch to production.
+- **Refunds**: give back everything, an amount, or single items, as many times as you need.
+- **Disputes**: a disputed payment now shows as a dispute, opened, won or lost, instead of as a refund.
+- **Deadlines**: a payment nobody finishes is cancelled on time. A Pix gets 30 minutes, unless you choose otherwise.
+- **Donations**: take money with no order behind it, and with no cut for the wallet.
+- **Stolen cards**: after too many refused cards, Payssage stops accepting new tries. You choose the limit, from 1 to 15.
+
+**Wallets and teams**
+
+- **Your own provider app**: connect your own MercadoPago or Stripe app to a wallet, and its cut is paid to you.
+- **Groups and reports**: see the totals of each group of payments, and download the payments and what each seller was paid as spreadsheets.
+- **Invitations**: invite people to your organization by email, and hand over a wallet or an organization.
+- **Deleting**: a deleted wallet or organization can be restored for 30 days.
+
+**For developers: what to change**
+
+- **Keys**: apps now use a wallet key, in `X-API-Key`. IdentityX keys no longer work. Create one on the wallet's **Chaves** page, and allow refunds on it if your app makes them.
+- **Checkout**: send `method`, `buyer` and `card` instead of the provider's own data, and `group` instead of `external_group`.
+- **Refunds**: `POST /intents/{intent_id}/refund` is now `POST /intents/{intent_id}/refunds`.
+- **Fees**: a wallet with a fee needs its own provider app. Without one, new payments are refused, except donations.
+- **Collectors**: they now belong to a wallet, in `/wallets/{wallet_id}/collectors`. The old ones were removed, so add yours again.
+- **Statuses**: payments can now be `in_review` or `charged_back`.
+- **Webhooks**: there are new events for refunds, disputes and sellers. Every event has an `event_id`, to skip repeats, and seller events have no `intent_id`.
+
 ## A new Payssage website
 
 - **Date:** 2026-12-31
