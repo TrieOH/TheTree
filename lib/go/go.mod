@@ -6,7 +6,7 @@ require (
 	github.com/MintzyG/boxd v0.5.0
 	github.com/MintzyG/problematic v1.1.0
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.3.0
-	github.com/TrieOH/ts/kit v0.22.0
+	github.com/TrieOH/ts/kit v0.23.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0
