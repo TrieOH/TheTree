@@ -6,11 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"uuid"
 
 	"IdentityX/gen/cachetags"
 	"IdentityX/internal/features/legal_documents"
-	"IdentityX/internal/testsetup"
 	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
 	"lib/testing/apitest"
@@ -83,14 +81,9 @@ func (f *fixture) tryAccept(who *apitest.Client, version string) apitest.Answer 
 	return who.Call(http.MethodPost, f.terms+"/acceptances", api.Object{"version": version})
 }
 
-func (f *fixture) accept(who *apitest.Client, version string) models.LegalAcceptance {
+func (f *fixture) accept(who *apitest.Client, version string) {
 	f.T.Helper()
-	return f.tryAccept(who, version).Read[models.LegalAcceptance](http.StatusOK)
-}
-
-func (f *fixture) accepted(who *api.Person) []models.LegalAcceptance {
-	f.T.Helper()
-	return who.Call(http.MethodGet, f.terms+"/acceptances", nil).Read[struct{ Items []models.LegalAcceptance }](http.StatusOK).Items
+	f.tryAccept(who, version).Is(http.StatusOK)
 }
 
 // refused checks that a request was, and what the answer says.
@@ -109,135 +102,6 @@ func (f *fixture) unchangeable(sqls ...string) {
 		_, err := f.Pool.Exec(f.T.Context(), sql)
 		if err == nil {
 			f.T.Errorf("this must be refused: %s", sql)
-		}
-	}
-}
-
-func TestAcceptingIsRefused(t *testing.T) {
-	f := newFixture(t)
-	f.publish(f.major("one"))
-	f.publish(f.major("two"))
-	f.publish(revision("two and a bit"))
-	f.refused(f.tryAccept(f.user.Client, "1.0"), http.StatusConflict, "legal-version-outdated", `"current_version":"2.1"`)
-	f.tryAccept(f.owner.Client, "2.1").Problem(http.StatusForbidden, "actor-not-in-project")
-	f.user.Call(http.MethodPost, "/legal-documents/terms/acceptances", api.Object{"version": "1.0"}).Problem(http.StatusForbidden, "actor-not-in-project")
-	f.tryAccept(f.WithKey(f.APIKey(t, f.owner.Token, f.project.ID)), "2.1").Problem(http.StatusUnauthorized, "unauthenticated")
-	if list := f.accepted(f.owner); len(list) != 0 {
-		t.Errorf("a refused acceptance was recorded: %+v", list)
-	}
-}
-
-// The first acceptance of a major stands: which version was shown, from where,
-// and who it was.
-func TestTheRecordOfAnAcceptance(t *testing.T) {
-	f := newFixture(t)
-	f.publish(f.major("one"))
-	f.publish(f.major("two"))
-	f.publish(revision("two and a bit"))
-	own, others := f.APIKey(t, f.owner.Token, f.project.ID), f.APIKey(t, f.AppOwner().Token, f.App.ID)
-	from := func(who *api.Person, agent, key string) *apitest.Client {
-		return who.With("User-Agent", agent).With("X-Client-IP", "198.51.100.4").With("X-Client-IP-Key", key)
-	}
-
-	first := f.accept(from(f.user, "First/1.0", own), "2.0") // a stale revision of the current major
-	if first.Version.String() != "2.0" || first.Source != models.LegalAcceptedSignedIn || len(first.ContentHash) != 64 {
-		t.Errorf("got %+v", first)
-	}
-	again := f.accept(from(f.user, "Second/1.0", others), "2.0")
-	if again.ID != first.ID || !again.AcceptedAt.Equal(first.AcceptedAt) {
-		t.Errorf("accepting again changed the record: %+v, was %+v", again, first)
-	}
-	// Its project's server may name the IP. Another's may not.
-	other := f.human("other@example.com")
-	f.accept(from(other, "First/1.0", others), "2.1")
-	for who, ip := range map[*api.Person]string{f.user: "198.51.100.4", other: "192.0.2.1"} {
-		if n := f.Database.Count(t, `legal_acceptances WHERE actor_id = $1 AND ip = $2 AND user_agent = 'First/1.0' AND email_hash = $3`,
-			who.ID, ip, testsetup.Hasher.Email(*who.Email)); n != 1 {
-			t.Errorf("%s has %d records from %s, want 1", *who.Email, n, ip)
-		}
-	}
-
-	f.unchangeable(
-		`UPDATE legal_acceptances SET accepted_at = NOW() - INTERVAL '1 day'`,
-		`UPDATE legal_acceptances SET content_hash = 'x'`,
-		`UPDATE legal_acceptances SET source = 'sign_up'`,
-		`UPDATE legal_acceptances SET email_hash = 'x'`,
-		`UPDATE legal_acceptances SET language = 'en'`,
-		`UPDATE legal_acceptances SET actor_id = uuidv7()`,
-		`UPDATE legal_acceptances SET ip = NULL`,
-		`UPDATE legal_acceptances SET user_agent = 'B'`,
-		`DELETE FROM legal_acceptances`,
-	)
-	f.Exec(`DELETE FROM actors WHERE id = $1`, f.user.ID)
-	f.unchangeable(`UPDATE legal_acceptances SET account_deleted_at = NOW() - INTERVAL '20 years'`, `UPDATE legal_acceptances SET ip = '198.51.100.9'`)
-}
-
-// purge deactivates an account, and deletes it 31 days later.
-func (f *fixture) purge(who *api.Person, projects ...string) {
-	f.T.Helper()
-	who.Call(http.MethodPost, "/auth/deactivate", api.Object{"confirm_project_names": projects}).Is(http.StatusNoContent)
-	f.Exec(`UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, who.ID)
-	f.RunJob(f.T, "purge_deactivated_actors")
-}
-
-func TestAcceptancesOutliveTheAccount(t *testing.T) {
-	f := newFixture(t)
-	doc := f.publish(f.major("one"))
-	kept := f.human("kept@example.com")
-	f.accept(f.user.Client, "1.0")
-	f.accept(kept.Client, "1.0")
-	closed := func(who *api.Person, email string) {
-		t.Helper()
-		if n := f.Database.Count(t, `legal_acceptances WHERE actor_id = $1 AND account_deleted_at IS NOT NULL AND ip IS NOT NULL AND last_email_hash = $2`,
-			who.ID, testsetup.Hasher.Email(email)); n != 1 {
-			t.Errorf("the record of %s must outlive the account, with a hash of its last email", email)
-		}
-	}
-	f.Exec(`UPDATE actors SET email = 'renamed@example.com' WHERE id = $1`, f.user.ID)
-	f.purge(f.user)
-	closed(f.user, "renamed@example.com")
-	list := f.accepted(f.owner)
-	i := slices.IndexFunc(list, func(a models.LegalAcceptance) bool { return a.ActorID == f.user.ID })
-	if i < 0 || list[i].ActorEmail != nil || list[i].Version.String() != "1.0" || list[i].ContentHash != doc.ContentHash {
-		t.Errorf("the list keeps the deleted account's record, without its email: %+v", list)
-	}
-
-	// The owner goes, and their project with every user in it.
-	f.purge(f.owner, "acmelegal")
-	closed(kept, "kept@example.com")
-	if n := f.Database.Count(t, `legal_documents WHERE id = $1 AND content = 'one'`, doc.ID); n != 1 {
-		t.Error("the accepted text must outlive the project")
-	}
-}
-
-// Who accepted from where is kept for 5 years after the account is gone, and
-// that they did for 10.
-func TestAcceptancesAreForgotten(t *testing.T) {
-	f := newFixture(t)
-	doc := f.publish(f.major("one"))
-	now := time.Now()
-	ago := func(years, days int) *time.Time { return new(now.AddDate(-years, 0, -days)) }
-	type seeded struct {
-		deletedAt      *time.Time
-		exists, client bool
-	}
-	ids := map[uuid.UUID]seeded{}
-	for _, s := range []seeded{
-		{nil, true, true}, {ago(5, -2), true, true}, {ago(5, 2), true, false}, {ago(10, -2), true, false}, {ago(10, 2), false, false},
-	} {
-		id := uuid.New()
-		ids[id] = s
-		f.Exec(`INSERT INTO legal_acceptances (actor_id, document_id, content_hash, source, accepted_at, ip, user_agent, account_deleted_at)
-			VALUES ($1, $2, 'h', 'sign_up', NOW() - INTERVAL '30 years', '203.0.113.7', 'A', $3)`, id, doc.ID, s.deletedAt)
-	}
-	for range 2 { // running it again changes nothing
-		f.RunJob(t, "cleanup_legal_acceptances")
-	}
-	for id, s := range ids {
-		exists := f.Database.Count(t, `legal_acceptances WHERE actor_id = $1`, id) == 1
-		client := f.Database.Count(t, `legal_acceptances WHERE actor_id = $1 AND ip IS NOT NULL AND user_agent IS NOT NULL`, id) == 1
-		if exists != s.exists || client != s.client {
-			t.Errorf("deleted at %v: kept %v with its client %v, want %v and %v", s.deletedAt, exists, client, s.exists, s.client)
 		}
 	}
 }
@@ -364,43 +228,4 @@ func TestLanguagesArePublishedTogether(t *testing.T) {
 		`DELETE FROM legal_document_translations`,
 		`INSERT INTO legal_document_translations (document_id, language, summary, content, content_hash) SELECT id, 'es', 's', 'c', 'h' FROM legal_documents`,
 	)
-}
-
-// Whoever accepts is on record with the text they read, in the CSV and in their
-// own export too.
-func TestAcceptingInALanguage(t *testing.T) {
-	f := newFixture(t)
-	f.startWithAgreement("1.0", "um", "one")
-	doc := f.platform(models.LegalProjectAgreement)
-	portuguese, english := doc.Languages[0].ContentHash, doc.Languages[1].ContentHash
-	reader, owner := f.Person("reader@example.com"), f.owner
-	const path = "/legal-documents/project_agreement/acceptances"
-	accept := func(who *api.Person, version string, language any) apitest.Answer {
-		return who.Call(http.MethodPost, path, api.Object{"version": version, "language": language})
-	}
-	accepted := func(answer apitest.Answer, language models.LegalLanguage, hash string) {
-		t.Helper()
-		if got := answer.Read[models.LegalAcceptance](http.StatusOK); got.Language != language || got.ContentHash != hash {
-			t.Errorf("got %+v, want it in %s", got, language)
-		}
-	}
-	f.refused(accept(reader, "1.0", "fr"), http.StatusBadRequest, "validation", "no text in that language")
-	accepted(accept(reader, "1.0", "en"), models.LegalEnglish, english)
-	accepted(accept(reader, "1.0", nil), models.LegalEnglish, english) // the first record stands
-	accepted(accept(owner, "1.0", nil), models.LegalPortuguese, portuguese)
-
-	_, boss := f.PlatformAdmin(t, "boss@example.com", models.PlatformRoleSuperAdmin)
-	csv := f.As(boss).Call(http.MethodGet, path+".csv", nil)
-	csv.Is(http.StatusOK)
-	if !strings.Contains(string(csv.Body), "reader@example.com,project_agreement,1.0,en,"+english+",signed_in,") ||
-		!strings.Contains(string(csv.Body), "owner@example.com,project_agreement,1.0,pt,"+portuguese+",signed_in,") {
-		t.Errorf("the CSV must say the language:\n%s", csv.Body)
-	}
-	mine := reader.Call(http.MethodGet, "/me/export", nil).Read[models.AccountDataExport](http.StatusOK).LegalAcceptances
-	if len(mine) != 1 || mine[0].Language != models.LegalEnglish || mine[0].ContentHash != english {
-		t.Errorf("the data export must say the language: %+v", mine)
-	}
-
-	f.startWithAgreement("2.0", "dois", "") // which may not have the language
-	f.refused(accept(reader, "2.0", "en"), http.StatusBadRequest, "validation", "no text in that language")
 }

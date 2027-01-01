@@ -1,6 +1,8 @@
 package identityxtest
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"sync"
@@ -162,6 +164,12 @@ func (s Seed) projectMember(project models.Project, who *Person, role models.Pro
 // Server is the server of a project: it sends an API key.
 func (s Seed) Server(project models.Project, owner *Person) *client.Client {
 	s.suite.Helper()
+	return client.New(s.suite.WithKey(s.APIKey(project, owner)))
+}
+
+// APIKey is a key of a new service of a project.
+func (s Seed) APIKey(project models.Project, owner *Person) string {
+	s.suite.Helper()
 	service, err := s.db().RegisterActor(s.suite.Context(), db.RegisterActorParams{
 		Type: models.ServiceActorType, AuthMethod: models.APIKeyAuthMethod, ProjectID: &project.ID,
 	})
@@ -170,7 +178,26 @@ func (s Seed) Server(project models.Project, owner *Person) *client.Client {
 	body := apitest.Object{"subject_id": service.ID, "name": "server", "env": "live"}
 	key, problem := owner.Call(http.MethodPost, path, body).Model[models.CreateAPIKeyResponse]()
 	s.suite.NoProblem(problem)
-	return client.New(s.suite.WithKey(key.RawKey))
+	return key.RawKey
+}
+
+// Terms is a version of a project's terms, like 2.1, which takes effect in 30
+// days. Its text is the version.
+func (s Seed) Terms(project models.Project, version string) models.LegalDocument {
+	s.suite.Helper()
+	number, err := models.ParseLegalVersion(version)
+	s.must(err)
+	change := models.LegalMajor
+	if number.Revision > 0 {
+		change = models.LegalRevision
+	}
+	hash := sha256.Sum256([]byte(version))
+	terms, err := s.db().InsertLegalDocument(s.suite.Context(), db.InsertLegalDocumentParams{
+		ProjectID: &project.ID, Kind: models.LegalTerms, Major: number.Major, Revision: number.Revision, Change: change,
+		Summary: "Changed.", Content: version, ContentHash: hex.EncodeToString(hash[:]), EffectiveAt: time.Now().AddDate(0, 0, 30),
+	})
+	s.must(err)
+	return *terms
 }
 
 // Profile is an empty profile of somebody's. Its handle is their name.

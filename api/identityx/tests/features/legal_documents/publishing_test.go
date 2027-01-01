@@ -238,14 +238,10 @@ func (s *LegalDocuments) TestAPublishedVersionNeverChanges() {
 	_, problem := owner.PublishProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 
-	for _, change := range []string{
+	s.DB.Refuses(
+		s,
 		`UPDATE legal_documents SET content = 'rewritten'`,
 		`UPDATE legal_documents SET effective_at = NOW()`,
 		`DELETE FROM legal_documents`,
-	} {
-		_, err := s.DB.Pool.Exec(s.Context(), change)
-		if err == nil {
-			s.Errorf("the database allowed %s", change)
-		}
-	}
+	)
 }
