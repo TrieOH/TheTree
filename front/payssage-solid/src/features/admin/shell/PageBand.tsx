@@ -31,48 +31,47 @@ export function PageBand(
         {...props.art}
         class="inset-y-0 right-0 h-full w-3/5 opacity-60 mask-l-from-20% mask-l-to-95% max-sm:w-full max-sm:opacity-35"
       />
-      <div
-        class={
-          pageWidth +
-          " flex flex-wrap items-center gap-x-4 gap-y-4 py-5 sm:py-7"
-        }
-      >
-        {props.mark}
-        <div class="min-w-0 flex-1 space-y-2">
-          {props.back}
-          <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1
-              title={props.title}
-              class="min-w-0 truncate font-heading text-2xl leading-tight font-[610] tracking-[-0.04em] sm:text-[28px]"
-            >
-              {props.title}
-            </h1>
-            {props.badge}
+      <div class={pageWidth + " py-5 sm:py-7"}>
+        <Show when={props.back}>
+          <div class="mb-3">{props.back}</div>
+        </Show>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-4">
+          {props.mark}
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h1
+                title={props.title}
+                class="min-w-0 truncate font-heading text-2xl leading-tight font-[610] tracking-[-0.04em] sm:text-[28px]"
+              >
+                {props.title}
+              </h1>
+              {props.badge}
+            </div>
+            <Show when={props.children}>
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+                {props.children}
+              </div>
+            </Show>
           </div>
-          <Show when={props.children}>
-            <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground">
-              {props.children}
+          <Show when={props.actions || props.id}>
+            <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
+              {props.actions}
+              <Show when={props.id}>
+                {(id) => (
+                  <div class="inline-flex items-center gap-1 rounded-md border border-border bg-card/85 py-1 pr-1 pl-3 font-mono text-xs text-muted-foreground">
+                    <span title={id()}>ID {shortId(id())}</span>
+                    <CopyButton
+                      size="sm"
+                      class="size-6 pointer-coarse:size-8"
+                      text={id()}
+                      label={props.copyLabel}
+                    />
+                  </div>
+                )}
+              </Show>
             </div>
           </Show>
         </div>
-        <Show when={props.actions || props.id}>
-          <div class="flex flex-wrap items-center gap-2 max-sm:basis-full">
-            {props.actions}
-            <Show when={props.id}>
-              {(id) => (
-                <div class="inline-flex items-center gap-1 rounded-md border border-border bg-card/85 py-1 pr-1 pl-3 font-mono text-xs text-muted-foreground">
-                  <span title={id()}>ID {shortId(id())}</span>
-                  <CopyButton
-                    size="sm"
-                    class="size-6 pointer-coarse:size-8"
-                    text={id()}
-                    label={props.copyLabel}
-                  />
-                </div>
-              )}
-            </Show>
-          </div>
-        </Show>
       </div>
       <Show when={props.tabs}>
         {/* The band already ends in a line. */}
