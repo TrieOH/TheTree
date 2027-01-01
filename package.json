@@ -134,6 +134,7 @@
     }
   },
   "overrides": {
+    "js-yaml": "4.3.3",
     "@tanstack/devtools>solid-js": "1.9.20",
     "@tanstack/devtools-ui>solid-js": "1.9.20",
     "@tanstack/react-devtools>solid-js": "1.9.20",
