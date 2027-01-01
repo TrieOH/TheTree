@@ -1,16 +1,27 @@
-export const certificationKeys = {
-  all: ["certifications"] as const,
+import {
+  getCertificationQuery,
+  getCertificationTemplateQuery,
+  listCertificationEmissionErrorsQuery,
+  listCertificationTemplateLinksQuery,
+  listCertificationTemplatesQuery,
+  listEditionCertificationsQuery,
+  listMyCertificationsQuery,
+  verifyCertificationQuery,
+} from "@gen/queries";
 
-  templates: () => [...certificationKeys.all, "templates"] as const,
-  templateLists: () => [...certificationKeys.templates(), "list"] as const,
+export const certificationKeys = {
+  all: ["univents", "certifications"] as const,
+
+  templates: () => listCertificationTemplatesQuery.queryKey,
+  templateLists: () => listCertificationTemplatesQuery.queryKey,
   templatesByEdition: (editionId: string) =>
-    [...certificationKeys.templateLists(), editionId] as const,
+    listCertificationTemplatesQuery(editionId).queryKey,
   templateById: (templateId: string) =>
-    [...certificationKeys.templates(), "detail", templateId] as const,
+    getCertificationTemplateQuery(templateId).queryKey,
   templateLinks: (templateId: string) =>
-    [...certificationKeys.templates(), "links", templateId] as const,
+    listCertificationTemplateLinksQuery(templateId).queryKey,
   allEditionProgramLinks: () =>
-    [...certificationKeys.templates(), "edition-program-links"] as const,
+    ["univents", "certifications", "edition-program-links"] as const,
   editionProgramLinks: (editionId: string, templateIdsKey?: string) =>
     [
       ...certificationKeys.allEditionProgramLinks(),
@@ -18,18 +29,17 @@ export const certificationKeys = {
       ...(templateIdsKey ? [templateIdsKey] : []),
     ] as const,
 
-  issued: () => [...certificationKeys.all, "issued"] as const,
+  issued: () => listEditionCertificationsQuery.queryKey,
   issuedById: (certificationId: string) =>
-    [...certificationKeys.issued(), certificationId] as const,
+    getCertificationQuery(certificationId).queryKey,
   issuedByUser: (actorId?: string) =>
-    [...certificationKeys.issued(), "user", actorId ?? "mine"] as const,
+    ["univents", "certifications", "issued", "user", actorId ?? "mine"] as const,
   issuedByEdition: (editionId: string) =>
-    [...certificationKeys.issued(), "edition", editionId] as const,
+    listEditionCertificationsQuery(editionId).queryKey,
   emissionErrorsByEdition: (editionId: string) =>
-    [...certificationKeys.all, "emission-errors", editionId] as const,
+    listCertificationEmissionErrorsQuery(editionId).queryKey,
 
-  verification: (hash: string) =>
-    [...certificationKeys.all, "verification", hash] as const,
+  verification: (hash: string) => verifyCertificationQuery(hash).queryKey,
 
-  mine: () => ["certifications", "mine"] as const,
+  mine: () => listMyCertificationsQuery().queryKey,
 };

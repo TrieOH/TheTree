@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { productKeys } from "@/features/products/api/query-keys";
 import { Effect, Exit, Fiber, Schedule } from "effect";
 import { createRoot, createSignal, flush } from "solid-js";
 import type { StoreStockItem } from "@trieoh/univents-api/schemas";
@@ -309,7 +310,7 @@ describe("useInventoryStream in Solid reactivity", () => {
       expect(getStock()[0]?.stock).toBe(8);
       expect(cartSpy).toHaveBeenCalledWith("edition-solid", new Map([["item-a", getStock()[0]]]));
       expect(mockSetQueryData).toHaveBeenCalledWith(
-        ["store", "stock", "edition-solid"],
+        productKeys.stock("edition-solid"),
         getStock(),
       );
     });

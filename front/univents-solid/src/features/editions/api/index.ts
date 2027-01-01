@@ -1,7 +1,5 @@
+import { listDraftEditionsQuery, listPublicEditionsQuery } from "@gen/queries";
 import type { QueryClient } from "@tanstack/query-core";
-import { listDraftEditions, listPublicEditions } from "@trieoh/univents-api";
-import { orvalItems } from "@trieoh/api-client";
-import type { Edition } from "@trieoh/univents-api/schemas";
 import { userBadgesQueryOptions } from "@/features/badges/api";
 import { allProfileBadges } from "@/features/badges/model/profile-badges";
 import { allPublicEventsQueryOptions } from "@/features/events/api";
@@ -11,13 +9,13 @@ import { editionKeys } from "./query-keys";
 import "./upload-association";
 
 export const getPublicEditionsFn = (eventId: string) =>
-  listPublicEditions(eventId, { public: true })
-    .then(orvalItems<Edition>)
+  listPublicEditionsQuery(eventId)
+    .queryFn()
     .then((list) => (list ?? []).map(normalizeEdition));
 
 export const getDraftEditionsFn = (eventId: string) =>
-  listDraftEditions(eventId)
-    .then(orvalItems<Edition>)
+  listDraftEditionsQuery(eventId)
+    .queryFn()
     .then((list) => (list ?? []).map(normalizeEdition));
 
 export const getAllAdminEditionsFn = async (eventId: string) => {

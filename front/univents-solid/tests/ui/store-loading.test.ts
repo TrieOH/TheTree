@@ -28,7 +28,7 @@ it("limits variant requests to four, refills free slots and preserves product or
   const requests = products.map(() => Promise.withResolvers<never[]>());
   const query = vi.fn()
     .mockResolvedValueOnce(products)
-    .mockImplementation(({ queryKey }) => requests[Number(queryKey[1])].promise);
+    .mockImplementation(({ queryKey }) => requests[Number(queryKey.at(-1))].promise);
   const result = loadProductsWithVariants({ query } as unknown as QueryClient, "ed");
   await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(5));
   requests[2]!.resolve([]);

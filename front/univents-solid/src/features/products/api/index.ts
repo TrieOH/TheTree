@@ -1,11 +1,10 @@
+import {
+  listEditionProductsQuery,
+  listEditionStoreStockQuery,
+  listProductVariantsQuery,
+} from "@gen/queries";
 import { Effect } from "effect";
 import { selectPublicEdition } from "@/features/editions/model/public-edition";
-import { orvalItems } from "@trieoh/api-client";
-import {
-  listEditionProducts,
-  listEditionStoreStock,
-  listProductVariants,
-} from "@trieoh/univents-api";
 import type {
   Product,
   ProductVariant,
@@ -21,10 +20,6 @@ import { publicEventBySlugQueryOptions } from "@/features/events/api";
 import type { EventI } from "@/features/events/model";
 import type { EditionI } from "@/features/editions/model";
 import { myTicketQueryOptions, ticketsQueryOptions } from "@/features/tickets/api";
-import type {
-  ProductI,
-  VariantI,
-} from "../model";
 
 export type StorePageData = {
   event: EventI;
@@ -35,21 +30,13 @@ export type StorePageData = {
   heldTicket?: MyTicket | null;
 };
 
-export const productsQueryOptions = (editionId: string, options?: { public: boolean }) => ({
-  queryKey: productKeys.byEdition(editionId),
-  queryFn: ({ signal }: { signal?: AbortSignal } = {}) =>
-    listEditionProducts(editionId, { ...options, signal }).then(orvalItems<ProductI>),
-});
+export const productsQueryOptions = (editionId: string, _options?: { public: boolean }) =>
+  listEditionProductsQuery(editionId);
 
 export const productsByEditionQueryOptions = productsQueryOptions;
 
-export const productVariantsQueryOptions = (productId: string, options?: { public: boolean }) => ({
-  queryKey: productKeys.variants(productId),
-  queryFn: ({ signal }: { signal?: AbortSignal } = {}) =>
-    listProductVariants(productId, { ...options, signal }).then(
-      orvalItems<VariantI>,
-    ),
-});
+export const productVariantsQueryOptions = (productId: string, _options?: { public: boolean }) =>
+  listProductVariantsQuery(productId);
 
 export async function loadProductsWithVariants(client: QueryClient, editionId: string) {
   const products = await client.query(productsQueryOptions(editionId));
@@ -69,13 +56,8 @@ export async function loadProductsWithVariants(client: QueryClient, editionId: s
   );
 }
 
-export const storeStockQueryOptions = (editionId: string) => ({
-  queryKey: productKeys.stock(editionId),
-  queryFn: ({ signal }: { signal?: AbortSignal } = {}) =>
-    listEditionStoreStock(editionId, { public: true, signal }).then(
-      orvalItems<StoreStockItem>,
-    ),
-});
+export const storeStockQueryOptions = (editionId: string) =>
+  listEditionStoreStockQuery(editionId);
 
 export const storePageQueryOptions = (
   slug: string,

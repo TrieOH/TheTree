@@ -1,16 +1,19 @@
+import {
+  getSignatureQuery,
+  getSignatureRequestQuery,
+  listEditionSignatureRequestsQuery,
+  listEditionSignaturesQuery,
+} from "@gen/queries";
+
 export const signatureKeys = {
-  all: ["signatures"] as const,
-
-  lists: () => [...signatureKeys.all, "list"] as const,
+  all: ["univents", "signatures"] as const,
+  lists: () => listEditionSignaturesQuery.queryKey,
   byEdition: (editionId: string) =>
-    [...signatureKeys.lists(), editionId] as const,
-
-  byId: (signatureId: string) =>
-    [...signatureKeys.all, "detail", signatureId] as const,
-
-  requests: () => [...signatureKeys.all, "requests"] as const,
+    listEditionSignaturesQuery(editionId).queryKey,
+  byId: (signatureId: string) => getSignatureQuery(signatureId).queryKey,
+  requests: () => listEditionSignatureRequestsQuery.queryKey,
   requestsByEdition: (editionId: string) =>
-    [...signatureKeys.requests(), "list", editionId] as const,
+    listEditionSignatureRequestsQuery(editionId).queryKey,
   requestById: (requestId: string) =>
-    [...signatureKeys.requests(), "detail", requestId] as const,
+    getSignatureRequestQuery(requestId).queryKey,
 };

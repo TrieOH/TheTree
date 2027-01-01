@@ -15,10 +15,10 @@ function setup() {
   const client = new QueryClient();
   const products = Array.from({ length: 20 }, (_, i) => ({ id: String(i) }));
   const query = vi.spyOn(client, "query").mockImplementation(async ({ queryKey }) => {
-    if (queryKey[1] === "edition") return products;
-    if (queryKey[1] === "0") throw new Error("offline");
-    if (queryKey[1] === "1") return [variant];
-    if (queryKey[1] === "19") return [{ ...variant, id: second }];
+    if (queryKey[2] === "listEditionProducts") return products;
+    if (queryKey.at(-1) === "0") throw new Error("offline");
+    if (queryKey.at(-1) === "1") return [variant];
+    if (queryKey.at(-1) === "19") return [{ ...variant, id: second }];
     return [];
   });
   return { client, query };

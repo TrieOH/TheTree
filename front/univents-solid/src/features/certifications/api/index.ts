@@ -1,66 +1,47 @@
-import { orvalData, orvalItems } from "@trieoh/api-client";
+import {
+  getCertificationTemplateQuery,
+  listCertificationEmissionErrorsQuery,
+  listCertificationTemplateLinksQuery,
+  listCertificationTemplatesQuery,
+  listEditionCertificationsQuery,
+  listMyCertificationsQuery,
+  verifyCertificationQuery,
+} from "@gen/queries";
 import type { QueryClient } from "@trieoh/front-core-solid";
 import { Effect } from "effect";
-import {
-  getCertificationTemplate,
-  listCertificationEmissionErrors,
-  listCertificationTemplates,
-  listCertificationTemplateLinks,
-  listEditionCertifications,
-  listMyCertifications,
-  verifyCertification,
-} from "@trieoh/univents-api";
 import type {
-  CertificationEmissionErrorI,
-  CertificationI,
   CertificationTemplateI,
   CertificationTemplateProgramI,
   VerifyCertificationResponseI,
 } from "../model";
 import { certificationKeys } from "./query-keys";
 
-export const myCertificationsQueryOptions = () => ({
-  queryKey: certificationKeys.mine(),
-  queryFn: () => listMyCertifications().then(orvalItems<CertificationI>),
-});
+export const myCertificationsQueryOptions = () => listMyCertificationsQuery();
 
-export const allCertificationTemplatesQueryOptions = (editionId: string) => ({
-  queryKey: certificationKeys.templatesByEdition(editionId),
-  queryFn: () =>
-    listCertificationTemplates(editionId, { public: true }).then(
-      orvalItems<CertificationTemplateI>,
-    ),
-});
+export const allCertificationTemplatesQueryOptions = (editionId: string) => {
+  const query = listCertificationTemplatesQuery(editionId);
+  return {
+    queryKey: query.queryKey,
+    queryFn: () => query.queryFn() as unknown as Promise<CertificationTemplateI[]>,
+  };
+};
 
-export const certificationTemplateQueryOptions = (templateId: string) => ({
-  queryKey: certificationKeys.templateById(templateId),
-  queryFn: () =>
-    getCertificationTemplate(templateId, { public: true }).then(
-      orvalData<CertificationTemplateI>,
-    ),
-});
+export const certificationTemplateQueryOptions = (templateId: string) => {
+  const query = getCertificationTemplateQuery(templateId);
+  return {
+    queryKey: query.queryKey,
+    queryFn: () => query.queryFn() as unknown as Promise<CertificationTemplateI>,
+  };
+};
 
-export const certificationsByEditionQueryOptions = (editionId: string) => ({
-  queryKey: certificationKeys.issuedByEdition(editionId),
-  queryFn: () =>
-    listEditionCertifications(editionId).then(orvalItems<CertificationI>),
-});
+export const certificationsByEditionQueryOptions = (editionId: string) =>
+  listEditionCertificationsQuery(editionId);
 
-export const emissionErrorsByEditionQueryOptions = (editionId: string) => ({
-  queryKey: certificationKeys.emissionErrorsByEdition(editionId),
-  queryFn: () =>
-    listCertificationEmissionErrors(editionId).then(
-      orvalItems<CertificationEmissionErrorI>,
-    ),
-});
+export const emissionErrorsByEditionQueryOptions = (editionId: string) =>
+  listCertificationEmissionErrorsQuery(editionId);
 
-export const certificationTemplateLinksQueryOptions = (templateId: string) => ({
-  queryKey: certificationKeys.templateLinks(templateId),
-  queryFn: () =>
-    listCertificationTemplateLinks(templateId, { public: true }).then(
-      orvalItems<CertificationTemplateProgramI>,
-    ),
-});
+export const certificationTemplateLinksQueryOptions = (templateId: string) =>
+  listCertificationTemplateLinksQuery(templateId);
 
 export const fetchEditionProgramTemplateLinksEffect = (
   templates: CertificationTemplateI[],
@@ -79,9 +60,7 @@ export const fetchEditionProgramTemplateLinksEffect = (
                 certificationTemplateLinksQueryOptions(template.id),
               );
             }
-            return listCertificationTemplateLinks(template.id, {
-              public: true,
-            }).then(orvalItems<CertificationTemplateProgramI>);
+            return listCertificationTemplateLinksQuery(template.id).queryFn();
           },
           catch: () => [] as CertificationTemplateProgramI[],
         }).pipe(
@@ -122,12 +101,12 @@ export const editionProgramTemplateLinksQueryOptions = (
   };
 };
 
-export const certificationVerificationQueryOptions = (hash: string) => ({
-  queryKey: certificationKeys.verification(hash),
-  queryFn: () =>
-    verifyCertification(hash, { public: true }).then(
-      orvalData<VerifyCertificationResponseI>,
-    ),
-});
+export const certificationVerificationQueryOptions = (hash: string) => {
+  const query = verifyCertificationQuery(hash);
+  return {
+    queryKey: query.queryKey,
+    queryFn: () => query.queryFn() as Promise<VerifyCertificationResponseI>,
+  };
+};
 
 export * from "./query-keys";

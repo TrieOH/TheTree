@@ -1,13 +1,22 @@
+import {
+  getOccurrenceQuery,
+  listEditionOccurrencesQuery,
+  listEditionProgramsQuery,
+  listMyParticipationsQuery,
+  listOccurrenceParticipantsQuery,
+} from "@gen/queries";
+
 export const programKeys = {
   pages: () => ["programs", "page"] as const,
   page: (slug: string, authenticated: boolean) =>
     [...programKeys.pages(), slug, authenticated] as const,
-  byEdition: (editionId: string) => ["programs", "edition", editionId] as const,
+  byEdition: (editionId: string) =>
+    listEditionProgramsQuery(editionId).queryKey,
   occurrences: (editionId: string) =>
-    ["programs", "occurrences", editionId] as const,
+    listEditionOccurrencesQuery(editionId).queryKey,
   occurrence: (occurrenceId: string) =>
-    ["programs", "occurrence", occurrenceId] as const,
+    getOccurrenceQuery(occurrenceId).queryKey,
   participants: (occurrenceId: string) =>
-    ["programs", "participants", occurrenceId] as const,
-  mine: (editionId: string) => ["programs", "mine", editionId] as const,
+    listOccurrenceParticipantsQuery(occurrenceId).queryKey,
+  mine: (editionId: string) => listMyParticipationsQuery(editionId).queryKey,
 };

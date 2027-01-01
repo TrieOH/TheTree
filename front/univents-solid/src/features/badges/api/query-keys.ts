@@ -1,15 +1,22 @@
+import {
+  getBadgeTemplateQuery,
+  getEditionBadgesPrintQuery,
+  listBadgeTemplatesQuery,
+  listEditionBadgeEmissionsQuery,
+  listUserBadgesQuery,
+} from "@gen/queries";
+
 export const badgeKeys = {
-  all: ["badges"] as const,
-  byEdition: (editionId: string) =>
-    [...badgeKeys.all, "edition", editionId] as const,
-  detail: (templateId: string) =>
-    [...badgeKeys.all, "detail", templateId] as const,
-  users: () => [...badgeKeys.all, "user"] as const,
-  user: (userId: string) => [...badgeKeys.all, "user", userId] as const,
+  all: ["univents", "badges"] as const,
+  byEdition: (editionId: string) => listBadgeTemplatesQuery(editionId).queryKey,
+  detail: (templateId: string) => getBadgeTemplateQuery(templateId).queryKey,
+  users: () => listUserBadgesQuery.queryKey,
+  user: (userId: string) => listUserBadgesQuery(userId).queryKey,
   emissions: (editionId: string) =>
-    [...badgeKeys.all, "emissions", editionId] as const,
+    listEditionBadgeEmissionsQuery(editionId).queryKey,
   print: (editionId: string, emissionIds?: string[]) =>
-    [...badgeKeys.printByEdition(editionId), emissionIds ?? []] as const,
+    getEditionBadgesPrintQuery(editionId, { emission_ids: emissionIds })
+      .queryKey,
   printByEdition: (editionId: string) =>
-    [...badgeKeys.all, "print", editionId] as const,
+    [...getEditionBadgesPrintQuery.queryKey, editionId] as const,
 };
