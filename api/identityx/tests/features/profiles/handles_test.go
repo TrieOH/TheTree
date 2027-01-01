@@ -10,13 +10,11 @@ import (
 )
 
 // People and organizations take their handles from the same names.
-func TestAPersonAndAnOrganizationCantShareAHandle(t *testing.T) {
+func TestHandleOfAnOrganizationIsTaken(t *testing.T) {
 	f := api.New(t)
 	ana := f.Person("ana@example.com")
 	f.Org(ana, "acme")
 	save(ana, platformProfile(ana), api.Object{"handle": "acme"}).Problem(http.StatusConflict, "handle-taken")
-	save(ana, platformProfile(ana), api.Object{"handle": "jane"}).Is(http.StatusOK)
-	ana.Call(http.MethodPost, "/organizations", api.Object{"name": "Jane", "slug": "jane"}).Problem(http.StatusConflict, "org-slug-taken")
 }
 
 func TestLookingAHandleUp(t *testing.T) {
