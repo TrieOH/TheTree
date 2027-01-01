@@ -11,6 +11,7 @@ import (
 
 	"IdentityX/gen/client"
 	"IdentityX/gen/db"
+	"IdentityX/internal/testsetup"
 	"IdentityX/models"
 	"lib/crypto"
 	"lib/testing/apitest"
@@ -188,6 +189,18 @@ func (s Seed) APIKey(project models.Project, owner *Person) string {
 	key, problem := owner.Call(http.MethodPost, path, body).Model[models.CreateAPIKeyResponse]()
 	s.suite.NoProblem(problem)
 	return key.RawKey
+}
+
+// GoogleLogin lets the users of a project sign in with Google.
+func (s Seed) GoogleLogin(project models.Project) {
+	s.suite.Helper()
+	secret, err := testsetup.Vault.EncryptPrivateKey([]byte("secret"))
+	s.must(err)
+	_, err = s.db().CreateProjectOAuthProvider(s.suite.Context(), db.CreateProjectOAuthProviderParams{
+		ProjectID: project.ID, Provider: models.GoogleIdentityProvider, ClientID: project.Name,
+		EncryptedClientSecret: secret, CallbackUrl: "https://app.test/callback",
+	})
+	s.must(err)
 }
 
 // Terms is a version of a project's terms, like 2.1, which takes effect in 30
