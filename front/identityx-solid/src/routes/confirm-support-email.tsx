@@ -1,5 +1,5 @@
-import * as Predicate from "effect/Predicate";
 import { createFileRoute, Link } from "@tanstack/solid-router";
+import { errorTexts } from "@gen/errors";
 import { confirmSupportEmail } from "@trieoh/identityx-api";
 import { Heading } from "@trieoh/identityx-sdk-ts-solid";
 import { buttonVariants, cn } from "@trieoh/ui-solid";
@@ -9,25 +9,29 @@ import CheckCircle2 from "~icons/lucide/check-circle-2";
 import Loader2 from "~icons/lucide/loader-2";
 import XCircle from "~icons/lucide/x-circle";
 import { AuthActionShell } from "@/features/auth/ui/ActionShell";
-import { httpMessage, unwrapError } from "@/features/admin/shell/errors";
+import { httpMessage } from "@/features/admin/shell/errors";
 
 export const Route = createFileRoute("/confirm-support-email")({
   component: ConfirmSupportEmailPage,
 });
 
+const confirmSupportError = errorTexts(
+  {
+    "action-token-expired":
+      "This confirmation link has expired (links are valid for 48 hours). Request a new confirmation email from your project settings.",
+    "action-token-used": "This confirmation link has already been used.",
+    "action-token-invalid":
+      "This confirmation link is invalid. Request a new confirmation email from your project settings.",
+  },
+  "",
+);
+
 function errorMessageForProblem(err: unknown): string {
-  const payload = unwrapError(err)?.data ?? err;
-  const type = Predicate.isObject(payload) && Predicate.isString(payload.type) ? payload.type : "";
-  if (type.includes("action-token-expired")) {
-    return "This confirmation link has expired (links are valid for 48 hours). Request a new confirmation email from your project settings.";
-  }
-  if (type.includes("action-token-used")) {
-    return "This confirmation link has already been used.";
-  }
-  if (type.includes("action-token-invalid")) {
-    return "This confirmation link is invalid. Request a new confirmation email from your project settings.";
-  }
-  return httpMessage(err) ?? "Could not confirm this support email address.";
+  return (
+    confirmSupportError(err) ||
+    httpMessage(err) ||
+    "Could not confirm this support email address."
+  );
 }
 
 const TITLES = {
@@ -42,38 +46,32 @@ function ConfirmSupportEmailPage() {
   );
   const [errorText, setErrorText] = createSignal("");
 
-  let started = false;
+  const fail = (message: string) => {
+    setErrorText(message);
+    setStatus("error");
+  };
+
   createEffect(
-    () => true,
+    () => undefined,
     () => {
-      if (started) return;
-      started = true;
-      const params = new URLSearchParams(window.location.search);
-      const token = params.get("token")?.trim();
+      const token = new URLSearchParams(window.location.search)
+        .get("token")
+        ?.trim();
       if (window.location.search) {
         window.history.replaceState({}, "", window.location.pathname);
       }
       if (!token) {
-        setErrorText(
-          "Missing confirmation token. Open the link from your email again.",
-        );
-        setStatus("error");
+        fail("Missing confirmation token. Open the link from your email again.");
         return;
       }
 
       void confirmSupportEmail({ token })
-        .then((res) => {
-          if (res.status === 204) {
-            setStatus("success");
-          } else {
-            setErrorText(errorMessageForProblem(res));
-            setStatus("error");
-          }
-        })
-        .catch((err) => {
-          setErrorText(errorMessageForProblem(err));
-          setStatus("error");
-        });
+        .then((res) =>
+          res.status === 204
+            ? setStatus("success")
+            : fail(errorMessageForProblem(res)),
+        )
+        .catch((err) => fail(errorMessageForProblem(err)));
     },
   );
 

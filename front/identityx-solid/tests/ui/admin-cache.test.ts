@@ -25,13 +25,13 @@ it("uses the returned notification and adjusts the unread count across pages", a
   client.setQueryData(first, { items: [item], unread_count: 2 });
   client.setQueryData(second, { items: [], unread_count: 2 });
   api.markNotificationRead.mockResolvedValue({ status: 200, data: read });
-  const refresh = vi.spyOn(client, "invalidateQueries");
   await markOneRead("id");
   expect(client.getQueryData(first)).toEqual({ items: [read], unread_count: 1 });
   expect(client.getQueryData(second)).toEqual({ items: [], unread_count: 1 });
-  expect(refresh).not.toHaveBeenCalled();
+  expect(client.getQueryState(first)?.isInvalidated).toBe(false);
+  expect(client.getQueryState(second)?.isInvalidated).toBe(false);
   await markOneRead("id");
-  expect(refresh).toHaveBeenCalledOnce();
+  expect(client.getQueryState(first)?.isInvalidated).toBe(true);
   expect(client.getQueryData(first)).toMatchObject({ unread_count: 1 });
 });
 

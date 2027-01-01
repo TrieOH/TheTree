@@ -35,6 +35,22 @@ interface Editor {
   clear: () => void;
 }
 
+function invalidateDocument(projectId: string, kind: ProjectLegalKind) {
+  const keys = [
+    legalKeys.document(projectId, kind),
+    legalKeys.versions(projectId, kind),
+    legalKeys.draft(projectId, kind),
+    legalKeys.stats(projectId, kind),
+    legalKeys.acceptances(projectId, kind),
+  ];
+  return Promise.all([
+    ...keys.map((queryKey) =>
+      appQueryClient.invalidateQueries({ queryKey, exact: true }),
+    ),
+    refreshVerification(appQueryClient, projectId),
+  ]);
+}
+
 export function useLegalActions(editor: Editor) {
   const { projectId, kind } = editor;
   const [busy, setBusy] = createSignal<string | null>(null);
@@ -52,6 +68,25 @@ export function useLegalActions(editor: Editor) {
     setMismatchWarning(null);
   }
 
+  function reportFailure(
+    action: string,
+    failure: LegalActionError,
+    confirmsCount: boolean,
+  ) {
+    const count = failure.affectedUsersMismatch;
+    if (!confirmsCount || count === undefined) {
+      toast.error(failure.message);
+      return;
+    }
+    setConfirmed(count);
+    setMismatchWarning(count);
+    const next =
+      action === "publish"
+        ? "Confirm and publish again."
+        : "Review and confirm again.";
+    toast.error(`Active users changed to ${count}. ${next}`);
+  }
+
   async function run<A>(
     action: string,
     task: Effect.Effect<A, LegalActionError>,
@@ -62,25 +97,13 @@ export function useLegalActions(editor: Editor) {
     const id = projectId();
     const document = kind();
     const current = () => id === projectId() && document === kind();
-    setBusy(action);
     const confirmsCount = action === "schedule" || action === "publish";
+    setBusy(action);
     if (confirmsCount) setMismatchWarning(null);
     try {
       const result = await Effect.runPromise(Effect.result(task));
       if (result._tag === "Failure") {
-        if (!current()) return;
-        const count = result.failure.affectedUsersMismatch;
-        if (confirmsCount && count !== undefined) {
-          setConfirmed(count);
-          setMismatchWarning(count);
-          const next =
-            action === "publish"
-              ? "Confirm and publish again."
-              : "Review and confirm again.";
-          toast.error(`Active users changed to ${count}. ${next}`);
-        } else {
-          toast.error(result.failure.message);
-        }
+        if (current()) reportFailure(action, result.failure, confirmsCount);
         return;
       }
       if (current()) success(result.success);
@@ -90,12 +113,7 @@ export function useLegalActions(editor: Editor) {
           exact: true,
         });
       } else if (refresh === "document") {
-        await Promise.all([
-          appQueryClient.invalidateQueries({
-            queryKey: [...legalKeys.project(id), document],
-          }),
-          refreshVerification(appQueryClient, id),
-        ]);
+        await invalidateDocument(id, document);
       }
     } finally {
       setBusy(null);
@@ -110,22 +128,26 @@ export function useLegalActions(editor: Editor) {
       toast.error(
         "Choose whether this change is a major update or a revision.",
       );
-    } else if (publishing && !summary) {
-      toast.error("Enter a short summary of what changed.");
-    } else if (!content) {
-      toast.error("Enter the document content in Markdown.");
-    } else {
-      const date = editor.effectiveAt();
-      return {
-        change,
-        summary,
-        content,
-        effective_at:
-          change === "major" && date
-            ? new Date(`${date}T00:00:00Z`).toISOString()
-            : undefined,
-      };
+      return;
     }
+    if (publishing && !summary) {
+      toast.error("Enter a short summary of what changed.");
+      return;
+    }
+    if (!content) {
+      toast.error("Enter the document content in Markdown.");
+      return;
+    }
+    const date = editor.effectiveAt();
+    return {
+      change,
+      summary,
+      content,
+      effective_at:
+        change === "major" && date
+          ? new Date(`${date}T00:00:00Z`).toISOString()
+          : undefined,
+    };
   }
 
   function handleSaveDraft() {

@@ -1,10 +1,23 @@
+import {
+  listMyNotificationsQuery,
+  listOrganizationInvitationsQuery,
+  listProjectInvitationsQuery,
+} from "@gen/queries";
+
+export const INBOX_PAGE_SIZE = 10;
+
 export const notificationKeys = {
-  all: ["notifications"] as const,
-  page: (offset: number) => [...notificationKeys.all, offset] as const,
+  all: listMyNotificationsQuery.queryKey,
+  page: (offset: number) =>
+    listMyNotificationsQuery({ offset, limit: INBOX_PAGE_SIZE }).queryKey,
 };
 
 export const invitationKeys = {
-  all: ["invitations"] as const,
+  all: ["identityx", "invitations"] as const,
   scope: (organizationId?: string, projectId?: string) =>
-    [...invitationKeys.all, organizationId, projectId] as const,
+    projectId
+      ? listProjectInvitationsQuery(projectId).queryKey
+      : organizationId
+        ? listOrganizationInvitationsQuery(organizationId).queryKey
+        : (["identityx", "invitations", organizationId, projectId] as const),
 };

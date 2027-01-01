@@ -1,20 +1,12 @@
-import { assertDataResponse } from "@/shared/lib/api-response";
 import {
-  getPlatformLegalDocument,
-  getProjectLegalDocument,
-  getProjectLegalDraft,
-  getProjectLegalStats,
-  listPlatformLegalDocumentVersions,
-  listProjectLegalAcceptances,
-  listProjectLegalDocumentVersions,
-} from "@trieoh/identityx-api";
-import type {
-  LegalAcceptance,
-  LegalDocument,
-  LegalDocumentVersion,
-  LegalDraft,
-  LegalStats,
-} from "@trieoh/identityx-api/schemas";
+  getPlatformLegalDocumentQuery,
+  getProjectLegalDocumentQuery,
+  getProjectLegalDraftQuery,
+  getProjectLegalStatsQuery,
+  listPlatformLegalDocumentVersionsQuery,
+  listProjectLegalAcceptancesQuery,
+  listProjectLegalDocumentVersionsQuery,
+} from "@gen/queries";
 import { httpStatus } from "@/features/admin/shell/errors";
 import {
   legalKeys,
@@ -29,65 +21,49 @@ export {
   type ProjectLegalKind,
 };
 
-export function platformLegalDocumentQueryOptions(kind: PlatformLegalKind) {
+function onNotFound<T, F>(
+  query: {
+    readonly queryKey: readonly unknown[];
+    readonly queryFn: (context?: { signal?: AbortSignal }) => Promise<T>;
+  },
+  fallback: F,
+) {
   return {
-    queryKey: legalKeys.platform(kind),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<LegalDocument | null> => {
+    queryKey: query.queryKey,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<T | F> => {
       try {
-        const res = await getPlatformLegalDocument(kind, { signal });
-        return res.status === 200 ? res.data : null;
+        const data = await query.queryFn({ signal });
+        if (
+          data === undefined ||
+          (typeof data === "object" &&
+            data !== null &&
+            !Array.isArray(data) &&
+            Object.keys(data).length === 0)
+        ) {
+          return fallback;
+        }
+        return data;
       } catch (err) {
-        if (httpStatus(err) === 404) return null;
+        if (httpStatus(err) === 404) return fallback;
         throw err;
       }
     },
   };
 }
 
+export function platformLegalDocumentQueryOptions(kind: PlatformLegalKind) {
+  return onNotFound(getPlatformLegalDocumentQuery(kind), null);
+}
+
 export function platformLegalVersionsQueryOptions(kind: PlatformLegalKind) {
-  return {
-    queryKey: legalKeys.platformVersions(kind),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<LegalDocumentVersion[]> => {
-      try {
-        const res = await listPlatformLegalDocumentVersions(kind, { signal });
-        return res.status === 200 ? res.data.items : [];
-      } catch (err) {
-        if (httpStatus(err) === 404) return [];
-        throw err;
-      }
-    },
-  };
+  return onNotFound(listPlatformLegalDocumentVersionsQuery(kind), []);
 }
 
 export function projectLegalDocumentQueryOptions(
   projectId: string,
   kind: ProjectLegalKind,
 ) {
-  return {
-    queryKey: legalKeys.document(projectId, kind),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<LegalDocument | null> => {
-      try {
-        const res = await getProjectLegalDocument(projectId, kind, { signal });
-        if (res.status === 200) return res.data;
-        return null;
-      } catch (err) {
-        if (httpStatus(err) === 404) return null;
-        throw err;
-      }
-    },
-  };
+  return onNotFound(getProjectLegalDocumentQuery(projectId, kind), null);
 }
 
 export function projectTosQueryOptions(projectId: string) {
@@ -98,94 +74,26 @@ export function projectLegalVersionsQueryOptions(
   projectId: string,
   kind: ProjectLegalKind,
 ) {
-  return {
-    queryKey: legalKeys.versions(projectId, kind),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<LegalDocumentVersion[]> => {
-      try {
-        const res = await listProjectLegalDocumentVersions(projectId, kind, {
-          signal,
-        });
-        assertDataResponse(res);
-        return res.data.items;
-      } catch (err) {
-        if (httpStatus(err) === 404) return [];
-        throw err;
-      }
-    },
-  };
+  return onNotFound(listProjectLegalDocumentVersionsQuery(projectId, kind), []);
 }
 
 export function projectLegalDraftQueryOptions(
   projectId: string,
   kind: ProjectLegalKind,
 ) {
-  return {
-    queryKey: legalKeys.draft(projectId, kind),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<LegalDraft | null> => {
-      try {
-        const res = await getProjectLegalDraft(projectId, kind, { signal });
-        if (res.status === 200) return res.data;
-        return null;
-      } catch (err) {
-        if (httpStatus(err) === 404) return null;
-        throw err;
-      }
-    },
-  };
+  return onNotFound(getProjectLegalDraftQuery(projectId, kind), null);
 }
 
 export function projectLegalStatsQueryOptions(
   projectId: string,
   kind: ProjectLegalKind,
 ) {
-  return {
-    queryKey: legalKeys.stats(projectId, kind),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<LegalStats | null> => {
-      try {
-        const res = await getProjectLegalStats(projectId, kind, { signal });
-        if (res.status === 200) return res.data;
-        return null;
-      } catch (err) {
-        if (httpStatus(err) === 404) return null;
-        throw err;
-      }
-    },
-  };
+  return onNotFound(getProjectLegalStatsQuery(projectId, kind), null);
 }
 
 export function projectLegalAcceptancesQueryOptions(
   projectId: string,
   kind: ProjectLegalKind,
 ) {
-  return {
-    queryKey: legalKeys.acceptances(projectId, kind),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<LegalAcceptance[]> => {
-      try {
-        const res = await listProjectLegalAcceptances(projectId, kind, {
-          signal,
-        });
-        assertDataResponse(res);
-        return res.data.items;
-      } catch (err) {
-        if (httpStatus(err) === 404) return [];
-        throw err;
-      }
-    },
-  };
+  return onNotFound(listProjectLegalAcceptancesQuery(projectId, kind), []);
 }

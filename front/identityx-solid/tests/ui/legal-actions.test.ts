@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { useLegalActions } from "@/features/tos/hooks/useLegalActions";
-import type { ProjectLegalKind } from "@/features/tos/api/query-keys";
+import { legalKeys, type ProjectLegalKind } from "@/features/tos/api/query-keys";
+import { projectKeys } from "@/features/projects/api/query-keys";
 
 const { publish, saveDraft, invalidate } = vi.hoisted(() => ({
   publish: vi.fn(),
@@ -76,10 +77,19 @@ it("invalidates the original document without clearing edits on another tab", as
   await pending;
   expect(clear).not.toHaveBeenCalled();
   expect(invalidate).toHaveBeenCalledWith({
-    queryKey: ["legal", "project", "p", "terms"],
+    queryKey: legalKeys.document("p", "terms"),
+    exact: true,
   });
   expect(invalidate).toHaveBeenCalledWith({
-    queryKey: ["projects", "detail", "p", "verification"],
+    queryKey: legalKeys.versions("p", "terms"),
+    exact: true,
+  });
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: legalKeys.draft("p", "terms"),
+    exact: true,
+  });
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: projectKeys.verification("p"),
     exact: true,
   });
 });
@@ -88,7 +98,7 @@ it("refreshes only the draft when saving unpublished changes", async () => {
   saveDraft.mockResolvedValueOnce({ status: 200 });
   await setup().actions.handleSaveDraft();
   expect(invalidate).toHaveBeenCalledExactlyOnceWith({
-    queryKey: ["legal", "project", "p", "terms", "draft"],
+    queryKey: legalKeys.draft("p", "terms"),
     exact: true,
   });
 });

@@ -101,8 +101,11 @@ it("pages ten at a time and says why it could not load", async () => {
   expect((await screen.findByRole("alert", { hidden: true })).textContent).toContain(
     "Only owners can see this.",
   );
-  expect(api.listMyNotifications).toHaveBeenLastCalledWith({
-    offset: 10,
-    limit: 10,
-  });
+  expect(api.listMyNotifications).toHaveBeenLastCalledWith(
+    {
+      offset: 10,
+      limit: 10,
+    },
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  );
 });

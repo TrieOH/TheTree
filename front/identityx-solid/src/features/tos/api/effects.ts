@@ -14,13 +14,10 @@ import type {
   SaveLegalDraftRequest,
   ScheduleLegalDraftRequest,
 } from "@trieoh/identityx-api/schemas";
+import { readError } from "@gen/errors";
 import { Data, Effect } from "effect";
 import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
-import {
-  httpMessage,
-  httpStatus,
-  unwrapError,
-} from "@/features/admin/shell/errors";
+import { httpMessage } from "@/features/admin/shell/errors";
 import type { ProjectLegalKind } from "./query-keys";
 
 export class LegalActionError extends Data.TaggedError("LegalActionError")<{
@@ -37,15 +34,26 @@ const conflictSchema = createSchema(
   }),
 );
 
+const conflictEnvelopeSchema = createSchema(
+  Schema.Struct({
+    envelope: Schema.optional(Schema.Struct({ data: Schema.optional(Schema.Unknown) })),
+    data: Schema.optional(Schema.Unknown),
+  }),
+);
+
 function toLegalError(err: unknown, fallback: string): LegalActionError {
-  const status = httpStatus(err);
-  const parsed = conflictSchema.safeParse(unwrapError(err)?.data ?? err);
+  const failure = readError(err);
+  const env = conflictEnvelopeSchema.safeParse(err);
+  const raw = env.success ? (env.data.envelope?.data ?? env.data.data ?? err) : err;
+  const parsed = conflictSchema.safeParse(raw);
   const payload = parsed.success ? parsed.data : undefined;
   const mismatch =
-    status === 409 || payload?.type?.includes("legal-affected-users-mismatch");
+    failure.status === 409 ||
+    failure.name === "legal-affected-users-mismatch" ||
+    payload?.type?.includes("legal-affected-users-mismatch");
   return new LegalActionError({
     message: httpMessage(err) ?? fallback,
-    status,
+    status: failure.status,
     affectedUsersMismatch: mismatch
       ? (payload?.active_users ?? payload?.affected_users)
       : undefined,

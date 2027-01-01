@@ -1,5 +1,7 @@
+import { listProjectOAuthProvidersQuery } from "@gen/queries";
+
 export const oauthKeys = {
-  all: ["oauth"] as const,
+  all: listProjectOAuthProvidersQuery.queryKey,
   project: (projectId: string) =>
-    [...oauthKeys.all, "project", projectId] as const,
+    listProjectOAuthProvidersQuery(projectId).queryKey,
 };

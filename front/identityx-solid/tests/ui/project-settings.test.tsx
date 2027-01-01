@@ -8,8 +8,8 @@ vi.mock("@trieoh/identityx-sdk-ts-solid", () => ({
 }));
 vi.mock("@trieoh/front-core-solid", async (original) => ({
   ...(await original<typeof import("@trieoh/front-core-solid")>()),
-  useQuery: (options: () => { queryKey: string[] }) => () => ({
-    data: options().queryKey.at(-1) === "verification"
+  useQuery: (options: () => { queryKey: unknown[] }) => () => ({
+    data: options().queryKey[2] === "getProjectVerification"
       ? { verified: false, requirements: [{ met: true }, { met: false }] }
       : { id: "p", owner_id: "owner" },
   }),
