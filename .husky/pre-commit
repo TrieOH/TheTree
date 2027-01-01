@@ -7,7 +7,7 @@
 #   1. checks for exactly what changed, via the diff∩scope engine — the
 #      declared commit scope is never trusted, only the raw diff matters:
 #        go:<dir>  → golangci-lint + gotestsum -- -short
-#                    (testcontainers skip under -short; integration tests
+#                    (what needs Docker skips under -short; integration tests
 #                     are the deploy lane's R6 job — Docker NOT required)
 #        ts:<dir>  → package.json scripts run if present:
 #                    check → tsc / typecheck → test

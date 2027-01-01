@@ -142,12 +142,12 @@ The DB handles a driver error like this:
 
   An error under `x-shared-errors` takes the same list, written as `{detail: ..., constraints: [...]}`. When one query breaks the constraint for another reason, it names its own error: `-- @conflict uniq_tags_name=ErrOther`.
 
-- **A constraint the spec doesn't name** is answered as a 500. The boot logs a warning when the map and the schema drift apart, and `TestConstraintsMatchSchema` fails before a deploy.
+- **A constraint the spec doesn't name** is answered as a 500, so `just gen` refuses it. The boot logs a warning if the map and the schema still drift apart.
 - **Anything else** is returned as it is, and answered as a 500.
 
 So name every constraint in a migration, and list it in the spec with the error it means.
 
-`just gen` fails when an annotation names an error no problem declares, or a constraint no migration has.
+`just gen` fails when an annotation names an error no problem declares, or a constraint no migration has. It also fails when no problem lists a unique, check or exclusion constraint of the migrations.
 
 Errors that only say "this resource doesn't exist" don't need a problem of their own. List them under `x-shared-errors` in the backend's `problems.yml`, and they're answered with the shared `not-found`:
 
@@ -206,7 +206,7 @@ To point at the request fields that caused an error, wrap it with `lib/fielderr`
 Tests check the status a client would get, not the error's text:
 
 ```go
-// api/univents/internal/features/checkouts/status_test.go
+// api/univents/tests/features/checkouts/status_test.go
 func statusOf(err error) int {
 	return problems.Mapper(nil)(err).Status
 }

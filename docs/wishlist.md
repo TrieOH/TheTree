@@ -24,7 +24,6 @@ Rules:
 | 13 | Libs | Webhook HMAC into `lib/go/crypto` | S | 3 hand-rolled `hmac.New` (payssage MP verify, payssage deliver, univents receive) | — |
 | 15 | Libs | Config: print env errors one per line | XS | `env` already collects them all, but they come out as one unreadable line | — |
 | 17 | Backend | Audit 30 `nolint` and 36 TODO/FIXME | XS | Dead suppressions and stale comments (many TODOs are rows 1 and 6) | — |
-| 19 | CI | Drop the testcontainers fallback from `ts/kit/testdb` | S | CI and `just test-all` use the shared test database (`tools/test-db.sh`) now; only plain `go test` without `TEST_DATABASE_URL` still needs it, and it pulls in ~26 indirect modules | — |
 | 20 | CI | OpenAPI spec linting | S | The specs are the contract for oapi-codegen and orval | — |
 | 21 | CI | Coverage reporting | S | No coverage signal anywhere | — |
 | 22 | Backend | Evaluate `encoding/json/v2` | L | Not urgent; do it when the harness needs it | — |

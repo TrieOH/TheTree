@@ -124,32 +124,24 @@ The function can still fill the event in, like with the ID of what it created.
 
 ## Testing a feature
 
-Tests run the operations on a real Postgres, so they test the SQL too. `ts/kit/testdb` starts one with the backend's migrations, and empties it after each test. In IdentityX and Univents, `internal/testsetup` builds on it. It gives a test a world with the DB, and helpers that add the rows it needs:
+A unit test needs no database, and sits next to the code it tests. Everything else is an integration test, and goes in the backend's `tests/features/<feature>` ([ADR-0067](/docs/decisions/adr-0067)). [ADR-0068](/docs/decisions/adr-0068) says why they run the way they do.
+
+Integration tests run on a real Postgres, so they test the SQL too. `lib/testing/pgtest` starts one, and gives each test its own database with the backend's migrations.
+
+`testsetup/api` opens the same `app.New` that `main.go` runs, over a test's database, and the test sends it requests. So it also tests who may call a route, the validation, and how an error reads:
 
 ```go
-// api/univents/internal/features/webhooks/receive_test.go
-w := testsetup.New(t)
-order := w.Order(w.Store(), models.PurchaseStatusPending)
-
-receive(t, w, order, "payment.succeeded", nil)
-
-wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
-```
-
-- `w.Hook(before)` calls `before` with each query about to run. Return an error to fail that query, or change a row there to test two requests that race.
-- What is outside the backend, like Payssage or the mail server, is a Mockio mock of its interface. Don't write fakes by hand.
-- These tests live in the external test package (`package webhooks_test`), because `testsetup` imports some of the features.
-
-### Over HTTP
-
-Some things only show in a request: who may call a route, what the edge may cache, or how an error reads. In IdentityX, Payssage, WSPR and Informd, `testsetup/api` starts the whole API over a test's database, as production does, and the test sends it requests. It lives next to the feature it's about, like the others:
-
-```go
-// api/payssage/internal/features/intents/donations_test.go
+// api/payssage/tests/features/intents/donations_test.go
 w := api.New(t)
 s := w.NewShop()
 ```
 
+What is outside the backend is a server of the test's, shared by every test: `idxtest` for IdentityX, `mailtest` for the mail, and for the rest, like MercadoPago, a fake in `testsetup/api`. The config points at them, as it points at the real ones in production. Don't write one for a single test.
+
+Jobs wait in a queue of the test's, `jobstest`, and run when the test says so.
+
 A helper goes in `testsetup/api` once the tests of two features need it. Until then it stays with its test. Nothing about a feature is tested in `internal/app`: that folder only has the tests of the startup, and of a type or a rule that every route shares.
 
-`just test` skips the tests that need a database, and `just test-all` runs them all.
+To test what happens when a query fails, add a constraint that no row meets. To test two requests that race, hold a lock that both need, like `f.Meanwhile` in Univents. Only the oracles of IdentityX call operations, because they take thousands of steps.
+
+`just test` skips the tests that need Docker, and `just test-all` runs them all. Plain `go test` works too: `go test work` runs every module, and `go test ./tests/features/labels` one folder. The first test to need a container starts it, and it stays up for the next run.

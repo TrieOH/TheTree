@@ -8,6 +8,8 @@ import (
 	"uuid"
 
 	"payssage/models"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
 )
 
 func (w *API) NewKey(wallet string) models.CreatedWalletKey {
@@ -19,28 +21,28 @@ func (w *API) NewKey(wallet string) models.CreatedWalletKey {
 
 func (w *API) CallKey(key, method, path string, body any) Answer {
 	w.T.Helper()
-	return w.Send(method, path, body, http.Header{"X-Api-Key": {key}})
+	return w.Payssage.WithKey(key).Call(method, path, body)
 }
 
 func (w *API) NewOrg() string {
 	w.T.Helper()
-	return w.ID(w.Call("POST", "/organizations", Object{"name": "Shows", "slug": uuid.New().String()}))
+	return w.Call("POST", "/organizations", Object{"name": "Shows", "slug": uuid.New().String()}).ID()
 }
 
-func (w *API) Invite(org string, person uuid.UUID, role string) (invitation models.Invitation) {
+func (w *API) Invite(org string, person *idxtest.Person, role string) (invitation models.Invitation) {
 	w.T.Helper()
-	w.Call("POST", "/organizations/"+org+"/invitations", Object{"email": strings.ToUpper(AddressOf(person)), "role": role}).
+	w.Call("POST", "/organizations/"+org+"/invitations", Object{"email": strings.ToUpper(person.Email), "role": role}).
 		Into(http.StatusCreated, &invitation)
 	w.Jobs.Work(w.T)
 	return invitation
 }
 
 // Join invites someone and accepts for them.
-func (w *API) Join(org, role string) uuid.UUID {
+func (w *API) Join(org, role string) *idxtest.Person {
 	w.T.Helper()
-	person := uuid.NewV7()
+	person := w.Person()
 	invitation := w.Invite(org, person, role)
-	w.CallAs(person.String(), "POST", "/me/invitations/"+invitation.ID.String()+"/accept", nil).Is(http.StatusNoContent)
+	w.CallAs(person, "POST", "/me/invitations/"+invitation.ID.String()+"/accept", nil).Is(http.StatusNoContent)
 	return person
 }
 
@@ -51,16 +53,16 @@ func (w *API) Disconnects(account int64, clientID string) int {
 
 func (w *API) Count(query string, args ...any) (n int) {
 	w.T.Helper()
-	err := w.Pool.QueryRow(w.T.Context(), query, args...).Scan(&n)
+	err := w.DB.Pool.QueryRow(w.T.Context(), query, args...).Scan(&n)
 	if err != nil {
 		w.T.Fatal(err)
 	}
 	return n
 }
 
-func (w *API) AuditLog(as uuid.UUID, path string) (list models.AuditEntryList) {
+func (w *API) AuditLog(as *idxtest.Person, path string) (list models.AuditEntryList) {
 	w.T.Helper()
-	w.CallAs(as.String(), "GET", path, nil).Into(http.StatusOK, &list)
+	w.CallAs(as, "GET", path, nil).Into(http.StatusOK, &list)
 	return list
 }
 
@@ -75,8 +77,8 @@ func Entry(t *testing.T, list models.AuditEntryList, action models.AuditAction) 
 	return models.AuditEntry{}
 }
 
-func (w *API) Notifications(person uuid.UUID, query string) (list models.NotificationList) {
+func (w *API) Notifications(person *idxtest.Person, query string) (list models.NotificationList) {
 	w.T.Helper()
-	w.CallAs(person.String(), "GET", "/me/notifications"+query, nil).Into(http.StatusOK, &list)
+	w.CallAs(person, "GET", "/me/notifications"+query, nil).Into(http.StatusOK, &list)
 	return list
 }

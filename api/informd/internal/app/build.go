@@ -34,7 +34,7 @@ import (
 	"Informd/internal/features/webhooks"
 	"Informd/internal/rules/authz"
 	"Informd/internal/rules/respondents"
-	"Informd/internal/storage"
+	"lib/storage"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/identityx"
@@ -54,8 +54,12 @@ func Build(cfg Config) backend.BuildFunc {
 
 		events := &webhooks.Emitter{DB: queries, Queue: queued.NewQueue(d.Jobs)}
 		keys := app_keys.New(app_keys.Deps{DB: queries, Authz: az, Audit: audit, Secret: []byte(cfg.EncryptionKey)})
+		bucket, err := storage.New(cfg.Storage)
+		if err != nil {
+			return err
+		}
 		fileOps := files.New(files.Deps{
-			DB: queries, Authz: az, People: people, Bucket: storage.New(cfg.Storage), Limit: respondents.NewLimit(),
+			DB: queries, Authz: az, People: people, Bucket: bucket, Limit: respondents.NewLimit(),
 		})
 
 		responseOps := responses.New(responses.Deps{

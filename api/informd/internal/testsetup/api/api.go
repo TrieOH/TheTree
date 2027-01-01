@@ -1,177 +1,82 @@
-// Package api is for tests only: Informd as app.Build puts it together, over a
+// Package api is for tests only: Informd as it runs in production, over a
 // test's database. Its tests are in the external test package of the feature
 // they are about, because it imports every feature.
 package api
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 	"uuid"
 
-	spec "Informd"
-	"Informd/gen/problems"
 	"Informd/internal/app"
-	"Informd/internal/storage"
 	"Informd/internal/testsetup"
 	"Informd/models"
+	"lib/storage"
 
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/backend"
-	"github.com/TrieOH/ts/kit/backend/backendtest"
-	"github.com/TrieOH/ts/kit/httpserver"
+	"lib/testing/apitest"
+	"lib/testing/mailtest"
+	"lib/testing/pgtest"
+
+	"github.com/TrieOH/TheTree/sdk/go/IdentityX/idxtest"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/backend/jobs"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 )
 
-const url = "http://informd.test"
-
-// API is the whole of Informd over a test database. Only what's outside of it
-// is replaced.
+// API is a running Informd. Only what's outside of it is the test's.
 type API struct {
-	T       *testing.T
-	Pool    *pgxpool.Pool
-	Handler http.Handler
-	Jobs    *backendtest.Jobs
-	Owner   uuid.UUID
-	// Unverified has an address nobody checked.
-	Unverified uuid.UUID
-	// Staff works at Informd.
-	Staff uuid.UUID
+	*idxtest.IdentityX
 
-	// Closed has when each person closed their account in IdentityX. Closing
-	// answers instead of it when someone closes theirs.
-	Closed  sync.Map
-	Closing func(rw http.ResponseWriter, who uuid.UUID)
-
-	mail *mailbox
+	T    *testing.T
+	App  *apitest.App
+	DB   *pgtest.Database
+	Jobs *jobstest.Queue
 	// Storage is where files go.
 	Storage *Storage
+
+	Owner *idxtest.Person
+	// Unverified has an address nobody checked.
+	Unverified *idxtest.Person
+	// Staff works at Informd.
+	Staff *idxtest.Person
+
+	inbox *mailtest.Inbox
 }
 
-type Object = map[string]any
+type (
+	Object = apitest.Object
+	Answer = apitest.Answer
+)
 
 func New(t *testing.T, settings ...func(*app.Config)) *API {
 	t.Helper()
-	w := &API{T: t, Pool: testsetup.New(t).Pool, Jobs: &backendtest.Jobs{}, Owner: uuid.NewV7(), Unverified: uuid.NewV7(), Staff: uuid.NewV7()}
-	mailbox, sender := newMailbox(t)
-	w.mail, w.Storage = mailbox, newStorage(t)
-	cfg := app.Config{}
-	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "informd", url, "none", true, true
-	cfg.EncryptionKey = strings.Repeat("ab", 32)
-	cfg.Storage = storage.Config{Endpoint: w.Storage.URL, Bucket: "files", AccessKeyID: "id", SecretAccessKey: "secret"}
-	cfg.StaffIDs, cfg.StaffEmail = []uuid.UUID{w.Staff}, "staff@informd.test"
-	cfg.AppURL = "https://app.informd.test"
+	people := idxtest.New(t)
+	w := &API{
+		IdentityX: people, T: t, DB: testsetup.Postgres(t), Jobs: jobstest.New(), Storage: newStorage(t), inbox: mailtest.Start(t).Inbox(t),
+	}
+	w.Owner, w.Unverified, w.Staff = w.Person(), w.Person(), w.Person()
+	w.Unverified.Unverify()
+
+	login := people.Config()
+	cfg := app.Config{
+		IdentityX:     identityx.Config{URL: login.BaseURL, APIKey: login.APIKey, ProjectID: login.ProjectID},
+		Postgres:      w.DB.Config(),
+		SMTP:          w.inbox.Config(),
+		Storage:       storage.Config{Endpoint: w.Storage.URL, Bucket: "files", AccessKeyID: "id", SecretAccessKey: "secret"},
+		EncryptionKey: strings.Repeat("ab", 32),
+		StaffIDs:      []uuid.UUID{w.Staff.ID},
+		StaffEmail:    "staff@informd.test",
+		AppURL:        "https://app.informd.test",
+	}
+	cfg.AppName, cfg.APIURL, cfg.ClientIPHeader, cfg.DisableRateLimit, cfg.DebugMode = "informd", "http://informd.test", "none", true, true
 	for _, set := range settings {
 		set(&cfg)
 	}
-	handler, closeAll, err := backend.Open(t.Context(), backend.App{
-		Name: cfg.AppName, Spec: spec.OpenAPISpec, Operations: problems.Operations, Server: cfg.Server, CORS: cfg.CORS,
-		Errors: problems.Mapper(nil), Problems: problems.Docs,
-		Modules: []backend.Module{{Name: "test", Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
-			d.DB, d.Jobs, d.Email = w.Pool, w.Jobs, sender
-			d.IDX = &backend.IdentityX{Client: w.people(), Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()}
-			return backend.NoClose, nil
-		}}},
-		Build: app.Build(cfg),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = closeAll(context.Background()) })
-	w.Handler = handler
+	w.App = apitest.Open(t, app.New(cfg, jobs.OnQueue(w.Jobs)))
 	return w
-}
-
-// actor signs in whoever the token names: in these tests a token is just the
-// actor's ID.
-func actor(ctx context.Context, token string) (context.Context, error) {
-	id, err := uuid.Parse(token)
-	if err != nil {
-		return ctx, &idx.InvalidTokenError{Cause: err}
-	}
-	return idx.WithIdentity(ctx, &idx.Identity{
-		Sub: idx.Subject{ID: id, Type: idx.HumanActorType, Email: new(AddressOf(id)), VerifiedAt: new(time.Now())}, Cred: idx.Credential{Type: idx.TokenCredentialType},
-	}), nil
-}
-
-// AddressOf is someone's email address.
-func AddressOf(who uuid.UUID) string { return who.String() + "@people.test" }
-
-// people is an IdentityX that knows everyone.
-func (w *API) people() *idx.Client {
-	w.T.Helper()
-	mux := http.NewServeMux()
-	reply := func(rw http.ResponseWriter, body any) {
-		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(body)
-	}
-	person := func(who uuid.UUID) Object {
-		actor := Object{"id": who, "email": AddressOf(who)}
-		if who != w.Unverified {
-			actor["verified_at"] = time.Now()
-		}
-		if at, closed := w.Closed.Load(who); closed {
-			actor["deactivated_at"] = at
-		}
-		return actor
-	}
-	mux.HandleFunc("GET /projects/{project}/actors/{actor}", func(rw http.ResponseWriter, r *http.Request) {
-		// By ID, or by the address AddressOf makes.
-		id, _, _ := strings.Cut(r.PathValue("actor"), "@")
-		who, err := uuid.Parse(id)
-		if err != nil {
-			rw.WriteHeader(http.StatusNotFound)
-			return
-		}
-		reply(rw, person(who))
-	})
-	mux.HandleFunc("POST /projects/{project}/actors:batch", func(rw http.ResponseWriter, r *http.Request) {
-		var body struct {
-			ActorIDs []uuid.UUID `json:"actor_ids"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		items := make([]Object, 0, len(body.ActorIDs))
-		for _, who := range body.ActorIDs {
-			items = append(items, person(who))
-		}
-		reply(rw, Object{"items": items})
-	})
-	mux.HandleFunc("POST /auth/deactivate", func(rw http.ResponseWriter, r *http.Request) {
-		who, err := uuid.Parse(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		if err != nil {
-			rw.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		if w.Closing != nil {
-			w.Closing(rw, who)
-			return
-		}
-		w.Closed.Store(who, time.Now())
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	srv := httptest.NewServer(mux)
-	w.T.Cleanup(srv.Close)
-	client, err := idx.NewClient(idx.Config{BaseURL: srv.URL, APIKey: "key", ProjectID: uuid.NewV7()})
-	if err != nil {
-		w.T.Fatal(err)
-	}
-	w.T.Cleanup(func() { _ = client.Close() })
-	return client
-}
-
-type Answer struct {
-	T      *testing.T
-	Status int
-	Body   []byte
-	Header http.Header
 }
 
 // Call sends a request as the owner of what the test makes.
@@ -180,21 +85,38 @@ func (w *API) Call(method, path string, body any) Answer {
 	return w.CallAs(w.Owner, method, path, body)
 }
 
-func (w *API) CallAs(who uuid.UUID, method, path string, body any) Answer {
+func (w *API) CallAs(who *idxtest.Person, method, path string, body any) Answer {
 	w.T.Helper()
-	return w.Send(method, path, body, http.Header{"Authorization": {"Bearer " + who.String()}})
+	return w.App.As(who.Token()).Call(method, path, body)
 }
 
 // Anyone sends a request without signing in.
 func (w *API) Anyone(method, path string, body any) Answer {
 	w.T.Helper()
-	return w.Send(method, path, body, http.Header{})
+	return w.App.Call(method, path, body)
 }
 
 // CallKey sends a request as an app, with its key.
 func (w *API) CallKey(key, method, path string, body any) Answer {
 	w.T.Helper()
-	return w.Send(method, path, body, http.Header{"X-Api-Key": {key}})
+	return w.App.WithKey(key).Call(method, path, body)
+}
+
+// Send sends a request with headers of its own.
+func (w *API) Send(method, path string, body any, header http.Header) Answer {
+	w.T.Helper()
+	client := w.App.Client
+	for name := range header {
+		client = client.With(name, header.Get(name))
+	}
+	return client.Call(method, path, body)
+}
+
+// Sent runs the jobs that wait, and is the emails sent so far.
+func (w *API) Sent() []mailtest.Email {
+	w.T.Helper()
+	w.Jobs.Work(w.T)
+	return w.inbox.All(w.T)
 }
 
 // Key makes an app key for a place, given by its path.
@@ -202,59 +124,6 @@ func (w *API) Key(place string) (key models.CreatedAppKey) {
 	w.T.Helper()
 	w.Call("POST", place+"/keys", Object{"name": "app"}).Into(http.StatusCreated, &key)
 	return key
-}
-
-func (w *API) Send(method, path string, body any, header http.Header) Answer {
-	w.T.Helper()
-	var raw []byte
-	if body != nil {
-		var err error
-		raw, err = json.Marshal(body)
-		if err != nil {
-			w.T.Fatal(err)
-		}
-	}
-	req := httptest.NewRequestWithContext(w.T.Context(), method, path, bytes.NewReader(raw))
-	req.Header = header.Clone()
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	w.Handler.ServeHTTP(rec, req)
-	return Answer{T: w.T, Status: rec.Code, Body: rec.Body.Bytes(), Header: rec.Header()}
-}
-
-func (a Answer) Is(status int) {
-	a.T.Helper()
-	if a.Status != status {
-		a.T.Fatalf("status = %d, want %d: %s", a.Status, status, a.Body)
-	}
-}
-
-// Into checks the status and reads the body.
-func (a Answer) Into(status int, v any) {
-	a.T.Helper()
-	a.Is(status)
-	err := json.Unmarshal(a.Body, v)
-	if err != nil {
-		a.T.Fatalf("%v: %s", err, a.Body)
-	}
-}
-
-// Problem checks the answer is the problem with this status and slug.
-func (a Answer) Problem(status int, slug string) {
-	a.T.Helper()
-	var p struct{ Type string }
-	a.Into(status, &p)
-	if got := strings.TrimPrefix(p.Type, url+"/problems/"); got != slug {
-		a.T.Fatalf("problem = %s, want %s: %s", got, slug, a.Body)
-	}
-}
-
-// ID is the ID of what a request made.
-func (a Answer) ID() string {
-	a.T.Helper()
-	var out struct{ ID string }
-	a.Into(http.StatusCreated, &out)
-	return out.ID
 }
 
 // RunJob runs a job, and those it queues. arg is nil for one that takes nothing.
@@ -268,7 +137,7 @@ func (w *API) RunJob(name string, arg any) {
 }
 
 // AuditLog reads an audit log as someone.
-func (w *API) AuditLog(who uuid.UUID, path string) (list models.AuditEntryList) {
+func (w *API) AuditLog(who *idxtest.Person, path string) (list models.AuditEntryList) {
 	w.T.Helper()
 	w.CallAs(who, "GET", path, nil).Into(http.StatusOK, &list)
 	return list
@@ -288,19 +157,19 @@ func Entry(t *testing.T, list models.AuditEntryList, action models.AuditAction) 
 
 // Join puts someone somewhere, without an invitation. place is a path, like
 // "/forms/" and its ID.
-func (w *API) Join(place string, who uuid.UUID, role models.Role) {
+func (w *API) Join(place string, who *idxtest.Person, role models.Role) {
 	w.T.Helper()
 	kind, id, _ := strings.Cut(strings.TrimPrefix(place, "/"), "s/")
-	_, err := w.Pool.Exec(w.T.Context(), `INSERT INTO members (`+kind+`_id, user_id, role) VALUES ($1, $2, $3)`, id, who, role)
+	_, err := w.DB.Pool.Exec(w.T.Context(), `INSERT INTO members (`+kind+`_id, user_id, role) VALUES ($1, $2, $3)`, id, who.ID, role)
 	if err != nil {
 		w.T.Fatal(err)
 	}
 }
 
 // Joined is a new person who is somewhere.
-func (w *API) Joined(place string, role models.Role) uuid.UUID {
+func (w *API) Joined(place string, role models.Role) *idxtest.Person {
 	w.T.Helper()
-	who := uuid.NewV7()
+	who := w.Person()
 	w.Join(place, who, role)
 	return who
 }

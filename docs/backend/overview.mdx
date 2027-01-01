@@ -11,7 +11,7 @@ These pages cover that shared shape. What a single service does is in its own do
 
 ```mermaid
 flowchart TD
-  main["cmd/informd/main.go"] -->|backend.App| run["backend.Run (lib/backend)"]
+  main["cmd/informd/main.go"] -->|"app.New(cfg)"| run["backend.Run (ts/kit/backend)"]
   run --> modules["Modules: postgres, identityx, email, jobs"]
   modules -->|fill| deps["backend.Deps"]
   run --> router["Router frame (lib/httpserver)"]
@@ -22,7 +22,7 @@ flowchart TD
   mount --> serve["Serving requests"]
 ```
 
-1. **`main`** loads the config from the environment and hands `backend.Run` a `backend.App`: the name, the spec, the modules it needs, a `Build` function and the error mapper.
+1. **`main`** loads the config from the environment and hands `backend.Run` what `app.New` makes of it, a `backend.App`: the name, the spec, the modules it needs, a `Build` function and the error mapper. The tests open the same `app.New`, so they can't test another app than the one that runs.
 2. **`backend.Run`** starts telemetry, opens each module in order, builds the router frame (middleware, `/health`, `/docs`, `/problems`) and calls `Build`.
 3. **Modules** open shared infrastructure, like the database pool or the IdentityX client, and put it in a plain `Deps` struct.
 4. **`Build`** is the backend's own wiring. It opens the generated DB, gives each feature its operations, and mounts the generated server on the router.

@@ -6,13 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	spec "wspr"
-	"wspr/db"
-	"wspr/gen/problems"
 	"wspr/internal/app"
 
 	"github.com/TrieOH/ts/kit/backend"
-	"github.com/TrieOH/ts/kit/backend/postgres"
 	libconfig "github.com/TrieOH/ts/kit/config"
 	"github.com/TrieOH/ts/kit/errx"
 )
@@ -34,20 +30,7 @@ func main() {
 		}
 		return
 	}
-	cfg := libconfig.Load[app.Config]()
-	errx.Exit(backend.Run(backend.App{
-		Name:   cfg.AppName,
-		Spec:   spec.OpenAPISpec,
-		Server: cfg.Server,
-		CORS:   cfg.CORS,
-		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.Migrations("wspr", db.Migrations)),
-		},
-		Build:      app.Build(cfg),
-		Errors:     problems.Mapper(nil),
-		Problems:   problems.Docs,
-		Operations: problems.Operations,
-	}), "wspr-server exited with error")
+	errx.Exit(backend.Run(app.New(libconfig.Load[app.Config]())), "wspr-server exited with error")
 }
 
 func run(ctx context.Context, args []string) error {

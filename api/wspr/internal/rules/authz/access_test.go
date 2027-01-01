@@ -31,9 +31,9 @@ func TestEveryProtectedRouteNeedsACaller(t *testing.T) {
 		{http.MethodDelete, "/projects/sophia/informd/environments/prod/keys/" + uuid.New().String()},
 	} {
 		body := map[string]string{"slug": "informd", "name": "informd"}
-		a.Call("", route.method, route.path, body).Problem(http.StatusUnauthorized, "unauthenticated")
-		a.Call("wspr_adm_made-up", route.method, route.path, body).Problem(http.StatusUnauthorized, "invalid-token")
-		a.Call("a.jwt.token", route.method, route.path, body).Problem(http.StatusUnauthorized, "invalid-token")
+		a.Call(route.method, route.path, body).Problem(http.StatusUnauthorized, "unauthenticated")
+		a.As("wspr_adm_made-up").Call(route.method, route.path, body).Problem(http.StatusUnauthorized, "invalid-token")
+		a.As("a.jwt.token").Call(route.method, route.path, body).Problem(http.StatusUnauthorized, "invalid-token")
 	}
 }
 
@@ -42,26 +42,26 @@ func TestOwnerManagesTheirProjects(t *testing.T) {
 	token := a.Login()
 
 	var project models.Project
-	a.Call(token, http.MethodPost, "/projects", models.CreateProjectInput{Slug: "informd"}).Into(http.StatusCreated, &project)
+	a.As(token).Call(http.MethodPost, "/projects", models.CreateProjectInput{Slug: "informd"}).Into(http.StatusCreated, &project)
 	require.Equal(t, "sophia", project.Owner)
 	require.Equal(t, "informd", project.Slug)
-	a.Call(token, http.MethodPost, "/projects", models.CreateProjectInput{Slug: "informd"}).Problem(http.StatusConflict, "project-exists")
-	a.Call(token, http.MethodPost, "/projects", models.CreateProjectInput{Slug: "In/formd"}).Problem(http.StatusBadRequest, "validation")
+	a.As(token).Call(http.MethodPost, "/projects", models.CreateProjectInput{Slug: "informd"}).Problem(http.StatusConflict, "project-exists")
+	a.As(token).Call(http.MethodPost, "/projects", models.CreateProjectInput{Slug: "In/formd"}).Problem(http.StatusBadRequest, "validation")
 
 	var projectList api.List[models.Project]
-	a.Call(token, http.MethodGet, "/projects", nil).Into(http.StatusOK, &projectList)
+	a.As(token).Call(http.MethodGet, "/projects", nil).Into(http.StatusOK, &projectList)
 	require.Equal(t, []models.Project{project}, projectList.Items)
 
 	const envs = "/projects/sophia/informd/environments"
 	var env models.Environment
-	a.Call(token, http.MethodPost, envs, models.CreateEnvironmentInput{Slug: "prod"}).Into(http.StatusCreated, &env)
+	a.As(token).Call(http.MethodPost, envs, models.CreateEnvironmentInput{Slug: "prod"}).Into(http.StatusCreated, &env)
 	require.Equal(t, int64(1), env.Version)
 	require.Equal(t, models.RoleManage, env.Role)
-	a.Call(token, http.MethodPost, envs, models.CreateEnvironmentInput{Slug: "prod"}).Problem(http.StatusConflict, "environment-exists")
-	a.Call(token, http.MethodPost, envs, models.CreateEnvironmentInput{Slug: "-"}).Problem(http.StatusBadRequest, "validation")
+	a.As(token).Call(http.MethodPost, envs, models.CreateEnvironmentInput{Slug: "prod"}).Problem(http.StatusConflict, "environment-exists")
+	a.As(token).Call(http.MethodPost, envs, models.CreateEnvironmentInput{Slug: "-"}).Problem(http.StatusBadRequest, "validation")
 
 	var envList api.List[models.Environment]
-	a.Call(token, http.MethodGet, envs, nil).Into(http.StatusOK, &envList)
+	a.As(token).Call(http.MethodGet, envs, nil).Into(http.StatusOK, &envList)
 	require.Equal(t, []models.Environment{env}, envList.Items)
 }
 
@@ -70,12 +70,12 @@ func TestOwnerManagesTheirProjects(t *testing.T) {
 func TestAnotherOwnersProjectLooksLikeOneThatDoesNotExist(t *testing.T) {
 	a := api.New(t)
 	token := a.Login()
-	queries := db.NewDB(a.Pool)
+	queries := db.NewDB(a.DB.Pool)
 	az := authz.New(queries)
 	ops := projects.New(projects.Deps{DB: queries, Authz: az})
 
 	var other uuid.UUID
-	require.NoError(t, a.Pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
+	require.NoError(t, a.DB.Pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
 	ctx, asOther := t.Context(), authz.Caller{OwnerID: other, Handle: "other"}
 
 	// Both have a project and an environment with the same slugs.
@@ -84,18 +84,18 @@ func TestAnotherOwnersProjectLooksLikeOneThatDoesNotExist(t *testing.T) {
 	theirs, err := ops.CreateEnvironment(ctx, asOther, "other", "shop", models.CreateEnvironmentInput{Slug: "prod"})
 	require.NoError(t, err)
 	var mine models.Environment
-	a.Call(token, http.MethodPost, "/projects", models.CreateProjectInput{Slug: "shop"}).Into(http.StatusCreated, new(models.Project))
-	a.Call(token, http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "prod"}).Into(http.StatusCreated, &mine)
+	a.As(token).Call(http.MethodPost, "/projects", models.CreateProjectInput{Slug: "shop"}).Into(http.StatusCreated, new(models.Project))
+	a.As(token).Call(http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "prod"}).Into(http.StatusCreated, &mine)
 	require.NotEqual(t, theirs.ID, mine.ID)
 
 	// The super admin sees only their own.
 	var projectList api.List[models.Project]
-	a.Call(token, http.MethodGet, "/projects", nil).Into(http.StatusOK, &projectList)
+	a.As(token).Call(http.MethodGet, "/projects", nil).Into(http.StatusOK, &projectList)
 	require.Len(t, projectList.Items, 1)
 	require.Equal(t, "sophia", projectList.Items[0].Owner)
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
-		taken := a.Call(token, method, "/projects/other/shop/environments", models.CreateEnvironmentInput{Slug: "staging"})
-		missing := a.Call(token, method, "/projects/other/nope/environments", models.CreateEnvironmentInput{Slug: "staging"})
+		taken := a.As(token).Call(method, "/projects/other/shop/environments", models.CreateEnvironmentInput{Slug: "staging"})
+		missing := a.As(token).Call(method, "/projects/other/nope/environments", models.CreateEnvironmentInput{Slug: "staging"})
 		taken.Problem(http.StatusNotFound, "not-found")
 		missing.Problem(http.StatusNotFound, "not-found")
 	}

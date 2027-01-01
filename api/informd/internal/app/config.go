@@ -3,7 +3,7 @@ package app
 import (
 	"uuid"
 
-	"Informd/internal/storage"
+	"lib/storage"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	libconfig "github.com/TrieOH/ts/kit/config"

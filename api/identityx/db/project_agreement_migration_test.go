@@ -3,30 +3,22 @@ package db_test
 import (
 	"testing"
 
-	"github.com/TrieOH/ts/kit/testdb"
-	"github.com/pressly/goose/v3"
+	"lib/testing/pgtest"
 )
 
 // TestProjectAgreementMigration runs migration 032 over a database with
 // projects in it, and back.
 func TestProjectAgreementMigration(t *testing.T) {
-	pool, sqlDB := openIsolatedDB(t, testdb.Postgres(t, "migrations"))
+	db := pgtest.Start(t).Empty(t)
+	pool := db.Pool
 	ctx := t.Context()
-	const dir = "migrations"
-	mustMigrate := func(what string, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatalf("%s: %v", what, err)
-		}
-	}
-	mustMigrate("dialect", goose.SetDialect("postgres"))
-	mustMigrate("up to 31", goose.UpToContext(ctx, sqlDB, dir, 31))
+	db.MigrateTo(t, "migrations", 31)
 
 	owner := mustQueryUUID(t, pool, `INSERT INTO actors (auth_method, password_hash, email, type) VALUES ('password', 'h', 'owner@test.dev', 'human') RETURNING id`)
 	mustExec(t, pool, `
 		INSERT INTO projects (owner_id, name, brand_slug, deleted_at, deactivated_at) VALUES
 			($1, 'Active', 'active', NULL, NULL), ($1, 'Deleted', 'deleted', NOW(), NULL), ($1, 'Paused', 'paused', NULL, NOW())`, owner)
-	mustMigrate("up", goose.UpToContext(ctx, sqlDB, dir, 32))
+	db.MigrateTo(t, "migrations", 32)
 
 	count := func(sql string, want int) {
 		t.Helper()
@@ -61,13 +53,13 @@ func TestProjectAgreementMigration(t *testing.T) {
 		VALUES ('terms', 1, 0, 'major', 's', 'c', 'h', NOW())`)
 	mustExec(t, pool, `INSERT INTO ownership_transfers (project_id, from_owner_id, to_owner_id, expires_at) VALUES ($1, $2, $2, NOW())`, project, owner)
 
-	mustMigrate("down", goose.DownToContext(ctx, sqlDB, dir, 31))
+	db.MigrateTo(t, "migrations", 31)
 	count(`SELECT COUNT(*) FROM legal_documents`, 1)
 	count(`SELECT COUNT(*) FROM legal_acceptances`, 0)
 	count(`SELECT COUNT(*) FROM deliverable_legal_notices`, 0)
 	if execErr(t, pool, `DELETE FROM legal_documents`) == nil {
 		t.Error("down must leave the immutability trigger on")
 	}
-	mustMigrate("up again", goose.UpToContext(ctx, sqlDB, dir, 32))
+	db.MigrateTo(t, "migrations", 32)
 	count(`SELECT COUNT(*) FROM projects WHERE agreement_migrated_at IS NOT NULL`, 3)
 }

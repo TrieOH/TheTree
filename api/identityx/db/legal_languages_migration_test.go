@@ -3,24 +3,16 @@ package db_test
 import (
 	"testing"
 
-	"github.com/TrieOH/ts/kit/testdb"
-	"github.com/pressly/goose/v3"
+	"lib/testing/pgtest"
 )
 
 // TestLegalLanguagesMigration runs migration 035 over a database with a
 // document that somebody accepted, and back.
 func TestLegalLanguagesMigration(t *testing.T) {
-	pool, sqlDB := openIsolatedDB(t, testdb.Postgres(t, "migrations"))
+	db := pgtest.Start(t).Empty(t)
+	pool := db.Pool
 	ctx := t.Context()
-	const dir = "migrations"
-	mustMigrate := func(what string, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatalf("%s: %v", what, err)
-		}
-	}
-	mustMigrate("dialect", goose.SetDialect("postgres"))
-	mustMigrate("up to 34", goose.UpToContext(ctx, sqlDB, dir, 34))
+	db.MigrateTo(t, "migrations", 34)
 
 	doc := mustQueryUUID(t, pool, `INSERT INTO legal_documents (kind, major, revision, change, summary, content, content_hash, effective_at)
 		VALUES ('terms', 1, 0, 'major', 's', 'c', 'h', NOW()) RETURNING id`)
@@ -34,15 +26,15 @@ func TestLegalLanguagesMigration(t *testing.T) {
 		}
 	}
 
-	mustMigrate("up", goose.UpToContext(ctx, sqlDB, dir, 35))
+	db.MigrateTo(t, "migrations", 35)
 	count(`SELECT COUNT(*) FROM legal_acceptances WHERE language = 'pt'`, 1)
-	mustMigrate("down", goose.DownToContext(ctx, sqlDB, dir, 34))
+	db.MigrateTo(t, "migrations", 34)
 	count(`SELECT COUNT(*) FROM legal_documents`, 1)
 	count(`SELECT COUNT(*) FROM legal_acceptances`, 1)
 	if execErr(t, pool, `UPDATE legal_acceptances SET content_hash = 'x'`) == nil {
 		t.Error("down must leave the append-only trigger on")
 	}
-	mustMigrate("up again", goose.UpToContext(ctx, sqlDB, dir, 35))
+	db.MigrateTo(t, "migrations", 35)
 	if execErr(t, pool, `UPDATE legal_acceptances SET language = 'en'`) == nil {
 		t.Error("the language can't change")
 	}

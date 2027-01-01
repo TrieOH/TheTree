@@ -3,12 +3,13 @@ package main
 import (
 	"testing"
 
-	"github.com/TrieOH/ts/kit/testdb"
+	"lib/testing/pgtest"
+
 	"github.com/stretchr/testify/require"
 )
 
 func TestMigrateFromNothing(t *testing.T) {
-	pool := testdb.Postgres(t, "")
+	pool := pgtest.Start(t).Empty(t).Pool
 	applied, err := migrate(t.Context(), pool)
 	require.NoError(t, err)
 	require.Positive(t, applied)

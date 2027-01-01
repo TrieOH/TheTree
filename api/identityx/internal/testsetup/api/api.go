@@ -1,5 +1,6 @@
-// Package api is for tests only: IdentityX as app.Start puts it together, over a
-// test's database, with a fake Google and GitHub to sign in with. Its tests are
+// Package api is for tests only: IdentityX as it runs in production, over a
+// test's database, with a fake Google and GitHub to sign in with,
+// and a fake DNS. Its tests are
 // in the external test package of the feature they are about, because it
 // imports every feature.
 package api
@@ -10,23 +11,38 @@ import (
 	"testing"
 	"time"
 
-	spec "IdentityX"
-	"IdentityX/gen/problems"
+	"IdentityX/gen/db"
 	"IdentityX/internal/app"
 	"IdentityX/internal/testsetup"
 	"IdentityX/models"
+	"lib/testing/apitest"
+	"lib/testing/mailtest"
+	"lib/testing/pgtest"
 
 	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/jobs"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/jobs/jobstest"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// API is a running IdentityX.
+// API is a running IdentityX. Its requests aren't signed in: As is, and a
+// Person's are.
 type API struct {
-	*testsetup.World
-	*app.Features
+	*apitest.Client
+	*app.Features // for what no setting or request can do, like moving a clock
 
+	T        *testing.T
 	Handler  http.Handler
+	Database *pgtest.Database
+	Pool     *pgxpool.Pool // the Database's
+	// DB is for what a request can't do, like something that happened a month ago.
+	DB       *db.DB
+	Jobs     *jobstest.Queue
+	Mail     *mailtest.Inbox
 	Provider *FakeProvider
+	DNS      *FakeDNS
 	// App is a project with its own Google login.
 	App *models.Project
 	// Now is the clock of the verification.
@@ -36,32 +52,30 @@ type API struct {
 // New starts IdentityX over an empty database.
 func New(t *testing.T) *API {
 	t.Helper()
-	ctx := context.Background()
-	f := &API{World: testsetup.New(t), Provider: NewFakeProvider(t), Now: time.Now}
+	ctx, database := context.Background(), testsetup.Postgres(t)
+	f := &API{
+		T: t, Database: database, Pool: database.Pool, DB: db.NewDB(database.Pool), Jobs: jobstest.New(), Mail: mailtest.Start(t).Inbox(t),
+		Provider: NewFakeProvider(t), DNS: newFakeDNS(t), Now: time.Now,
+	}
 	cfg := app.Config{
+		Postgres: f.Database.Config(), SMTP: f.Mail.Config(),
 		AppName: "IdentityX", APIURL: "http://identityx.test", ClientIPHeader: "none", DisableRateLimit: true,
 		AppURL: "https://idx.test", Issuer: "https://identityx.test", ContactEmail: "contact@idx.test",
 		EncryptionKey: testsetup.EncryptionKey, HmacSecret: "test-hmac-secret-32-bytes-long!!",
 		KeyLifetime: 168 * time.Hour, RotateKeysJobDuration: time.Hour,
 		AccessTokenLifetime: time.Hour, RefreshTokenLifetime: 7 * 24 * time.Hour,
 		EmailVerifyTokenTTL: time.Hour, EmailResetTokenTTL: time.Hour,
+		DomainDoHURL:   f.DNS.url,
 		GoogleClientID: "plat-google", GoogleClientSecret: "s", GithubClientID: "plat-github", GithubClientSecret: "s",
 	}
-	handler, closeAll, err := backend.Open(ctx, backend.App{
-		Name: cfg.AppName, Spec: spec.OpenAPISpec, Operations: problems.Operations, Server: cfg.Server,
-		Errors: problems.Mapper(app.Problem), Problems: problems.Docs,
-		Modules: []backend.Module{{Name: "test", Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
-			d.DB, d.Jobs = f.Pool, f.Jobs
-			return backend.NoClose, nil
-		}}},
-		Build: func(ctx context.Context, d *backend.Deps, r chi.Router) (err error) {
-			f.Features, err = app.Start(ctx, cfg, d, r)
-			return err
-		},
-	})
-	Must(t, "start", err)
-	t.Cleanup(func() { Must(t, "close", closeAll(context.Background())) })
-	f.Handler = handler
+	idx := app.New(cfg, jobs.OnQueue(f.Jobs))
+	// What app.Build does, but it keeps the features.
+	idx.Build = func(ctx context.Context, d *backend.Deps, r chi.Router) (err error) {
+		f.Features, err = app.Start(ctx, cfg, d, r)
+		return err
+	}
+	running := apitest.Open(t, idx)
+	f.Client, f.Handler = running.Client, running.Handler
 	f.Authn.DisableLoginLimit = false // only the limit per address is off
 	f.OAuthProviders.Meta = f.Provider.Meta()
 	f.Verification.Now = func() time.Time { return f.Now() }
@@ -75,29 +89,9 @@ func New(t *testing.T) *API {
 }
 
 // RunJob runs one of the jobs, by name.
-func (f *API) RunJob(t *testing.T, name string) error {
+func (f *API) RunJob(t *testing.T, name string) {
 	t.Helper()
-	return f.Jobs.Run(name, nil)
-}
-
-// Token signs somebody in, without asking for a password.
-func (f *API) Token(t *testing.T, actor *models.Actor) string {
-	t.Helper()
-	Must(t, "keys of its project", f.Keys.Rotate(t.Context()))
-	pair, err := f.Sessions.Tokens.Mint(t.Context(), actor)
-	Must(t, "sign in", err)
-	return pair.AccessToken
-}
-
-// APIKeyOf is a key of a service, made by its project's owner.
-func (f *API) APIKeyOf(t *testing.T, service *models.Actor) string {
-	t.Helper()
-	project, err := f.DB.GetProjectByID(t.Context(), *service.ProjectID)
-	Must(t, "project", err)
-	owner, err := f.DB.GetActorByID(t.Context(), project.OwnerID)
-	Must(t, "owner", err)
-	ctx := testsetup.As(owner)
-	key, err := f.APIKeys.CreateAPIKey(ctx, testsetup.Caller(ctx), service.ID, new("server"), nil, nil, project.ID)
-	Must(t, "key", err)
-	return key.RawKey
+	if got := f.Jobs.Run(t, name, nil); got != libjobs.Done {
+		t.Fatalf("%s: %s", name, got)
+	}
 }
