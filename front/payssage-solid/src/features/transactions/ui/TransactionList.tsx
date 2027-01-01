@@ -14,7 +14,7 @@ import { Pager } from "@/features/admin/shell/Pager";
 import { QueryState } from "@/features/admin/shell/QueryState";
 import type { PaymentSource } from "@/features/transactions/model/search";
 import { ChoiceFilter } from "@/shared/ui/ChoiceFilter";
-import { REPORT_LIMIT, useTransactions } from "../api";
+import { useTransactions } from "../api";
 import { useOrderSearch } from "../api/useOrderSearch";
 import { matchPayments, type Scope } from "../model/search";
 import { statuses } from "../model/transactions";
@@ -131,10 +131,10 @@ export function TransactionList(props: {
                 </div>
               }
             />
-            <Show when={props.cut && found().length}>
+            <Show when={props.cut}>
               <p class="mt-2 text-xs text-muted-foreground">
-                A busca vê os {REPORT_LIMIT.toLocaleString("pt-BR")} pagamentos
-                mais recentes do período.
+                A busca vê os {props.loaded.length.toLocaleString("pt-BR")}{" "}
+                pagamentos mais recentes do período.
               </p>
             </Show>
           </>

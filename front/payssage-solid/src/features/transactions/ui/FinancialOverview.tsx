@@ -26,7 +26,7 @@ import {
   statusRows,
 } from "./ReportCharts";
 import { ReportSkeleton } from "./ReportSkeleton";
-import { ReportCurrency, ReportSummary } from "./ReportSummary";
+import { ReportCoverage, ReportCurrency, ReportSummary } from "./ReportSummary";
 import { OutcomeChart, unitText, VolumeChart } from "./TimeCharts";
 import { TransactionTable } from "./TransactionTable";
 import { TransactionsEmpty } from "./TransactionsEmpty";
@@ -110,7 +110,7 @@ function Dashboard(props: { wallet: Wallet; storageKey: string }) {
       <ChartPanel
         class="rounded-2xl border-border/60 p-5"
         title="Volume aprovado"
-        note={`Últimos 30 dias, ${unitText(range())}`}
+        note={`${view.cut() ? "Período parcial" : "Últimos 30 dias"}, ${unitText(range())}`}
       >
         <VolumeChart
           items={view.items()}
@@ -185,21 +185,14 @@ function Dashboard(props: { wallet: Wallet; storageKey: string }) {
           }
         >
           <Show
-            when={
-              !layout().layout.includes("summary") &&
-              layout().layout.some((id) =>
-                [
-                  "volume",
-                  "methods",
-                  "status",
-                  "hours",
-                  "outcome",
-                  "refusals",
-                ].includes(id),
-              )
-            }
+            when={layout().layout.some(
+              (id) => id !== "recent" && id !== "attention",
+            )}
           >
-            <ReportCurrency view={view} />
+            <ReportCoverage view={view} />
+            <Show when={!layout().layout.includes("summary")}>
+              <ReportCurrency view={view} />
+            </Show>
           </Show>
           <div class="flex flex-wrap gap-4">
             <For each={layout().layout}>

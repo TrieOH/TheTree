@@ -24,7 +24,7 @@ import { httpStatus } from "@/shared/lib/api-response";
 import { featureOf, send, type Signal } from "@/shared/lib/queries";
 import { appQueryClient, LIVE } from "@/shared/lib/query-client";
 import { useRefresh } from "@/shared/lib/use-refresh";
-import { readNewest, splitRange } from "../model/report-pages";
+import { readBatch } from "../model/report-pages";
 import type { PaymentSource, Scope } from "../model/search";
 
 export const pageQuery = (
@@ -36,40 +36,41 @@ export const pageQuery = (
     : listWalletIntentsQuery(id, params);
 
 const PAGE = 200;
-/** How many parts of the period are asked for at the same time. */
-const PARTS = 4;
-/** The charts are made here from the payments, so there has to be an end. */
-export const REPORT_LIMIT = 1_000;
 export interface Report {
   /** The newest first. */
   items: Intent[];
-  /** False when there were older ones that didn't fit. */
-  complete: boolean;
+  cursor?: string;
   /** What was asked for, since an old answer stays on screen for a moment. */
   scope: Scope;
 }
 
-/** The payments of a period, joined from as many pages as they take. */
 export function reportQuery(source: PaymentSource, scope: Scope) {
   const params = { ...scope.reportParams, sandbox: source.sandbox };
   return {
     queryKey: [...pageQuery(source, params).queryKey, "report"],
     staleTime: LIVE,
-    queryFn: async ({ signal }: Signal): Promise<Report> => ({
-      ...(await readNewest(
-        splitRange(params, PARTS),
-        REPORT_LIMIT,
-        (range, cursor) =>
-          pageQuery(source, {
-            ...params,
-            ...range,
-            limit: PAGE,
-            cursor,
-          }).queryFn({ signal }),
-      )),
-      scope,
-    }),
+    queryFn: ({ signal }: Signal) => reportBatch(source, scope, signal),
   };
+}
+
+export async function reportBatch(
+  source: PaymentSource,
+  scope: Scope,
+  signal?: AbortSignal,
+  cursor?: string,
+): Promise<Report> {
+  const batch = await readBatch<Intent>(
+    (next) =>
+      pageQuery(source, {
+        ...scope.reportParams,
+        sandbox: source.sandbox,
+        limit: PAGE,
+        cursor: next,
+      }).queryFn({ signal }),
+    cursor,
+    signal,
+  );
+  return { ...batch, scope };
 }
 
 const LIST_SIZE = 15;

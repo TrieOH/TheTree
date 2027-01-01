@@ -10,7 +10,7 @@ import { useAttention } from "../api/useAttention";
 /** What is waiting for someone in the wallet, each with the page to solve it. */
 export function AttentionPanel(props: { wallet: Wallet; class?: string }) {
   const { search } = useConsoleWorkspace();
-  const { pending, items } = useAttention(props.wallet);
+  const { pending, incomplete, items } = useAttention(props.wallet);
   return (
     <ChartPanel title="Precisa de você" class={props.class}>
       <Show
@@ -22,16 +22,23 @@ export function AttentionPanel(props: { wallet: Wallet; class?: string }) {
         }
       >
         <ul class="-mx-2 -my-1.5">
+          <Show when={incomplete()}>
+            <li role="status" class="px-2 py-2 text-sm text-muted-foreground">
+              Verificação incompleta. Algumas pendências podem não aparecer.
+            </li>
+          </Show>
           <For
             each={items()}
             fallback={
-              <li class="flex items-center gap-2.5 px-2 py-1.5 text-[13px] text-muted-foreground">
-                <CircleCheck
-                  class="size-4 shrink-0 text-success"
-                  aria-hidden="true"
-                />
-                Nada pendente. Disputas, vendedores e webhooks estão em ordem.
-              </li>
+              <Show when={!incomplete()}>
+                <li class="flex items-center gap-2.5 px-2 py-1.5 text-[13px] text-muted-foreground">
+                  <CircleCheck
+                    class="size-4 shrink-0 text-success"
+                    aria-hidden="true"
+                  />
+                  Nada pendente. Disputas, vendedores e webhooks estão em ordem.
+                </li>
+              </Show>
             }
           >
             {(item) => (

@@ -11,7 +11,7 @@ import { useReportView } from "../api/useReportView";
 import { noFilters, readScope } from "../model/search";
 import { ReportCharts } from "./ReportCharts";
 import { ReportSkeleton } from "./ReportSkeleton";
-import { ReportSummary } from "./ReportSummary";
+import { ReportCoverage, ReportSummary } from "./ReportSummary";
 import { TransactionFilters } from "./TransactionFilters";
 import { TransactionList } from "./TransactionList";
 import { TransactionsEmpty } from "./TransactionsEmpty";
@@ -87,6 +87,7 @@ export function Transactions(props: {
             view.query().isPlaceholderData && "opacity-55 delay-150",
           )}
         >
+          <ReportCoverage view={view} />
           <ReportSummary
             sandbox={source.sandbox}
             view={view}

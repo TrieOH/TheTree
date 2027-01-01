@@ -5,19 +5,21 @@ import { useSellers } from "@/features/sellers/api";
 import { useFailingEndpoints } from "@/features/webhooks/api";
 import { attentionList } from "../model/attention";
 
-/** Someone without access to one of these just doesn't get it in the list. */
 export function useAttention(wallet: Wallet) {
   const disputes = useDisputes(wallet, () => ({ status: "opened" as const }));
   const sellers = useSellers(wallet);
   const failing = useFailingEndpoints(wallet);
   return {
-    pending: () => disputes.query().isPending || sellers().isPending,
+    pending: () =>
+      disputes.query().isPending || sellers().isPending || failing().pending,
+    incomplete: () =>
+      disputes.query().isError || sellers().isError || failing().incomplete,
     items: createMemo(() =>
       attentionList({
         disputes: disputes.items(),
         moreDisputes: disputes.hasNext(),
         sellers: sellers().data ?? [],
-        failing: failing().data ?? [],
+        failing: failing().data,
       }),
     ),
   };

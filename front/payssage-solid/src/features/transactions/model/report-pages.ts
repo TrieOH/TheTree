@@ -5,20 +5,24 @@ export interface Range {
   until?: string;
 }
 
-/**
- * Cuts a range into equal parts, the newest first. `since` is in the range and
- * `until` is not, so every moment falls in exactly one part.
- */
-export function splitRange({ since, until }: Range, parts: number): Range[] {
-  const from = since ? Date.parse(since) : Number.NaN;
-  const to = until ? Date.parse(until) : Number.NaN;
-  if (!(to > from)) return [{ since, until }];
-  const edge = (index: number) =>
-    new Date(from + Math.round(((to - from) * index) / parts)).toISOString();
-  return Array.from({ length: parts }, (_, index) => ({
-    since: index === parts - 1 ? since : edge(parts - 1 - index),
-    until: index === 0 ? until : edge(parts - index),
-  }));
+/** Keep the cursor at the page boundary so a continuation never skips payments. */
+export async function readBatch<T>(
+  read: (cursor?: string) => Promise<Page<T>>,
+  cursor?: string,
+  signal?: AbortSignal,
+) {
+  const items: T[] = [];
+  const seen = new Set<string>();
+  for (let page = 0; page < 5; page++) {
+    signal?.throwIfAborted();
+    if (cursor) seen.add(cursor);
+    const result = await read(cursor);
+    items.push(...result.items);
+    cursor = result.next_cursor ?? undefined;
+    if (!cursor) break;
+    if (seen.has(cursor)) throw new Error("Cursor de pagamentos repetido.");
+  }
+  return { items, cursor };
 }
 
 /**

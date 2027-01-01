@@ -33,6 +33,7 @@ import {
 import { oldestFirst, put, without } from "@/shared/lib/cached-list";
 import { auditLog, type Signal } from "@/shared/lib/queries";
 import { LIVE, SOON } from "@/shared/lib/query-client";
+import { checkEndpoints } from "../model/check-endpoints";
 import { failingKeys } from "./query-keys";
 
 const LIMIT = 15;
@@ -98,19 +99,31 @@ export const useEvent = (id: string) =>
 export function useFailingEndpoints(wallet: Wallet) {
   const endpoints = useEndpoints(wallet);
   const active = () => endpoints().data?.filter((item) => !item.paused) ?? [];
-  return useQuery(() => ({
-    queryKey: failingKeys.of(active().map((item) => item.id)),
-    enabled: active().length > 0,
-    staleTime: 60_000,
-    queryFn: async (context: Signal) => {
-      const failing = active().map(async (endpoint) => {
-        const last = listWebhookDeliveriesQuery(endpoint.id, { limit: 1 });
-        const [delivery] = (await last.queryFn(context)).items;
-        return delivery?.status === "failed" ? [endpoint] : [];
-      });
-      return (await Promise.all(failing)).flat();
-    },
-  }));
+  const checks = useQuery(() => {
+    const targets = active();
+    return {
+      queryKey: failingKeys.of(targets.map((item) => item.id)),
+      enabled: targets.length > 0,
+      staleTime: 60_000,
+      queryFn: (context: Signal) =>
+        checkEndpoints(
+          targets,
+          async (endpoint) => {
+            const last = listWebhookDeliveriesQuery(endpoint.id, { limit: 1 });
+            const [delivery] = (await last.queryFn(context)).items;
+            return delivery?.status === "failed";
+          },
+          context.signal,
+        ),
+    };
+  });
+  return () => ({
+    data: checks().data?.failing ?? [],
+    pending:
+      endpoints().isPending || (active().length > 0 && checks().isPending),
+    incomplete:
+      endpoints().isError || checks().isError || !!checks().data?.incomplete,
+  });
 }
 
 /** For what answers with the endpoint as it is now. */
