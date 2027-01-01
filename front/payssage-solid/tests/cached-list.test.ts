@@ -1,12 +1,17 @@
 import { expect, test } from "bun:test";
 import { createQueryClient } from "../../../lib/ts/front-core-solid/src/providers/tanstack-query";
-import type { NotificationList } from "@trieoh/payssage-api/schemas";
+import {
+  change,
+  listWalletKeysQuery,
+  revokeWalletKeyMutation,
+} from "@gen/queries";
+import { configureApiClient } from "@trieoh/api-client";
+import type { NotificationList, WalletKey } from "@trieoh/payssage-api/schemas";
 import { markRead } from "../src/features/notifications/model/notification";
 import { teamRows } from "../src/features/organizations/model/organization";
 import { byWallet } from "../src/features/transactions/model/report";
 import { everyWallet } from "../src/features/transactions/model/search";
 import {
-  editList,
   oldestFirst,
   patch,
   put,
@@ -31,29 +36,40 @@ test("o que a API respondeu entra na lista sem mudar o resto", () => {
   );
   expect(without<Thing>("1")([one, two])).toEqual([two]);
 });
+const keys = listWalletKeysQuery("w");
+const key = (id: string, revoked_at: string | null = null) =>
+  ({ id, name: id, revoked_at }) as WalletKey;
+/** Revokes a key as the page does, and says what is asked of the API. */
+async function revoke(client: ReturnType<typeof createQueryClient>) {
+  const calls: string[] = [];
+  configureApiClient({
+    baseURL: "",
+    transport: async (url, options) => {
+      calls.push(`${options.method} ${url}`);
+      return { data: undefined, status: 204, headers: new Headers() } as never;
+    },
+  });
+  await revokeWalletKeyMutation(client, {
+    update: ({ keyId }) => [
+      change(keys, patch(keyId, { revoked_at: "agora" })),
+    ],
+  }).mutationFn({ walletId: "w", keyId: "1" });
+  return calls;
+}
 test("uma lista que ninguém abriu continua para ser pedida", async () => {
   const client = createQueryClient();
-  await editList<Thing>(client, ["things"], put(one));
-  expect(client.getQueryData(["things"])).toBeUndefined();
-  client.setQueryData(["things"], [one]);
-  await editList<Thing>(client, ["things"], put(two));
-  expect(client.getQueryData<Thing[]>(["things"])).toEqual([one, two]);
+  await revoke(client);
+  expect(client.getQueryData(keys.queryKey)).toBeUndefined();
 });
-test("uma resposta antiga a caminho não desfaz a mudança", async () => {
+test("revogar marca a chave na lista, sem tirar nem pedir de novo", async () => {
   const client = createQueryClient();
-  client.setQueryData(["things"], [one]);
-  let answer: (things: Thing[]) => void = () => {};
-  const old = client
-    .fetchQuery({
-      queryKey: ["things"],
-      staleTime: 0,
-      queryFn: () => new Promise<Thing[]>((resolve) => (answer = resolve)),
-    })
-    .catch(() => undefined);
-  await editList<Thing>(client, ["things"], put(two));
-  answer([one]);
-  await old;
-  expect(client.getQueryData<Thing[]>(["things"])).toEqual([one, two]);
+  client.setQueryData(keys.queryKey, [key("1"), key("2")]);
+  expect(await revoke(client)).toEqual(["DELETE /wallets/w/keys/1"]);
+  expect(client.getQueryData<WalletKey[]>(keys.queryKey)).toEqual([
+    key("1", "agora"),
+    key("2"),
+  ]);
+  expect(client.getQueryState(keys.queryKey)?.isInvalidated).toBe(false);
 });
 test("a ordem não muda quando a API devolve em outra", () => {
   const item = (id: string, created_at: string) => ({ id, created_at });

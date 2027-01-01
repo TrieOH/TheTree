@@ -6,6 +6,7 @@ import {
 } from "@gen/forms";
 import {
   acceptInvitationMutation,
+  change,
   declineInvitationMutation,
   getOrganizationMemberByEmailQuery,
   leaveOrganizationMutation,
@@ -21,7 +22,7 @@ import { put, without } from "@/shared/lib/cached-list";
 import { formErrors } from "@/shared/lib/forms";
 import { auditLog, send } from "@/shared/lib/queries";
 import { LIVE } from "@/shared/lib/query-client";
-import { useCache } from "@/shared/lib/use-cache";
+import { useRefresh } from "@/shared/lib/use-refresh";
 import {
   invitationRole,
   slugHelp,
@@ -46,62 +47,62 @@ export const openInvitationsQuery = (org: string) => ({
 /** Only the list itself: the deleted ones are another call of the same query. */
 const organizationList = { ...organizationsQuery, exact: true };
 
-export function useOrganizationForm(onCreated: (id: string) => void) {
-  const { edit } = useCache();
-  return useCreateOrganizationForm(() => ({}), {
+export const useOrganizationForm = (onCreated: (id: string) => void) =>
+  useCreateOrganizationForm(() => ({}), {
     refresh: auditLog,
+    update: (_, org) => [change(organizationsQuery, put(org))],
     errors: formErrors(
       "Não foi possível criar a organização. Tente novamente.",
     ),
     rules: { invalid: slugHelp },
-    onSuccess: async (org) => {
-      await edit(organizationsQuery, put(org));
-      onCreated(org.id);
-    },
+    onSuccess: (org) => onCreated(org.id),
   });
-}
-export function useInviteForm(org: string, onInvited: () => void) {
-  const { edit } = useCache();
-  return useCreateInvitationForm(
-    () => ({ organizationId: org, role: "member" }),
-    {
-      refresh: auditLog,
-      errors: formErrors(
-        "Não foi possível convidar. Confira o e-mail e tente de novo.",
-      ),
-      rules: { invalid: "Confira este e-mail." },
-      about: { "invitation-pending": "email" },
-      onSuccess: async (invitation) => {
-        await edit(listInvitationsQuery(org), put(invitation));
-        onInvited();
-      },
-    },
-  );
-}
+export const useInviteForm = (org: string, onInvited: () => void) =>
+  useCreateInvitationForm(() => ({ organizationId: org, role: "member" }), {
+    refresh: auditLog,
+    update: (_, sent) => [change(listInvitationsQuery(org), put(sent))],
+    errors: formErrors(
+      "Não foi possível convidar. Confira o e-mail e tente de novo.",
+    ),
+    rules: { invalid: "Confira este e-mail." },
+    about: { "invitation-pending": "email" },
+    onSuccess: onInvited,
+  });
 /** Who is in it, and who was invited. */
 const teamOf = (org: string) => [
   listOrganizationMembersQuery(org),
   listInvitationsQuery(org),
 ];
 export function useRevokeInvitation(org: string) {
-  const { edit, refresh } = useCache();
+  const refresh = useRefresh();
+  const { mutationFn } = revokeInvitationMutation(useQueryClient(), {
+    update: ({ invitationId }) => [
+      change(listInvitationsQuery(org), without(invitationId)),
+    ],
+  });
   return useMutation({
     mutationFn: (id: string) =>
-      send(revokeInvitationMutation, { organizationId: org, invitationId: id }),
-    onSuccess: (_, id) => edit(listInvitationsQuery(org), without(id)),
+      mutationFn({ organizationId: org, invitationId: id }),
     // They may have just accepted it.
     onError: () => void refresh(...teamOf(org)),
   });
 }
 export function useInvitationResponse() {
-  const { edit, refresh } = useCache();
+  const client = useQueryClient();
+  const refresh = useRefresh();
+  const answered = {
+    update: ({ invitationId }: { invitationId: string }) => [
+      change(listMyInvitationsQuery(), without(invitationId)),
+    ],
+  };
+  const accepting = acceptInvitationMutation(client, answered);
+  const declining = declineInvitationMutation(client, answered);
   return useMutation({
-    mutationFn: ({ id, accept }: { id: string; accept: boolean }) =>
-      send(accept ? acceptInvitationMutation : declineInvitationMutation, {
-        invitationId: id,
-      }),
-    onSuccess: async (_, { id, accept }) => {
-      await edit(listMyInvitationsQuery(), without(id));
+    mutationFn: async ({ id, accept }: { id: string; accept: boolean }) => {
+      const { mutationFn } = accept ? accepting : declining;
+      await mutationFn({ invitationId: id });
+    },
+    onSuccess: async (_, { accept }) => {
       if (accept) await refresh(organizationList);
     },
     // It may have been cancelled.
@@ -113,28 +114,27 @@ export function useRoleForm(
   role: InvitationRole,
   onChanged: (role: InvitationRole) => void,
 ) {
-  const { edit } = useCache();
   const org = member.organization_id;
   return useSetOrganizationMemberRoleForm(
     () => ({ organizationId: org, memberId: member.member_id, role }),
     {
       refresh: auditLog,
-      errors: formErrors("Não foi possível mudar. Tente de novo.", {
-        "not-org-member": "Essa pessoa já saiu da equipe.",
-      }),
-      onSuccess: async (changed) => {
-        await edit(listOrganizationMembersQuery(org), (members) =>
+      update: (_, changed) => [
+        change(listOrganizationMembersQuery(org), (members) =>
           members.map((old) =>
             old.member_id === changed.member_id ? changed : old,
           ),
-        );
-        onChanged(invitationRole(changed.role));
-      },
+        ),
+      ],
+      errors: formErrors("Não foi possível mudar. Tente de novo.", {
+        "not-org-member": "Essa pessoa já saiu da equipe.",
+      }),
+      onSuccess: (changed) => onChanged(invitationRole(changed.role)),
     },
   );
 }
 export function useRemoveMember(org: string) {
-  const { refresh } = useCache();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (email: string) =>
       send(removeOrganizationMemberMutation, {
@@ -147,10 +147,11 @@ export function useRemoveMember(org: string) {
 }
 export function useLeaveOrganization(organizationId: string) {
   // The page of it closes before the list comes, or it would say it is gone.
-  const { mutationFn } = leaveOrganizationMutation(useQueryClient(), {
-    refresh: [organizationList],
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: () => send(leaveOrganizationMutation, { organizationId }),
+    onSuccess: () => void refresh(organizationList),
   });
-  return useMutation({ mutationFn: () => mutationFn({ organizationId }) });
 }
 
 /** The person of the team who uses an e-mail. The list only has their IDs. */

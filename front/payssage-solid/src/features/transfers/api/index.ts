@@ -1,5 +1,6 @@
 import {
   acceptTransferMutation,
+  change,
   endTransferMutation,
   listIntentsByProfileQuery,
   listInvitationsQuery,
@@ -12,11 +13,14 @@ import {
   offerWalletMutation,
 } from "@gen/queries";
 import type { OfferWalletBody, Transfer } from "@trieoh/payssage-api/schemas";
-import { useMutation, useQuery } from "@trieoh/front-core-solid";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
 import { put, without } from "@/shared/lib/cached-list";
-import { send } from "@/shared/lib/queries";
 import { LIVE } from "@/shared/lib/query-client";
-import { useCache } from "@/shared/lib/use-cache";
+import { useRefresh } from "@/shared/lib/use-refresh";
 
 /** The offers that nobody answered yet: the ones to the person, and by them. */
 export const useOpenTransfers = (needed: () => boolean = () => true) =>
@@ -26,35 +30,42 @@ export const useOpenTransfers = (needed: () => boolean = () => true) =>
     staleTime: LIVE,
   }));
 
-function useOffer<Input>(offer: (input: Input) => Promise<Transfer>) {
-  const { edit } = useCache();
+const offered = {
+  update: (_: unknown, sent: Transfer) => [
+    change(listMyTransfersQuery(), put(sent)),
+  ],
+};
+export function useOfferWallet(walletId: string) {
+  const { mutationFn } = offerWalletMutation(useQueryClient(), offered);
   return useMutation({
-    mutationFn: offer,
-    onSuccess: (sent: Transfer) => edit(listMyTransfersQuery(), put(sent)),
+    mutationFn: (data: OfferWalletBody) => mutationFn({ walletId, data }),
   });
 }
-export const useOfferWallet = (walletId: string) =>
-  useOffer((data: OfferWalletBody) =>
-    send(offerWalletMutation, { walletId, data }),
-  );
-export const useOfferOrganization = (organizationId: string) =>
-  useOffer((memberId: string) =>
-    send(offerOrganizationMutation, {
-      organizationId,
-      data: { member_id: memberId },
-    }),
-  );
+export function useOfferOrganization(organizationId: string) {
+  const { mutationFn } = offerOrganizationMutation(useQueryClient(), offered);
+  return useMutation({
+    mutationFn: (memberId: string) =>
+      mutationFn({ organizationId, data: { member_id: memberId } }),
+  });
+}
 
 /** Accepts an offer, or ends it: declined by one side, taken back by the other. */
 export function useTransferResponse() {
-  const { edit, refresh } = useCache();
+  const client = useQueryClient();
+  const refresh = useRefresh();
+  const answered = {
+    update: ({ transferId }: { transferId: string }) => [
+      change(listMyTransfersQuery(), without(transferId)),
+    ],
+  };
+  const accepting = acceptTransferMutation(client, answered);
+  const ending = endTransferMutation(client, answered);
   return useMutation({
-    mutationFn: ({ id, accept }: { id: string; accept: boolean }) =>
-      send(accept ? acceptTransferMutation : endTransferMutation, {
-        transferId: id,
-      }),
-    onSuccess: async (_, { id, accept }) => {
-      await edit(listMyTransfersQuery(), without(id));
+    mutationFn: async ({ id, accept }: { id: string; accept: boolean }) => {
+      const { mutationFn } = accept ? accepting : ending;
+      await mutationFn({ transferId: id });
+    },
+    onSuccess: async (_, { accept }) => {
       // It brings a wallet, or an organization with its own and its people.
       if (accept)
         await refresh(

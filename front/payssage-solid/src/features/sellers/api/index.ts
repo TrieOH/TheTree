@@ -1,4 +1,5 @@
 import {
+  change,
   connectProviderMutation,
   exportSellersQuery,
   getIntentQuery,
@@ -13,11 +14,15 @@ import type {
   Seller,
   Wallet,
 } from "@trieoh/payssage-api/schemas";
-import { useMutation, useQuery } from "@trieoh/front-core-solid";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
 import { patch } from "@/shared/lib/cached-list";
 import { featureOf, send } from "@/shared/lib/queries";
 import { LIVE } from "@/shared/lib/query-client";
-import { useCache } from "@/shared/lib/use-cache";
+import { useRefresh } from "@/shared/lib/use-refresh";
 
 type Range = Pick<ReportSellersParams, "since" | "until">;
 
@@ -72,20 +77,22 @@ export const connectUrl = (
   });
 
 export function usePauseSeller(wallet: Wallet) {
-  const { edit } = useCache();
+  const { mutationFn } = updateWalletSellerMutation(useQueryClient(), {
+    update: ({ sellerId, data }) => [
+      change(sellersQuery(wallet), patch(sellerId, data)),
+    ],
+  });
   return useMutation({
     mutationFn: ({ id, paused }: Pick<Seller, "id" | "paused">) =>
-      send(updateWalletSellerMutation, {
+      mutationFn({
         walletId: wallet.id,
         sellerId: id,
         data: { paused },
       }),
-    onSuccess: (_, { id, paused }) =>
-      edit(sellersQuery(wallet), patch(id, { paused })),
   });
 }
 export function useDisconnectSeller() {
-  const { refresh } = useCache();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, provider }: Pick<Seller, "id" | "provider">) =>
       send(revokeProviderMutation, { provider, data: { flow: "seller", id } }),

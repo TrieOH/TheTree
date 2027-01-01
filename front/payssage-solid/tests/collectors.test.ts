@@ -1,80 +1,87 @@
-import { expect, test } from "bun:test";
-import type { Collector } from "@trieoh/payssage-api/schemas";
+import { beforeEach, expect, test } from "bun:test";
+import { useCreateCollectorForm, useUpdateCollectorForm } from "@gen/forms";
+import { configureApiClient } from "@trieoh/api-client";
+import { createQueryClient } from "../../../lib/ts/front-core-solid/src/providers/tanstack-query";
+import { ruleTexts } from "../src/errors";
 import {
-  collectorChanges,
-  collectorForm,
-  newCollector,
+  neededFields,
+  testKeys,
 } from "../src/features/collectors/model/collector";
+import { setUpForms } from "../src/shared/lib/forms";
 
-const saved: Collector = {
-  id: "c",
-  wallet_id: "w",
+const sent: unknown[] = [];
+beforeEach(() => {
+  sent.length = 0;
+  setUpForms(createQueryClient());
+  configureApiClient({
+    baseURL: "",
+    transport: async (_url, options) => {
+      const body = JSON.parse(options.body ?? "{}");
+      sent.push(body);
+      return { data: body, status: 200, headers: new Headers() } as never;
+    },
+  });
+});
+const input = (value: string) => ({ currentTarget: { value } });
+const added = {
+  walletId: "w",
   provider: "mercadopago",
-  name: "App da casa",
-  client_id: "77",
-  public_key: "",
-  sandbox_client_id: "",
-  sandbox_public_key: "",
-  enabled: true,
-  created_at: "2026-10-01T10:00:00Z",
-  redirect_url: "https://api.example/callback",
-  webhook_url: "https://api.example/webhook",
-  sandbox_webhook_url: "",
-};
-const filled = {
-  ...collectorForm(undefined, "mercadopago"),
   name: " App ",
   client_id: "77",
   client_secret: "s",
   webhook_secret: "w",
 };
+const saved = { id: "c", name: "App da casa", public_key: "pk" };
 
-test("um app novo precisa das credenciais do provedor", () => {
-  expect(newCollector(filled)).toEqual({
-    provider: "mercadopago",
-    name: "App",
-    client_id: "77",
-    client_secret: "s",
-    webhook_secret: "w",
-    public_key: "",
-    sandbox: undefined,
-  });
-  expect(newCollector({ ...filled, webhook_secret: " " })).toBeUndefined();
-  expect(newCollector({ ...filled, provider: "" })).toBeUndefined();
+test("um app novo espera as credenciais do provedor", () => {
+  const app = { saved: false, test: false };
+  const main = ["name", "client_id", "client_secret", "webhook_secret"];
+  expect<string[]>(neededFields("mercadopago", app)).toEqual(main);
+  expect<string[]>(neededFields("stripe", app)).toEqual([
+    ...main,
+    "public_key",
+  ]);
+  expect(neededFields("stripe", { saved: true, test: true })).toEqual([
+    "name",
+    "public_key",
+    "sandbox.client_id",
+    "sandbox.client_secret",
+    "sandbox.webhook_secret",
+    "sandbox.public_key",
+  ]);
 });
-test("no Stripe a chave publicável é obrigatória, também no modo de teste", () => {
-  const stripe = { ...filled, provider: "stripe" };
-  expect(newCollector(stripe)).toBeUndefined();
-  const ready = { ...stripe, public_key: "pk" };
-  expect(newCollector(ready)?.public_key).toBe("pk");
-  const keys = {
-    client_id: "ca",
-    client_secret: "sk",
-    webhook_secret: "wh",
-    public_key: "",
-  };
-  expect(newCollector({ ...ready, test: true, sandbox: keys })).toBeUndefined();
-  expect(
-    newCollector({
-      ...ready,
-      test: true,
-      sandbox: { ...keys, public_key: "pk_test" },
-    })?.sandbox,
-  ).toEqual({
-    client_id: "ca",
-    client_secret: "sk",
-    webhook_secret: "wh",
-    public_key: "pk_test",
-  });
+test("as chaves de teste vão junto, e somem quando desligadas", async () => {
+  const form = useCreateCollectorForm(() => added);
+  form.set("sandbox", testKeys());
+  const secret = form.field("sandbox.client_secret");
+  form.field("sandbox.client_id").onInput(input("88"));
+  expect(await form.submit()).toBe(false);
+  expect(secret.error).toBe(ruleTexts.required);
+  secret.onInput(input("t"));
+  form.set("sandbox.webhook_secret", "tw");
+  expect(await form.submit()).toBe(true);
+  const { walletId: _, ...app } = added;
+  const main = { ...app, name: "App" };
+  const sandbox = { client_id: "88", client_secret: "t", webhook_secret: "tw" };
+  expect(sent).toEqual([{ ...main, sandbox }]);
+  form.set("sandbox", testKeys());
+  form.set("sandbox", undefined);
+  await form.submit();
+  expect(sent[1]).toEqual(main);
 });
-test("editar manda só o que mudou e nunca apaga um segredo", () => {
-  const form = collectorForm(saved);
-  expect(collectorChanges(saved, form)).toBeUndefined();
-  expect(collectorChanges(saved, { ...form, name: "Novo nome" })).toEqual({
-    name: "Novo nome",
-  });
-  expect(collectorChanges(saved, { ...form, client_secret: "novo" })).toEqual({
-    client_secret: "novo",
-  });
-  expect(collectorChanges(saved, { ...form, name: " " })).toBeUndefined();
+test("editar manda só o que mudou e nunca apaga um segredo", async () => {
+  const form = useUpdateCollectorForm(() => saved);
+  const secret = form.field("client_secret");
+  secret.onInput(input("novo"));
+  secret.onInput(input(""));
+  expect(form.changed()).toBe(false);
+  form.field("name").onInput(input("Novo nome"));
+  await form.submit();
+  expect(sent).toEqual([{ name: "Novo nome" }]);
+});
+test("apagar a chave pública salva a mudança", async () => {
+  const form = useUpdateCollectorForm(() => saved);
+  form.field("public_key").onInput(input(""));
+  await form.submit();
+  expect(sent).toEqual([{ public_key: null }]);
 });

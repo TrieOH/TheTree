@@ -17,8 +17,8 @@ export const setUpForms = (client: QueryClient) =>
   });
 
 /**
- * Whether these fields have something in them. The API reads an emptied field
- * of an edit as one to leave alone, so the form alone wouldn't complain.
+ * Whether these fields have something in them, for a button that waits for
+ * them.
  */
 export const filled = (...values: unknown[]) =>
   values.every((value) => String(value ?? "").trim() !== "");

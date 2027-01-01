@@ -1,12 +1,11 @@
 import type { Group, Wallet } from "@trieoh/payssage-api/schemas";
-import { InputLabel } from "@trieoh/ui-solid";
-import { createSignal, Show } from "solid-js";
+import { InputLabel, toast } from "@trieoh/ui-solid";
+import { createSignal, Show, untrack } from "solid-js";
 import Folders from "~icons/lucide/folders";
 import { accessInput } from "@/features/admin/shell/AccessFields";
 import { FormDialog } from "@/features/admin/shell/FormDialog";
-import { act, ask } from "@/shared/lib/act";
-import { useSaveGroup } from "../api";
-import { groupInput } from "../model/group";
+import { filled } from "@/shared/lib/forms";
+import { useGroupForm } from "../api";
 
 /** Creates a group, or renames the one it is given. */
 export function GroupDialog(props: {
@@ -17,39 +16,32 @@ export function GroupDialog(props: {
   close: () => void;
   onSaved: (id: string) => void;
 }) {
-  const save = useSaveGroup(props.wallet);
-  const pending = () => save.result().isPending;
-  const [label, setLabel] = createSignal(props.group?.label ?? "");
-  const [id, setId] = createSignal(props.group?.id ?? "");
-  const [error, setError] = createSignal("");
-  const used = () => !props.group && props.taken.includes(id().trim());
-  const input = () => groupInput.safeParse({ id: id(), label: label() });
-  async function submit() {
-    const parsed = input();
-    if (!parsed.success || used()) return;
-    await act(
-      ask(
-        () => save.mutateAsync(parsed.data),
-        "Não foi possível salvar. Tente de novo.",
-      ),
-      {
-        done: props.group ? "Grupo renomeado." : "Grupo criado.",
-        after: () => props.onSaved(parsed.data.id),
-        onProblem: setError,
-      },
-    );
-  }
+  const { wallet, group } = untrack(() => ({
+    wallet: props.wallet,
+    group: props.group,
+  }));
+  const [id, setId] = createSignal(group?.id ?? "");
+  const form = useGroupForm(
+    wallet,
+    () => ({ id: id().trim(), label: group?.label }),
+    (saved) => {
+      toast.success(group ? "Grupo renomeado." : "Grupo criado.");
+      props.onSaved(saved.id);
+    },
+  );
+  const used = () => !group && props.taken.includes(id().trim());
   return (
     <FormDialog
-      title={props.group ? "Renomear grupo" : "Novo grupo"}
+      title={group ? "Renomear grupo" : "Novo grupo"}
       description="Um grupo junta pagamentos dentro da carteira, como os de um evento."
       icon={<Folders />}
-      submitLabel={props.group ? "Salvar" : "Criar grupo"}
+      submitLabel={group ? "Salvar" : "Criar grupo"}
       pendingLabel="Salvando…"
-      pending={pending()}
-      disabled={!input().success || used()}
+      pending={form.saving()}
+      error={form.failure()}
+      disabled={!filled(id(), form.value("label")) || used()}
       close={props.close}
-      onSubmit={() => void submit()}
+      onSubmit={() => void form.submit()}
     >
       <InputLabel
         {...accessInput}
@@ -57,22 +49,17 @@ export function GroupDialog(props: {
         required
         maxlength={200}
         placeholder="Ex.: Festival de verão"
-        disabled={pending()}
-        value={label()}
-        error={error() || undefined}
-        onInput={(event) => {
-          setLabel(event.currentTarget.value);
-          setError("");
-        }}
+        disabled={form.saving()}
+        {...form.field("label")}
       />
-      <Show when={!props.group}>
+      <Show when={!group}>
         <InputLabel
           {...accessInput}
           label="ID no seu sistema"
           required
           maxlength={200}
           placeholder="Ex.: festival-verao"
-          disabled={pending()}
+          disabled={form.saving()}
           value={id()}
           error={used() ? "Já existe um grupo com esse ID." : undefined}
           hint="É o group_id que o seu app envia no pagamento. Não dá para mudar depois."

@@ -1,60 +1,73 @@
 import type { Wallet, WalletKey } from "@trieoh/payssage-api/schemas";
 import { useCreateWalletKeyForm } from "@gen/forms";
 import {
+  change,
   listWalletKeysQuery,
   revokeWalletKeyMutation,
   updateWalletKeyMutation,
 } from "@gen/queries";
-import { useMutation, useQuery } from "@trieoh/front-core-solid";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
 import { patch, put } from "@/shared/lib/cached-list";
 import { formErrors } from "@/shared/lib/forms";
-import { auditLog, send } from "@/shared/lib/queries";
-import { useCache } from "@/shared/lib/use-cache";
+import { auditLog } from "@/shared/lib/queries";
+import { useRefresh } from "@/shared/lib/use-refresh";
 
 export const useKeys = (wallet: Wallet) =>
   useQuery(() => listWalletKeysQuery(wallet.id));
 
-export function useKeyForm(
+export const useKeyForm = (
   wallet: Wallet,
   onCreated: (secret: string) => void,
-) {
-  const { edit } = useCache();
-  return useCreateWalletKeyForm(() => ({ walletId: wallet.id }), {
+) =>
+  useCreateWalletKeyForm(() => ({ walletId: wallet.id }), {
     refresh: auditLog,
+    // The secret is only for the dialog that shows it once.
+    update: (_, { key: _secret, ...created }) => [
+      change(listWalletKeysQuery(wallet.id), put<WalletKey>(created)),
+    ],
     errors: formErrors("Não foi possível criar a chave. Tente de novo."),
-    onSuccess: async ({ key, ...created }) => {
-      // The secret is only for the dialog that shows it once.
-      onCreated(key);
-      await edit(listWalletKeysQuery(wallet.id), put<WalletKey>(created));
-    },
+    onSuccess: ({ key }) => onCreated(key),
   });
-}
 export function useChangeKey(wallet: Wallet) {
-  const { edit, refresh } = useCache();
+  const client = useQueryClient();
+  const refresh = useRefresh();
   const list = listWalletKeysQuery(wallet.id);
+  const { mutationFn } = updateWalletKeyMutation(client, {
+    update: (_, key) => [change(list, put(key))],
+  });
   return useMutation({
     mutationFn: ({ id, canRefund }: { id: string; canRefund: boolean }) =>
-      send(updateWalletKeyMutation, {
+      mutationFn({
         walletId: wallet.id,
         keyId: id,
         data: { can_refund: canRefund },
       }),
     // The switch stays where the person put it while the API answers.
-    onMutate: ({ id, canRefund }) =>
-      edit(list, patch(id, { can_refund: canRefund })),
-    onSuccess: (key) => edit(list, put(key)),
+    onMutate: async ({ id, canRefund }) => {
+      await client.cancelQueries({ queryKey: list.queryKey, exact: true });
+      client.setQueryData<WalletKey[]>(
+        list.queryKey,
+        (keys) => keys && patch<WalletKey>(id, { can_refund: canRefund })(keys),
+      );
+    },
     onError: () => refresh(list),
   });
 }
 export function useRevokeKey(wallet: Wallet) {
-  const { edit } = useCache();
-  return useMutation({
-    mutationFn: (keyId: string) =>
-      send(revokeWalletKeyMutation, { walletId: wallet.id, keyId }),
-    onSuccess: (_, id) =>
-      edit(
+  const { mutationFn } = revokeWalletKeyMutation(useQueryClient(), {
+    // It stays in the list, as one that was revoked.
+    update: ({ keyId }) => [
+      change(
         listWalletKeysQuery(wallet.id),
-        patch(id, { revoked_at: new Date().toISOString() }),
+        patch(keyId, { revoked_at: new Date().toISOString() }),
       ),
+    ],
+  });
+  return useMutation({
+    mutationFn: (keyId: string) => mutationFn({ walletId: wallet.id, keyId }),
   });
 }

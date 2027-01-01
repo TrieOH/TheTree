@@ -34,11 +34,14 @@ export function DeliveryDialog(props: {
   const query = useDelivery(listed);
   const delivery = () => query().data ?? listed;
   const event = useEvent(listed.event_id);
-  const resend = useResend(props.wallet);
+  const resend = useResend(
+    untrack(() => props.wallet),
+    listed,
+  );
   const send = () =>
     act(
       ask(
-        () => resend.mutateAsync(listed.id),
+        () => resend.mutateAsync(),
         "Não foi possível reenviar. Tente de novo.",
       ),
       {

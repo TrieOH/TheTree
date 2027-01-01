@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import {
   useCreateOrganizationForm,
   useCreateWalletForm,
+  useSaveGroupForm,
   useUpdateWalletSettingsForm,
 } from "@gen/forms";
 import { configureApiClient } from "@trieoh/api-client";
@@ -45,12 +46,13 @@ test("editar manda só o que mudou", async () => {
   const form = useUpdateWalletSettingsForm(() => wallet);
   expect(form.changed()).toBe(false);
   form.set("fee_bps", 300);
-  form.field("default_deadline_minutes").onInput(input("0"));
+  // An emptied deadline is no deadline.
+  form.field("default_deadline_minutes").onInput(input(""));
   form.set("refunds_allowed", false);
   expect(form.changed()).toBe(true);
   expect(await form.submit()).toBe(true);
   expect(sent).toEqual([
-    { fee_bps: 300, default_deadline_minutes: 0, refunds_allowed: false },
+    { fee_bps: 300, default_deadline_minutes: null, refunds_allowed: false },
   ]);
 });
 test("um campo fora da regra da API não é enviado, e o texto é nosso", async () => {
@@ -62,6 +64,30 @@ test("um campo fora da regra da API não é enviado, e o texto é nosso", async 
   expect(attempts.error).toBe("O máximo é 15.");
   expect(form.error("fee_bps")).toBe(ruleTexts.invalid);
   expect(sent).toEqual([]);
+});
+test("o que não pode ficar vazio pede para preencher", async () => {
+  const form = useUpdateWalletSettingsForm(() => wallet);
+  const name = form.field("name");
+  const attempts = form.field("card_attempt_limit");
+  name.onInput(input(" "));
+  attempts.onInput(input(""));
+  expect(await form.submit()).toBe(false);
+  expect([name.error, attempts.error]).toEqual([
+    ruleTexts.required,
+    ruleTexts.required,
+  ]);
+  expect(sent).toEqual([]);
+});
+test("digitar o ID de um grupo não apaga o nome dele", async () => {
+  let groupId = "";
+  const form = useSaveGroupForm(() => ({ walletId: "w", groupId }), {
+    keepEdits: true,
+  });
+  form.field("label").onInput(input("Festival"));
+  groupId = "festival";
+  expect(form.value("label")).toBe("Festival");
+  expect(await form.submit()).toBe(true);
+  expect(sent).toEqual([{ label: "Festival" }]);
 });
 test("o identificador da organização segue o contrato do Payssage", async () => {
   const form = useCreateOrganizationForm(() => ({}), {

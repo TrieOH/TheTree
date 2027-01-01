@@ -39,10 +39,11 @@ export const auditQuery = (source: AuditSource, filters: Filters) => ({
   // What is done here is seen at once, and what the others do soon after.
   staleTime: LIVE,
   queryFn: ({ signal }: Signal): Promise<AuditLog> =>
-    readNewest([filters], AUDIT_LIMIT, (_, cursor) => {
-      signal.throwIfAborted();
-      return pageQuery(source, { ...filters, cursor, limit: PAGE }).queryFn();
-    }),
+    readNewest([filters], AUDIT_LIMIT, (_, cursor) =>
+      pageQuery(source, { ...filters, cursor, limit: PAGE }).queryFn({
+        signal,
+      }),
+    ),
 });
 export const useAuditLog = (source: AuditSource, filters: () => Filters) =>
   useQuery(() => ({

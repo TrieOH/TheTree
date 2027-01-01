@@ -11,9 +11,13 @@ import {
   restoreOrganizationMutation,
   restoreWalletMutation,
 } from "@gen/queries";
-import { useMutation, useQuery } from "@trieoh/front-core-solid";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
 import { everyTime, send } from "@/shared/lib/queries";
-import { useCache } from "@/shared/lib/use-cache";
+import { useRefresh } from "@/shared/lib/use-refresh";
 import type { Deletable } from "../model/deletion";
 
 const calls = {
@@ -36,7 +40,8 @@ export const useDeletionPreview = (kind: Deletable, id: string) =>
   useQuery({ ...calls[kind].preview(id), ...everyTime });
 
 function useChange(kind: Deletable, action: "remove" | "restore") {
-  const { client, refresh } = useCache();
+  const client = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (id: string) => calls[kind][action](id),
     onSuccess: async (_, id) => {

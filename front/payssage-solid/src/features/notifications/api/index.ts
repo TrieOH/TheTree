@@ -1,13 +1,16 @@
 import {
+  change,
   listMyNotificationsQuery,
   readAllNotificationsMutation,
   readNotificationMutation,
 } from "@gen/queries";
 import type { NotificationList } from "@trieoh/payssage-api/schemas";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { useMutation, usePagedQuery } from "@trieoh/front-core-solid";
-import { send } from "@/shared/lib/queries";
-import { useCache } from "@/shared/lib/use-cache";
+import {
+  useMutation,
+  usePagedQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
 import { markRead } from "../model/notification";
 
 const LIMIT = 10;
@@ -29,17 +32,18 @@ export function useNotifications() {
 }
 /** Marks one as read, or all of them. */
 export function useReadNotifications() {
-  const { client } = useCache();
+  const client = useQueryClient();
+  const read = (id?: string) => [
+    change(listMyNotificationsQuery, (page) =>
+      markRead(page, new Date().toISOString(), id),
+    ),
+  ];
+  const one = readNotificationMutation(client, {
+    update: ({ notificationId }) => read(notificationId),
+  });
+  const all = readAllNotificationsMutation(client, { update: () => read() });
   return useMutation({
     mutationFn: (id?: string) =>
-      id
-        ? send(readNotificationMutation, { notificationId: id })
-        : send(readAllNotificationsMutation, undefined),
-    onSuccess: (_, id) => {
-      client.setQueriesData<NotificationList>(
-        { queryKey: listMyNotificationsQuery.queryKey },
-        (page) => page && markRead(page, new Date().toISOString(), id),
-      );
-    },
+      id ? one.mutationFn({ notificationId: id }) : all.mutationFn(undefined),
   });
 }

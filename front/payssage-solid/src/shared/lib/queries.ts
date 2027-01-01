@@ -4,21 +4,16 @@ import {
   listWalletAuditLogQuery,
 } from "@gen/queries";
 
-/** What a generated query gives: its key, and how to ask for it. */
-export interface Read<T> {
-  readonly queryKey: readonly unknown[];
-  queryFn: () => Promise<T>;
-}
-/** For a query that joins several requests, which has to stop between them. */
-export type Signal = { signal: AbortSignal };
+/** What ends a request nobody waits for anymore. */
+export type Signal = { signal?: AbortSignal };
 
 const nothing = {
   invalidateQueries: () => undefined,
   setQueriesData: () => undefined,
 };
 /**
- * Does a generated write without its refresh, which asks for the whole feature
- * again. Whoever sends it puts the answer in the cache, or says what is old.
+ * Does a generated write that changes nothing loaded, or whose page says what
+ * is old by itself.
  */
 export const send = <V, T>(
   write: (
@@ -32,7 +27,11 @@ export const send = <V, T>(
 export const everyTime = { staleTime: 0, gcTime: 0 };
 
 /** Everything of the feature a query is in. */
-export const featureOf = ({ queryKey }: Pick<Read<unknown>, "queryKey">) => ({
+export const featureOf = ({
+  queryKey,
+}: {
+  readonly queryKey: readonly unknown[];
+}) => ({
   queryKey: queryKey.slice(0, 2),
 });
 

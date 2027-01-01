@@ -7,16 +7,9 @@ import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
 import { DeleteRow } from "@/features/deletion/ui/DeleteRow";
 import { WalletTransfer } from "@/features/transfers/ui/WalletTransfer";
 import { problemId } from "@/shared/lib/api-response";
-import { filled } from "@/shared/lib/forms";
-import { ruleTexts } from "@/errors";
 import { useSettingsForm } from "../api";
 import { feeText, readFee } from "../model/settings";
 import { SandboxSwitch } from "./SandboxSwitch";
-
-const wholeNumbers = [
-  "default_deadline_minutes",
-  "card_attempt_limit",
-] as const;
 
 function Toggle(props: {
   title: string;
@@ -53,16 +46,18 @@ export function WalletSettings(props: { wallet: Wallet }) {
   const form = useSettingsForm(() => props.wallet, {
     saved: () => {
       setFee(undefined);
+      // The API keeps 0 as no deadline, which is the empty field.
+      if (form.value("default_deadline_minutes") === 0)
+        form.set("default_deadline_minutes", null);
       toast.success("Configurações salvas.");
     },
     failed: (error) => setNeedsApp(problemId(error) === "fee-needs-collector"),
   });
   const locked = () => !may("admin") || form.saving();
-  const ready = () =>
-    form.changed() &&
-    filled(form.value("name"), ...wholeNumbers.map(form.value));
   /** A field that says what is wrong while the person types. */
-  const live = (name: "name" | (typeof wholeNumbers)[number]) => {
+  const live = (
+    name: "name" | "default_deadline_minutes" | "card_attempt_limit",
+  ) => {
     const field = form.field(name);
     return {
       name,
@@ -70,7 +65,7 @@ export function WalletSettings(props: { wallet: Wallet }) {
         return field.value;
       },
       get error() {
-        return filled(field.value) ? field.error : ruleTexts.required;
+        return field.error;
       },
       onInput: (event: { currentTarget: unknown }) => {
         field.onInput(event);
@@ -124,10 +119,10 @@ export function WalletSettings(props: { wallet: Wallet }) {
             />
             <InputLabel
               {...accessInput}
-              label="Prazo para pagar (minutos)"
+              label="Prazo (minutos)"
               inputmode="numeric"
               disabled={locked()}
-              hint="Vale para pagamentos que chegam sem prazo. Com 0, não há prazo."
+              hint="Para pagar, quando o app não manda um. Vazio, não há prazo."
               {...deadline}
             />
             <InputLabel
@@ -211,7 +206,7 @@ export function WalletSettings(props: { wallet: Wallet }) {
                 Descartar
               </Button>
             </Show>
-            <Button type="submit" disabled={locked() || !ready()}>
+            <Button type="submit" disabled={locked() || !form.changed()}>
               {form.saving() ? "Salvando…" : "Salvar alterações"}
             </Button>
           </div>

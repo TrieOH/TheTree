@@ -1,13 +1,9 @@
 import type { Group, Wallet } from "@trieoh/payssage-api/schemas";
-import {
-  getGroupQuery,
-  listGroupsQuery,
-  saveGroupMutation,
-} from "@gen/queries";
-import { useMutation, useQuery } from "@trieoh/front-core-solid";
-import { send } from "@/shared/lib/queries";
+import { useSaveGroupForm } from "@gen/forms";
+import { change, getGroupQuery, listGroupsQuery } from "@gen/queries";
+import { useQuery } from "@trieoh/front-core-solid";
+import { auditLog } from "@/shared/lib/queries";
 import { LIVE } from "@/shared/lib/query-client";
-import { useCache } from "@/shared/lib/use-cache";
 
 export const groupsQuery = (wallet: Wallet) => ({
   ...listGroupsQuery(wallet.id),
@@ -25,28 +21,36 @@ export const useGroup = (wallet: Wallet, id: string) =>
     }),
     staleTime: LIVE,
   }));
-export function useSaveGroup(wallet: Wallet) {
-  const { client, edit } = useCache();
-  return useMutation({
-    mutationFn: ({ id, label }: { id: string; label: string }) =>
-      send(saveGroupMutation, {
-        walletId: wallet.id,
-        groupId: id,
-        data: { label },
-      }),
-    onSuccess: async (group) => {
-      // The newest first, as the API lists them.
-      await edit(listGroupsQuery(wallet.id), (groups) =>
-        groups.some(({ id }) => id === group.id)
-          ? groups.map((old) => (old.id === group.id ? group : old))
-          : [group, ...groups],
-      );
-      const { queryKey } = getGroupQuery(wallet.id, group.id);
-      // This answer has no totals, and they didn't change.
-      client.setQueriesData<Group>(
-        { queryKey },
-        (open) => open && { ...open, label: group.label },
-      );
+/** Creates the group with the ID the person types, or renames the one it is. */
+export function useGroupForm(
+  wallet: Wallet,
+  group: () => { id: string; label?: string },
+  onSaved: (group: Group) => void,
+) {
+  return useSaveGroupForm(
+    () => ({
+      walletId: wallet.id,
+      groupId: group().id,
+      label: group().label,
+    }),
+    {
+      keepEdits: true,
+      refresh: auditLog,
+      update: (_, saved) => [
+        // The newest first, as the API lists them.
+        change(listGroupsQuery(wallet.id), (groups) =>
+          groups.some(({ id }) => id === saved.id)
+            ? groups.map((old) => (old.id === saved.id ? saved : old))
+            : [saved, ...groups],
+        ),
+        // This answer has no totals, and they didn't change.
+        change(getGroupQuery, (open) =>
+          open.wallet_id === wallet.id && open.id === saved.id
+            ? { ...open, label: saved.label }
+            : open,
+        ),
+      ],
+      onSuccess: onSaved,
     },
-  });
+  );
 }

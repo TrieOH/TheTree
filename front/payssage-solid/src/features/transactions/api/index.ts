@@ -23,7 +23,7 @@ import { useMutation, usePagedQuery, useQuery } from "@trieoh/front-core-solid";
 import { httpStatus } from "@/shared/lib/api-response";
 import { featureOf, send, type Signal } from "@/shared/lib/queries";
 import { appQueryClient, LIVE } from "@/shared/lib/query-client";
-import { useCache } from "@/shared/lib/use-cache";
+import { useRefresh } from "@/shared/lib/use-refresh";
 import { readNewest, splitRange } from "../model/report-pages";
 import type { PaymentSource, Scope } from "../model/search";
 
@@ -59,15 +59,13 @@ export function reportQuery(source: PaymentSource, scope: Scope) {
       ...(await readNewest(
         splitRange(params, PARTS),
         REPORT_LIMIT,
-        (range, cursor) => {
-          signal.throwIfAborted();
-          return pageQuery(source, {
+        (range, cursor) =>
+          pageQuery(source, {
             ...params,
             ...range,
             limit: PAGE,
             cursor,
-          }).queryFn();
-        },
+          }).queryFn({ signal }),
       )),
       scope,
     }),
@@ -173,7 +171,7 @@ export const paymentsFile = (walletId: string, params: ExportPaymentsParams) =>
 
 /** Money moved: every list and total that counted the payment is old now. */
 export function useMoneyMoved() {
-  const { refresh } = useCache();
+  const refresh = useRefresh();
   return () =>
     void refresh(featureOf(getIntentQuery), reportSellersQuery, getGroupQuery);
 }
