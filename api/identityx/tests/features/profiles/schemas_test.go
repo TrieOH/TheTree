@@ -1,17 +1,14 @@
 package profiles_test
 
 import (
-	"context"
 	"encoding/json"
 	"io/fs"
-	"maps"
 	"net/http"
 	"os"
-	"slices"
 	"testing"
 
 	"IdentityX/gen/db"
-	"IdentityX/internal/features/profiles"
+	"IdentityX/gen/errs"
 	"IdentityX/internal/testsetup/api"
 	"IdentityX/models"
 )
@@ -100,84 +97,74 @@ func TestListingOutdatedProfiles(t *testing.T) {
 	}
 }
 
-// The schemas of the platform are in the binary: one with another starts by
-// bringing the profiles up to it.
-func TestStartingWithAnotherSchema(t *testing.T) {
-	f := api.New(t)
-	ana, bia := f.Person("ana@example.com"), f.Person("bia@example.com")
-	anas, bias := f.Org(ana, "anas-org"), f.Org(bia, "bias-org")
-	save(ana, platformProfile(ana), api.Object{"profile": api.Object{"bio": "hello", "location": "SP"}}).Is(http.StatusOK)
-	save(bia, platformProfile(bia), api.Object{"profile": api.Object{"bio": "hello"}}).Is(http.StatusOK)
-	ana.Call(http.MethodPut, api.OrgPath(anas, "/profile"), api.Object{"profile": api.Object{"description": "hello", "location": "SP"}}).Is(http.StatusOK)
-	bia.Call(http.MethodPut, api.OrgPath(bias, "/profile"), api.Object{"profile": api.Object{"description": "hello"}}).Is(http.StatusOK)
+// The platform's schema is in the binary. A deploy puts it back in the
+// database, and brings the profiles saved with another one up to it.
+func (s *Profiles) TestDeployUpdatesProfiles() {
+	admin := s.ClientAs("admin@example.com")
+	ana := s.ClientAs("ana@example.com")
+	bia := s.ClientAs("bia@example.com")
 
-	type row struct {
-		doc      map[string]any
-		version  int
-		outdated bool
-	}
-	read := func(where string) row {
-		t.Helper()
-		var r row
-		var doc json.RawMessage
-		api.Must(t, "read a profile", f.Pool.QueryRow(t.Context(), `SELECT profile, schema_version, outdated FROM profiles WHERE `+where).Scan(&doc, &r.version, &r.outdated))
-		r.doc = fields(t, doc)
-		return r
-	}
-	for _, tc := range []struct {
-		name, kept string
-		start      func(schema string) error
-		both       []string
-	}{
-		{"people", "bio", func(schema string) error { return startWithPlatform(t.Context(), f, schema) },
-			[]string{`actor_id = '` + ana.ID.String() + `'`, `actor_id = '` + bia.ID.String() + `'`}},
-		{"organizations", "description", func(schema string) error { return startWithOrganization(t.Context(), f, schema) },
-			[]string{`organization_id = '` + anas.ID.String() + `'`, `organization_id = '` + bias.ID.String() + `'`}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			api.Must(t, "fewer fields", tc.start(`{"type":"object","additionalProperties":false,"properties":{"`+tc.kept+`":{"type":"string"}}}`))
-			for _, where := range tc.both {
-				got := read(where)
-				if got.version != 2 || got.outdated || !slices.Equal(slices.Collect(maps.Keys(got.doc)), []string{tc.kept}) {
-					t.Errorf("with fewer fields: %+v", got)
-				}
-			}
-			api.Must(t, "one more required", tc.start(`{"type":"object","additionalProperties":false,"required":["website"],
-				"properties":{"`+tc.kept+`":{"type":"string"},"website":{"type":"string"}}}`))
-			for _, where := range tc.both {
-				if got := read(where); got.version != 2 || !got.outdated {
-					t.Errorf("with one more required: %+v", got)
-				}
-			}
-		})
-	}
+	schema := models.UpsertProfileSchemaInput{Schema: json.RawMessage(`{"type": "object"}`), Active: true}
+	_, problem := admin.UpsertPlatformProfileSchema(schema)
+	s.NoProblem(problem)
+
+	body := models.UpsertProfileInput{Profile: json.RawMessage(`{"bio": "hello", "nickname": "Aninha"}`)}
+	_, problem = ana.UpsertPlatformProfile(ana.ID, body)
+	s.NoProblem(problem)
+
+	body = models.UpsertProfileInput{Profile: json.RawMessage(`{"bio": 5}`)}
+	_, problem = bia.UpsertPlatformProfile(bia.ID, body)
+	s.NoProblem(problem)
+
+	s.Deploy()
+
+	// The schema has no nickname, so it's gone. Ana still asks the app from
+	// before the deploy, which keeps the old schema for a minute: if the deploy
+	// did nothing, reading wouldn't fix her profile and hide it.
+	profile, problem := ana.GetPlatformProfile(ana.ID)
+	s.NoProblem(problem)
+	s.JSONEqual(profile.Profile, `{"bio": "hello"}`)
+
+	// Removing fields can't fix bia's, so it waits for an admin.
+	outdated, problem := admin.ListOutdatedPlatformProfiles()
+	s.NoProblem(problem)
+	s.Equal(len(outdated), 1)
+	s.Equal(outdated[0].ActorID, bia.ID)
 }
 
-// startWithPlatform and startWithOrganization do what starting does.
-func startWithPlatform(ctx context.Context, f *api.API, schema string) error {
-	in := profiles.PlatformSchema()
-	in.Schema = json.RawMessage(schema)
-	active, err := f.DB.UpsertProfileSchema(ctx, in)
-	if err != nil {
-		return err
-	}
-	behind, err := f.DB.ListPlatformActorProfilesBehindActive(ctx)
-	if err != nil {
-		return err
-	}
-	return f.Profiles.MigratePlatformProfiles(ctx, active, behind)
+// Organizations have a schema of their own. No request changes it, so SQL does.
+func (s *Profiles) TestDeployUpdatesOrganizations() {
+	ana := s.ClientAs("ana@example.com")
+	fits := s.Org(ana, "fits")
+	broken := s.Org(ana, "broken")
+	s.DB.Exec(s, `UPDATE project_profile_schemas SET schema = '{"type": "object"}' WHERE scope = 'organization'`)
+
+	body := models.UpsertOrganizationProfileInput{Profile: json.RawMessage(`{"description": "hello", "motto": "hi"}`)}
+	_, problem := ana.UpsertOrganizationProfile(fits.ID, body)
+	s.NoProblem(problem)
+
+	body = models.UpsertOrganizationProfileInput{Profile: json.RawMessage(`{"description": 5}`)}
+	_, problem = ana.UpsertOrganizationProfile(broken.ID, body)
+	s.NoProblem(problem)
+
+	s.Deploy()
+
+	// As above, ana asks the app from before the deploy.
+	profile, problem := ana.GetProfileByHandle("fits")
+	s.NoProblem(problem)
+	s.JSONEqual(profile.Profile, `{"description": "hello"}`)
+	s.Equal(profile.Outdated, false)
+
+	profile, problem = ana.GetProfileByHandle("broken")
+	s.NoProblem(problem)
+	s.Equal(profile.Outdated, true)
 }
 
-func startWithOrganization(ctx context.Context, f *api.API, schema string) error {
-	in := profiles.OrganizationSchema()
-	in.Schema = json.RawMessage(schema)
-	active, err := f.DB.UpsertProfileSchema(ctx, in)
-	if err != nil {
-		return err
-	}
-	behind, err := f.DB.ListOrgProfilesBehindActive(ctx)
-	if err != nil {
-		return err
-	}
-	return f.Profiles.MigrateOrgProfiles(ctx, active, behind)
+func (s *Profiles) TestOnlyTheOwnerEditsAProfile() {
+	ana := s.ClientAs("ana@example.com")
+	bia := s.ClientAs("bia@example.com")
+
+	body := models.UpsertProfileInput{Profile: json.RawMessage(`{}`)}
+	_, problem := bia.UpsertPlatformProfile(ana.ID, body)
+	s.IsProblem(problem, errs.ErrNotProfileOwner)
 }
