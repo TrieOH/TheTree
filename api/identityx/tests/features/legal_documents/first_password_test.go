@@ -22,7 +22,7 @@ func (s *LegalRequired) TestAFirstPasswordTakesATickForEachDocument() {
 	s.NoProblem(problem)
 
 	google.As("ana", "ana@example.com")
-	tokens, problem := s.signInWithGoogle(shop)
+	tokens, problem := s.SignInWithGoogle(shop)
 	s.NoProblem(problem)
 	ana := client.New(s.As(tokens.AccessToken))
 	export, problem := ana.GetMyDataExport()
@@ -64,7 +64,7 @@ func (s *LegalRequired) TestTheEmailsOwnerAcceptsForThemselves() {
 	s.NoProblem(problem)
 
 	google.As("ana", "ana@example.com")
-	tokens, problem := s.signInWithGoogle(shop)
+	tokens, problem := s.SignInWithGoogle(shop)
 	s.NoProblem(problem)
 	ana := client.New(s.As(tokens.AccessToken))
 
@@ -90,7 +90,7 @@ func (s *LegalRequired) TestLeavingWithoutAccepting() {
 	s.Seed.Terms(shop, "1.0")
 	s.DB.TimePasses(s, 31*day)
 	google.As("ana", "ana@example.com")
-	tokens, problem := s.signInWithGoogle(shop)
+	tokens, problem := s.SignInWithGoogle(shop)
 	s.NoProblem(problem)
 	ana := client.New(s.As(tokens.AccessToken))
 
