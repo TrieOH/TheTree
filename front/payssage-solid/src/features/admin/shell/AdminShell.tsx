@@ -1,10 +1,9 @@
-import { createSignal, Show, type ParentProps } from "solid-js";
-import { Button, Drawer } from "@trieoh/ui-solid";
+import { createSignal, type ParentProps } from "solid-js";
+import { Drawer } from "@trieoh/ui-solid";
 import {
   WorkspaceContext,
   createConsoleWorkspace,
 } from "../api/useConsoleWorkspace";
-import { pageWidth } from "./AdminPage";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { ConsoleNav } from "./ConsoleNav";
 
@@ -27,23 +26,6 @@ export function AdminShell(props: ParentProps) {
             tabindex={-1}
             class="flex-1 scroll-mt-16 outline-none"
           >
-            <Show when={workspace.organizations().isError}>
-              <div
-                role="alert"
-                class={
-                  pageWidth + " flex flex-wrap items-center gap-3 pt-5 text-sm"
-                }
-              >
-                Não foi possível carregar as organizações.
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void workspace.organizations().refetch()}
-                >
-                  Tentar novamente
-                </Button>
-              </div>
-            </Show>
             {props.children}
           </main>
         </div>

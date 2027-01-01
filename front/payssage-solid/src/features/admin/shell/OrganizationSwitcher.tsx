@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/solid-router";
-import { Avatar } from "@trieoh/ui-solid";
+import { Avatar, Button } from "@trieoh/ui-solid";
 import { For, Show } from "solid-js";
 import User from "~icons/lucide/user-round";
 import Building from "~icons/lucide/building-2";
@@ -78,6 +78,21 @@ export function OrganizationSwitcher(props: {
     >
       {(close) => (
         <div class="max-h-64 overflow-y-auto">
+          <Show when={organizations().isError}>
+            <div class="mx-2 mb-1 space-y-2 rounded-md border border-border bg-muted/40 p-2">
+              <p role="alert" class="text-sm text-muted-foreground">
+                Não foi possível carregar as organizações.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={organizations().isFetching}
+                onClick={() => void organizations().refetch()}
+              >
+                Tentar novamente
+              </Button>
+            </div>
+          </Show>
           <For
             each={[
               { id: "", name: "Conta pessoal" },
