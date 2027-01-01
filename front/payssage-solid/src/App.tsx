@@ -1,5 +1,11 @@
+import { startBrowserTracing } from "@trieoh/front-core/tracing";
 import { Toaster, WaveSpinnerLoading } from "@trieoh/ui-solid";
-import { AccountGate, TanStackQueryProvider } from "@trieoh/front-core-solid";
+import {
+  AccountGate,
+  AuthenticatedPostHogProvider,
+  TanStackQueryProvider,
+  type PostHogConfig,
+} from "@trieoh/front-core-solid";
 import { AuthProvider, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { onSettled } from "solid-js";
 import { createRouter, RouterProvider } from "@tanstack/solid-router";
@@ -12,6 +18,16 @@ import { routeTree } from "./routeTree.gen";
 import "./App.css";
 
 setUpForms(appQueryClient);
+
+const postHogKey = import.meta.env.VITE_POSTHOG_KEY?.trim();
+const postHogConfig: PostHogConfig = {
+  key: postHogKey && postHogKey !== "phc_" ? postHogKey : "",
+  host: import.meta.env.VITE_POSTHOG_HOST,
+};
+
+if (import.meta.env.VITE_TRACING_ENABLED === "true") {
+  void startBrowserTracing("payssage-web", import.meta.env.VITE_API_URL);
+}
 
 const router = createRouter({
   routeTree,
@@ -34,7 +50,9 @@ export default function App() {
         adapter={authAdapter}
         fallback={<WaveSpinnerLoading text="Carregando..." />}
       >
-        <RouterHost />
+        <AuthenticatedPostHogProvider config={postHogConfig}>
+          <RouterHost />
+        </AuthenticatedPostHogProvider>
       </AuthProvider>
       <Toaster />
     </TanStackQueryProvider>

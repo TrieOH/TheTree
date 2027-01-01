@@ -8,12 +8,17 @@ import {
 import { IMAGE_PREPROCESS_PATH } from "@trieoh/front-core/storage/routes";
 import type { ApiBinding } from "@trieoh/front-core/auth/bff/core";
 import { BFF_PATH } from "@trieoh/front-core/auth/bff/constants";
+import { TRACES_INGEST_PATH } from "@trieoh/front-core/tracing/constants";
+import {
+  handleTracesIngest,
+  type TracesIngestEnv,
+} from "@trieoh/front-core/tracing/ingest";
 import {
   createBffHandler,
   openBffSession,
 } from "@trieoh/front-core/auth/bff/handler";
 
-interface Env extends StorageRuntimeEnv {
+interface Env extends StorageRuntimeEnv, TracesIngestEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
   VITE_AUTH_API_URL: string;
   VITE_TRIEOH_AUTH_PROJECT_ID: string;
@@ -28,6 +33,7 @@ interface Env extends StorageRuntimeEnv {
 export default {
   fetch(request: Request, env: Env) {
     const url = new URL(request.url);
+    if (url.pathname === TRACES_INGEST_PATH) return handleTracesIngest(request, env);
     if (![BFF_PATH, IMAGE_PREPROCESS_PATH, PEOPLE_PATH].includes(url.pathname))
       return env.ASSETS.fetch(request);
     if (request.method !== "POST") {

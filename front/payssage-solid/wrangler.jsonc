@@ -10,10 +10,14 @@
   // Production config, reviewed with the code. `vite build` inlines the VITE_*
   // ones into the bundle (@trieoh/front-core/vite/wrangler-vars); dev reads .env.
   "vars": {
+    "TRACES_ENABLED": "true",
     "VITE_APP_TITLE": "Payssage",
     "VITE_API_URL": "https://api.payssage.trieoh.com",
     "VITE_AUTH_API_URL": "https://api.identityx.trieoh.com",
     "VITE_STORAGE_URL": "https://media.payssage.trieoh.com",
+    "VITE_TRACING_ENABLED": "true",
+    "VITE_POSTHOG_HOST": "https://us.i.posthog.com",
+    "VITE_POSTHOG_KEY": "phc_wXcugn9T53MaiGnmE9wnUD42VJ2fgARse93wi2PCZnVH", // public: inlined into the browser bundle. gitleaks:allow
     "VITE_TRIEOH_AUTH_PROJECT_ID": "01a0026c-f093-7f7d-b751-a54a7d9b42d0", // public project ID. gitleaks:allow
     "VITE_INTENT_TEST_MODE": "false",
     // optional overrides; empty means the defaults in @trieoh/front-core/storage
@@ -32,7 +36,10 @@
       "S3_ENDPOINT",
       "S3_BUCKET",
       "S3_ACCESS_KEY_ID",
-      "S3_SECRET_ACCESS_KEY"
+      "S3_SECRET_ACCESS_KEY",
+      "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "OTEL_EXPORTER_OTLP_HEADERS",
+      "OTEL_EXPORTER_OTLP_PROTOCOL"
     ]
   },
   // The private entrances of the APIs this website calls. Deploy the APIs
@@ -60,7 +67,8 @@
     "run_worker_first": [
       "/auth/bff",
       "/organizations/people",
-      "/storage/image/preprocess"
+      "/storage/image/preprocess",
+      "/api/traces/ingest"
     ]
   },
   "observability": {
