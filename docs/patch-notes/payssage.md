@@ -1,18 +1,44 @@
 # Payssage
 
-## Your account, terms and password recovery
+## A new Payssage website
 
-- **Date:** 2026-12-26
+- **Date:** 2026-12-31
 - **Tag:** payssage-ui/v0.7.0
 - **Type:** new
 - **For:** users
 
-- **Forgot your password?** You can now ask for a link by email and choose a new one.
-- **Account page**: download your data, turn off usage analytics or close your account.
-- **Terms and privacy**: both have their own page, and you accept them when you create your account. When they change, a notice shows the deadline to accept the new version.
+We rebuilt the Payssage website from the ground up. You now pick a wallet at the top to see everything about it.
+
+![The new overview of a wallet, with its approved volume and an open dispute](../../assets/patch-notes/payssage/2026-12-31-overview.webp)
+
+**Your money**
+
+- **Overview**: see what needs your attention, such as open disputes and webhooks that are failing.
+- **Transactions**: filter by period, follow charts, open a payment to see its timeline, and export the list to a spreadsheet.
+- **Refunds and disputes**: refund all of a payment, an amount or single items, and cancel a payment that is still waiting.
+- **Sellers and groups**: pause a seller, and see the totals of each group of payments.
+
+![The transactions page, with filters, totals and charts](../../assets/patch-notes/payssage/2026-12-31-transactions.webp)
+
+![A refunded payment, with its items and timeline](../../assets/patch-notes/payssage/2026-12-31-payment.webp)
+
+**Your wallet and team**
+
+- **Webhooks**: test, pause and change the secret of each endpoint, check every delivery and send it again.
+- **Settings**: set your fee, allow donations, and move between sandbox and production.
+- **Transfer and delete**: hand over a wallet or an organization, and restore what you deleted.
+- **Audit log and notifications**: see who changed what, and get told about disputes, invitations and failing webhooks.
 - **Team roles**: when you add someone to your organization, you now only see the roles you can give, member and admin.
 
-![The new account page in Payssage](../../assets/patch-notes/payssage/2026-12-25-account.webp)
+![The webhooks page, with an endpoint and its deliveries](../../assets/patch-notes/payssage/2026-12-31-webhooks.webp)
+
+**Your account**
+
+- **Forgot your password?** You can now ask for a link by email and choose a new one.
+- **Account page**: change your photo, download your data or close your account.
+- **Terms and privacy**: both have their own page, and you accept them when you create your account. When they change, a notice shows the deadline to accept the new version.
+
+![The new account page in Payssage](../../assets/patch-notes/payssage/2026-12-31-account.webp)
 
 ## More accurate card messages
 
