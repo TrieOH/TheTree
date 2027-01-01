@@ -141,11 +141,22 @@ func (s Seed) project(slug string, owner *Person, org *uuid.UUID, members []*Per
 	project, problem := owner.CreateProject(body)
 	s.suite.NoProblem(problem)
 	for _, member := range members {
-		s.must(s.db().AddProjectMember(s.suite.Context(), db.AddProjectMemberParams{
-			ProjectID: project.ID, ActorID: member.ID, Role: models.ProjectRoleMember, Metadata: json.RawMessage(`{}`),
-		}))
+		s.projectMember(project, member, models.ProjectRoleMember)
 	}
 	return project
+}
+
+// ProjectAdmin makes somebody an admin of a project.
+func (s Seed) ProjectAdmin(project models.Project, who *Person) {
+	s.suite.Helper()
+	s.projectMember(project, who, models.ProjectRoleAdmin)
+}
+
+func (s Seed) projectMember(project models.Project, who *Person, role models.ProjectRole) {
+	s.suite.Helper()
+	s.must(s.db().AddProjectMember(s.suite.Context(), db.AddProjectMemberParams{
+		ProjectID: project.ID, ActorID: who.ID, Role: role, Metadata: json.RawMessage(`{}`),
+	}))
 }
 
 // Server is the server of a project: it sends an API key.
