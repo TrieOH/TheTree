@@ -232,7 +232,7 @@ func (o *Operations) sendTestEmail(ctx context.Context, caller *models.Identity,
 // when the draft is gone.
 func (o *Operations) TestDocument(ctx context.Context, projectID *uuid.UUID, kind models.LegalDocumentKind) (*models.LegalDocument, error) {
 	if projectID == nil {
-		docs, err := EmbeddedDocuments()
+		docs, err := readDocuments(o.Documents)
 		if err != nil {
 			return nil, err
 		}

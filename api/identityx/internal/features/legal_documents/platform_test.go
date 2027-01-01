@@ -89,7 +89,7 @@ func translationsEntry(doc PlatformDocument) string {
 
 // TestEmbeddedDocuments is the CI check on the platform's own documents.
 func TestEmbeddedDocuments(t *testing.T) {
-	docs, err := EmbeddedDocuments()
+	docs, err := readDocuments(embedded)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestEmbeddedDocuments(t *testing.T) {
 // TestEmbeddedLanguages — only the project agreement has an English text, and
 // every embedded document is published.
 func TestEmbeddedLanguages(t *testing.T) {
-	docs, err := EmbeddedDocuments()
+	docs, err := readDocuments(embedded)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"time"
@@ -57,11 +58,19 @@ type Deps struct {
 	// the agreement its owner accepts. It also has the contact that a
 	// project's privacy policy shows.
 	Verification *verification.Operations
+	// Documents has the platform's own documents, in documents/. Nil is the
+	// ones in the binary, which is what production runs: only tests give others.
+	Documents fs.FS
 }
 
 type Operations struct{ Deps }
 
-func New(d Deps) *Operations { return &Operations{Deps: d} }
+func New(d Deps) *Operations {
+	if d.Documents == nil {
+		d.Documents = embedded
+	}
+	return &Operations{Deps: d}
+}
 
 // checkKind refuses a document the scope doesn't have: only the platform has
 // a project agreement.
