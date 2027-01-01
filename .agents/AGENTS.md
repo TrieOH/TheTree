@@ -25,7 +25,7 @@ Write commands that stop at the first error and show progress as they run. Run a
 
 ## Testing
 
-Unit tests sit next to the code. A test that needs a database goes in the backend's `tests/features/<feature>`, and an oracle in `tests/oracles` (ADR-0067). New integration tests start the whole app with `testsetup/api` and send it requests, on a real Postgres. Copy the style of `api/payssage/tests/features/intents/donations_test.go`. Fake only what's outside the backend: one fake server per service in `testsetup/api`, shared by every test, or Mockio in unit tests. Never write a fake for a single test.
+Unit tests sit next to the code. A test that needs a database goes in the backend's `tests/features/<feature>`, and an oracle in `tests/oracles` (ADR-0067). New integration tests start the whole app and send it requests, on a real Postgres. In IdentityX, write them in a suite that embeds `identityxtest.Suite`, and copy the style of `TestProfiles` in `api/identityx/tests/features/profiles`: call operations by name on the generated client, one step per line, with the body in a variable, then `NoProblem` or `IsProblem`. Don't put "http" in a file's name, fields in a suite, or a helper framework in a folder. The other backends still use `testsetup/api` (ADR-0068): copy `api/payssage/tests/features/intents/donations_test.go`. Fake only what's outside the backend: one fake server per service in `testsetup/api`, shared by every test, or Mockio in unit tests. Never write a fake for a single test.
 
 ## Commits & Hooks
 
