@@ -30,17 +30,23 @@ type App struct {
 // Open puts a backend together as in production. It closes when the test ends.
 func Open(tb testing.TB, app backend.App) *App {
 	tb.Helper()
+	running, stop := open(tb, app)
+	tb.Cleanup(stop)
+	return running
+}
+
+func open(tb testing.TB, app backend.App) (running *App, stop func()) {
+	tb.Helper()
 	handler, closeAll, err := backend.Open(context.Background(), app)
 	if err != nil {
 		tb.Fatalf("open %s: %v", app.Name, err)
 	}
-	tb.Cleanup(func() {
+	return &App{Client: To(tb, handler), Handler: handler}, func() {
 		err := closeAll(context.Background())
 		if err != nil {
 			tb.Errorf("close %s: %v", app.Name, err)
 		}
-	})
-	return &App{Client: To(tb, handler), Handler: handler}
+	}
 }
 
 // Client sends requests, always with the same headers.
