@@ -1,6 +1,6 @@
 import type { Intent, RefundRequest } from "@trieoh/payssage-api/schemas";
 import { Button, InputLabel, toast, ToggleGroup } from "@trieoh/ui-solid";
-import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import { createSignal, For, Match, Switch, untrack } from "solid-js";
 import Minus from "~icons/lucide/minus";
 import Plus from "~icons/lucide/plus";
 import Undo from "~icons/lucide/undo-2";
@@ -59,41 +59,56 @@ function ItemQuantity(props: {
   );
 }
 
+function notifyRefundResult(status: string) {
+  if (status === "failed") {
+    toast.error("O provedor não aceitou a devolução.");
+    return;
+  }
+  toast.success(
+    status === "pending"
+      ? "Devolução pedida. Falta o provedor confirmar."
+      : "Devolução feita.",
+  );
+}
+
 export function RefundDialog(props: { payment: Intent; close: () => void }) {
   // As it was when the dialog opened, so the amounts stay put while typing.
   const payment = untrack(() => props.payment);
-  const refund = useRefund(payment.id);
-  const pending = () => refund.result().isPending;
   // One name for the whole time it is open: trying again never refunds twice.
   const key = crypto.randomUUID();
   const left = refundable(payment);
   const items = itemsLeft(payment.items);
   const amount = (cents: number) => money(cents, payment.currency);
+  const kinds = [
+    { value: "all" as const, label: "Tudo" },
+    { value: "amount" as const, label: "Um valor" },
+    ...(items.length ? [{ value: "items" as const, label: "Por item" }] : []),
+  ];
+
+  const refund = useRefund(payment.id);
   const [kind, setKind] = createSignal<RefundKind>("all");
   const [value, setValue] = createSignal("");
   const [quantities, setQuantities] = createSignal<Record<string, number>>({});
   const [reason, setReason] = createSignal("");
-  const [error, setError] = createSignal("");
+
+  const pending = () => refund.result().isPending;
   const chosen = () => chosenItems(quantities(), items);
   const cents = () => {
     if (kind() === "all") return left;
     return kind() === "items" ? chosen().cents : (readMoney(value()) ?? 0);
   };
   const valid = () => cents() > 0 && cents() <= left;
-  const kinds = [
-    { value: "all" as const, label: "Tudo" },
-    { value: "amount" as const, label: "Um valor" },
-    ...(items.length ? [{ value: "items" as const, label: "Por item" }] : []),
-  ];
+
   async function submit() {
     if (!valid()) return;
-    setError("");
+
     const input: RefundRequest = {
       idempotency_key: key,
       reason: reason().trim() || undefined,
       amount_cents: kind() === "amount" ? cents() : undefined,
       items: kind() === "items" ? chosen().chosen : undefined,
     };
+
     await act(
       ask(
         () => refund.mutateAsync(input),
@@ -102,20 +117,13 @@ export function RefundDialog(props: { payment: Intent; close: () => void }) {
       ),
       {
         after: ({ status }) => {
-          if (status === "failed")
-            toast.error("O provedor não aceitou a devolução.");
-          else
-            toast.success(
-              status === "pending"
-                ? "Devolução pedida. Falta o provedor confirmar."
-                : "Devolução feita.",
-            );
+          notifyRefundResult(status);
           props.close();
         },
-        onProblem: setError,
       },
     );
   }
+
   return (
     <FormDialog
       title="Devolver pagamento"
@@ -134,10 +142,7 @@ export function RefundDialog(props: { payment: Intent; close: () => void }) {
         shape="soft"
         items={kinds}
         value={kind()}
-        onChange={(next) => {
-          setKind(next);
-          setError("");
-        }}
+        onChange={setKind}
       />
       <Switch>
         <Match when={kind() === "amount"}>
@@ -178,14 +183,6 @@ export function RefundDialog(props: { payment: Intent; close: () => void }) {
         hint="Fica só nos seus registros."
         onInput={(event) => setReason(event.currentTarget.value)}
       />
-      <Show when={error()}>
-        <p
-          role="alert"
-          class="text-destructive dark:text-destructive-foreground"
-        >
-          {error()}
-        </p>
-      </Show>
     </FormDialog>
   );
 }

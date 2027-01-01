@@ -12,9 +12,7 @@ function TransferDialog(props: { org: Organization; close: () => void }) {
   const offer = useOfferOrganization(org.id);
   const pending = () => offer.result().isPending;
   const [person, setPerson] = createSignal("");
-  const [error, setError] = createSignal("");
   async function submit() {
-    setError("");
     await act(
       ask(
         () => offer.mutateAsync(person()),
@@ -23,7 +21,6 @@ function TransferDialog(props: { org: Organization; close: () => void }) {
       {
         done: "Oferta enviada. Ela vale por 7 dias.",
         after: props.close,
-        onProblem: setError,
       },
     );
   }
@@ -35,7 +32,6 @@ function TransferDialog(props: { org: Organization; close: () => void }) {
       submitLabel="Enviar oferta"
       pendingLabel="Enviando…"
       pending={pending()}
-      error={error()}
       disabled={!person()}
       close={props.close}
       onSubmit={() => void submit()}
@@ -45,10 +41,7 @@ function TransferDialog(props: { org: Organization; close: () => void }) {
         caption="Quem vai receber"
         value={person()}
         disabled={pending()}
-        onChange={(id) => {
-          setPerson(id);
-          setError("");
-        }}
+        onChange={setPerson}
       />
       <ul class="list-disc space-y-1.5 pl-5 text-muted-foreground">
         <li>As carteiras da organização passam a ser dessa pessoa.</li>

@@ -1,7 +1,7 @@
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { StorageModerationError } from "@trieoh/front-core/storage/profile-upload";
-import { Callout, InputLabel } from "@trieoh/ui-solid";
-import { createSignal, Show, untrack } from "solid-js";
+import { InputLabel, toast } from "@trieoh/ui-solid";
+import { createSignal, untrack } from "solid-js";
 import UserPen from "~icons/lucide/user-pen";
 import { accessInput } from "@/features/admin/shell/AccessFields";
 import { FormDialog } from "@/features/admin/shell/FormDialog";
@@ -28,17 +28,15 @@ export function ProfileEditor(props: {
   const [photo, setPhoto] = createSignal<PhotoChange>();
   const save = useSaveProfile(() => props.profile.query().data);
   const pending = () => save.result().isPending;
-  const [error, setError] = createSignal("");
   const changed = () => name().trim() !== before || photo() !== undefined;
   async function submit() {
     if (!changed()) return;
-    setError("");
     await act(
       ask(
         () => save.mutateAsync({ name: name(), photo: photo() }),
         saveProblem,
       ),
-      { done: "Perfil atualizado.", after: props.close, onProblem: setError },
+      { done: "Perfil atualizado.", after: props.close },
     );
   }
   return (
@@ -60,11 +58,8 @@ export function ProfileEditor(props: {
         }
         value={photo()}
         disabled={pending()}
-        onChange={(next) => {
-          setPhoto(next);
-          setError("");
-        }}
-        onReject={setError}
+        onChange={setPhoto}
+        onReject={(message) => toast.error(message)}
       />
       <InputLabel
         {...accessInput}
@@ -73,16 +68,8 @@ export function ProfileEditor(props: {
         hint="Sem um nome, aparece o seu e-mail."
         value={name()}
         disabled={pending()}
-        onInput={(event) => {
-          setName(event.currentTarget.value);
-          setError("");
-        }}
+        onInput={(event) => setName(event.currentTarget.value)}
       />
-      <Show when={error()}>
-        <Callout tone="destructive" shape="soft">
-          <span role="alert">{error()}</span>
-        </Callout>
-      </Show>
     </FormDialog>
   );
 }

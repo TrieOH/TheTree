@@ -39,9 +39,11 @@ export function Keys(props: { wallet: Wallet }) {
   const query = useKeys(props.wallet);
   const change = useChangeKey(props.wallet);
   const revoke = useRevokeKey(props.wallet);
+
   const [creating, setCreating] = createSignal(false);
   const [leaving, setLeaving] = createSignal<WalletKey>();
   const [status, setStatus] = createSignal<"active" | "revoked">();
+
   // Apart from the query, whose every change would make all the rows again.
   const keys = createMemo(() => query().data ?? []);
 
@@ -57,6 +59,7 @@ export function Keys(props: { wallet: Wallet }) {
           : `${key.name} não devolve mais pagamentos.`,
       },
     );
+
   async function confirm(key: WalletKey) {
     await act(
       ask(
@@ -67,6 +70,7 @@ export function Keys(props: { wallet: Wallet }) {
     );
     setLeaving(undefined);
   }
+
   const columns: TableColumn<WalletKey>[] = [
     { id: "name", header: "Chave", cell: (item) => <KeyName item={item} /> },
     {

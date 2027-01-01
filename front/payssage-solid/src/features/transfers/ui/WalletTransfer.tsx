@@ -31,23 +31,25 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
   const { auth } = useAuth();
   const navigate = useNavigate();
   const { organizations } = useConsoleWorkspace();
+
   const offer = useOfferWallet(wallet.id);
   const respond = useTransferResponse();
-  const pending = () =>
-    [offer, respond].some((work) => work.result().isPending);
   const [to, setTo] = createSignal("");
   const [member, setMember] = createSignal("");
-  const [error, setError] = createSignal("");
+
+  const pending = () =>
+    [offer, respond].some((work) => work.result().isPending);
   const options = () =>
     walletDestinations(wallet.organization_id, organizations().data ?? []);
   const mine = () =>
     to() === ME ||
     organizations().data?.find((org) => org.id === to())?.owner_id ===
       auth.profile()?.id;
+
   /** Their own places need no answer from anyone else. */
   const send = <A,>(call: () => Promise<A>) =>
     ask(call, "Não foi possível transferir. Tente de novo.", takenNames);
-  /** Their own places need no answer from anyone else. */
+
   const moveNow = (id: string) =>
     send(() => respond.mutateAsync({ id, accept: true })).pipe(
       // No offer is left open for something that didn't work.
@@ -55,11 +57,12 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
         Effect.ignore(send(() => respond.mutateAsync({ id, accept: false }))),
       ),
     );
+
   async function submit() {
     const place = to();
     const person = place === ME ? auth.profile()?.id : member();
     const now = mine();
-    setError("");
+
     await act(
       Effect.gen(function* () {
         const sent = yield* send(() =>
@@ -75,7 +78,7 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
               : "Oferta enviada. Ela vale por 7 dias.",
           );
           props.close();
-          if (now)
+          if (now) {
             void navigate({
               to: "/admin/settings",
               search: {
@@ -83,11 +86,12 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
                 wallet: wallet.id,
               },
             });
+          }
         },
-        onProblem: setError,
       },
     );
   }
+
   return (
     <FormDialog
       title="Transferir carteira"
@@ -96,7 +100,6 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
       submitLabel={mine() ? "Transferir agora" : "Enviar oferta"}
       pendingLabel="Enviando…"
       pending={pending()}
-      error={error()}
       disabled={!to() || (to() === MEMBER && !member())}
       close={props.close}
       onSubmit={() => void submit()}
@@ -106,10 +109,7 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
         options={options()}
         value={to()}
         disabled={pending()}
-        onChange={(value) => {
-          setTo(value);
-          setError("");
-        }}
+        onChange={setTo}
       />
       <Show when={to() === MEMBER}>
         <PersonSelect
@@ -117,10 +117,7 @@ function TransferDialog(props: { wallet: Wallet; close: () => void }) {
           caption="Pessoa da equipe"
           value={member()}
           disabled={pending()}
-          onChange={(id) => {
-            setMember(id);
-            setError("");
-          }}
+          onChange={setMember}
         />
       </Show>
       <ul class="list-disc space-y-1.5 pl-5 text-muted-foreground">

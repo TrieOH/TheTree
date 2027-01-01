@@ -38,6 +38,20 @@ const questions = {
   },
 };
 
+function notifyTestResult(status: string, code?: number | null) {
+  if (status === "delivered") {
+    toast.success("O endpoint recebeu o teste.");
+    return;
+  }
+  if (status === "pending") {
+    toast.success("Teste enviado. Veja a resposta nas entregas.");
+    return;
+  }
+  toast.error(
+    code ? `O endpoint respondeu ${code}.` : "O endpoint não respondeu.",
+  );
+}
+
 /** One endpoint: its secret, what can be done to it and what it was sent. */
 export function EndpointPanel(props: {
   wallet: Wallet;
@@ -49,17 +63,21 @@ export function EndpointPanel(props: {
   // The panel is made again for another endpoint.
   const endpoint = untrack(() => props.endpoint);
   const { id } = endpoint;
+  const failed = "Não foi possível concluir. Tente de novo.";
+
   const change = useChangeEndpoint(id);
   const remove = useDeleteEndpoint(endpoint);
   const rotate = useRotateSecret(id);
   const test = useTestEndpoint(endpoint);
+
   const [asking, setAsking] = createSignal<keyof typeof questions>("rotate");
   const [open, setOpen] = createSignal(false);
+
   const question = (what: keyof typeof questions) => {
     setAsking(what);
     setOpen(true);
   };
-  const failed = "Não foi possível concluir. Tente de novo.";
+
   const pause = (paused: boolean) =>
     act(
       ask(() => change.mutateAsync({ paused }), failed),
@@ -69,40 +87,31 @@ export function EndpointPanel(props: {
           : "Envio retomado. Os eventos que esperavam saem agora.",
       },
     );
+
   const sendTest = () =>
     act(
       ask(() => test.mutateAsync(), failed),
       {
-        after: ({ status, response_status: code }) => {
-          if (status === "delivered")
-            toast.success("O endpoint recebeu o teste.");
-          else if (status === "pending")
-            toast.success("Teste enviado. Veja a resposta nas entregas.");
-          else
-            toast.error(
-              code
-                ? `O endpoint respondeu ${code}.`
-                : "O endpoint não respondeu.",
-            );
-        },
+        after: ({ status, response_status }) =>
+          notifyTestResult(status, response_status),
       },
     );
+
   async function confirm() {
-    await (asking() === "rotate"
-      ? act(
-          ask(() => rotate.mutateAsync(), failed),
-          {
-            done: "Segredo trocado.",
-          },
-        )
-      : act(
-          ask(() => remove.mutateAsync(), failed),
-          {
-            done: "Endpoint excluído.",
-          },
-        ));
+    const action =
+      asking() === "rotate"
+        ? act(
+            ask(() => rotate.mutateAsync(), failed),
+            { done: "Segredo trocado." },
+          )
+        : act(
+            ask(() => remove.mutateAsync(), failed),
+            { done: "Endpoint excluído." },
+          );
+    await action;
     setOpen(false);
   }
+
   return (
     <section>
       <SectionHeader

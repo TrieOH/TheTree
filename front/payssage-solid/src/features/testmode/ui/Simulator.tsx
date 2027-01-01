@@ -94,20 +94,17 @@ export function Simulator(props: { wallet: Wallet }) {
     metadata: "",
   });
   const [created, setCreated] = createSignal<Intent[]>([]);
-  const [error, setError] = createSignal("");
   const form = () => ({
     ...typed(),
     sellerId: typed().sellerId || (sellers().data?.[0]?.id ?? ""),
   });
   const change = (part: Partial<SimulationForm>) => {
     setTyped((all) => ({ ...all, ...part }));
-    setError("");
   };
   const input = () => simulation(props.wallet, sellers().data ?? [], form());
   async function submit() {
     const wanted = input();
     if (!wanted || pending()) return;
-    setError("");
     await act(
       ask(
         () => create.mutateAsync(wanted),
@@ -120,7 +117,6 @@ export function Simulator(props: { wallet: Wallet }) {
           // The next one is another order.
           change({ order: "" });
         },
-        onProblem: setError,
       },
     );
   }
@@ -226,11 +222,6 @@ export function Simulator(props: { wallet: Wallet }) {
               }
             />
           </div>
-          <Show when={error()}>
-            <Callout tone="destructive" class="mx-4 mb-4 sm:mx-5" shape="soft">
-              <span role="alert">{error()}</span>
-            </Callout>
-          </Show>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
             <p class="min-w-44 flex-1 text-[13px] text-muted-foreground">
               {may("admin")
