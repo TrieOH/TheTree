@@ -194,6 +194,18 @@ func (s Seed) APIKey(project models.Project, owner *Person) string {
 // days. Its text is the version.
 func (s Seed) Terms(project models.Project, version string) models.LegalDocument {
 	s.suite.Helper()
+	return s.legalDocument(models.LegalTerms, &project.ID, version)
+}
+
+// Agreement is a version of the project agreement, like Terms. The platform has
+// 1.0 from the start.
+func (s Seed) Agreement(version string) models.LegalDocument {
+	s.suite.Helper()
+	return s.legalDocument(models.LegalProjectAgreement, nil, version)
+}
+
+func (s Seed) legalDocument(kind models.LegalDocumentKind, project *uuid.UUID, version string) models.LegalDocument {
+	s.suite.Helper()
 	number, err := models.ParseLegalVersion(version)
 	s.must(err)
 	change := models.LegalMajor
@@ -201,12 +213,19 @@ func (s Seed) Terms(project models.Project, version string) models.LegalDocument
 		change = models.LegalRevision
 	}
 	hash := sha256.Sum256([]byte(version))
-	terms, err := s.db().InsertLegalDocument(s.suite.Context(), db.InsertLegalDocumentParams{
-		ProjectID: &project.ID, Kind: models.LegalTerms, Major: number.Major, Revision: number.Revision, Change: change,
+	document, err := s.db().InsertLegalDocument(s.suite.Context(), db.InsertLegalDocumentParams{
+		ProjectID: project, Kind: kind, Major: number.Major, Revision: number.Revision, Change: change,
 		Summary: "Changed.", Content: version, ContentHash: hex.EncodeToString(hash[:]), EffectiveAt: time.Now().AddDate(0, 0, 30),
 	})
 	s.must(err)
-	return *terms
+	return *document
+}
+
+// BeforeTheAgreement makes a project older than the agreement. Only a migration
+// did that, so no query of the app does.
+func (s Seed) BeforeTheAgreement(project models.Project) {
+	s.suite.Helper()
+	s.suite.DB.Exec(s.suite, `UPDATE projects SET agreement_migrated_at = NOW() WHERE id = $1`, project.ID)
 }
 
 // Profile is an empty profile of somebody's. Its handle is their name.
