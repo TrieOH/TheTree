@@ -16,6 +16,7 @@ export function TransactionsPage() {
   const navigate = useNavigate({ from: "/admin/transactions" });
   const wallets = () => workspace.wallets().data ?? [];
   const every = () => search().view === "all";
+  const showTabs = createMemo(() => wallets().length > 1 || every());
   // What is asked for depends on these, and not on the wallets being read again.
   const source = createMemo(
     () => everyWallet(wallets(), search().org, search().test),
@@ -34,7 +35,7 @@ export function TransactionsPage() {
         </Show>
       }
       tabs={
-        <Show when={wallets().length > 1 || every()}>
+        showTabs() ? (
           <Tabs
             ariaLabel="De quais carteiras"
             items={[
@@ -65,7 +66,7 @@ export function TransactionsPage() {
               });
             }}
           />
-        </Show>
+        ) : undefined
       }
     >
       <Show
