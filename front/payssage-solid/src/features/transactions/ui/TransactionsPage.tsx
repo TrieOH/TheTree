@@ -27,45 +27,47 @@ export function TransactionsPage() {
   return (
     <AdminPage
       title="Transações"
+      description="Pagamentos, devoluções e estornos registrados na carteira."
       badge={
         <Show when={every() ? source().sandbox : workspace.wallet()?.sandbox}>
           <Environment sandbox />
         </Show>
       }
-    >
-      <Show when={wallets().length > 1 || every()}>
-        <Tabs
-          class="mb-4"
-          ariaLabel="De quais carteiras"
-          items={[
-            { id: "wallet", label: "Esta carteira" },
-            {
-              id: "all",
-              label: "Todas as carteiras",
-              count: wallets().length || undefined,
-            },
-          ]}
-          value={every() ? "all" : "wallet"}
-          onChange={(next) => {
-            // The sellers and groups of one wallet are not in the others.
-            const { org, wallet, period, from, to, method } = search();
-            void navigate({
-              to: ".",
-              search: {
-                org,
-                wallet,
-                period,
-                from,
-                to,
-                method,
-                view: next === "all" ? next : undefined,
+      tabs={
+        <Show when={wallets().length > 1 || every()}>
+          <Tabs
+            ariaLabel="De quais carteiras"
+            items={[
+              { id: "wallet", label: "Esta carteira" },
+              {
+                id: "all",
+                label: "Todas as carteiras",
+                count: wallets().length || undefined,
               },
-              replace: true,
-              resetScroll: false,
-            });
-          }}
-        />
-      </Show>
+            ]}
+            value={every() ? "all" : "wallet"}
+            onChange={(next) => {
+              // The sellers and groups of one wallet are not in the others.
+              const { org, wallet, period, from, to, method } = search();
+              void navigate({
+                to: ".",
+                search: {
+                  org,
+                  wallet,
+                  period,
+                  from,
+                  to,
+                  method,
+                  view: next === "all" ? next : undefined,
+                },
+                replace: true,
+                resetScroll: false,
+              });
+            }}
+          />
+        </Show>
+      }
+    >
       <Show
         when={every()}
         fallback={

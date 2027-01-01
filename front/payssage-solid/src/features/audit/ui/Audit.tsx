@@ -28,28 +28,29 @@ export function Audit() {
     <AdminPage
       title="Auditoria"
       description="Quem fez o quê. O que é importante fica guardado por 5 anos e o resto por 6 meses."
+      tabs={
+        <Tabs
+          ariaLabel="De onde ver a auditoria"
+          items={views()}
+          value={view()}
+          onChange={(next) =>
+            void navigate({
+              to: ".",
+              // What was filtered in one may not be in the other.
+              search: {
+                ...workspace(),
+                view: next === "wallet" ? undefined : next,
+                period: search().period,
+                from: search().from,
+                to: search().to,
+              },
+              replace: true,
+              resetScroll: false,
+            })
+          }
+        />
+      }
     >
-      <Tabs
-        class="mb-4"
-        ariaLabel="De onde ver a auditoria"
-        items={views()}
-        value={view()}
-        onChange={(next) =>
-          void navigate({
-            to: ".",
-            // What was filtered in one may not be in the other.
-            search: {
-              ...workspace(),
-              view: next === "wallet" ? undefined : next,
-              period: search().period,
-              from: search().from,
-              to: search().to,
-            },
-            replace: true,
-            resetScroll: false,
-          })
-        }
-      />
       <Switch
         fallback={
           <CurrentWallet>

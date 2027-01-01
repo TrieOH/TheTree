@@ -31,7 +31,12 @@ export function PageBand(
         {...props.art}
         class="inset-y-0 right-0 h-full w-3/5 opacity-60 mask-l-from-20% mask-l-to-95% max-sm:w-full max-sm:opacity-35"
       />
-      <div class={pageWidth + " py-5 sm:py-7"}>
+      <div
+        class={
+          pageWidth +
+          (props.tabs ? " pt-5 pb-3 sm:pt-6 sm:pb-3.5" : " py-5 sm:py-6")
+        }
+      >
         <Show when={props.back}>
           <div class="mb-3">{props.back}</div>
         </Show>

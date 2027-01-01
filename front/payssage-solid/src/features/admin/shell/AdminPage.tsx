@@ -10,6 +10,7 @@ export function AdminPage(
     count?: number;
     badge?: JSX.Element;
     description?: string;
+    tabs?: JSX.Element;
   }>,
 ) {
   return (
@@ -17,6 +18,7 @@ export function AdminPage(
       <PageBand
         title={props.title}
         art={{ id: props.title, sandbox: false }}
+        tabs={props.tabs}
         badge={
           <>
             <Show when={props.count}>
@@ -32,7 +34,7 @@ export function AdminPage(
           {(description) => <p>{description()}</p>}
         </Show>
       </PageBand>
-      <div class={pageWidth + " py-6 sm:py-8"}>{props.children}</div>
+      <div class={pageWidth + " py-4 sm:py-5"}>{props.children}</div>
     </>
   );
 }

@@ -23,7 +23,10 @@ function Overview() {
       when={wallet()}
       keyed
       fallback={
-        <AdminPage title="Visão geral">
+        <AdminPage
+          title="Visão geral"
+          description="Resumo da carteira, o que precisa de atenção e últimos movimentos."
+        >
           <WalletState>
             <EmptyState
               glow={false}
