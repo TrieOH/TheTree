@@ -1,16 +1,16 @@
 package legal_documents_test
 
 import (
-	"net/http"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 
-	"IdentityX/internal/testsetup/api"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/openapi"
+	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
-	"lib/testing/apitest"
 
+	"github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/jobs"
 )
 
@@ -18,116 +18,223 @@ func inBrasilia(days int) string {
 	return time.Now().In(models.Brasilia).AddDate(0, 0, days).Format(time.DateOnly)
 }
 
-// save saves the draft of a major.
-func (f *fixture) save(who *api.Person, content string) models.LegalDraft {
-	f.T.Helper()
-	return who.Call(http.MethodPut, f.terms+"/draft", api.Object{"change": "major", "summary": "Changed.", "content": content}).Read[models.LegalDraft](http.StatusOK)
+func (s *LegalDocuments) TestDrafting() {
+	owner := s.Seed.Person("owner")
+	shop := s.Seed.Project("shop", owner)
+	ana := s.Seed.User("ana", shop)
+	body := models.SaveLegalDraftInput{Change: models.LegalMajor, Summary: new("Changed."), Content: "one"}
+
+	first, problem := owner.SaveProjectLegalDraft(shop.ID, "terms", body)
+	s.NoProblem(problem)
+
+	body.Content = "one, edited"
+	edited, problem := owner.SaveProjectLegalDraft(shop.ID, "terms", body)
+	s.NoProblem(problem)
+	s.Equal(edited.Hash == first.Hash, false)
+
+	draft, problem := owner.GetProjectLegalDraft(shop.ID, "terms")
+	s.NoProblem(problem)
+	s.Equal(draft, edited)
+
+	// Nobody else sees it.
+	_, problem = ana.GetProjectLegalDraft(shop.ID, "terms")
+	s.IsProblem(problem, authz.ErrInsufficientRole)
+	_, problem = ana.GetProjectLegalDocument(shop.ID, "terms")
+	s.IsProblem(problem, errs.ErrLegalDocumentNotFound)
 }
 
-func (f *fixture) schedule(who *api.Person, hash, on string, reaches int) apitest.Answer {
-	f.T.Helper()
-	return who.Call(http.MethodPost, f.terms+"/draft:schedule", api.Object{"publish_on": on, "hash": hash, "affected_users": reaches})
+func (s *LegalDocuments) TestAdminsDeleteADraft() {
+	admin := s.Seed.Person("admin")
+	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
+	s.Seed.ProjectAdmin(shop, admin)
+	body := models.SaveLegalDraftInput{Change: models.LegalMajor, Content: "one"}
+	_, problem := admin.SaveProjectLegalDraft(shop.ID, "terms", body)
+	s.NoProblem(problem)
+
+	problem = admin.DeleteProjectLegalDraft(shop.ID, "terms")
+	s.NoProblem(problem)
+
+	problem = admin.DeleteProjectLegalDraft(shop.ID, "terms")
+	s.IsProblem(problem, errs.ErrLegalDraftNotFound)
 }
 
-func (f *fixture) draft() models.LegalDraft {
-	f.T.Helper()
-	return f.owner.Call(http.MethodGet, f.terms+"/draft", nil).Read[models.LegalDraft](http.StatusOK)
-}
+// Scheduling it.
 
-func TestDrafting(t *testing.T) {
-	f := newFixture(t)
-	admin := f.Person("admin@example.com")
-	f.Join(api.ProjectPath(f.project, ""), f.owner, admin, models.InvitationRoleAdmin)
-	draft, edited := f.save(f.owner, "one"), f.save(f.owner, "one, edited")
-	if edited.Hash == draft.Hash || f.draft().Content != "one, edited" {
-		t.Fatalf("editing: %+v", edited)
-	}
-	f.user.Call(http.MethodGet, f.terms+"/draft", nil).Problem(http.StatusForbidden, "insufficient-role")
-	f.version("").Problem(http.StatusNotFound, "not-found") // it isn't published
+// Scheduling a major is publishing it, so the owner does it, for the text they
+// read and the people it reaches.
+func (s *LegalDocuments) TestWhatCantBeScheduled() {
+	owner := s.Seed.Person("owner")
+	admin := s.Seed.Person("admin")
+	shop := s.Seed.Project("shop", owner)
+	s.Seed.ProjectAdmin(shop, admin)
+	s.Seed.User("ana", shop)
+	draft := models.SaveLegalDraftInput{Change: models.LegalMajor, Summary: new("Changed."), Content: "one"}
+	first, problem := owner.SaveProjectLegalDraft(shop.ID, "terms", draft)
+	s.NoProblem(problem)
+	draft.Content = "one, edited"
+	edited, problem := owner.SaveProjectLegalDraft(shop.ID, "terms", draft)
+	s.NoProblem(problem)
 
-	// Not soon: the daily run counts a day from an hour before it starts.
-	soon := inBrasilia(2)
-	f.schedule(f.owner, draft.Hash, soon, 1).Problem(http.StatusConflict, "legal-draft-changed")
-	f.schedule(admin, edited.Hash, soon, 1).Problem(http.StatusForbidden, "insufficient-role")
+	body := models.ScheduleLegalDraftInput{PublishOn: inBrasilia(2), Hash: first.Hash, AffectedUsers: new(1)}
+	_, problem = owner.ScheduleProjectLegalDraft(shop.ID, "terms", body)
+	s.IsProblem(problem, errs.ErrLegalDraftChanged)
+
+	body.Hash = edited.Hash
+	_, problem = admin.ScheduleProjectLegalDraft(shop.ID, "terms", body)
+	s.IsProblem(problem, authz.ErrInsufficientRole)
+
+	body.AffectedUsers = new(5)
+	_, problem = owner.ScheduleProjectLegalDraft(shop.ID, "terms", body)
+	s.IsProblem(problem, &errs.LegalAffectedUsersMismatchError{AffectedUsers: 1})
+
 	for _, on := range []string{inBrasilia(0), "2020-01-01", "soon"} {
-		f.refused(f.schedule(f.owner, edited.Hash, on, 1), http.StatusBadRequest, "validation", "a day after today")
-	}
-	f.schedule(f.owner, edited.Hash, soon, 5).Problem(http.StatusConflict, "legal-affected-users-mismatch")
-	if got := f.schedule(f.owner, edited.Hash, soon, 1).Read[models.LegalDraft](http.StatusOK); got.PublishOn == nil || *got.PublishOn != soon {
-		t.Fatalf("scheduled: %+v", got)
-	}
-	f.RunJob(t, "legal_documents.daily")
-	if f.draft().PublishOn == nil {
-		t.Error("it's not its day yet")
+		body.PublishOn = on
+		_, problem = owner.ScheduleProjectLegalDraft(shop.ID, "terms", body)
+		s.IsProblem(problem, errs.ErrInvalidLegalPublishDay)
 	}
 
-	// Any edit takes back what the owner approved.
-	if again := f.save(admin, "one, by an admin"); again.PublishOn != nil {
-		t.Error("an edited draft must come off its schedule")
-	}
-	f.schedule(f.owner, f.draft().Hash, soon, 1).Is(http.StatusOK)
-	if off := admin.Call(http.MethodPost, f.terms+"/draft:unschedule", nil).Read[models.LegalDraft](http.StatusOK); off.PublishOn != nil {
-		t.Errorf("unscheduled: %+v", off)
-	}
-	admin.Call(http.MethodDelete, f.terms+"/draft", nil).Is(http.StatusNoContent)
-	admin.Call(http.MethodDelete, f.terms+"/draft", nil).Problem(http.StatusNotFound, "not-found")
-
-	if n := f.Database.Count(t, `audit_log WHERE action LIKE 'legal_draft.%' AND outcome = 'success'`); n != 7 {
-		t.Errorf("want 7 audit entries (3 saved, 2 scheduled, 1 unscheduled, 1 deleted), got %d", n)
-	}
-	if n := f.Database.Count(t, `audit_log WHERE action = 'legal_draft.scheduled' AND outcome = 'failure'`); n != 3 {
-		t.Errorf("want an entry for each of the 3 refused schedules, got %d", n)
+	// Who tried to approve what is on record.
+	action := openapi.ListProjectAuditLogParams{Action: new(models.AuditLegalDraftScheduled)}
+	log, problem := owner.ListProjectAuditLog(shop.ID, action)
+	s.NoProblem(problem)
+	s.Equal(len(log.Items), 3)
+	for _, entry := range log.Items {
+		s.Equal(entry.Outcome, models.AuditFailure)
 	}
 }
 
-// due makes a scheduled draft's day come.
-func (f *fixture) due(content string) {
-	f.T.Helper()
-	f.schedule(f.owner, f.save(f.owner, content).Hash, inBrasilia(1), 1).Is(http.StatusOK)
-	f.Exec(`UPDATE legal_document_drafts SET publish_at = NOW()`)
+// Any edit takes back what the owner approved.
+func (s *LegalDocuments) TestEditingAScheduledDraft() {
+	owner := s.Seed.Person("owner")
+	admin := s.Seed.Person("admin")
+	shop := s.Seed.Project("shop", owner)
+	s.Seed.ProjectAdmin(shop, admin)
+	s.schedule(owner, shop, 2)
+
+	body := models.SaveLegalDraftInput{Change: models.LegalMajor, Summary: new("Changed."), Content: "one, by an admin"}
+	draft, problem := admin.SaveProjectLegalDraft(shop.ID, "terms", body)
+	s.NoProblem(problem)
+	s.Equal(draft.PublishOn, (*string)(nil))
 }
 
-func TestAScheduledDraftIsPublished(t *testing.T) {
-	f := newFixture(t)
-	f.due("one")
-	f.human("since@example.com")
+func (s *LegalDocuments) TestAdminsStopASchedule() {
+	owner := s.Seed.Person("owner")
+	admin := s.Seed.Person("admin")
+	shop := s.Seed.Project("shop", owner)
+	s.Seed.ProjectAdmin(shop, admin)
+	s.schedule(owner, shop, 2)
 
+	draft, problem := admin.UnscheduleProjectLegalDraft(shop.ID, "terms")
+	s.NoProblem(problem)
+	s.Equal(draft.PublishOn, (*string)(nil))
+
+	s.DB.TimePasses(s, 3*day)
+	s.Equal(s.Jobs.Run(s, "legal_documents.daily", nil), jobs.Done)
+	_, problem = s.Nobody().GetProjectLegalDocument(shop.ID, "terms")
+	s.IsProblem(problem, errs.ErrLegalDocumentNotFound)
+}
+
+func (s *LegalDocuments) TestWhatHappensToADraftIsAudited() {
+	owner := s.Seed.Person("owner")
+	shop := s.Seed.Project("shop", owner)
+	s.schedule(owner, shop, 2)
+	_, problem := owner.UnscheduleProjectLegalDraft(shop.ID, "terms")
+	s.NoProblem(problem)
+	problem = owner.DeleteProjectLegalDraft(shop.ID, "terms")
+	s.NoProblem(problem)
+
+	for _, action := range []models.AuditAction{
+		models.AuditLegalDraftSaved, models.AuditLegalDraftScheduled, models.AuditLegalDraftUnscheduled, models.AuditLegalDraftDeleted,
+	} {
+		log, problem := owner.ListProjectAuditLog(shop.ID, openapi.ListProjectAuditLogParams{Action: new(action)})
+		s.NoProblem(problem)
+		s.Equal(len(log.Items), 1)
+		s.Equal(log.Items[0].Outcome, models.AuditSuccess)
+		s.Equal(log.Items[0].ActorID, &owner.ID)
+	}
+}
+
+// Its day.
+
+// schedule schedules a draft of a project without users.
+func (s *LegalDocuments) schedule(owner *identityxtest.Person, project models.Project, days int) {
+	s.Helper()
+	draft := models.SaveLegalDraftInput{Change: models.LegalMajor, Summary: new("Changed."), Content: "one"}
+	saved, problem := owner.SaveProjectLegalDraft(project.ID, "terms", draft)
+	s.NoProblem(problem)
+	body := models.ScheduleLegalDraftInput{PublishOn: inBrasilia(days), Hash: saved.Hash, AffectedUsers: new(0)}
+	scheduled, problem := owner.ScheduleProjectLegalDraft(project.ID, "terms", body)
+	s.NoProblem(problem)
+	s.Equal(scheduled.PublishOn, &body.PublishOn)
+}
+
+func (s *LegalDocuments) TestAScheduledDraftIsPublishedOnItsDay() {
+	owner := s.Seed.Person("owner")
+	shop := s.Seed.Project("shop", owner)
+	s.schedule(owner, shop, 3)
+	ana := s.Seed.User("ana", shop) // she came after it was scheduled
+
+	s.DB.TimePasses(s, day)
+	s.Equal(s.Jobs.Run(s, "legal_documents.daily", nil), jobs.Done)
+	_, problem := ana.GetProjectLegalDocument(shop.ID, "terms")
+	s.IsProblem(problem, errs.ErrLegalDocumentNotFound)
+
+	// The job can run more than once at a time.
+	s.DB.TimePasses(s, 2*day)
 	var wg sync.WaitGroup
-	for range 4 { // the job can run more than once at a time
+	for range 4 {
 		wg.Go(func() {
-			if got := f.Jobs.Run(t, "legal_documents.daily", nil); got != jobs.Done {
-				t.Errorf("daily: %s", got)
+			if got := s.Jobs.Run(s, "legal_documents.daily", nil); got != jobs.Done {
+				s.Errorf("the daily run: %s", got)
 			}
 		})
 	}
 	wg.Wait()
-	doc := f.version("").Read[models.LegalDocument](http.StatusOK)
-	if doc.Version.String() != "1.0" || time.Until(doc.EffectiveAt) < 29*day || f.Database.Count(t, `legal_documents`) != 1 {
-		t.Errorf("published %+v", doc)
-	}
-	f.owner.Call(http.MethodGet, f.terms+"/draft", nil).Problem(http.StatusNotFound, "not-found")
-	if n := f.Database.Count(t, `audit_log WHERE action = 'legal_document.published' AND target_id = $1 AND actor_kind = 'system' AND after::text LIKE '%' || $2 || '%'`,
-		doc.ID, f.owner.ID.String()); n != 1 {
-		t.Error("the entry names the job and who scheduled it")
-	}
-	f.Jobs.Work(t)
-	f.wantEmailed("the announcement", "since@example.com", "user@example.com")
+
+	versions, problem := ana.ListProjectLegalDocumentVersions(shop.ID, "terms")
+	s.NoProblem(problem)
+	s.Equal(len(versions), 1)
+	s.Equal(versions[0].Version.String(), "1.0")
+	s.Equal(versions[0].EffectiveAt.Sub(versions[0].PublishedAt).Round(time.Hour), 30*day)
+
+	_, problem = owner.GetProjectLegalDraft(shop.ID, "terms")
+	s.IsProblem(problem, errs.ErrLegalDraftNotFound)
+
+	s.Jobs.Work(s)
+	s.Equal(len(s.Mail.To(s, "ana@example.com")), 1)
+
+	// The system published it, for who scheduled it.
+	log, problem := owner.ListProjectAuditLog(shop.ID, openapi.ListProjectAuditLogParams{TargetId: &versions[0].ID})
+	s.NoProblem(problem)
+	s.Equal(len(log.Items), 1)
+	s.Equal(log.Items[0].Action, models.AuditLegalDocumentPublished)
+	s.Equal(log.Items[0].ActorKind, models.AuditActorSystem)
+	s.Equal(strings.Contains(string(*log.Items[0].After), owner.ID.String()), true)
 }
 
 // A schedule is only as good as whoever made it, on the day.
-func TestAScheduledDraftIsRefused(t *testing.T) {
-	f := newFixture(t)
-	f.due("one")
-	heir := f.Person("heir@example.com")
-	f.Exec(`UPDATE projects SET owner_id = $1 WHERE id = $2`, heir.ID, f.project.ID)
-	for range 2 {
-		f.RunJob(t, "legal_documents.daily")
-	}
-	f.version("").Problem(http.StatusNotFound, "not-found")
-	if n := f.Database.Count(t, `legal_document_drafts WHERE project_id = $1 AND publish_at IS NULL`, f.project.ID); n != 1 {
-		t.Error("the draft stays, unscheduled")
-	}
-	if list := f.told(heir, models.NotificationLegalUnscheduled); len(list) != 1 || !strings.Contains(string(list[0].Payload), "not_allowed") {
-		t.Errorf("the owner is told once: %+v", list)
-	}
+func (s *LegalDocuments) TestAScheduledDraftOfWhoIsntTheOwnerAnymore() {
+	owner := s.Seed.Person("owner")
+	heir := s.Seed.Person("heir")
+	shop := s.Seed.Project("shop", owner)
+	s.schedule(owner, shop, 1)
+	body := models.TransferProjectInput{TargetActorID: &heir.ID}
+	_, problem := owner.TransferProject(shop.ID, body)
+	s.NoProblem(problem)
+
+	s.DB.TimePasses(s, day)
+	s.Equal(s.Jobs.Run(s, "legal_documents.daily", nil), jobs.Done)
+	s.Equal(s.Jobs.Run(s, "legal_documents.daily", nil), jobs.Done)
+
+	_, problem = heir.GetProjectLegalDocument(shop.ID, "terms")
+	s.IsProblem(problem, errs.ErrLegalDocumentNotFound)
+	draft, problem := heir.GetProjectLegalDraft(shop.ID, "terms")
+	s.NoProblem(problem)
+	s.Equal(draft.PublishOn, (*string)(nil))
+
+	// The new owner is told once.
+	told, problem := heir.ListMyNotifications(openapi.ListMyNotificationsParams{Kind: new(models.NotificationLegalUnscheduled)})
+	s.NoProblem(problem)
+	s.Equal(len(told.Items), 1)
+	s.Equal(strings.Contains(string(told.Items[0].Payload), "not_allowed"), true)
 }

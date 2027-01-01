@@ -19,9 +19,6 @@ import (
 // standing is where the actor stands with its scope's documents. Nothing is
 // ever due from somebody exempt.
 func (o *Operations) standing(ctx context.Context, actor *models.Actor) ([]models.LegalStanding, error) {
-	if actor.Type != models.HumanActorType {
-		return nil, nil
-	}
 	list, err := o.DB.ListLegalStatus(ctx, db.ListLegalStatusParams{ActorID: actor.ID, ProjectID: actor.ProjectID, Kinds: kindNames(models.UserLegalDocuments)})
 	if err != nil || firstDue(list) == nil {
 		return list, err

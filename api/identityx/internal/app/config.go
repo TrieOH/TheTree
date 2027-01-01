@@ -1,7 +1,10 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"testing"
 	"time"
 
 	"IdentityX/internal/features/legal_documents"
@@ -51,6 +54,11 @@ type Config struct {
 	// sends all of that; what is sent is checked and recorded either way.
 	LegalAcceptanceRequired bool `env:"LEGAL_ACCEPTANCE_REQUIRED" envDefault:"false"`
 
+	// LegalDocuments is only for tests, which start the app with the platform
+	// documents of a later release. No variable sets it, and outside of a test
+	// the app doesn't start with it: it publishes the ones in the binary.
+	LegalDocuments fs.FS
+
 	// ContactEmail is where people write to IdentityX itself: about a ban or
 	// a warning, or for their data once a ban keeps them out (ADR-0033).
 	ContactEmail string `env:"CONTACT_EMAIL" envDefault:"contact@trieoh.com"`
@@ -72,8 +80,12 @@ type Config struct {
 // rotation starts one interval before a key expires, so every run would
 // rotate every key. It also refuses an access token that outlives a legal
 // notice: one signed before a version was published would carry no deadline
-// for it, and pass the legal gate after the deadline.
+// for it, and pass the legal gate after the deadline. And what is only for tests
+// is refused outside of one.
 func (cfg Config) check() error {
+	if cfg.LegalDocuments != nil && !testing.Testing() {
+		return errors.New("LegalDocuments is only for tests")
+	}
 	if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
 		return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
 			cfg.RotateKeysJobDuration, cfg.KeyLifetime)

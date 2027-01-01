@@ -98,3 +98,30 @@ func (s *Profiles) TestHidingAProfilePurgesItsPages() {
 	s.IsPurgedBy(byIDRes, updateRes)
 	s.IsPurgedBy(byHandleRes, updateRes)
 }
+
+func (s *Profiles) TestChangingASchemaPurgesItsPage() {
+	admin := s.Seed.Admin("admin")
+	owner := s.Seed.Person("owner")
+	shop := s.Seed.Project("shop", owner)
+	anyone := s.Nobody()
+	body := models.UpsertProfileSchemaInput{Schema: json.RawMessage(`{"type": "object"}`), Active: true}
+	_, problem := owner.UpsertProjectProfileSchema(shop.ID, body)
+	s.NoProblem(problem)
+
+	_, problem = anyone.GetPlatformProfileSchema()
+	s.NoProblem(problem)
+	platformRes := anyone.LastResponse()
+
+	_, problem = anyone.GetProjectProfileSchema(shop.ID)
+	s.NoProblem(problem)
+	projectRes := anyone.LastResponse()
+
+	body.Schema = json.RawMessage(`{"type": "object", "required": ["city"]}`)
+	_, problem = admin.UpsertPlatformProfileSchema(body)
+	s.NoProblem(problem)
+	s.IsPurgedBy(platformRes, admin.LastResponse())
+
+	_, problem = owner.UpsertProjectProfileSchema(shop.ID, body)
+	s.NoProblem(problem)
+	s.IsPurgedBy(projectRes, owner.LastResponse())
+}

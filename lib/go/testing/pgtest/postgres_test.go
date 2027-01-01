@@ -135,3 +135,48 @@ func TestSetTimeMovesNowForTheWholeDatabase(t *testing.T) {
 		}
 	}
 }
+
+const neverChanges = `CREATE FUNCTION never() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'it never changes'; END $$;
+	CREATE TRIGGER never BEFORE UPDATE ON notes FOR EACH ROW EXECUTE FUNCTION never()`
+
+func TestTimePassesForWhatNeverChangesToo(t *testing.T) {
+	db := pgtest.Start(t).Migrated(t, folder(t))
+	db.Exec(t, `INSERT INTO notes (text) VALUES ('a')`)
+	db.Exec(t, neverChanges)
+	before := db.One[time.Time](t, `SELECT created_at FROM notes`)
+
+	db.TimePasses(t, 31*24*time.Hour)
+	if got := db.One[time.Time](t, `SELECT created_at FROM notes`); !got.Equal(before.Add(-31 * 24 * time.Hour)) {
+		t.Errorf("it's from %s, and was from %s", got, before)
+	}
+	db.Refuses(t, `UPDATE notes SET text = 'b'`) // the trigger is back
+}
+
+func TestRefuses(t *testing.T) {
+	db := pgtest.Start(t).Migrated(t, folder(t))
+	db.Exec(t, `INSERT INTO notes (text) VALUES ('a')`)
+	db.Exec(t, neverChanges)
+	db.Refuses(t, `UPDATE notes SET text = 'b'`, `INSERT INTO notes (id) VALUES (1)`, `INSERT INTO notes (pinned) VALUES (NULL)`)
+
+	for name, sql := range map[string]string{
+		"it's allowed":  `INSERT INTO notes (text) VALUES ('b')`,
+		"it has a typo": `UPDATE nots SET text = 'b'`,
+		"nothing to do": `UPDATE notes SET text = 'b' WHERE id = 99`,
+	} {
+		tb := &failure{}
+		func() {
+			defer func() { _ = recover() }()
+			db.Refuses(tb, sql)
+		}()
+		if !tb.failed {
+			t.Errorf("%s: the check passed", name)
+		}
+	}
+}
+
+// failure stops where a test would fail.
+type failure struct{ failed bool }
+
+func (*failure) Helper() {}
+
+func (f *failure) Fatalf(string, ...any) { f.failed = true; panic(f) }

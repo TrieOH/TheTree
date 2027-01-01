@@ -46,12 +46,12 @@ type frontMatter struct {
 	EffectiveDate string `yaml:"effective_date"`
 }
 
-// EmbeddedDocuments reads the documents built into the binary: terms.md is
-// the Portuguese text, and terms.en.md the same version in English.
-func EmbeddedDocuments() ([]PlatformDocument, error) {
+// readDocuments reads the platform's documents: terms.md is the Portuguese text,
+// and terms.en.md the same version in English.
+func readDocuments(files fs.FS) ([]PlatformDocument, error) {
 	docs := make([]PlatformDocument, 0, len(models.PlatformLegalDocuments))
 	for _, kind := range models.PlatformLegalDocuments {
-		raw, err := embedded.ReadFile("documents/" + string(kind) + ".md")
+		raw, err := fs.ReadFile(files, "documents/"+string(kind)+".md")
 		if err != nil {
 			return nil, err
 		}
@@ -60,7 +60,7 @@ func EmbeddedDocuments() ([]PlatformDocument, error) {
 			return nil, err
 		}
 		for _, language := range models.LegalTranslations {
-			raw, err = embedded.ReadFile("documents/" + string(kind) + "." + string(language) + ".md")
+			raw, err = fs.ReadFile(files, "documents/"+string(kind)+"."+string(language)+".md")
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
@@ -165,20 +165,14 @@ func (d PlatformDocument) sameText(published *models.LegalDocument) bool {
 	return true
 }
 
-// SyncPlatformDocuments publishes the embedded documents that left draft and
+// SyncPlatformDocuments publishes the platform's documents that left draft and
 // are newer than what is published, with the notices of a major. It runs at
 // every boot, and any number of instances may run it at once.
 func (o *Operations) SyncPlatformDocuments(ctx context.Context) error {
-	docs, err := EmbeddedDocuments()
+	docs, err := readDocuments(o.Documents)
 	if err != nil {
 		return err
 	}
-	return o.SyncPlatformDocumentsWith(ctx, docs)
-}
-
-// SyncPlatformDocumentsWith is SyncPlatformDocuments over the given
-// documents.
-func (o *Operations) SyncPlatformDocumentsWith(ctx context.Context, docs []PlatformDocument) error {
 	var purge []string
 	for _, doc := range docs {
 		published, err := o.syncPlatformDocument(ctx, doc)

@@ -235,6 +235,10 @@ type ExportedLegalAcceptance struct {
 	ContentHash string                `json:"content_hash"`
 	Source      LegalAcceptanceSource `json:"source"`
 	AcceptedAt  time.Time             `json:"accepted_at"`
+	// @ Where it was accepted from. It's kept as proof.
+	IP *string `json:"ip"`
+	// @ The browser or the app it was accepted with.
+	UserAgent *string `json:"user_agent"`
 }
 
 type ExportedNotification struct {

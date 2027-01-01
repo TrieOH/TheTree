@@ -212,6 +212,7 @@ components:
       x-problem:
         status: 400
         description: "The profile breaks its project's profile schema; `errors` names the offending fields."
+        detail: "the profile doesn't fit its schema; errors says what's wrong with each field"
 
   parameters:
     ProfileHandle:

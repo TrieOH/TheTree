@@ -43,7 +43,14 @@ func (s *Suite) base() *Suite { return s } //nolint:unused // Run calls it, thro
 // Deploy starts the app again over the same database, as a deploy does.
 func (s *Suite) Deploy() {
 	s.Helper()
-	s.Client = testclient.New(s.T, Open(s.T, s.start()).Handler)
+	s.DeployApp(s.start())
+}
+
+// DeployApp is Deploy for another release of the app, or other settings.
+// Whoever is signed in still asks the one from before.
+func (s *Suite) DeployApp(app backend.App) {
+	s.Helper()
+	s.Client = testclient.New(s.T, Open(s.T, app).Handler)
 }
 
 // Run runs each Test method of a suite, with an app and a database of its own.

@@ -114,7 +114,7 @@ func newFeatures(cfg Config, d *backend.Deps, p *parts, setup *authn.State) *Fea
 	})
 	f.LegalDocuments = legal_documents.New(legal_documents.Deps{
 		DB: p.db, Authz: p.authz, Hasher: p.hasher, Audit: p.audit, Verification: f.Verification, Queue: p.queue,
-		Email: d.Email, AppName: cfg.AppName, AppURL: cfg.AppURL, Required: cfg.LegalAcceptanceRequired,
+		Email: d.Email, AppName: cfg.AppName, AppURL: cfg.AppURL, Required: cfg.LegalAcceptanceRequired, Documents: cfg.LegalDocuments,
 	})
 	f.Transfers = transfers.New(transfers.Deps{DB: p.db, Legal: f.LegalDocuments, Authz: p.authz, Audit: p.audit, Verification: f.Verification})
 	f.Invitations = invitations.New(invitations.Deps{
