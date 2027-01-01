@@ -3,7 +3,7 @@
 ## Stripe, sandbox wallets and refunds by item
 
 - **Date:** 2027-01-01
-- **Tag:** payssage/v0.27.0
+- **Tag:** payssage/v0.27.1
 - **Type:** breaking
 - **For:** users, developers
 
