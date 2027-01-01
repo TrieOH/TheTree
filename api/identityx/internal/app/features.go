@@ -141,7 +141,7 @@ func newFeatures(cfg Config, d *backend.Deps, p *parts, setup *authn.State) *Fea
 	f.OAuthProviders = oauth_providers.New(oauth_providers.Deps{
 		DB: p.db, Authz: p.authz, Tokens: tokens, Gate: gate, SignIn: signIn, Verification: f.Verification,
 		Invitations: f.Invitations, Audit: p.audit, Client: resty.New().SetTimeout(15 * time.Second), Vault: p.vault,
-		Meta: oauth.NewRegistry(map[string]string{"google": cfg.GoogleRedirectURI, "github": cfg.GithubRedirectURI}),
+		Meta: oauth.NewRegistry(map[string]string{"google": cfg.GoogleRedirectURI, "github": cfg.GithubRedirectURI}, cfg.OAuthAddresses),
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret},
 			"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},

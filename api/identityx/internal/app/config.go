@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"IdentityX/internal/features/legal_documents"
+	"lib/oauth"
 
 	libconfig "github.com/TrieOH/ts/kit/config"
 )
@@ -40,6 +41,11 @@ type Config struct {
 	GithubClientID     string `env:"GITHUB_CLIENT_ID"`
 	GithubClientSecret string `env:"GITHUB_CLIENT_SECRET"`
 	GithubRedirectURI  string `env:"GITHUB_REDIRECT_URI"`
+
+	// OAuthAddresses is only for tests, where a local server answers for the
+	// providers. No variable sets it, and outside of a test the app doesn't
+	// start with it.
+	OAuthAddresses map[string]oauth.Addresses
 
 	// Tokens
 	AccessTokenLifetime  time.Duration `env:"ACCESS_TOKEN_LIFETIME,required"`
@@ -85,6 +91,9 @@ type Config struct {
 func (cfg Config) check() error {
 	if cfg.LegalDocuments != nil && !testing.Testing() {
 		return errors.New("LegalDocuments is only for tests")
+	}
+	if cfg.OAuthAddresses != nil && !testing.Testing() {
+		return errors.New("OAuthAddresses is only for tests")
 	}
 	if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
 		return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",

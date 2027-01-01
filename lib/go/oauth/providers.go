@@ -28,8 +28,12 @@ type Provider struct {
 	Endpoint    oauth2.Endpoint
 	Scopes      []string
 	Userinfo    string
+	Emails      string // only GitHub's, for who keeps theirs private
 	RedirectURL string
 }
+
+// Addresses are where a provider answers.
+type Addresses struct{ Auth, Token, Userinfo, Emails string }
 
 func (p Provider) Config(creds Credentials) *oauth2.Config {
 	redirectURL := p.RedirectURL
@@ -64,9 +68,10 @@ func (u UserInfo) SubString() string {
 }
 
 // NewRegistry returns the supported providers with their default redirect URIs.
-// Credentials are resolved per scope and passed to Provider.Config.
-func NewRegistry(redirects map[string]string) map[string]Provider {
-	return map[string]Provider{
+// Credentials are resolved per scope and passed to Provider.Config. They answer
+// at their real addresses, unless override has others for them.
+func NewRegistry(redirects map[string]string, override map[string]Addresses) map[string]Provider {
+	providers := map[string]Provider{
 		"google": {
 			Endpoint:    googleEndpoint,
 			Scopes:      []string{"email", "profile"},
@@ -77,9 +82,17 @@ func NewRegistry(redirects map[string]string) map[string]Provider {
 			Endpoint:    github.Endpoint,
 			Scopes:      []string{"user:email"},
 			Userinfo:    "https://api.github.com/user",
+			Emails:      "https://api.github.com/user/emails",
 			RedirectURL: redirects["github"],
 		},
 	}
+	for name, at := range override {
+		p := providers[name]
+		p.Endpoint.AuthURL, p.Endpoint.TokenURL = at.Auth, at.Token
+		p.Userinfo, p.Emails = at.Userinfo, at.Emails
+		providers[name] = p
+	}
+	return providers
 }
 
 // GitHubEmail is one entry of GitHub's /user/emails response.

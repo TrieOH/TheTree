@@ -779,7 +779,7 @@ func (o *Operations) fetchUserInfo(ctx context.Context, provider string, creds o
 	}
 
 	if info.Email == "" && provider == "github" {
-		info.Email, err = o.fetchGitHubEmail(ctx, providerToken.AccessToken)
+		info.Email, err = o.fetchGitHubEmail(ctx, p.Emails, providerToken.AccessToken)
 		if err != nil {
 			return nil, nil, false, err
 		}
@@ -796,11 +796,11 @@ func (o *Operations) fetchUserInfo(ctx context.Context, provider string, creds o
 
 // fetchGitHubEmail is the fallback for GitHub users with private emails
 // (omitted from /user); returns the verified primary address.
-func (o *Operations) fetchGitHubEmail(ctx context.Context, accessToken string) (string, error) {
+func (o *Operations) fetchGitHubEmail(ctx context.Context, address, accessToken string) (string, error) {
 	resp, err := o.Client.R().SetContext(ctx).
 		SetHeader("Authorization", "Bearer "+accessToken).
 		SetHeader("Accept", "application/vnd.github+json").
-		Get("https://api.github.com/user/emails")
+		Get(address)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errs.ErrOAuthGitHubEmail, err)
 	}
