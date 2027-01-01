@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "payssage",
   "main": "src/server.ts",
+  "upload_source_maps": true,
   "compatibility_date": "2026-06-08",
   "compatibility_flags": [
     "nodejs_compat"
