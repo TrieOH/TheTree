@@ -103,10 +103,10 @@ vi.mock("@trieoh/front-core-solid", async (importOriginal) => {
       const opts = typeof optionsFn === "function" ? optionsFn() : optionsFn;
       const key = (opts as { queryKey?: unknown[] })?.queryKey;
       if (Array.isArray(key)) {
-        if (key[0] === "certifications" && key[1] === "issued") {
+        if (key[2] === "listEditionCertifications") {
           return { data: testCerts, isLoading: false, isError: false };
         }
-        if (key[0] === "certifications" && key[1] === "emission-errors") {
+        if (key[2] === "listCertificationEmissionErrors") {
           return { data: testErrors, isLoading: false, isError: false };
         }
       }

@@ -1,6 +1,12 @@
+import {
+  getEditionAttendeeCountQuery,
+  getEditionMyTicketQuery,
+  listTicketTypesQuery,
+} from "@gen/queries";
+
 export const ticketKeys = {
-  byEdition: (editionId: string) => ["tickets", "edition", editionId] as const,
-  mine: (editionId: string) => ["tickets", "mine", editionId] as const,
+  byEdition: (editionId: string) => listTicketTypesQuery(editionId).queryKey,
+  mine: (editionId: string) => getEditionMyTicketQuery(editionId).queryKey,
   attendeeCount: (editionId: string) =>
-    ["tickets", "attendee-count", editionId] as const,
+    getEditionAttendeeCountQuery(editionId).queryKey,
 };

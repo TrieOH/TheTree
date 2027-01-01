@@ -11,6 +11,7 @@ const examples: Record<string, string> = {
   FileUpload: "FileUploadExample",
   CommandPalette: "CommandExample",
   Timeline: "TimelineExample",
+  NotificationInbox: "NotificationInboxExample",
 };
 export function interactionUsage(
   name: string,

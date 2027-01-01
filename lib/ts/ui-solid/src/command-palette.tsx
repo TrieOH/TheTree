@@ -26,6 +26,8 @@ export interface CommandItem {
 }
 export interface CommandPaletteProps {
   items: readonly CommandItem[];
+  /** Items made from what was typed, like a search for it. They come last. */
+  itemsFor?: (query: string) => readonly CommandItem[];
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   hotkey?: boolean;
@@ -52,13 +54,17 @@ export function CommandPalette(props: CommandPaletteProps) {
     setInternal(value);
     props.onOpenChange?.(value);
   };
-  const visible = createMemo(() =>
-    props.items.filter((item) =>
-      normalize(
-        [item.label, item.description, ...(item.keywords ?? [])].join(" "),
-      ).includes(normalize(query().trim())),
-    ),
-  );
+  const visible = createMemo(() => {
+    const typed = query().trim();
+    return [
+      ...props.items.filter((item) =>
+        normalize(
+          [item.label, item.description, ...(item.keywords ?? [])].join(" "),
+        ).includes(normalize(typed)),
+      ),
+      ...((typed && props.itemsFor?.(typed)) || []),
+    ];
+  });
   const enabled = () => visible().filter((item) => !item.disabled);
   const selected = () =>
     enabled()[Math.min(active(), Math.max(0, enabled().length - 1))];

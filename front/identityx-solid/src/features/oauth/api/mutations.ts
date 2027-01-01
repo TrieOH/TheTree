@@ -1,35 +1,51 @@
-import { assertDataResponse } from "@/shared/lib/api-response";
 import {
-  createProjectOAuthProvider,
-  updateOAuthProvider,
-} from "@trieoh/identityx-api";
+  change,
+  createProjectOAuthProviderMutation,
+  listProjectOAuthProvidersQuery,
+  updateOAuthProviderMutation,
+} from "@gen/queries";
+import type {
+  CreateOAuthProviderRequest,
+  OAuthProviderOutput,
+  UpdateOAuthProviderRequest,
+} from "@trieoh/identityx-api/schemas";
 import { appQueryClient } from "@/shared/lib/query-client";
-import { syncOAuthProviderCache } from "./cache";
-import { oauthKeys } from "./query-keys";
 
-type ProviderInput =
-  | Parameters<typeof createProjectOAuthProvider>[1]
-  | Parameters<typeof updateOAuthProvider>[1];
+type ProviderInput = CreateOAuthProviderRequest | UpdateOAuthProviderRequest;
+
+function upsert(
+  items: OAuthProviderOutput[],
+  provider: OAuthProviderOutput,
+): OAuthProviderOutput[] {
+  const index = items.findIndex((item) => item.id === provider.id);
+  return index < 0
+    ? [...items, provider]
+    : items.map((item) => (item.id === provider.id ? provider : item));
+}
 
 export async function saveOAuthProvider(
   projectId: string,
   input: ProviderInput,
   providerId?: string,
 ) {
-  const request = () => {
-    if (providerId) return updateOAuthProvider(providerId, input);
-    if ("provider" in input)
-      return createProjectOAuthProvider(projectId, input);
-    throw new Error("Missing OAuth provider.");
-  };
-  const result = await request();
-  assertDataResponse(result);
-  const { data } = result;
-  const queryKey = oauthKeys.project(projectId);
-  if (data?.id && appQueryClient.getQueryData(queryKey)) {
-    await appQueryClient.cancelQueries({ queryKey, exact: true });
-    syncOAuthProviderCache(appQueryClient, projectId, data);
+  const update = (_input: unknown, saved: OAuthProviderOutput) =>
+    saved.id
+      ? [change(listProjectOAuthProvidersQuery(projectId), (items) => upsert(items, saved))]
+      : [];
+
+  if (providerId) {
+    await updateOAuthProviderMutation(appQueryClient, { update }).mutationFn({
+      oauthProviderId: providerId,
+      data: input,
+    });
     return;
   }
-  await appQueryClient.invalidateQueries({ queryKey, exact: true });
+  if ("provider" in input) {
+    await createProjectOAuthProviderMutation(appQueryClient, { update }).mutationFn({
+      projectId,
+      data: input,
+    });
+    return;
+  }
+  throw new Error("Missing OAuth provider.");
 }

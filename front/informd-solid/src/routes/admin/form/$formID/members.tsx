@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { useMutation, useQuery, useQueryClient } from "@trieoh/front-core-solid";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { FormMemberRole } from "@trieoh/informd-api/schemas";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
+import { Role } from "@trieoh/informd-api/schemas";
 import { Button, PaginatedContainer, toast } from "@trieoh/ui-solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import Plus from "~icons/lucide/plus";
@@ -16,7 +19,10 @@ import {
   removeMemberFromFormFn,
 } from "@/features/forms/api/member";
 import type { FormI } from "@/features/forms/model";
-import type { FormMemberI, MemberAddToFormI } from "@/features/forms/model/member";
+import type {
+  FormMemberI,
+  MemberAddToFormI,
+} from "@/features/forms/model/member";
 import { memberAddToFormSchema } from "@/features/forms/model/member";
 import FormAdminHeader from "@/features/forms/ui/form-admin-header";
 import { MemberCard } from "@/features/forms/ui/member-card";
@@ -32,7 +38,9 @@ import { ConfirmModal } from "@/widgets/modal/modal";
 
 // The form itself comes from the (personal or namespace) form lists.
 const formsQueryOptions = (namespaceID?: string) =>
-  namespaceID ? allNamespacesFormsQueryOptions(namespaceID) : allUserFormsQueryOptions();
+  namespaceID
+    ? allNamespacesFormsQueryOptions(namespaceID)
+    : allUserFormsQueryOptions();
 const archivedFormsQueryOptions = (namespaceID?: string) =>
   namespaceID
     ? allNamespacesArchivedFormsQueryOptions(namespaceID)
@@ -51,14 +59,12 @@ export const Route = createFileRoute("/admin/form/$formID/members")({
 });
 
 const ROLE_OPTIONS = [
-  { value: FormMemberRole.member, label: "Member" },
-  { value: FormMemberRole.admin, label: "Admin" },
-  { value: FormMemberRole.owner, label: "Owner" },
+  { value: Role.member, label: "Member" },
+  { value: Role.admin, label: "Admin" },
 ];
 
 function RouteComponent() {
   const queryClient = useQueryClient();
-  const { auth } = useAuth();
   const params = Route.useParams();
   const search = Route.useSearch();
   const formID = () => params().formID;
@@ -69,7 +75,9 @@ function RouteComponent() {
   const membersKey = () => allFormsMembersQueryOptions(formID()).queryKey;
 
   const formsQuery = useQuery(() => formsQueryOptions(namespaceID()));
-  const archivedFormsQuery = useQuery(() => archivedFormsQueryOptions(namespaceID()));
+  const archivedFormsQuery = useQuery(() =>
+    archivedFormsQueryOptions(namespaceID()),
+  );
   const form = createMemo(() =>
     [...(formsQuery().data ?? []), ...(archivedFormsQuery().data ?? [])].find(
       (f) => f.id === formID(),
@@ -82,13 +90,21 @@ function RouteComponent() {
   const updateFormData = (updatedForm: FormI) => {
     const replace = (old: FormI[] = []) =>
       old.map((f) => (f.id === formID() ? updatedForm : f));
-    queryClient.setQueryData<FormI[]>(formsQueryOptions(namespaceID()).queryKey, replace);
-    queryClient.setQueryData<FormI[]>(archivedFormsQueryOptions(namespaceID()).queryKey, replace);
+    queryClient.setQueryData<FormI[]>(
+      formsQueryOptions(namespaceID()).queryKey,
+      replace,
+    );
+    queryClient.setQueryData<FormI[]>(
+      archivedFormsQueryOptions(namespaceID()).queryKey,
+      replace,
+    );
   };
 
   const [filter, setFilter] = createSignal("");
   const [isCreateOpen, setIsCreateOpen] = createSignal(false);
-  const [memberToRemove, setMemberToRemove] = createSignal<FormMemberI | null>(null);
+  const [memberToRemove, setMemberToRemove] = createSignal<FormMemberI | null>(
+    null,
+  );
 
   const count = () => members().length;
 
@@ -113,26 +129,12 @@ function RouteComponent() {
 
   const addMember = useMutation<unknown, unknown, MemberAddToFormI>({
     mutationFn: (data) => addMemberToFormFn(data, formID()),
-    onSuccess: (_, variables) => {
-      const userId = auth.profile()?.id;
-      if (userId) {
-        queryClient.setQueryData<FormMemberI[]>(membersKey(), (old = []) => [
-          ...old,
-          {
-            user_id: variables.user_id,
-            role: variables.role,
-            added_by: userId,
-            added_at: new Date().toISOString(),
-            form_id: formID(),
-          },
-        ]);
-      } else {
-        void queryClient.invalidateQueries({ queryKey: membersKey() });
-      }
+    onSuccess: () => {
       setIsCreateOpen(false);
-      toast.success("Member added successfully");
+      toast.success("Invitation sent");
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to add member")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to send invitation")),
   });
 
   const removeMember = useMutation<unknown, unknown, string>({
@@ -143,7 +145,8 @@ function RouteComponent() {
       );
       toast.success("Member removed successfully");
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to remove member")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to remove member")),
   });
 
   return (
@@ -164,32 +167,36 @@ function RouteComponent() {
             onClick={() => setIsCreateOpen(true)}
             size="icon"
             variant="outline"
-            aria-label="Add Member"
+            aria-label="Invite Member"
             class="sm:w-auto px-3 rounded-sm"
           >
             <Plus class="size-4" />
-            <span class="hidden sm:inline ml-2">Add Member</span>
+            <span class="hidden sm:inline ml-2">Invite Member</span>
           </Button>
         }
         renderItems={(slice) => (
-          <For each={slice}>{(item) => <MemberCard data={item} onRemove={setMemberToRemove} />}</For>
+          <For each={slice}>
+            {(item) => <MemberCard data={item} onRemove={setMemberToRemove} />}
+          </For>
         )}
       />
       <FormModal<MemberAddToFormI>
-        title="Add Member"
+        title="Invite Member"
         description="Invite a user to join this form."
-        buttonTitle="Add Member"
+        buttonTitle="Invite Member"
         schema={memberAddToFormSchema}
         formId="add-member-form"
         isOpen={isCreateOpen()}
         onClose={() => setIsCreateOpen(false)}
-        onSubmit={(data) => void addMember.mutateAsync(data).catch(() => undefined)}
+        onSubmit={(data) =>
+          void addMember.mutateAsync(data).catch(() => undefined)
+        }
         fields={[
           {
-            name: "user_id",
-            label: "User ID",
+            name: "email",
+            label: "Email",
             type: "text",
-            placeholder: "e.g. user123",
+            placeholder: "name@example.com",
           },
           {
             name: "role",
@@ -210,7 +217,9 @@ function RouteComponent() {
         onConfirm={() => {
           const member = memberToRemove();
           if (member) {
-            void removeMember.mutateAsync(member.user_id).catch(() => undefined);
+            void removeMember
+              .mutateAsync(member.user_id)
+              .catch(() => undefined);
             setMemberToRemove(null);
           }
         }}

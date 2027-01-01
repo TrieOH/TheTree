@@ -1,10 +1,10 @@
 import type {
-  AddNamespaceMemberRequest,
+  InviteRequest,
   CreateNamespaceRequest,
   Namespace,
-  NamespaceMember,
+  Member,
 } from "@trieoh/informd-api/schemas";
-import { NamespaceMemberRole } from "@trieoh/informd-api/schemas";
+import { Role } from "@trieoh/informd-api/schemas";
 import { Schema, createSchema, minLength } from "@trieoh/front-core-solid";
 
 export const namespaceCreateSchema = createSchema(
@@ -21,21 +21,19 @@ export type NamespaceI = Namespace;
 
 // Member
 
-export type NamespaceMemberRoleI = NamespaceMemberRole;
+export type RoleI = Role;
 
 export const memberAddToNamespaceSchema = createSchema(
   Schema.Struct({
-    user_id: Schema.String.pipe(minLength(1, { message: "User ID is required" })),
-    role: Schema.Literals([
-      NamespaceMemberRole.member,
-      NamespaceMemberRole.admin,
-      NamespaceMemberRole.owner,
-    ]).annotate({ message: "Invalid role" }),
+    email: Schema.String.check(Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)),
+    role: Schema.Literals([Role.member, Role.admin]).annotate({
+      message: "Invalid role",
+    }),
   }),
 );
 
-export type MemberAddToNamespaceI = AddNamespaceMemberRequest;
+export type MemberAddToNamespaceI = InviteRequest;
 
-export interface NamespaceMemberI extends Omit<NamespaceMember, "role"> {
-  role: NamespaceMemberRoleI;
+export interface NamespaceMemberI extends Omit<Member, "role"> {
+  role: RoleI;
 }

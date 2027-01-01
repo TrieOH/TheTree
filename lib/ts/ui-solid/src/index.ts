@@ -182,6 +182,27 @@ export { DashboardPanel, type DashboardPanelProps } from "./dashboard-panel";
 export { DashboardBarList, type DashboardBarListProps, type DashboardBarListItem } from "./dashboard-bar-list";
 export { GenericChart, type GenericChartProps } from "./generic-chart";
 export { ChartCard, type ChartCardProps } from "./chart/chart-card";
+export {
+  ChartPanel,
+  ChartLegend,
+  type ChartPanelProps,
+  type ChartLegendProps,
+} from "./chart/chart-panel";
+export {
+  ChartDeck,
+  type ChartDeckProps,
+  type ChartDeckView,
+} from "./chart/chart-deck";
+export {
+  Heatmap,
+  type HeatmapProps,
+  type HeatmapHeader,
+} from "./chart/heatmap";
+export {
+  SegmentBar,
+  type SegmentBarProps,
+  type SegmentBarItem,
+} from "./chart/segment-bar";
 export type { ChartDatum, ChartType, CurveStyle, SeriesMeta, RangeKey, RangeOption, CustomRange, ChartFilterVisibility } from "./chart/types";
 export {
   Popover,
@@ -211,6 +232,12 @@ export {
   type CommandPaletteProps,
   type CommandItem,
 } from "./command-palette";
+export {
+  NotificationInbox,
+  type NotificationInboxItem,
+  type NotificationInboxLabels,
+  type NotificationInboxProps,
+} from "./notification-inbox";
 export { Timeline, type TimelineProps, type TimelineItem } from "./timeline";
 
 export { createHotkeys, type HotkeyItem, type CreateHotkeysOptions } from "./hotkeys";

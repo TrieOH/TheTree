@@ -1,5 +1,9 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { useMutation, useQuery, useQueryClient } from "@trieoh/front-core-solid";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
 import { toast } from "@trieoh/ui-solid";
 import { createMemo, createSignal, Show } from "solid-js";
 import {
@@ -8,16 +12,17 @@ import {
   bulkEditFieldsFn,
   createFieldFn,
   deleteFieldFn,
-  editFieldSelectConfigFn,
 } from "@/features/fields/api";
 import { useStepsFields } from "@/features/fields/api/use-steps-fields";
 import type {
   CreateFieldRequestI,
-  CreateFieldSelectConfigRequestI,
   FieldI,
   FieldUpdateI,
 } from "@/features/fields/model";
-import { createFieldRequestSchema, fieldUpdateRequestSchema } from "@/features/fields/model";
+import {
+  createFieldRequestSchema,
+  fieldUpdateRequestSchema,
+} from "@/features/fields/model";
 import { getFieldFormDefs } from "@/features/fields/model/field-defs";
 import { deriveFieldKey } from "@/features/fields/ui/field-auto-key";
 import {
@@ -31,7 +36,11 @@ import {
   allNamespacesArchivedFormsQueryOptions,
   allNamespacesFormsQueryOptions,
 } from "@/features/namespaces/api";
-import { allFormsStepsQueryOptions, bulkEditStepsFn, createStepFn } from "@/features/steps/api";
+import {
+  allFormsStepsQueryOptions,
+  bulkEditStepsFn,
+  createStepFn,
+} from "@/features/steps/api";
 import type { StepCreateI, StepI, StepUpdateI } from "@/features/steps/model";
 import { stepCreateSchema, stepUpdateSchema } from "@/features/steps/model";
 import { StepCarousel } from "@/features/steps/ui/step-carousel";
@@ -43,7 +52,8 @@ import FormModal from "@/widgets/modal/form-modal";
 import { ConfirmModal } from "@/widgets/modal/modal";
 
 export const Route = createFileRoute("/admin/form/$formID/")({
-  loader: ({ params }) => warmQuery(appQueryClient, allFormsStepsQueryOptions(params.formID)),
+  loader: ({ params }) =>
+    warmQuery(appQueryClient, allFormsStepsQueryOptions(params.formID)),
   component: RouteComponent,
 });
 
@@ -77,7 +87,12 @@ function optionLabel(option: unknown): string {
 }
 
 const ADD_STEP_FIELDS: FieldDefinition<StepCreateI>[] = [
-  { name: "title", label: "Step Title", type: "text", placeholder: "e.g. Personal Information" },
+  {
+    name: "title",
+    label: "Step Title",
+    type: "text",
+    placeholder: "e.g. Personal Information",
+  },
   {
     name: "position_hint",
     label: "Position (System Managed)",
@@ -95,7 +110,12 @@ const ADD_STEP_FIELDS: FieldDefinition<StepCreateI>[] = [
 ];
 
 const EDIT_STEP_FIELDS: FieldDefinition<StepUpdateI>[] = [
-  { name: "title", label: "Step Title", type: "text", placeholder: "e.g. Personal Information" },
+  {
+    name: "title",
+    label: "Step Title",
+    type: "text",
+    placeholder: "e.g. Personal Information",
+  },
   {
     name: "description",
     label: "Step Description",
@@ -132,7 +152,9 @@ function RouteComponent() {
   };
   const archivedFormsQueryOptions = () => {
     const ns = namespaceID();
-    return ns ? allNamespacesArchivedFormsQueryOptions(ns) : allUserArchivedFormsQueryOptions();
+    return ns
+      ? allNamespacesArchivedFormsQueryOptions(ns)
+      : allUserArchivedFormsQueryOptions();
   };
   const formsQuery = useQuery<FormI[]>(formsQueryOptions);
   const archivedFormsQuery = useQuery<FormI[]>(archivedFormsQueryOptions);
@@ -156,7 +178,9 @@ function RouteComponent() {
   const [isCreateOpen, setIsCreateOpen] = createSignal(false);
   const [isEditOpen, setIsEditOpen] = createSignal(false);
   const [editingStep, setEditingStep] = createSignal<StepI | null>(null);
-  const [defaultValues, setDefaultValues] = createSignal<Partial<StepCreateI>>({});
+  const [defaultValues, setDefaultValues] = createSignal<Partial<StepCreateI>>(
+    {},
+  );
   const [addContext, setAddContext] = createSignal<string | null>(null);
   const [focusedStepId, setFocusedStepId] = createSignal<string | null>(null);
   const [focusKey, setFocusKey] = createSignal(0);
@@ -164,8 +188,12 @@ function RouteComponent() {
   const [isFieldCreateOpen, setIsFieldCreateOpen] = createSignal(false);
   const [isFieldEditOpen, setIsFieldEditOpen] = createSignal(false);
   const [isFieldDeleteOpen, setIsFieldDeleteOpen] = createSignal(false);
-  const [fieldStepContext, setFieldStepContext] = createSignal<StepI | null>(null);
-  const [fieldCreateDefaults, setFieldCreateDefaults] = createSignal<Partial<CreateFieldRequestI>>({});
+  const [fieldStepContext, setFieldStepContext] = createSignal<StepI | null>(
+    null,
+  );
+  const [fieldCreateDefaults, setFieldCreateDefaults] = createSignal<
+    Partial<CreateFieldRequestI>
+  >({});
   const [editingField, setEditingField] = createSignal<FieldI | null>(null);
   const [deletingField, setDeletingField] = createSignal<FieldI | null>(null);
 
@@ -173,7 +201,11 @@ function RouteComponent() {
   const selectConfigQuery = useQuery(() => {
     const field = editingField();
     return {
-      ...allSelectConfigsQueryOptions(field?.id ?? "", formID(), field?.step_id ?? ""),
+      ...allSelectConfigsQueryOptions(
+        field?.id ?? "",
+        formID(),
+        field?.step_id ?? "",
+      ),
       enabled: !!field && field.type === "select",
     };
   });
@@ -188,8 +220,9 @@ function RouteComponent() {
       ...field,
       select_config: {
         behaviour: config.behaviour,
-        value_type: config.value_type,
-        options: Array.isArray(config.options) ? config.options.map(optionLabel).join("\n") : "",
+        options: Array.isArray(config.options)
+          ? config.options.map(optionLabel).join("\n")
+          : "",
       },
     };
   });
@@ -255,7 +288,8 @@ function RouteComponent() {
       setEditingStep(null);
       toast.success("Step updated successfully");
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to update step")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to update step")),
   });
 
   type MoveVars = { stepId: string; direction: "left" | "right" };
@@ -266,8 +300,12 @@ function RouteComponent() {
       if (!currentStep) throw new Error("Step not found");
 
       const neighborPosition =
-        direction === "left" ? currentStep.position_hint - 1 : currentStep.position_hint + 1;
-      const neighborStep = steps().find((s) => s.position_hint === neighborPosition);
+        direction === "left"
+          ? currentStep.position_hint - 1
+          : currentStep.position_hint + 1;
+      const neighborStep = steps().find(
+        (s) => s.position_hint === neighborPosition,
+      );
       if (!neighborStep) throw new Error("No adjacent step found");
 
       return bulkEditStepsFn(
@@ -300,7 +338,8 @@ function RouteComponent() {
 
         return oldData
           .map((s) => {
-            if (s.id === variables.stepId) return { ...s, position_hint: neighborPosition };
+            if (s.id === variables.stepId)
+              return { ...s, position_hint: neighborPosition };
             if (s.position_hint === neighborPosition) {
               return { ...s, position_hint: currentStep.position_hint };
             }
@@ -311,7 +350,8 @@ function RouteComponent() {
       setFocusedStepId(variables.stepId);
       setFocusKey((k) => k + 1);
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to reorder step")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to reorder step")),
   });
 
   type FieldCreateVars = { data: CreateFieldRequestI; step: StepI };
@@ -332,44 +372,28 @@ function RouteComponent() {
   type FieldEditVars = { data: FieldUpdateI; step: StepI };
 
   const editFieldMutation = useMutation<void, unknown, FieldEditVars>({
-    mutationFn: ({ data, step }) => {
-      // Separate select_config - it goes through its own endpoint
-      const { select_config: _, ...fieldData } = data;
-      return bulkEditFieldsFn([fieldData], formID(), step.id);
-    },
-    onSuccess: (_, { step }) => {
+    mutationFn: ({ data, step }) => bulkEditFieldsFn([data], formID(), step.id),
+    onSuccess: (_, { step, data }) => {
       void queryClient.invalidateQueries({
         queryKey: allStepsFieldsQueryOptions(formID(), step.id).queryKey,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: allSelectConfigsQueryOptions(data.id, formID(), step.id)
+          .queryKey,
       });
       setIsFieldEditOpen(false);
       setEditingField(null);
       toast.success("Field updated successfully");
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to update field")),
-  });
-
-  type SelectConfigVars = {
-    config: CreateFieldSelectConfigRequestI;
-    fieldId: string;
-    stepId: string;
-  };
-
-  const editFieldSelectConfigMutation = useMutation<unknown, unknown, SelectConfigVars>({
-    mutationFn: ({ config, fieldId, stepId }) =>
-      editFieldSelectConfigFn(config, fieldId, formID(), stepId),
-    onSuccess: (_, { fieldId, stepId }) => {
-      void queryClient.invalidateQueries({
-        queryKey: allSelectConfigsQueryOptions(fieldId, formID(), stepId).queryKey,
-      });
-      toast.success("Select config updated");
-    },
-    onError: (error) => toast.error(errorMessage(error, "Failed to update select config")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to update field")),
   });
 
   type FieldDeleteVars = { fieldId: string; stepId: string };
 
   const deleteFieldMutation = useMutation<void, unknown, FieldDeleteVars>({
-    mutationFn: ({ fieldId, stepId }) => deleteFieldFn(fieldId, formID(), stepId),
+    mutationFn: ({ fieldId, stepId }) =>
+      deleteFieldFn(fieldId, formID(), stepId),
     onSuccess: (_, { stepId }) => {
       void queryClient.invalidateQueries({
         queryKey: allStepsFieldsQueryOptions(formID(), stepId).queryKey,
@@ -378,7 +402,8 @@ function RouteComponent() {
       setDeletingField(null);
       toast.success("Field deleted successfully");
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to delete field")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to delete field")),
   });
 
   // Errors are reported by each mutation's onError.
@@ -414,7 +439,10 @@ function RouteComponent() {
       typeof data.select_config?.options === "string"
         ? {
             ...data,
-            select_config: { ...data.select_config, options: parseOptions(data.select_config.options) },
+            select_config: {
+              ...data.select_config,
+              options: parseOptions(data.select_config.options),
+            },
           }
         : data;
 
@@ -428,29 +456,15 @@ function RouteComponent() {
     const step = steps().find((s) => s.id === field.step_id);
     if (!step) return;
 
-    // 1. Update the field itself (without select_config)
     editFieldMutation.mutateAsync({ data, step }).catch(ignore);
-
-    // 2. If type is "select" and select_config was provided, update it separately
-    if (data.type === "select" && data.select_config) {
-      editFieldSelectConfigMutation
-        .mutateAsync({
-          config: {
-            behaviour: data.select_config.behaviour,
-            value_type: data.select_config.value_type,
-            options: parseOptions(data.select_config.options),
-          },
-          fieldId: field.id,
-          stepId: field.step_id,
-        })
-        .catch(ignore);
-    }
   };
 
   const handleDeleteFieldConfirm = () => {
     const field = deletingField();
     if (!field) return;
-    deleteFieldMutation.mutateAsync({ fieldId: field.id, stepId: field.step_id }).catch(ignore);
+    deleteFieldMutation
+      .mutateAsync({ fieldId: field.id, stepId: field.step_id })
+      .catch(ignore);
   };
 
   /**
@@ -488,8 +502,12 @@ function RouteComponent() {
     queryClient.setQueryData(fieldsKey, reordered);
 
     bulkEditFieldsFn(updatedFields, formID(), step.id)
-      .catch((error: unknown) => toast.error(errorMessage(error, "Failed to reorder fields")))
-      .finally(() => void queryClient.invalidateQueries({ queryKey: fieldsKey }));
+      .catch((error: unknown) =>
+        toast.error(errorMessage(error, "Failed to reorder fields")),
+      )
+      .finally(
+        () => void queryClient.invalidateQueries({ queryKey: fieldsKey }),
+      );
   };
 
   return (
@@ -574,7 +592,9 @@ function RouteComponent() {
       <FormModal<FieldUpdateI>
         title="Edit Field"
         description={
-          editingField() ? `Update "${editingField()?.title}".` : "Update the field."
+          editingField()
+            ? `Update "${editingField()?.title}".`
+            : "Update the field."
         }
         buttonTitle="Save Changes"
         schema={fieldUpdateRequestSchema}
@@ -587,9 +607,7 @@ function RouteComponent() {
         }}
         onSubmit={handleEditFieldSubmit}
         fields={EDIT_FIELD_FIELDS}
-        disabled={
-          editFieldMutation.result().isPending || editFieldSelectConfigMutation.result().isPending
-        }
+        disabled={editFieldMutation.result().isPending}
         onFieldChange={deriveFieldKey}
       />
 

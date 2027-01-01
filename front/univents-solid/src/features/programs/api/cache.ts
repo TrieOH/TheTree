@@ -34,7 +34,7 @@ function updateList<T extends ProgramI | OccurrenceI>(
 
 async function syncList<T>(
   client: QueryClient,
-  queryKey: readonly string[],
+  queryKey: readonly unknown[],
   update: (items: T[]) => T[],
 ) {
   if (!client.getQueryData(queryKey)) {

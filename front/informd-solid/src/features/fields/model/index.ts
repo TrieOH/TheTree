@@ -1,19 +1,33 @@
-import type {
-  CreateFieldRequest,
-  CreateFieldSelectConfigRequest,
-  Field,
-  FieldSelectConfig,
-  UpdateFieldRequest,
-} from "@trieoh/informd-api/schemas";
-import { FieldType, SelectBehaviour, SelectValueType } from "@trieoh/informd-api/schemas";
 import { Schema, createSchema } from "@trieoh/front-core-solid";
 import type { RawJSON } from "@/shared/lib/raw-json";
 
-export type FieldTypeI = FieldType;
-
-export type SelectBehaviourI = SelectBehaviour;
-
-export type SelectValueTypeI = SelectValueType;
+const FieldType = [
+  "string",
+  "email",
+  "int",
+  "float",
+  "bool",
+  "date",
+  "time",
+  "datetime",
+  "select",
+  "file",
+  "phone",
+  "url",
+  "long_text",
+  "cpf",
+  "rating",
+  "scale",
+  "note",
+] as const;
+const SelectBehaviour = [
+  "checkbox",
+  "radio",
+  "dropdown-checkbox",
+  "dropdown-radio",
+] as const;
+export type FieldTypeI = (typeof FieldType)[number];
+export type SelectBehaviourI = (typeof SelectBehaviour)[number];
 
 const fieldTypeSchema = Schema.Literals(Object.values(FieldType)).annotate({
   message: "Invalid type",
@@ -24,9 +38,6 @@ const createFieldSelectConfigSchema = Schema.Struct({
   behaviour: Schema.Literals(Object.values(SelectBehaviour)).annotate({
     message: "Invalid select behaviour",
   }),
-  value_type: Schema.Literals(Object.values(SelectValueType)).annotate({
-    message: "Invalid select value type",
-  }),
   options: Schema.Unknown,
 });
 
@@ -34,7 +45,9 @@ const fieldRequestFields = {
   key: Schema.String.annotate({ message: "Field key is required" }),
   title: Schema.String.annotate({ message: "Field title is required" }),
   description: Schema.optional(Schema.NullOr(Schema.String)),
-  position_hint: Schema.Number.annotate({ message: "Position hint must be a number" }),
+  position_hint: Schema.Number.annotate({
+    message: "Position hint must be a number",
+  }),
   required: Schema.Boolean.annotate({ message: "Required must be a boolean" }),
   type: fieldTypeSchema,
   placeholder: Schema.optional(Schema.Unknown),
@@ -44,7 +57,9 @@ const fieldRequestFields = {
   select_config: Schema.optional(createFieldSelectConfigSchema),
 };
 
-export const createFieldRequestSchema = createSchema(Schema.Struct(fieldRequestFields));
+export const createFieldRequestSchema = createSchema(
+  Schema.Struct(fieldRequestFields),
+);
 
 export const fieldUpdateRequestSchema = createSchema(
   Schema.Struct({
@@ -53,34 +68,31 @@ export const fieldUpdateRequestSchema = createSchema(
   }),
 );
 
-type RawFields = "placeholder" | "default_value" | "config";
-
-export interface CreateFieldSelectConfigRequestI
-  extends Omit<CreateFieldSelectConfigRequest, "options"> {
+export interface CreateFieldSelectConfigRequestI {
+  behaviour: SelectBehaviourI;
   options: RawJSON;
 }
 
-export interface CreateFieldRequestI
-  extends Omit<CreateFieldRequest, RawFields | "select_config"> {
-  placeholder?: RawJSON;
-  default_value?: RawJSON;
-  config?: RawJSON;
-  select_config?: CreateFieldSelectConfigRequestI;
-}
-
-export interface FieldUpdateI
-  extends Omit<UpdateFieldRequest, RawFields | "select_config"> {
-  placeholder?: RawJSON;
-  default_value?: RawJSON;
-  config?: RawJSON;
-  select_config?: CreateFieldSelectConfigRequestI;
-}
-
-export interface FieldI extends Omit<Field, "type" | RawFields> {
+export interface CreateFieldRequestI {
+  key: string;
+  title: string;
+  description?: string | null;
+  position_hint: number;
+  required: boolean;
   type: FieldTypeI;
   placeholder?: RawJSON;
   default_value?: RawJSON;
   config?: RawJSON;
+  select_config?: CreateFieldSelectConfigRequestI;
+}
+
+export interface FieldUpdateI extends CreateFieldRequestI {
+  id: string;
+}
+
+export interface FieldI extends CreateFieldRequestI {
+  id: string;
+  step_id: string;
 }
 
 export interface OptionI {
@@ -88,9 +100,6 @@ export interface OptionI {
   value: string;
 }
 
-export interface FieldSelectConfigI
-  extends Omit<FieldSelectConfig, "behaviour" | "value_type" | "options"> {
-  behaviour: SelectBehaviourI;
-  value_type: SelectValueTypeI;
+export interface FieldSelectConfigI extends CreateFieldSelectConfigRequestI {
   options: (OptionI | string)[];
 }

@@ -21,7 +21,7 @@ export interface FieldError {
 
 /** What a failure body says, whichever error shape it came in. */
 export interface WireFailure {
-  /** Machine-readable error code (`NOT_FOUND`, `VALIDATION_ERROR`, …). */
+  /** Machine-readable error code: `VALIDATION_ERROR`, or a problem's slug, like `event-slug-taken`. */
   code?: string
   message?: string
   fields?: FieldError[]
@@ -29,6 +29,10 @@ export interface WireFailure {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** A problem's name, from its `type` (`{API_URL}/problems/{slug}`). `about:blank` has none. */
+const slugOf = (type: unknown) =>
+  typeof type === "string" ? /\/problems\/([^/?#]+)$/.exec(type)?.[1] : undefined
 
 /** Reads a failure body: the error object, or an RFC 9457 problem. */
 export function readFailure(body: unknown): WireFailure {
@@ -38,8 +42,9 @@ export function readFailure(body: unknown): WireFailure {
   }
   if (typeof body.title === "string") {
     const message = typeof body.detail === "string" && body.detail ? body.detail : body.title
+    const code = typeof body.code === "string" ? body.code : slugOf(body.type)
     return {
-      ...(typeof body.code === "string" ? { code: body.code } : {}),
+      ...(code ? { code } : {}),
       message,
       ...(Array.isArray(body.errors) ? { fields: body.errors as FieldError[] } : {}),
     }

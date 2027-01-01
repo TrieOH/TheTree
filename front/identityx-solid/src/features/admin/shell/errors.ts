@@ -1,57 +1,28 @@
-import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
+import { errorTexts, readError, type ErrorTexts } from "@gen/errors";
 
-const errorDataSchema = createSchema(
-  Schema.Struct({
-    detail: Schema.optional(Schema.String),
-    message: Schema.optional(Schema.String),
-  }),
-);
-
-const errorEnvelopeSchema = createSchema(
-  Schema.Struct({
-    code: Schema.optional(Schema.Number),
-    error_id: Schema.optional(Schema.Unknown),
-    status: Schema.optional(Schema.Number),
-    detail: Schema.optional(Schema.String),
-    message: Schema.optional(Schema.String),
-    data: Schema.optional(Schema.Unknown),
-  }),
-);
-
-const wrappedErrorSchema = createSchema(
-  Schema.Struct({
-    envelope: Schema.Unknown,
-  }),
-);
-
-export function unwrapError(error: unknown) {
-  const wrapped = wrappedErrorSchema.safeParse(error);
-  const target = wrapped.success ? wrapped.data.envelope : error;
-  const parsed = errorEnvelopeSchema.safeParse(target);
-  return parsed.success ? parsed.data : undefined;
-}
+const texts: ErrorTexts = {
+  "invitation-no-longer-valid":
+    "The sender can no longer invite you. Ask an admin to send a new invitation.",
+};
 
 // The generated client rejects non-2xx responses with the SDK failure envelope.
 export function httpStatus(error: unknown): number | undefined {
-  const parsed = unwrapError(error);
-  return parsed?.code ?? parsed?.status;
+  return readError(error).status;
 }
 
 export function httpMessage(error: unknown): string | undefined {
-  const parsed = unwrapError(error);
-  if (!parsed) return undefined;
-  if (parsed.error_id === "invitation-no-longer-valid") {
-    return "The sender can no longer invite you. Ask an admin to send a new invitation.";
+  const failure = readError(error);
+  const mapped = failure.name ? texts[failure.name] : undefined;
+  if (mapped) {
+    return typeof mapped === "function" ? mapped(failure) : mapped;
   }
-  const data = errorDataSchema.safeParse(parsed.data);
-  const detail = data.success
-    ? (data.data.detail ?? data.data.message)
-    : undefined;
-  const text = detail ?? parsed.detail ?? parsed.message;
-  return text?.trim() || undefined;
+  return failure.detail?.trim() || undefined;
 }
 
-export class PanelError extends Error { }
+export const errorText = (error: unknown, general: string) =>
+  errorTexts(texts, general)(error);
+
+export class PanelError extends Error {}
 
 export function actionError(
   error: unknown,

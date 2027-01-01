@@ -8,6 +8,10 @@ export interface DashboardBarListItem {
   detail?: string;
   /** Tailwind background class, matching existing Univents dashboards. */
   color?: string;
+  /** Tailwind classes of a dot before the label. */
+  marker?: string;
+  /** A line under the bar. */
+  hint?: string;
 }
 export interface DashboardBarListProps {
   items: readonly DashboardBarListItem[];
@@ -17,6 +21,12 @@ export interface DashboardBarListProps {
   valueFormatter?: (value: number) => string;
   emptyMessage?: string;
   loading?: boolean;
+  /** "sm" fits a long list in a small panel. Defaults to "md". */
+  size?: "sm" | "md";
+  /** Makes each item a button. */
+  onSelect?: (id: string) => void;
+  /** Hover text of those buttons, like "Ver na lista". */
+  selectLabel?: string;
   class?: string;
 }
 export function DashboardBarList(props: DashboardBarListProps) {
@@ -33,6 +43,7 @@ export function DashboardBarList(props: DashboardBarListProps) {
     props.total !== undefined && Number.isFinite(props.total) && props.total > 0
       ? props.total
       : 0;
+  const small = () => props.size === "sm";
   return (
     <div class={cn("min-w-0", props.class)}>
       <Show
@@ -47,44 +58,110 @@ export function DashboardBarList(props: DashboardBarListProps) {
             </p>
           }
         >
-          <ul class="space-y-4">
+          <ul class={small() ? "space-y-0.5" : "space-y-4"}>
             <For each={props.items} keyed={(item) => item.id}>
               {(item, index) => {
                 const value = () => values()[index()] ?? 0;
                 const width = () =>
                   Math.max(0, Math.min(100, (value() / maximum()) * 100));
-                return (
-                  <li class="min-w-0 space-y-1.5">
-                    <div class="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs">
-                      <span class="min-w-0 font-medium wrap-anywhere">
-                        {item().label}
+                const percent = () =>
+                  `${total() ? ((value() / total()) * 100).toFixed(0) : 0}%`;
+                const row = () => (
+                  <>
+                    <span
+                      class={cn(
+                        "flex min-w-0 justify-between gap-x-3 gap-y-1",
+                        small()
+                          ? "items-center text-[13px]"
+                          : "flex-wrap items-start text-xs",
+                      )}
+                    >
+                      <span
+                        class={cn(
+                          "flex min-w-0 items-center gap-2",
+                          small() ? "truncate" : "font-medium wrap-anywhere",
+                        )}
+                      >
+                        <Show when={item().marker}>
+                          <span
+                            aria-hidden="true"
+                            class={cn(
+                              "size-2 shrink-0 rounded-full",
+                              item().marker,
+                            )}
+                          />
+                        </Show>
+                        <span class={small() ? "truncate" : undefined}>
+                          {item().label}
+                        </span>
                       </span>
-                      <span class="ml-auto shrink-0 text-muted-foreground tabular-nums">
+                      <span
+                        class={cn(
+                          "ml-auto shrink-0 tabular-nums",
+                          !small() && "text-muted-foreground",
+                        )}
+                      >
                         {item().detail ??
                           props.valueFormatter?.(value()) ??
                           value()}
-                        {props.showPercentage
-                          ? ` · ${total() ? ((value() / total()) * 100).toFixed(0) : 0}%`
-                          : ""}
+                        <Show when={props.showPercentage}>
+                          <Show when={small()} fallback={` · ${percent()}`}>
+                            <span class="ml-2 inline-block w-8 text-right text-muted-foreground">
+                              {percent()}
+                            </span>
+                          </Show>
+                        </Show>
                       </span>
-                    </div>
-                    <div
+                    </span>
+                    <span
                       role="meter"
                       aria-label={item().label}
                       aria-valuemin={0}
                       aria-valuemax={maximum()}
                       aria-valuenow={Math.min(maximum(), Math.max(0, value()))}
                       aria-valuetext={item().detail ?? String(value())}
-                      class="h-2 overflow-hidden rounded-full bg-muted"
+                      class={cn(
+                        "block overflow-hidden rounded-full bg-muted",
+                        small() ? "mt-1 h-1" : "h-2",
+                      )}
                     >
-                      <div
+                      <span
                         class={cn(
-                          "h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none",
+                          "block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none",
                           item().color ?? "bg-primary",
                         )}
                         style={{ width: `${width()}%` }}
                       />
-                    </div>
+                    </span>
+                    <Show when={item().hint}>
+                      <span class="mt-1.5 block text-xs text-muted-foreground tabular-nums">
+                        {item().hint}
+                      </span>
+                    </Show>
+                  </>
+                );
+                return (
+                  <li class="min-w-0">
+                    <Show
+                      when={props.onSelect}
+                      fallback={
+                        <div class={small() ? "py-1" : "space-y-1.5"}>
+                          {row()}
+                        </div>
+                      }
+                    >
+                      <button
+                        type="button"
+                        title={props.selectLabel}
+                        class={cn(
+                          "-mx-2 block w-[calc(100%+1rem)] rounded-md px-2 text-left transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                          small() ? "py-1" : "space-y-1.5 py-1.5",
+                        )}
+                        onClick={() => props.onSelect?.(item().id)}
+                      >
+                        {row()}
+                      </button>
+                    </Show>
                   </li>
                 );
               }}

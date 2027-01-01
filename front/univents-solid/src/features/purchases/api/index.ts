@@ -1,44 +1,28 @@
+import {
+  getCheckoutQuery,
+  getWsTokenQuery,
+  listEditionPurchasesQuery,
+  listMyPurchasesQuery,
+} from "@gen/queries";
 import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import type { QueryClient } from "@tanstack/query-core";
-import { orvalData, orvalItems } from "@trieoh/api-client";
-import {
-  getCheckout,
-  getWsToken,
-  listEditionPurchases,
-  listMyPurchases,
-} from "@trieoh/univents-api";
 import { allPublicEditionsQueryOptions } from "@/features/editions/api";
 import { publicEventBySlugQueryOptions } from "@/features/events/api";
 import type { EventI } from "@/features/events/model";
 import type { EditionI } from "@/features/editions/model";
 import { myTicketQueryOptions } from "@/features/tickets/api";
-import type {
-  Checkout,
-  EditionPurchase,
-  MyPurchases,
-  Purchase,
-  WsToken,
-  MyTicket,
-} from "@trieoh/univents-api/schemas";
+import type { Purchase, MyTicket } from "@trieoh/univents-api/schemas";
 import { degradeTo } from "@/shared/lib/degrade";
 import { resolvePurchaseCatalog } from "./purchase-catalog";
 import { purchaseKeys } from "./query-keys";
 
-export const myPurchasesQueryOptions = () => ({
-  queryKey: purchaseKeys.mine(),
-  queryFn: () => listMyPurchases().then(orvalData<MyPurchases>),
-});
+export const myPurchasesQueryOptions = () => listMyPurchasesQuery();
 
-export const checkoutQueryOptions = (purchaseId: string) => ({
-  queryKey: purchaseKeys.detail(purchaseId),
-  queryFn: () => getCheckout(purchaseId).then(orvalData<Checkout>),
-});
+export const checkoutQueryOptions = (purchaseId: string) =>
+  getCheckoutQuery(purchaseId);
 
-export const editionPurchasesQueryOptions = (editionId: string) => ({
-  queryKey: purchaseKeys.edition(editionId),
-  queryFn: () =>
-    listEditionPurchases(editionId).then(orvalItems<EditionPurchase>),
-});
+export const editionPurchasesQueryOptions = (editionId: string) =>
+  listEditionPurchasesQuery(editionId);
 
 export type CheckoutPageData = {
   event: EventI;
@@ -68,4 +52,4 @@ export const purchaseCatalogQueryOptions = (purchase: Purchase) => ({
 });
 
 export const purchaseWsToken = (purchaseId: string) =>
-  getWsToken({ purchase_id: purchaseId }).then(orvalData<WsToken>);
+  getWsTokenQuery({ purchase_id: purchaseId }).queryFn();

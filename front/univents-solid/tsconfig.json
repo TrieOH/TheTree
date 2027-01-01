@@ -5,14 +5,15 @@
     "jsxImportSource": "@solidjs/web",
     "target": "ESNext",
     // Modules
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
     "isolatedModules": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@gen/*": [
+        "./gen/univents/*"
       ]
     },
     "noEmit": true,

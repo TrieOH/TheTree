@@ -6,7 +6,7 @@ import {
   listMyArchivedForms,
   listMyForms,
   openForm,
-  redraftForm,
+  publishForm,
 } from "@trieoh/informd-api";
 import type { FormResponseCount } from "@trieoh/informd-api/schemas";
 import { orvalData, orvalItems } from "@trieoh/api-client";
@@ -22,7 +22,8 @@ import type { FormCreateI, FormI } from "../model";
 export const formKeys = {
   all: ["forms"] as const,
   archived: () => ["forms", "archived"] as const,
-  responseCount: (formId: string) => ["forms", formId, "responses", "count"] as const,
+  responseCount: (formId: string) =>
+    ["forms", formId, "responses", "count"] as const,
 };
 
 /** Creates a personal form owned by the current user. */
@@ -49,18 +50,20 @@ export const allUserArchivedFormsQueryOptions = () => ({
 // Manage Form Status
 
 /** Opens a draft form for responses. */
-export const openFormFn = (formId: string) => openForm(formId).then(orvalData<FormI>);
+export const openFormFn = (formId: string) =>
+  openForm(formId).then(orvalData<FormI>);
 
 /** Closes an open form. */
-export const closeFormFn = (formId: string) => closeForm(formId).then(orvalData<FormI>);
+export const closeFormFn = (formId: string) =>
+  closeForm(formId).then(orvalData<FormI>);
 
 /** Archives a closed form. */
 export const archiveFormFn = (formId: string) =>
   archiveForm(formId).then(orvalData<FormI>);
 
 /** Back to draft (only while open and without responses). */
-export const redraftFormFn = (formId: string) =>
-  redraftForm(formId).then(orvalData<FormI>);
+export const publishFormFn = (formId: string) =>
+  publishForm(formId).then(orvalData<FormI>);
 
 // Response Count
 

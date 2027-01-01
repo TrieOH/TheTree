@@ -1,5 +1,6 @@
+import { listAPIKeysQuery } from "@gen/queries";
+
 export const apiKeyKeys = {
-  all: ["api-keys"] as const,
-  project: (projectId: string) =>
-    [...apiKeyKeys.all, "project", projectId] as const,
+  all: listAPIKeysQuery.queryKey,
+  project: (projectId: string) => listAPIKeysQuery(projectId).queryKey,
 };

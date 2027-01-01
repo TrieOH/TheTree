@@ -1,12 +1,18 @@
-import { Schema, createSchema, getFieldErrors, refine } from "@trieoh/front-core-solid";
+import {
+  Schema,
+  createSchema,
+  getFieldErrors,
+  refine,
+} from "@trieoh/front-core-solid";
 import { toast } from "@trieoh/ui-solid";
 import { createMemo, createSignal, untrack } from "solid-js";
+import type { SubmitRequest } from "@trieoh/informd-api/schemas";
+import { answerPath, answerValue, isEmpty } from "../model/answer-path";
 import type { FieldI } from "@/features/fields/model";
 import { isValidPhone, isValidUrl } from "@/shared/lib/helpers/mask";
 import { errorMessage } from "@/shared/lib/query-client";
-import { submitFormFn } from "../api";
+import { submitFormFn, uploadAnswerFile } from "../api";
 import type {
-  AnswerCreateI,
   FieldAnswerableI,
   FormAnswerableI,
   StepAnswerableI,
@@ -14,12 +20,14 @@ import type {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const isEmpty = (val: unknown) =>
-  val === undefined || val === "" || val === null || (Array.isArray(val) && val.length === 0);
-
 /** A filled-in string of the given field type that fails `check` is invalid. */
-const formatRule = (field: FieldI, type: string, check: (value: string) => boolean) =>
-  (val: unknown) => field.type !== type || isEmpty(val) || typeof val !== "string" || check(val);
+const formatRule =
+  (field: FieldI, type: string, check: (value: string) => boolean) =>
+  (val: unknown) =>
+    field.type !== type ||
+    isEmpty(val) ||
+    typeof val !== "string" ||
+    check(val);
 
 /**
  * One field's rules. At most one of them can fail for a value (required only
@@ -30,9 +38,14 @@ function fieldSchema(field: FieldI) {
     refine((val) => !(field.required && isEmpty(val)), {
       message: "This field is required",
     }),
-    refine(formatRule(field, "email", (v) => EMAIL_RE.test(v)), { message: "Invalid email" }),
+    refine(
+      formatRule(field, "email", (v) => EMAIL_RE.test(v)),
+      { message: "Invalid email" },
+    ),
     refine(formatRule(field, "url", isValidUrl), { message: "Invalid URL" }),
-    refine(formatRule(field, "phone", isValidPhone), { message: "Invalid phone number" }),
+    refine(formatRule(field, "phone", isValidPhone), {
+      message: "Invalid phone number",
+    }),
   );
 }
 
@@ -53,7 +66,11 @@ function defaultValues(steps: StepAnswerableI[]): Record<string, unknown> {
     }
 
     if (f.field.type === "select") {
-      defaults[f.field.id] = Array.isArray(val) ? val : val ? [String(val)] : [];
+      defaults[f.field.id] = Array.isArray(val)
+        ? val
+        : val
+          ? [String(val)]
+          : [];
     } else if (f.field.type === "bool") {
       defaults[f.field.id] = val ?? false;
     } else if (val !== undefined && val !== null && val !== "") {
@@ -67,11 +84,14 @@ function defaultValues(steps: StepAnswerableI[]): Record<string, unknown> {
  * State of the public multi-step form: the current step, the answers, per-step
  * validation, navigation and submission. `form` is the loaded answerable form.
  */
-export function useAnswerForm(formId: () => string, form: () => FormAnswerableI) {
-  const steps = createMemo(
-    () => [...form().steps].sort((a, b) => a.step.position_hint - b.step.position_hint),
-    { name: "answerForm.steps" },
+export function useAnswerForm(
+  formId: () => string,
+  form: () => FormAnswerableI,
+) {
+  const [formData, setFormData] = createSignal<Record<string, unknown>>(
+    untrack(() => defaultValues(form().steps)),
   );
+  const steps = createMemo(() => answerPath(form().steps, formData()));
 
   const fieldsByStep = createMemo(
     () => {
@@ -83,25 +103,28 @@ export function useAnswerForm(formId: () => string, form: () => FormAnswerableI)
   );
 
   const [currentStepIndex, setCurrentStepIndex] = createSignal(0);
-  const [formData, setFormData] = createSignal<Record<string, unknown>>(
-    untrack(() => defaultValues(steps())),
-  );
   const [errors, setErrors] = createSignal<Record<string, string>>({});
   const [submitting, setSubmitting] = createSignal(false);
-  const [submitted, setSubmitted] = createSignal(false);
+  const [submitted, setSubmitted] = createSignal(
+    untrack(() => form().alreadyAnswered),
+  );
+  const idempotencyKey = crypto.randomUUID();
 
   const setFieldValue = (fieldId: string, value: unknown) => {
     setFormData((prev) => ({ ...prev, [fieldId]: value }));
     setErrors((prev) => ({ ...prev, [fieldId]: "" }));
   };
 
-  const currentStep = () => steps()[currentStepIndex()] as StepAnswerableI | undefined;
+  const currentStep = () =>
+    steps()[currentStepIndex()] as StepAnswerableI | undefined;
 
   const totalStepsCount = createMemo(
     () => {
       const all = steps();
       const last = all.at(-1);
-      const lastStepHasFields = last ? fieldsByStep()[last.step.id].length > 0 : false;
+      const lastStepHasFields = last
+        ? fieldsByStep()[last.step.id].length > 0
+        : false;
       return all.length + (lastStepHasFields ? 1 : 0);
     },
     { name: "answerForm.totalStepsCount" },
@@ -126,7 +149,10 @@ export function useAnswerForm(formId: () => string, form: () => FormAnswerableI)
     for (const f of stepFields) input[f.field.id] = data[f.field.id];
 
     const result = stepSchema(stepFields).safeParse(input);
-    const newErrors = getFieldErrors<Record<string, unknown>>(result) as Record<string, string>;
+    const newErrors = getFieldErrors<Record<string, unknown>>(result) as Record<
+      string,
+      string
+    >;
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -148,27 +174,42 @@ export function useAnswerForm(formId: () => string, form: () => FormAnswerableI)
       toast.error("Please fill in all required fields.");
       return;
     }
+    if (submitting() || submitted()) return;
     setSubmitting(true);
 
     try {
       const data = formData();
       const allFields = steps().flatMap((s) => s.fields);
       const emailField = allFields.find((f) => f.field.type === "email");
-      const email = emailField ? (data[emailField.field.id] as string | undefined) : undefined;
+      const email = emailField
+        ? (data[emailField.field.id] as string | undefined)
+        : undefined;
 
-      const answers: AnswerCreateI[] = allFields
-        .filter((f) => {
-          const val = data[f.field.id];
-          return val !== undefined && val !== "" && val !== null;
-        })
-        .map((f) => ({
-          field_id: f.field.id,
-          // The API stores answers as JSON objects (a bare or string-encoded
-          // value is rejected with 400), matching default values' `{ value }`.
-          answer: { value: data[f.field.id] },
-        }));
-
-      await submitFormFn(formId(), { email, answers });
+      const answers: Record<string, unknown> = {};
+      for (const field of allFields) {
+        const id = field.field.id;
+        const raw = answerValue(field, data[id]);
+        if (raw === undefined) continue;
+        answers[id] =
+          raw instanceof File
+            ? [await uploadAnswerFile(formId(), form().version, id, raw)]
+            : raw;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const hidden = Object.fromEntries(
+        form().hidden.flatMap(({ key }) => {
+          const value = params.get(key);
+          return value === null ? [] : [[key, value]];
+        }),
+      );
+      await submitFormFn(formId(), {
+        version: form().version,
+        email: form().settings.anonymous ? undefined : email,
+        // Orval describes raw JSON as an object, but each answer can be a scalar or list.
+        answers: answers as SubmitRequest["answers"],
+        idempotency_key: idempotencyKey,
+        hidden,
+      });
 
       setSubmitting(false);
       setSubmitted(true);

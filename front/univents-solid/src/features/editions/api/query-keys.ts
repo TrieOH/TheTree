@@ -1,18 +1,24 @@
+import {
+  getActiveEditionQuery,
+  listDraftEditionsQuery,
+  listPastEditionsQuery,
+  listPublicEditionsQuery,
+  listUpcomingEditionsQuery,
+} from "@gen/queries";
+
 export const editionKeys = {
-  all: ["editions"] as const,
-  details: () => [...editionKeys.all, "detail"] as const,
+  all: ["univents", "editions"] as const,
+  details: () => ["univents", "editions", "detail"] as const,
   detail: (editionId: string) => [...editionKeys.details(), editionId] as const,
-  lists: () => [...editionKeys.all, "list"] as const,
-  publicLists: () => [...editionKeys.lists(), "public"] as const,
-  adminLists: () => [...editionKeys.lists(), "admin"] as const,
+  lists: () => ["univents", "editions"] as const,
+  publicLists: () => listPublicEditionsQuery.queryKey,
+  adminLists: () => listDraftEditionsQuery.queryKey,
   publicListByEvent: (eventId: string) =>
-    [...editionKeys.publicLists(), eventId] as const,
+    listPublicEditionsQuery(eventId).queryKey,
   adminListByEvent: (eventId: string) =>
-    [...editionKeys.adminLists(), eventId] as const,
-  activeByEvent: (eventId: string) =>
-    [...editionKeys.publicLists(), eventId, "active"] as const,
-  pastByEvent: (eventId: string) =>
-    [...editionKeys.publicLists(), eventId, "past"] as const,
+    listDraftEditionsQuery(eventId).queryKey,
+  activeByEvent: (eventId: string) => getActiveEditionQuery(eventId).queryKey,
+  pastByEvent: (eventId: string) => listPastEditionsQuery(eventId).queryKey,
   upcomingByEvent: (eventId: string) =>
-    [...editionKeys.publicLists(), eventId, "upcoming"] as const,
+    listUpcomingEditionsQuery(eventId).queryKey,
 };

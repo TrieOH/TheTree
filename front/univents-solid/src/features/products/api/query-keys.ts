@@ -1,13 +1,20 @@
-const storeStockQueryKey = (editionId: string) =>
-  ["store", "stock", editionId] as const;
+import {
+  getProductQuery,
+  listEditionProductsQuery,
+  listEditionStoreStockQuery,
+  listProductVariantsQuery,
+} from "@gen/queries";
 
 export const productKeys = {
-  all: ["products"] as const,
+  all: ["univents", "products"] as const,
   storePages: () => ["products", "store-page"] as const,
   storePage: (slug: string, authenticated: boolean) =>
     [...productKeys.storePages(), slug, authenticated] as const,
-  byEdition: (editionId: string) => ["products", "edition", editionId] as const,
-  detail: (productId: string) => ["products", productId] as const,
-  variants: (productId: string) => ["products", productId, "variants"] as const,
-  stock: storeStockQueryKey,
+  byEdition: (editionId: string) =>
+    listEditionProductsQuery(editionId).queryKey,
+  detail: (productId: string) => getProductQuery(productId).queryKey,
+  variants: (productId: string) =>
+    listProductVariantsQuery(productId).queryKey,
+  stock: (editionId: string) =>
+    listEditionStoreStockQuery(editionId).queryKey,
 };

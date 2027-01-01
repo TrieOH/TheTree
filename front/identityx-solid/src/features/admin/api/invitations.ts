@@ -23,10 +23,13 @@ export async function syncPendingInvitation(invitation: Invitation) {
 
 export async function refreshMembership(invitation: Invitation) {
   const { project_id, organization_id } = invitation;
-  const keys: (readonly string[])[] = project_id
+  const keys: (readonly unknown[])[] = project_id
     ? [projectKeys.lists(), projectKeys.members(project_id)]
     : [organizationKeys.lists()];
-  if (organization_id) keys.push(organizationKeys.members(organization_id));
+  if (organization_id) {
+    keys.push(organizationKeys.members(organization_id));
+    if (project_id) keys.push(organizationKeys.projects(organization_id));
+  }
   await Promise.all(
     [...keys, profileKeys.accessibleProjectIds()].map((queryKey) =>
       appQueryClient.invalidateQueries({ queryKey, exact: true }),

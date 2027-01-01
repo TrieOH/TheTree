@@ -1,54 +1,37 @@
-import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
-  getBadgeTemplate,
-  getEditionBadgesPrint,
-  listBadgeTemplates,
-  listEditionBadgeEmissions,
-  listUserBadges,
-} from "@trieoh/univents-api";
-import type {
-  BadgeEditionEmission,
-  BadgePrintItem,
-  BadgeProfileGroups,
-  BadgeTemplate,
-} from "../model";
-import { badgeKeys } from "./query-keys";
+  getBadgeTemplateQuery,
+  getEditionBadgesPrintQuery,
+  listBadgeTemplatesQuery,
+  listEditionBadgeEmissionsQuery,
+  listUserBadgesQuery,
+} from "@gen/queries";
+import type { BadgeTemplate } from "../model";
 
-export const badgeTemplatesQueryOptions = (editionId: string) => ({
-  queryKey: badgeKeys.byEdition(editionId),
-  queryFn: () => listBadgeTemplates(editionId).then(orvalItems<BadgeTemplate>),
-});
+export const badgeTemplatesQueryOptions = (editionId: string) => {
+  const query = listBadgeTemplatesQuery(editionId);
+  return {
+    queryKey: query.queryKey,
+    queryFn: () => query.queryFn() as unknown as Promise<BadgeTemplate[]>,
+  };
+};
 
-export const badgeTemplateQueryOptions = (templateId: string) => ({
-  queryKey: badgeKeys.detail(templateId),
-  queryFn: () => getBadgeTemplate(templateId).then(orvalData<BadgeTemplate>),
-});
+export const badgeTemplateQueryOptions = (templateId: string) => {
+  const query = getBadgeTemplateQuery(templateId);
+  return {
+    queryKey: query.queryKey,
+    queryFn: () => query.queryFn() as unknown as Promise<BadgeTemplate>,
+  };
+};
 
-export const userBadgesQueryOptions = (actorId: string) => ({
-  queryKey: badgeKeys.user(actorId),
-  queryFn: () =>
-    listUserBadges(actorId, { public: true }).then(
-      orvalData<BadgeProfileGroups>,
-    ),
-});
+export const userBadgesQueryOptions = (actorId: string) =>
+  listUserBadgesQuery(actorId);
 
-export const badgeEmissionsQueryOptions = (editionId: string) => ({
-  queryKey: badgeKeys.emissions(editionId),
-  queryFn: () =>
-    listEditionBadgeEmissions(editionId).then(
-      orvalItems<BadgeEditionEmission>,
-    ),
-});
+export const badgeEmissionsQueryOptions = (editionId: string) =>
+  listEditionBadgeEmissionsQuery(editionId);
 
 export const badgePrintQueryOptions = (
   editionId: string,
   emissionIds?: string[],
-) => ({
-  queryKey: badgeKeys.print(editionId, emissionIds),
-  queryFn: () =>
-    getEditionBadgesPrint(editionId, { emission_ids: emissionIds }).then(
-      orvalItems<BadgePrintItem>,
-    ),
-});
+) => getEditionBadgesPrintQuery(editionId, { emission_ids: emissionIds });
 
 export * from "./query-keys";

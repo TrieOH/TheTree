@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@trieoh/front-core-solid/sources.css";
+@import "@trieoh/ui-solid/theme.css";
+@import "@trieoh/ui-solid/tailwind.css";
+@import "@trieoh/identityx-sdk-ts-solid/sources.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline {
+  --font-heading: "Space Grotesk", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-foreground);
+  --color-ink: var(--ink);
+  --color-code: var(--code-background);
+}
+@theme {
+  --text-hero: clamp(1.875rem, 7.6vw, 3.375rem);
+  --text-hero--font-weight: 560;
+  --text-hero--line-height: 1.02;
+  --text-hero--letter-spacing: -0.075em;
+  --spacing-hero: clamp(15.5rem, 45vw, 18rem);
+  --spacing-console: 15.75rem;
+  /*
+   * One corner for every surface and control, and `sm` for the small parts in
+   * them. `full` is for photos, status icons, dots, counters, bars and switches.
+   */
+  --radius-lg: var(--radius-md);
+  --radius-xl: var(--radius-md);
+  --radius-2xl: var(--radius-md);
+  --radius-3xl: var(--radius-md);
+}
+/* Stays out of sight for a moment, so that quick answers don't flash. */
+@utility late {
+  animation: late 1ms 120ms both;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+@layer base {
+  html {
+    @apply bg-background text-foreground;
+  }
+  body {
+    @apply tracking-tight;
+  }
+  button:enabled {
+    @apply cursor-pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+:root {
+  --ink: #ae4806;
+  --muted-foreground: #505c70;
+  @variant md {
+    --text-hero: clamp(2.75rem, 5.5vw, 5.25rem);
+    --spacing-hero: clamp(18rem, 28vw, 26.25rem);
+  }
+}
+:root.dark {
+  --ink: var(--accent);
+  --muted-foreground: #bbc0cb;
+}

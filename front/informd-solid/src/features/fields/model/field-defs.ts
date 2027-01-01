@@ -11,21 +11,6 @@ const SELECT_BEHAVIOUR_OPTIONS = [
 ] as const;
 
 /**
- * Value type options for select-type fields.
- */
-const SELECT_VALUE_TYPE_OPTIONS = [
-  { label: "String", value: "string" },
-  { label: "Email", value: "email" },
-  { label: "Integer", value: "int" },
-  { label: "Float", value: "float" },
-  { label: "Date", value: "date" },
-  { label: "Time", value: "time" },
-  { label: "Datetime", value: "datetime" },
-  { label: "Phone", value: "phone" },
-  { label: "URL", value: "url" },
-] as const;
-
-/**
  * Field type options for the type selector.
  */
 const FIELD_TYPE_OPTIONS = [
@@ -140,14 +125,6 @@ const SELECT_CONFIG_FIELD_DEFS: FieldDefinition<Record<string, unknown>>[] = [
     options: [...SELECT_BEHAVIOUR_OPTIONS],
     dependsOn: { field: "type", value: "select" },
   },
-  {
-    name: "select_config.value_type",
-    label: "Value Type",
-    type: "select",
-    placeholder: "Select value type…",
-    options: [...SELECT_VALUE_TYPE_OPTIONS],
-    dependsOn: { field: "type", value: "select" },
-  },
 ];
 
 /**
@@ -170,5 +147,4 @@ export {
   BOOL_OPTIONS,
   FIELD_TYPE_OPTIONS,
   SELECT_BEHAVIOUR_OPTIONS,
-  SELECT_VALUE_TYPE_OPTIONS,
 };

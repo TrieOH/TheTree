@@ -7,6 +7,7 @@ import {
   DateRangePicker,
   FileUpload,
   CommandPalette,
+  NotificationInbox,
   Timeline,
   Kbd,
   createHotkeys,
@@ -103,6 +104,26 @@ const demoCommands = (select: (label: string) => void): CommandItem[] => [
     icon: <FileDown />,
     disabled: true,
     onSelect: () => select("Exportar relatório"),
+  },
+];
+const demoNotifications = [
+  {
+    id: "invite",
+    icon: Pencil,
+    title: "Você recebeu um convite",
+    summary: "Equipe do festival",
+    date: "2026-11-20T14:30:00-03:00",
+    dateText: "20/11/2026, 14:30",
+    invitation: true,
+  },
+  {
+    id: "ticket",
+    icon: Ticket,
+    title: "Um lote de ingressos acabou",
+    summary: "Festival de verão",
+    date: "2026-11-19T09:10:00-03:00",
+    dateText: "19/11/2026, 09:10",
+    invitation: false,
   },
 ];
 export function DropdownExample(props: Props) {
@@ -454,5 +475,44 @@ export function KbdExample(props: Props) {
         items={demoCommands(setResult)}
       />
     </div>
+  );
+}
+export function NotificationInboxExample(props: Props) {
+  const [read, setRead] = createSignal<string[]>(["ticket"]);
+  const shown = () =>
+    props.values.empty
+      ? []
+      : demoNotifications.map((item) => ({
+          ...item,
+          unread: !read().includes(item.id),
+          actions: item.invitation
+            ? (close: () => void) => (
+                <>
+                  <Button size="sm" class="h-7 px-3 text-xs" onClick={close}>
+                    Aceitar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    class="h-7 px-3 text-xs"
+                    onClick={close}
+                  >
+                    Recusar
+                  </Button>
+                </>
+              )
+            : undefined,
+        }));
+  return (
+    <NotificationInbox
+      items={props.values.loading || props.values.error ? undefined : shown()}
+      unreadCount={shown().filter((item) => item.unread).length}
+      loading={Boolean(props.values.loading)}
+      error={Boolean(props.values.error)}
+      onRetry={() => props.update("error", false)}
+      onMarkRead={(id) => setRead((ids) => [...ids, id])}
+      onMarkAllRead={() => setRead(demoNotifications.map(({ id }) => id))}
+      onNext={props.values.pages ? () => {} : undefined}
+    />
   );
 }

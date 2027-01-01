@@ -54,7 +54,7 @@ export function MetricDelta(props: MetricDeltaProps) {
             ? "text-muted-foreground"
             : positive()
               ? "text-emerald-700 dark:text-emerald-400"
-              : "text-destructive",
+              : "text-destructive dark:text-destructive-foreground",
         )}
       >
         <Show

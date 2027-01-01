@@ -12,7 +12,7 @@ type StoreChange =
 export function invalidateStore(client: QueryClient, change: StoreChange) {
   const { editionId } = change;
   // Mark dependencies stale before the page queries can read them again.
-  const invalidate = (queryKey: readonly string[]) => {
+  const invalidate = (queryKey: readonly unknown[]) => {
     void client.invalidateQueries({ queryKey });
   };
   if (change.kind === "ticket") {
@@ -21,8 +21,10 @@ export function invalidateStore(client: QueryClient, change: StoreChange) {
     invalidate(productKeys.variants(change.productId));
   } else {
     invalidate(productKeys.byEdition(editionId));
-    // The product prefix also covers variants of a deleted product.
-    if (change.productId) invalidate(productKeys.detail(change.productId));
+    if (change.productId) {
+      invalidate(productKeys.detail(change.productId));
+      invalidate(productKeys.variants(change.productId));
+    }
   }
   invalidate(productKeys.stock(editionId));
   invalidate(eventKeys.catalogByEdition(editionId));

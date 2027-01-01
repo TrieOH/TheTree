@@ -25,15 +25,15 @@ export default defineConfig(({ command, mode }) => {
       Icons({ compiler: "solid" }),
       // Scans src/routes and generates src/routeTree.gen.ts — the typed route
       // tree — on dev and build. Must be registered before solid().
-      tanstackRouter({ target: "solid", autoCodeSplitting: true }),
+      // Route tests mount components directly. Load them before the DOM assertion timer starts.
+      tanstackRouter({ target: "solid", autoCodeSplitting: mode !== "test" }),
       // Client mode only for now: TanStack's SSR needs per-request router
       // wiring (router.load() + dehydration) that the generated streaming
       // entry doesn't perform — see the README's SSR note.
       solid({ start: true, diagnostics: true }),
     ],
-    server: {
-      port: 3002,
-    },
+    server: { port: 3001, strictPort: true },
+    preview: { port: 3001, strictPort: true },
     test: {
       environment: "jsdom",
       environmentOptions: {

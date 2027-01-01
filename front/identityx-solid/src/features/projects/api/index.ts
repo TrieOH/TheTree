@@ -1,24 +1,19 @@
-import { assertDataResponse } from "@/shared/lib/api-response";
 import {
-  getProject,
-  getProjectLegalIdentity,
-  getProjectTransfer,
-  getProjectVerification,
-  listActors,
-  listProjectMembers,
-  listProjects,
-  listProjectUserBans,
-} from "@trieoh/identityx-api";
+  getProjectLegalIdentityQuery,
+  getProjectQuery,
+  getProjectTransferQuery,
+  getProjectVerificationQuery,
+  listActorsQuery,
+  listProjectMembersQuery,
+  listProjectsQuery,
+  listProjectUserBansQuery,
+} from "@gen/queries";
 import { httpStatus } from "@/features/admin/shell/errors";
-import type {
-  Actor,
-  Project,
-  ProjectMember,
-} from "@trieoh/identityx-api/schemas";
+import type { Project } from "@trieoh/identityx-api/schemas";
 import { appQueryClient } from "@/shared/lib/query-client";
+import { organizationProjectsQueryOptions } from "@/features/organizations/api";
 import { projectKeys } from "./query-keys";
 
-import { organizationProjectsQueryOptions } from "@/features/organizations/api";
 export { projectKeys };
 
 export function scopedProjectsQueryOptions(org?: string) {
@@ -28,12 +23,7 @@ export function scopedProjectsQueryOptions(org?: string) {
 export function projectQueryOptions(projectId: string, org?: string) {
   const listKey = scopedProjectsQueryOptions(org).queryKey;
   return {
-    queryKey: projectKeys.detail(projectId),
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Project> => {
-      const result = await getProject(projectId, { signal });
-      assertDataResponse(result);
-      return result.data;
-    },
+    ...getProjectQuery(projectId),
     initialData: () =>
       appQueryClient
         .getQueryData<Project[]>(listKey)
@@ -44,27 +34,16 @@ export function projectQueryOptions(projectId: string, org?: string) {
 }
 
 export function projectsQueryOptions() {
-  return {
-    queryKey: projectKeys.lists(),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<Project[]> => {
-      const result = await listProjects(undefined, { signal });
-      assertDataResponse(result);
-      return result.data.items;
-    },
-  };
+  return listProjectsQuery();
 }
 
 export function projectTransferQueryOptions(projectId: string) {
+  const query = getProjectTransferQuery(projectId);
   return {
-    queryKey: projectKeys.transfer(projectId),
+    queryKey: query.queryKey,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       try {
-        const res = await getProjectTransfer(projectId, { signal });
-        return res.status === 200 ? res.data : null;
+        return await query.queryFn({ signal });
       } catch (err) {
         if (httpStatus(err) === 404) return null;
         throw err;
@@ -74,26 +53,20 @@ export function projectTransferQueryOptions(projectId: string) {
 }
 
 export function projectVerificationQueryOptions(projectId: string) {
-  return {
-    queryKey: projectKeys.verification(projectId),
-    queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      const res = await getProjectVerification(projectId, { signal });
-      return res.status === 200 ? res.data : null;
-    },
-  };
+  return getProjectVerificationQuery(projectId);
 }
 
 export function projectLegalIdentityQueryOptions(
   projectId: string,
   enabled: boolean,
 ) {
+  const query = getProjectLegalIdentityQuery(projectId);
   return {
-    queryKey: projectKeys.legalIdentity(projectId),
+    queryKey: query.queryKey,
     enabled,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       try {
-        const res = await getProjectLegalIdentity(projectId, { signal });
-        return res.status === 200 ? res.data : null;
+        return await query.queryFn({ signal });
       } catch (err) {
         if (httpStatus(err) === 404 || httpStatus(err) === 403) return null;
         throw err;
@@ -103,37 +76,13 @@ export function projectLegalIdentityQueryOptions(
 }
 
 export function projectBansQueryOptions(projectId: string) {
-  return {
-    queryKey: projectKeys.bans(projectId),
-    queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      const res = await listProjectUserBans(projectId, undefined, { signal });
-      return res.status === 200 ? res.data.items : [];
-    },
-  };
+  return listProjectUserBansQuery(projectId);
 }
 
 export function projectActorsQueryOptions(projectId: string) {
-  return {
-    queryKey: projectKeys.actors(projectId),
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Actor[]> => {
-      const result = await listActors(projectId, { signal });
-      assertDataResponse(result);
-      return result.data.items;
-    },
-  };
+  return listActorsQuery(projectId);
 }
 
 export function projectMembersQueryOptions(projectId: string) {
-  return {
-    queryKey: projectKeys.members(projectId),
-    queryFn: async ({
-      signal,
-    }: {
-      signal: AbortSignal;
-    }): Promise<ProjectMember[]> => {
-      const result = await listProjectMembers(projectId, { signal });
-      assertDataResponse(result);
-      return result.data.items;
-    },
-  };
+  return listProjectMembersQuery(projectId);
 }

@@ -1,10 +1,8 @@
+import type { Notification } from "@trieoh/identityx-api/schemas";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Button, Popover, Skeleton, toast } from "@trieoh/ui-solid";
-import { createSignal, For, Show } from "solid-js";
-import Bell from "~icons/lucide/bell";
-import CheckCheck from "~icons/lucide/check-check";
-import ChevronLeft from "~icons/lucide/chevron-left";
-import ChevronRight from "~icons/lucide/chevron-right";
+import { Button, NotificationInbox, toast } from "@trieoh/ui-solid";
+import { createMemo, createSignal, Show } from "solid-js";
+import { formatTimestamp } from "@/features/domains/model";
 import {
   acceptInboxInvitation,
   acceptInboxTransfer,
@@ -17,7 +15,36 @@ import {
 } from "../api/notifications";
 import { httpMessage } from "./errors";
 import { LoadError } from "./LoadError";
-import { NotificationItem } from "./NotificationItem";
+import {
+  notificationIcon,
+  notificationSummary,
+  notificationTitle,
+  pendingAnswer,
+} from "./notification-text";
+
+const labels = {
+  title: "Notifications",
+  unread: (count: number) => `Notifications (${count} unread)`,
+  count: (count: number) => `${count} new`,
+  markAll: "Mark all read",
+  markOne: "Mark as read",
+  emptyTitle: "You're all caught up",
+  emptyDescription: "Invitations and project alerts show up here.",
+  previous: "Previous",
+  next: "Next",
+};
+const answers = {
+  invitation: {
+    what: "Invitation",
+    accept: acceptInboxInvitation,
+    decline: declineInboxInvitation,
+  },
+  transfer: {
+    what: "Transfer",
+    accept: acceptInboxTransfer,
+    decline: declineInboxTransfer,
+  },
+};
 
 export function Inbox() {
   const [offset, setOffset] = createSignal(0);
@@ -38,165 +65,92 @@ export function Inbox() {
     }
   }
 
-  const count = () => query().data?.unread_count ?? 0;
+  function Answer(props: { item: Notification }) {
+    return (
+      <Show when={pendingAnswer(props.item)}>
+        {(pending) => {
+          const answer = () => answers[pending().kind];
+          return (
+            <>
+              <Button
+                size="sm"
+                class="h-7 px-3 text-xs"
+                disabled={busy()}
+                onClick={() =>
+                  void run(
+                    () => answer().accept(pending().id),
+                    `${answer().what} accepted.`,
+                  )
+                }
+              >
+                Accept
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                class="h-7 px-3 text-xs"
+                disabled={busy()}
+                onClick={() =>
+                  void run(
+                    () => answer().decline(pending().id),
+                    `${answer().what} declined.`,
+                  )
+                }
+              >
+                Decline
+              </Button>
+            </>
+          );
+        }}
+      </Show>
+    );
+  }
+
+  // Apart from the query, whose every change would make all the rows again.
+  const page = createMemo(() => query().data);
+  const items = createMemo(() =>
+    page()?.items.map((item) => ({
+      id: item.id,
+      icon: notificationIcon(item.kind),
+      title: notificationTitle(item.kind),
+      summary: notificationSummary(item),
+      date: item.created_at,
+      dateText: formatTimestamp(item.created_at) ?? "",
+      unread: !item.read_at,
+      actions: () => <Answer item={item} />,
+    })),
+  );
 
   return (
-    <Popover
-      align="end"
-      ariaLabel="Notifications"
-      width={368}
-      onOpenChange={(open) => {
-        if (open) void query().refetch();
-      }}
-      class="overflow-hidden p-0 font-body text-sm"
-      trigger={(trigger) => (
-        <Button
-          {...trigger}
-          variant="ghost"
-          size="icon"
-          aria-label={
-            count() > 0 ? `Notifications (${count()} unread)` : "Notifications"
-          }
-          class="relative rounded-full text-muted-foreground"
-        >
-          <Bell class="size-4" aria-hidden="true" />
-          <Show when={count() > 0}>
-            <span class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground ring-2 ring-card">
-              {count() > 9 ? "9+" : count()}
-            </span>
-          </Show>
-        </Button>
+    <NotificationInbox
+      class="font-body"
+      labels={labels}
+      items={items()}
+      unreadCount={page()?.unread_count ?? 0}
+      loading={query().isPending}
+      error={query().isError}
+      renderError={() => (
+        <LoadError
+          variant="row"
+          what="notifications"
+          error={query().error}
+          onRetry={() => void query().refetch()}
+        />
       )}
-    >
-      <div class="flex flex-col">
-        <div class="flex items-center justify-between border-b border-border px-4 py-2.5">
-          <div class="flex items-center gap-2">
-            <h2 class="font-heading text-sm font-semibold tracking-tight">
-              Notifications
-            </h2>
-            <Show when={count() > 0}>
-              <span class="rounded-md bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent tabular-nums">
-                {count()} new
-              </span>
-            </Show>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            class="px-2 text-xs"
-            disabled={busy() || count() === 0}
-            onClick={() => void run(markAllRead)}
-          >
-            <CheckCheck class="size-3.5" aria-hidden="true" />
-            Mark all read
-          </Button>
-        </div>
-
-        <Show when={query().isError}>
-          <LoadError
-            variant="row"
-            what="notifications"
-            error={query().error}
-            onRetry={() => void query().refetch()}
-          />
-        </Show>
-
-        <Show when={query().isPending}>
-          <div class="space-y-3 p-4">
-            <Skeleton class="h-10 w-full" />
-            <Skeleton class="h-10 w-full" />
-            <Skeleton class="h-10 w-full" />
-          </div>
-        </Show>
-
-        <Show when={query().data}>
-          {(data) => (
-            <>
-              <div class="max-h-[min(24rem,60dvh)] divide-y divide-border overflow-y-auto">
-                <For
-                  each={data().items}
-                  fallback={
-                    <div class="flex flex-col items-center gap-3 px-4 py-10 text-center">
-                      <span class="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
-                        <Bell class="size-4.5" aria-hidden="true" />
-                      </span>
-                      <div class="space-y-0.5">
-                        <p class="text-[13px] font-medium">
-                          You&apos;re all caught up
-                        </p>
-                        <p class="text-xs text-muted-foreground">
-                          Invitations and project alerts show up here.
-                        </p>
-                      </div>
-                    </div>
-                  }
-                >
-                  {(item) => (
-                    <NotificationItem
-                      item={item}
-                      busy={busy()}
-                      onAcceptInvite={(id) =>
-                        void run(
-                          () => acceptInboxInvitation(id),
-                          "Invitation accepted.",
-                        )
-                      }
-                      onDeclineInvite={(id) =>
-                        void run(
-                          () => declineInboxInvitation(id),
-                          "Invitation declined.",
-                        )
-                      }
-                      onAcceptTransfer={(id) =>
-                        void run(
-                          () => acceptInboxTransfer(id),
-                          "Transfer accepted.",
-                        )
-                      }
-                      onDeclineTransfer={(id) =>
-                        void run(
-                          () => declineInboxTransfer(id),
-                          "Transfer declined.",
-                        )
-                      }
-                      onMarkRead={(id) => void run(() => markOneRead(id))}
-                    />
-                  )}
-                </For>
-              </div>
-
-              <Show
-                when={offset() > 0 || data().items.length === INBOX_PAGE_SIZE}
-              >
-                <div class="flex items-center justify-between border-t border-border bg-background/30 px-3 py-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    class="px-2 text-xs"
-                    disabled={offset() === 0}
-                    onClick={() =>
-                      setOffset((n) => Math.max(0, n - INBOX_PAGE_SIZE))
-                    }
-                  >
-                    <ChevronLeft class="size-3.5" aria-hidden="true" />
-                    Previous
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    class="px-2 text-xs"
-                    disabled={data().items.length < INBOX_PAGE_SIZE}
-                    onClick={() => setOffset((n) => n + INBOX_PAGE_SIZE)}
-                  >
-                    Next
-                    <ChevronRight class="size-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
-              </Show>
-            </>
-          )}
-        </Show>
-      </div>
-    </Popover>
+      onOpen={() => void query().refetch()}
+      busy={busy()}
+      onMarkRead={(id) => void run(() => markOneRead(id))}
+      onMarkAllRead={() => void run(markAllRead)}
+      onPrevious={
+        offset() > 0
+          ? () => setOffset((n) => Math.max(0, n - INBOX_PAGE_SIZE))
+          : undefined
+      }
+      onNext={
+        page()?.items.length === INBOX_PAGE_SIZE
+          ? () => setOffset((n) => n + INBOX_PAGE_SIZE)
+          : undefined
+      }
+    />
   );
 }

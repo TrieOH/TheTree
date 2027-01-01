@@ -26,12 +26,12 @@ To try a published SDK in this app only, run `bun --cwd front/identityx-solid ad
 
 The browser accepts source images up to 10 MiB and resizes avatars and logos proportionally to a maximum of 256 px on the longest side before upload. The shared upload handler limits each image to 10 MiB by default, configurable via `STORAGE_IMAGE_MAX_SIZE_BYTES`.
 
-IdentityX and Univents use the same moderated upload client and Worker handler
+IdentityX, Payssage and Univents use the same moderated upload client and Worker handler
 from `@trieoh/front-core`. The Worker returns the R2 object key. The shared client
 stores that key directly, e.g. `avatars/photo.webp` for IdentityX or
 `profiles/images/photo.webp` for Univents. Only `resolveStorageUrl` adds
-`VITE_STORAGE_URL` for display. Without a media origin, the IdentityX Worker
-serves `/avatars/…` directly.
+`VITE_STORAGE_URL` for display. Set this to the public media origin at build time. For local MinIO, use
+`http://localhost:9000/identityx` with public read access to the avatar objects.
 Set `STORAGE_IMAGE_ALLOWED_TYPES` to a comma-separated list of
 `image/webp`, `image/png`, or `image/jpeg` (default `image/webp`).
 

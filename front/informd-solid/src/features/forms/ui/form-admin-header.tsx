@@ -7,9 +7,13 @@ import Archive from "~icons/lucide/archive";
 import Copy from "~icons/lucide/copy";
 import ExternalLink from "~icons/lucide/external-link";
 import Play from "~icons/lucide/play";
-import RotateCcw from "~icons/lucide/rotate-ccw";
 import StopCircle from "~icons/lucide/circle-stop";
-import { archiveFormFn, closeFormFn, openFormFn, redraftFormFn } from "@/features/forms/api";
+import {
+  archiveFormFn,
+  closeFormFn,
+  openFormFn,
+  publishFormFn,
+} from "@/features/forms/api";
 import type { FormI } from "@/features/forms/model";
 import { errorMessage } from "@/shared/lib/query-client";
 import { ConfirmModal } from "@/widgets/modal/modal";
@@ -30,7 +34,8 @@ const statusConfig = {
   [FormStatus.archived]: { label: "Archived", color: "bg-amber-500" },
 };
 
-const actionClass = "h-8 rounded-sm text-[10px] font-bold uppercase tracking-wider";
+const actionClass =
+  "h-8 rounded-sm text-[10px] font-bold uppercase tracking-wider";
 
 export default function FormAdminHeader(props: FormAdminHeaderProps) {
   const navigate = useNavigate();
@@ -54,25 +59,33 @@ export default function FormAdminHeader(props: FormAdminHeaderProps) {
       onError: (error) => toast.error(errorMessage(error, failure)),
     });
 
-  const openForm = statusMutation(openFormFn, "Form opened successfully", "Failed to open form");
-  const closeForm = statusMutation(closeFormFn, "Form closed successfully", "Failed to close form");
+  const openForm = statusMutation(
+    openFormFn,
+    "Form opened successfully",
+    "Failed to open form",
+  );
+  const closeForm = statusMutation(
+    closeFormFn,
+    "Form closed successfully",
+    "Failed to close form",
+  );
   const archiveForm = statusMutation(
     archiveFormFn,
     "Form archived successfully",
     "Failed to archive form",
     () => setIsArchiveModalOpen(false),
   );
-  const redraftForm = statusMutation(
-    redraftFormFn,
-    "Form redrafted successfully",
-    "Failed to redraft form",
+  const publishForm = statusMutation(
+    publishFormFn,
+    "Version published",
+    "Failed to publish version",
   );
 
   const isPending = () =>
     openForm.result().isPending ||
     closeForm.result().isPending ||
     archiveForm.result().isPending ||
-    redraftForm.result().isPending;
+    publishForm.result().isPending;
 
   // Failures are already reported by onError.
   const run = (mutation: { mutateAsync: (v: void) => Promise<unknown> }) =>
@@ -80,14 +93,18 @@ export default function FormAdminHeader(props: FormAdminHeaderProps) {
 
   const copyLink = () => {
     const query = props.namespaceID ? `?namespace_id=${props.namespaceID}` : "";
-    void navigator.clipboard.writeText(`${window.location.origin}/view/${props.form.id}${query}`);
+    void navigator.clipboard.writeText(
+      `${window.location.origin}/view/${props.form.id}${query}`,
+    );
     toast.success("Link copied to clipboard");
   };
 
   return (
     <div class="flex flex-col gap-4 w-full">
       <div class="flex flex-col gap-0.5">
-        <h1 class="text-lg font-semibold tracking-tight wrap-break-word">{props.title}</h1>
+        <h1 class="text-lg font-semibold tracking-tight wrap-break-word">
+          {props.title}
+        </h1>
         <p class="text-sm text-muted-foreground">{props.description}</p>
       </div>
 
@@ -108,14 +125,24 @@ export default function FormAdminHeader(props: FormAdminHeaderProps) {
         {/* Action Buttons */}
         <div class="flex flex-wrap items-center gap-2">
           <Show when={props.form.status === FormStatus.draft}>
-            <Button size="sm" onClick={() => run(openForm)} disabled={isPending()} class={actionClass}>
+            <Button
+              size="sm"
+              onClick={() => run(publishForm)}
+              disabled={isPending()}
+              class={actionClass}
+            >
               <Play class="mr-1.5 size-3" />
-              Open
+              Publish
             </Button>
           </Show>
 
           <Show when={props.form.status === FormStatus.open}>
-            <Button size="sm" variant="outline" class={actionClass} onClick={copyLink}>
+            <Button
+              size="sm"
+              variant="outline"
+              class={actionClass}
+              onClick={copyLink}
+            >
               <Copy class="mr-1.5 size-3" />
               Copy Link
             </Button>
@@ -137,12 +164,11 @@ export default function FormAdminHeader(props: FormAdminHeaderProps) {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => run(redraftForm)}
-              disabled={isPending() || props.responseCount > 0}
+              onClick={() => run(publishForm)}
+              disabled={isPending()}
               class={actionClass}
             >
-              <RotateCcw class="mr-1.5 size-3" />
-              Draft
+              Publish update
             </Button>
             <Button
               size="sm"
@@ -157,6 +183,14 @@ export default function FormAdminHeader(props: FormAdminHeaderProps) {
           </Show>
 
           <Show when={props.form.status === FormStatus.closed}>
+            <Button
+              size="sm"
+              onClick={() => run(openForm)}
+              disabled={isPending()}
+              class={actionClass}
+            >
+              <Play class="mr-1.5 size-3" /> Reopen
+            </Button>
             <Button
               size="sm"
               variant="outline"

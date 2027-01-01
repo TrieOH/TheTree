@@ -1,18 +1,16 @@
-import { selectPublicEdition } from "@/features/editions/model/public-edition";
-import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
-  getOccurrence,
-  listEditionOccurrences,
-  listEditionPrograms,
-  listMyParticipations,
-  listOccurrenceParticipants,
-} from "@trieoh/univents-api";
+  getOccurrenceQuery,
+  listEditionOccurrencesQuery,
+  listEditionProgramsQuery,
+  listMyParticipationsQuery,
+  listOccurrenceParticipantsQuery,
+} from "@gen/queries";
+import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import type {
   MyParticipation,
   MyTicket,
   Program,
   ProgramOccurrence,
-  ProgramParticipant,
 } from "@trieoh/univents-api/schemas";
 import { programKeys } from "./query-keys";
 import { degradeTo } from "@/shared/lib/degrade";
@@ -22,10 +20,6 @@ import { allPublicEditionsQueryOptions } from "@/features/editions/api";
 import type { EventI } from "@/features/events/model";
 import type { EditionI } from "@/features/editions/model";
 import { myTicketQueryOptions } from "@/features/tickets/api";
-import type {
-  OccurrenceI,
-  ProgramI,
-} from "../model";
 import "./upload-association";
 
 export type ProgramPageData = {
@@ -61,41 +55,19 @@ export const programPageQueryOptions = (
   },
 });
 
-export const programsQueryOptions = (editionId: string) => ({
-  queryKey: programKeys.byEdition(editionId),
-  queryFn: () =>
-    listEditionPrograms(editionId, { public: true }).then(orvalItems<ProgramI>),
-});
+export const programsQueryOptions = (editionId: string) =>
+  listEditionProgramsQuery(editionId);
 
-export const occurrencesQueryOptions = (editionId: string) => ({
-  queryKey: programKeys.occurrences(editionId),
-  queryFn: () =>
-    listEditionOccurrences(editionId, { public: true }).then(
-      orvalItems<OccurrenceI>,
-    ),
-});
+export const occurrencesQueryOptions = (editionId: string) =>
+  listEditionOccurrencesQuery(editionId);
 
-export const occurrenceQueryOptions = (occurrenceId: string) => ({
-  queryKey: programKeys.occurrence(occurrenceId),
-  queryFn: () =>
-    getOccurrence(occurrenceId, { public: true }).then(
-      orvalData<ProgramOccurrence>,
-    ),
-});
+export const occurrenceQueryOptions = (occurrenceId: string) =>
+  getOccurrenceQuery(occurrenceId);
 
 export const occurrenceParticipantsQueryOptions = (occurrenceId: string) => ({
-  queryKey: programKeys.participants(occurrenceId),
-  queryFn: () =>
-    listOccurrenceParticipants(occurrenceId).then(
-      orvalItems<ProgramParticipant>,
-    ),
+  ...listOccurrenceParticipantsQuery(occurrenceId),
   enabled: Boolean(occurrenceId),
 });
 
-export const myParticipationsQueryOptions = (editionId: string) => ({
-  queryKey: programKeys.mine(editionId),
-  queryFn: () =>
-    listMyParticipations(editionId).then(
-      orvalItems<MyParticipation>,
-    ),
-});
+export const myParticipationsQueryOptions = (editionId: string) =>
+  listMyParticipationsQuery(editionId);

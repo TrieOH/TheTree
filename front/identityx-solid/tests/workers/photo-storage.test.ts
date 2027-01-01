@@ -16,6 +16,7 @@ test("only approved platform photos reach S3", async () => {
     "Does this image contain any explicit, violent, or inappropriate content? Reply with only 'safe' or 'unsafe'.";
   const env: Parameters<typeof worker.fetch>[1] = {
     ...bindings,
+    ASSETS: { fetch: async () => new Response("static asset") },
     IDENTITYX_API: {
       async fetch(url) {
         assert.equal(new URL(url).pathname, "/auth/introspect");
@@ -54,9 +55,7 @@ test("only approved platform photos reach S3", async () => {
       if (storageStatus === 200) objects.set(path, await request.arrayBuffer());
       return new Response(null, { status: storageStatus });
     }
-    assert.equal(request.method, "GET");
-    const bytes = objects.get(path);
-    return bytes ? new Response(bytes) : new Response(null, { status: 404 });
+    throw new Error("Only uploads may access storage");
   });
 
   const origin = "https://app.example.org";
@@ -123,9 +122,7 @@ test("only approved platform photos reach S3", async () => {
     const result = await uploadResponse.json<{ key: string }>();
     assert.deepEqual(result, { approved: true, key: result.key });
     const bytes = await image.arrayBuffer();
-    const response = await worker.fetch(new Request(origin + "/" + result.key), env);
-    assert.equal(response.headers.get("content-type"), image.type);
-    assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array(bytes));
+    assert.deepEqual(new Uint8Array(objects.get("/photos/" + result.key)!), new Uint8Array(bytes));
     return result.key;
   }
 
@@ -162,5 +159,5 @@ test("only approved platform photos reach S3", async () => {
   imageType = "image/png";
   const pngKey = await storedUpload(png);
   assert.match(pngKey, /\.png$/);
-  assert.equal((await worker.fetch(new Request(origin + "/" + key), env)).headers.get("content-type"), "image/webp");
+  assert.equal(await (await worker.fetch(new Request(origin + "/" + key), env)).text(), "static asset");
 });

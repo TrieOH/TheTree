@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { useMutation, useQuery, useQueryClient } from "@trieoh/front-core-solid";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { NamespaceMemberRole } from "@trieoh/informd-api/schemas";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@trieoh/front-core-solid";
+import { Role } from "@trieoh/informd-api/schemas";
 import { Button, PaginatedContainer, toast } from "@trieoh/ui-solid";
 import { For, createSignal } from "solid-js";
 import Plus from "~icons/lucide/plus";
@@ -10,7 +13,10 @@ import {
   allNamespacesMembersQueryOptions,
   removeMemberFromNamespaceFn,
 } from "@/features/namespaces/api";
-import type { MemberAddToNamespaceI, NamespaceMemberI } from "@/features/namespaces/model";
+import type {
+  MemberAddToNamespaceI,
+  NamespaceMemberI,
+} from "@/features/namespaces/model";
 import { memberAddToNamespaceSchema } from "@/features/namespaces/model";
 import { MemberCard } from "@/features/namespaces/ui/member-card";
 import { useLayoutHeader } from "@/shared/lib/hooks/layout-context";
@@ -21,28 +27,33 @@ import { ConfirmModal } from "@/widgets/modal/modal";
 
 export const Route = createFileRoute("/admin/$namespaceID/members")({
   loader: ({ params }) =>
-    warmQuery(appQueryClient, allNamespacesMembersQueryOptions(params.namespaceID)),
+    warmQuery(
+      appQueryClient,
+      allNamespacesMembersQueryOptions(params.namespaceID),
+    ),
   component: RouteComponent,
 });
 
 const ROLE_OPTIONS = [
-  { value: NamespaceMemberRole.member, label: "Member" },
-  { value: NamespaceMemberRole.admin, label: "Admin" },
-  { value: NamespaceMemberRole.owner, label: "Owner" },
+  { value: Role.member, label: "Member" },
+  { value: Role.admin, label: "Admin" },
 ];
 
 function RouteComponent() {
   const queryClient = useQueryClient();
-  const { auth } = useAuth();
   const params = Route.useParams();
   const namespaceID = () => params().namespaceID;
-  const membersQuery = useQuery(() => allNamespacesMembersQueryOptions(namespaceID()));
+  const membersQuery = useQuery(() =>
+    allNamespacesMembersQueryOptions(namespaceID()),
+  );
   const members = () => membersQuery().data ?? [];
-  const membersKey = () => allNamespacesMembersQueryOptions(namespaceID()).queryKey;
+  const membersKey = () =>
+    allNamespacesMembersQueryOptions(namespaceID()).queryKey;
 
   const [filter, setFilter] = createSignal("");
   const [isCreateOpen, setIsCreateOpen] = createSignal(false);
-  const [memberToRemove, setMemberToRemove] = createSignal<NamespaceMemberI | null>(null);
+  const [memberToRemove, setMemberToRemove] =
+    createSignal<NamespaceMemberI | null>(null);
 
   const count = () => members().length;
 
@@ -61,26 +72,12 @@ function RouteComponent() {
 
   const addMember = useMutation<unknown, unknown, MemberAddToNamespaceI>({
     mutationFn: (data) => addMemberToNamespaceFn(namespaceID(), data),
-    onSuccess: (_, variables) => {
-      const userId = auth.profile()?.id;
-      if (userId) {
-        queryClient.setQueryData<NamespaceMemberI[]>(membersKey(), (old = []) => [
-          ...old,
-          {
-            user_id: variables.user_id,
-            role: variables.role,
-            added_by: userId,
-            added_at: new Date().toISOString(),
-            namespace_id: namespaceID(),
-          },
-        ]);
-      } else {
-        void queryClient.invalidateQueries({ queryKey: membersKey() });
-      }
+    onSuccess: () => {
       setIsCreateOpen(false);
-      toast.success("Member added successfully");
+      toast.success("Invitation sent");
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to add member")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to send invitation")),
   });
 
   const removeMember = useMutation<unknown, unknown, string>({
@@ -91,7 +88,8 @@ function RouteComponent() {
       );
       toast.success("Member removed successfully");
     },
-    onError: (error) => toast.error(errorMessage(error, "Failed to remove member")),
+    onError: (error) =>
+      toast.error(errorMessage(error, "Failed to remove member")),
   });
 
   return (
@@ -112,32 +110,36 @@ function RouteComponent() {
             onClick={() => setIsCreateOpen(true)}
             size="icon"
             variant="outline"
-            aria-label="Add Member"
+            aria-label="Invite Member"
             class="sm:w-auto px-3 rounded-sm"
           >
             <Plus class="size-4" />
-            <span class="hidden sm:inline ml-2">Add Member</span>
+            <span class="hidden sm:inline ml-2">Invite Member</span>
           </Button>
         }
         renderItems={(slice) => (
-          <For each={slice}>{(item) => <MemberCard data={item} onRemove={setMemberToRemove} />}</For>
+          <For each={slice}>
+            {(item) => <MemberCard data={item} onRemove={setMemberToRemove} />}
+          </For>
         )}
       />
       <FormModal<MemberAddToNamespaceI>
-        title="Add Member"
+        title="Invite Member"
         description="Invite a user to join this namespace."
-        buttonTitle="Add Member"
+        buttonTitle="Invite Member"
         schema={memberAddToNamespaceSchema}
         formId="add-member-form"
         isOpen={isCreateOpen()}
         onClose={() => setIsCreateOpen(false)}
-        onSubmit={(data) => void addMember.mutateAsync(data).catch(() => undefined)}
+        onSubmit={(data) =>
+          void addMember.mutateAsync(data).catch(() => undefined)
+        }
         fields={[
           {
-            name: "user_id",
-            label: "User ID",
+            name: "email",
+            label: "Email",
             type: "text",
-            placeholder: "e.g. user123",
+            placeholder: "name@example.com",
           },
           {
             name: "role",
@@ -158,7 +160,9 @@ function RouteComponent() {
         onConfirm={() => {
           const member = memberToRemove();
           if (member) {
-            void removeMember.mutateAsync(member.user_id).catch(() => undefined);
+            void removeMember
+              .mutateAsync(member.user_id)
+              .catch(() => undefined);
             setMemberToRemove(null);
           }
         }}

@@ -24,6 +24,8 @@ export default defineConfig(
           client: "fetch",
           httpClient: "fetch",
           clean: true,
+          // IDs the person picks (a group, an order) may have a "/" or a "?".
+          urlEncodeParameters: true,
           override: {
             mutator: {
               path: "lib/ts/api-client/src/orval-mutator.ts",

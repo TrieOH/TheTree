@@ -7,6 +7,9 @@ import {
   DashboardStatCard,
   DashboardPanel,
   DashboardBarList,
+  ChartDeck,
+  Heatmap,
+  SegmentBar,
   GenericChart,
   ChartCard,
   Sparkline,
@@ -327,6 +330,10 @@ it.each([
   "Sparkline",
   "GenericChart",
   "ChartCard",
+  "ChartPanel",
+  "ChartDeck",
+  "Heatmap",
+  "SegmentBar",
 ])("provides copyable %s code", async (name) => {
   const code = dashboardUsage(name, {
     value: "125",
@@ -380,4 +387,102 @@ it("copies the actual preview with its formatting, data and callbacks", () => {
   expect(code).toContain(
     "showTypeSelector={values().showTypeSelector !== false}",
   );
+});
+
+it("turns ranking items into buttons only when they can be chosen", async () => {
+  const chosen = vi.fn();
+  const [selectable, setSelectable] = createSignal(false);
+  dispose = render(
+    () => (
+      <DashboardBarList
+        size="sm"
+        items={[{ id: "pix", label: "Pix", value: 3, hint: "3 de 4" }]}
+        onSelect={selectable() ? chosen : undefined}
+      />
+    ),
+    host,
+  );
+  await settle();
+  expect(host.querySelector("button")).toBeNull();
+  expect(host.textContent).toContain("3 de 4");
+  setSelectable(true);
+  await settle();
+  host.querySelector("button")!.click();
+  expect(chosen).toHaveBeenCalledWith("pix");
+  expect(host.querySelectorAll("[role=meter]")).toHaveLength(1);
+});
+it("draws one chart of a deck at a time and survives losing the open one", async () => {
+  const { artifact } = await captureArtifact(
+    async () => {
+      const [ids, setIds] = createSignal(["a", "b"]);
+      dispose = render(
+        () => (
+          <ChartDeck
+            title="Resultados"
+            views={ids().map((id) => ({
+              id,
+              label: `Ver ${id}`,
+              note: `Nota ${id}`,
+              render: () => <p>Gráfico {id}</p>,
+            }))}
+          />
+        ),
+        host,
+      );
+      await settle();
+      expect(host.textContent).toContain("Gráfico a");
+      expect(host.textContent).not.toContain("Gráfico b");
+      host.querySelectorAll("button")[1].click();
+      await settle();
+      expect(host.textContent).toContain("Gráfico b");
+      expect(host.textContent).toContain("Nota b");
+      expect(host.textContent).not.toContain("Gráfico a");
+      setIds(["a"]);
+      await settle();
+      expect(host.textContent).toContain("Gráfico a");
+    },
+    { scenario: "chart-deck", attribution: false },
+  );
+  expectNoDiagnostics(artifact);
+});
+it("reads a heatmap by its peak, by pointer and as a table", async () => {
+  dispose = render(
+    () => (
+      <Heatmap
+        caption="Vendas"
+        rows={[{ label: "Segunda" }, { label: "Terça" }]}
+        columns={[{ label: "Manhã" }, { label: "Noite" }]}
+        values={[[0, 2], [NaN]]}
+        peakLabel="Pico"
+      />
+    ),
+    host,
+  );
+  await settle();
+  const reading = () => host.querySelector("p")!.textContent;
+  expect(reading()).toBe("Pico: Segunda, Noite: 2");
+  expect(host.querySelectorAll("tbody td")).toHaveLength(4);
+  expect(host.textContent).not.toContain("NaN");
+  host
+    .querySelectorAll("tbody td")[2]
+    .dispatchEvent(new Event("pointerenter"));
+  await settle();
+  expect(reading()).toBe("Terça, Manhã: 0");
+});
+it("leaves out the parts of a segment bar that have nothing", async () => {
+  dispose = render(
+    () => (
+      <SegmentBar
+        items={[
+          { id: "paid", label: "Pago", value: 30, color: "bg-accent" },
+          { id: "open", label: "Em aberto", value: 0, color: "bg-muted" },
+        ]}
+      />
+    ),
+    host,
+  );
+  await settle();
+  const bar = host.querySelector("[role=img]")!;
+  expect(bar.getAttribute("aria-label")).toBe("Pago: 30");
+  expect(bar.children).toHaveLength(1);
 });

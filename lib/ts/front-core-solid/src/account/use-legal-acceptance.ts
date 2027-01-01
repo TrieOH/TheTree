@@ -93,7 +93,10 @@ export function useLegalAcceptance(
   });
 
   async function reload() {
-    if (!isAuthenticated()) return;
+    if (isAuthenticated()) await loadDocuments();
+  }
+
+  async function loadDocuments() {
     const request = ++latest;
     try {
       const result = await getMyLegalDocuments();
@@ -123,7 +126,7 @@ export function useLegalAcceptance(
 
   createEffect(
     () => (isAuthenticated() ? auth.profile()?.id : undefined),
-    (id) => (id ? void reload() : clear()),
+    (id) => (id ? void loadDocuments() : clear()),
   );
 
   createEffect(

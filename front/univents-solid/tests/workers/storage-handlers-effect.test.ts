@@ -39,7 +39,7 @@ describe("storage-handlers Effect pipeline", () => {
       const body = await response.json();
       expect(body).toEqual({
         uploadUrl: expect.stringContaining("X-Amz-Signature="),
-        key: "events/123/banner.webp",
+        key: expect.stringMatching(/^events\/123\/[a-f0-9-]{36}-banner\.webp$/),
       });
     });
 

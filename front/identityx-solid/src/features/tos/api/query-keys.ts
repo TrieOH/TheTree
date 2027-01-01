@@ -1,23 +1,31 @@
+import {
+  getPlatformLegalDocumentQuery,
+  getProjectLegalDocumentQuery,
+  getProjectLegalDraftQuery,
+  getProjectLegalStatsQuery,
+  listPlatformLegalDocumentVersionsQuery,
+  listProjectLegalAcceptancesQuery,
+  listProjectLegalDocumentVersionsQuery,
+} from "@gen/queries";
+
 export type ProjectLegalKind = "terms" | "privacy_policy";
 export type PlatformLegalKind = "terms" | "privacy_policy" | "project_agreement";
 
 export const legalKeys = {
-  all: ["legal"] as const,
   platform: (kind: PlatformLegalKind) =>
-    [...legalKeys.all, "platform", kind] as const,
+    getPlatformLegalDocumentQuery(kind).queryKey,
   platformVersions: (kind: PlatformLegalKind) =>
-    [...legalKeys.platform(kind), "versions"] as const,
-  project: (projectId: string) => [...legalKeys.all, "project", projectId] as const,
+    listPlatformLegalDocumentVersionsQuery(kind).queryKey,
   document: (projectId: string, kind: ProjectLegalKind) =>
-    [...legalKeys.project(projectId), kind, "document"] as const,
+    getProjectLegalDocumentQuery(projectId, kind).queryKey,
   versions: (projectId: string, kind: ProjectLegalKind) =>
-    [...legalKeys.project(projectId), kind, "versions"] as const,
+    listProjectLegalDocumentVersionsQuery(projectId, kind).queryKey,
   draft: (projectId: string, kind: ProjectLegalKind) =>
-    [...legalKeys.project(projectId), kind, "draft"] as const,
+    getProjectLegalDraftQuery(projectId, kind).queryKey,
   stats: (projectId: string, kind: ProjectLegalKind) =>
-    [...legalKeys.project(projectId), kind, "stats"] as const,
+    getProjectLegalStatsQuery(projectId, kind).queryKey,
   acceptances: (projectId: string, kind: ProjectLegalKind) =>
-    [...legalKeys.project(projectId), kind, "acceptances"] as const,
+    listProjectLegalAcceptancesQuery(projectId, kind).queryKey,
 };
 
 export const tosKeys = legalKeys;

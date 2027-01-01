@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 import { cn } from "./lib/cn";
 import { shapeClass, type Shape } from "./lib/shape";
 
@@ -27,13 +27,6 @@ export function Avatar(props: AvatarProps) {
   /** The picture took a while: it fades in over the initials. */
   const late = () => shown()?.src === source() && shown()?.late;
   const loaded = () => shown() !== undefined && shown()?.src === source();
-  let image: HTMLImageElement | undefined;
-
-  // One already downloaded is drawn with the page, with no fade.
-  createEffect(source, (src) => {
-    if (src && image?.complete && image.naturalWidth > 0)
-      setShown({ src, late: false });
-  });
 
   const initials = () => {
     if (props.initials) return props.initials;
@@ -67,7 +60,9 @@ export function Avatar(props: AvatarProps) {
         {(src) => (
           <img
             ref={(element) => {
-              image = element;
+              // One already downloaded is drawn with the page, with no fade.
+              if (element.complete && element.naturalWidth > 0)
+                setShown({ src: src(), late: false });
             }}
             src={src()}
             alt=""

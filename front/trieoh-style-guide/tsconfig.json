@@ -9,9 +9,7 @@
     "skipLibCheck": true,
     "types": ["vite/client"],
     "jsx": "preserve",
-    "jsxImportSource": "@solidjs/web",
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true
+    "jsxImportSource": "@solidjs/web"
   },
   "include": ["src"]
 }

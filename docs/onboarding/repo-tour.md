@@ -55,7 +55,7 @@ To find the code for a route, find the route in a feature's `spec.yml`. The oper
 
 | Folder | What it is | Built with |
 | --- | --- | --- |
-| `payssage` | The Payssage app | React, TanStack Start |
+| `payssage-solid` | The Payssage app | Solid |
 | `identityx-solid` | The IdentityX app | Solid |
 | `informd-solid` | The Informd app | Solid |
 | `univents-solid` | The Univents app | Solid |

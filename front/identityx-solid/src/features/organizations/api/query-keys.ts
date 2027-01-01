@@ -1,13 +1,20 @@
+import {
+  getOrganizationQuery,
+  listMyOrganizationsQuery,
+  listOrganizationMembersQuery,
+  listProjectsQuery,
+} from "@gen/queries";
+
 export const organizationKeys = {
-  all: ["organizations"] as const,
-  lists: () => [...organizationKeys.all, "list"] as const,
-  details: () => [...organizationKeys.all, "detail"] as const,
+  all: ["identityx", "organizations"] as const,
+  lists: () => listMyOrganizationsQuery().queryKey,
+  details: () => getOrganizationQuery.queryKey,
   detail: (organizationId: string) =>
-    [...organizationKeys.details(), organizationId] as const,
+    getOrganizationQuery(organizationId).queryKey,
   projects: (organizationId: string) =>
-    [...organizationKeys.detail(organizationId), "projects"] as const,
+    listProjectsQuery({ organization_id: organizationId }).queryKey,
   members: (organizationId: string) =>
-    [...organizationKeys.detail(organizationId), "members"] as const,
+    listOrganizationMembersQuery(organizationId).queryKey,
   profile: (slug: string) =>
-    [...organizationKeys.all, "profile", slug] as const,
+    ["identityx", "organizations", "profile", slug] as const,
 };

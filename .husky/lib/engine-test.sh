@@ -23,7 +23,7 @@ products_of() { printf '%s\n' "$@" >"$ENGINE_TMP/l"; engine_products "$ENGINE_TM
 
 # one product
 check "product: api"             "payssage"    "$(scope_of api/payssage/main.go)"
-check "product: website"         "payssage-ui" "$(scope_of front/payssage/src/x.ts)"
+check "product: website"         "payssage-ui" "$(scope_of front/payssage-solid/src/x.ts)"
 check "product: Solid website"   "univents-ui" "$(scope_of front/univents-solid/src/a.ts)"
 check "product: api + website"   "identityx"   "$(scope_of api/identityx/a.go front/identityx-solid/b.ts)"
 check "product: website + sdk"   "identityx"   "$(scope_of front/identityx-solid/b.ts sdk/ts/identityx-solid/s.ts)"
@@ -34,7 +34,7 @@ check "website + docs + lock"    "identityx-ui" "$(scope_of docs/x.md bun.lock f
 
 # several products
 check "products: apis"           "apis"        "$(scope_of api/payssage/a.go api/identityx/b.go docs/x.md)"
-check "products: websites + lib" "fronts"      "$(scope_of front/univents-solid/a.ts front/payssage/b.ts lib/ts/ui-solid/i.ts)"
+check "products: websites + lib" "fronts"      "$(scope_of front/univents-solid/a.ts front/payssage-solid/b.ts lib/ts/ui-solid/i.ts)"
 check "products: sdks"           "sdks"        "$(scope_of sdk/go/IdentityX/a.go sdk/ts/payssage/p.ts)"
 check "products: api + website"  "root"        "$(scope_of api/payssage/a.go front/univents-solid/b.ts)"
 check "products are listed"      "payssage identityx " "$(products_of api/payssage/a.go docs/x.md front/identityx-solid/b.ts api/payssage/c.go)"
@@ -69,7 +69,7 @@ want=$(ls -d api/*/ sdk/go/*/ cli/go/*/ lib/go tools/go | wc -l)
 [ "$(echo "$t" | grep -c '^go:')" -eq "$want" ] && echo "ok   broad-go = every go member" || { echo "FAIL broad-go count: $(echo "$t"|grep -c '^go:')"; fail=1; }
 
 t=$(targets_of bun.lock)
-echo "$t" | grep -q '^ts:front/payssage$'    && echo "ok   broad-ts hits front"  || { echo "FAIL broad-ts front"; fail=1; }
+echo "$t" | grep -q '^ts:front/payssage-solid$'    && echo "ok   broad-ts hits front"  || { echo "FAIL broad-ts front"; fail=1; }
 want=$(ls -d front/*/ lib/ts/*/ sdk/ts/*/ | wc -l)
 [ "$(echo "$t" | grep -c '^ts:')" -eq "$want" ] && echo "ok   broad-ts = every ts member" || { echo "FAIL broad-ts count: $(echo "$t"|grep -c '^ts:')"; fail=1; }
 echo "$t" | grep -q '^go:'                   && { echo "FAIL broad-ts leaked go"; fail=1; } || echo "ok   broad-ts has no go"

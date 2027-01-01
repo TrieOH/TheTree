@@ -1,12 +1,12 @@
-import { assertDataResponse } from "@/shared/lib/api-response";
+import {
+  getIdentityLinkConnectQuery,
+  listLinkedIdentitiesQuery,
+  unlinkIdentityMutation,
+} from "@gen/queries";
 import { httpMessage } from "@/features/admin/shell/errors";
+import { appQueryClient } from "@/shared/lib/query-client";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { useQuery } from "@trieoh/front-core-solid";
-import {
-  getIdentityLinkConnect,
-  listLinkedIdentities,
-  unlinkIdentity,
-} from "@trieoh/identityx-api";
 import type { SupportedOAuthProviders } from "@trieoh/identityx-api/schemas";
 import { toast } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
@@ -16,9 +16,8 @@ export const linkProviders: SupportedOAuthProviders[] = ["google", "github"];
 
 /** Starts the provider's link flow; the callback route finishes it. */
 async function startLink(provider: SupportedOAuthProviders) {
-  const r = await getIdentityLinkConnect(provider);
-  assertDataResponse(r);
-  const url = new URL(r.data.url);
+  const { url: rawUrl } = await getIdentityLinkConnectQuery(provider).queryFn();
+  const url = new URL(rawUrl);
   const state = url.searchParams.get("state");
   if (!state || url.protocol !== "https:") throw new Error();
   sessionStorage.setItem("identityx.link." + provider, state);
@@ -29,17 +28,15 @@ export function useLinkedLogins() {
   const { auth } = useAuth();
   const linked = useQuery(() => ({
     queryKey: accountKeys.linkedIdentities(auth.profile()?.id),
-    queryFn: async () => {
-      const r = await listLinkedIdentities();
-      assertDataResponse(r);
-      return r.data.items;
-    },
+    queryFn: listLinkedIdentitiesQuery().queryFn,
   }));
   const [busy, setBusy] = createSignal(false);
 
   async function unlink(provider: SupportedOAuthProviders) {
     if (!confirm("Unlink " + provider + "?")) return;
-    await unlinkIdentity(provider);
+    await unlinkIdentityMutation(appQueryClient, {
+      refresh: false,
+    }).mutationFn({ provider });
     await linked().refetch();
   }
 

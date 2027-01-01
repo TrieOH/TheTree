@@ -58,7 +58,9 @@ export function LegalDocumentState(props: {
 export function LegalPage(props: {
   kind: "terms" | "privacy_policy";
   projectId: string;
+  locale?: LegalLocale;
 }) {
+  const locale = () => props.locale ?? "en";
   const query = useQuery(() => ({
     queryKey: ["legal", props.projectId, props.kind],
     queryFn: () => fetchLegalDocument(props.kind, props.projectId),
@@ -69,7 +71,7 @@ export function LegalPage(props: {
         when={query().data}
         fallback={
           <LegalDocumentState
-            locale="en"
+            locale={locale()}
             loading={query().isPending}
             failed={query().isError}
             retry={() => void query().refetch()}
@@ -79,10 +81,10 @@ export function LegalPage(props: {
         {(document) => (
           <>
             <PageHeader
-              title={legalLabel(props.kind, "en")}
-              description={`${accountText("en").document.version} ${document().version}`}
+              title={legalLabel(props.kind, locale())}
+              description={`${accountText(locale()).document.version} ${document().version}`}
             />
-            <Markdown source={legalText(document(), "en").content} />
+            <Markdown source={legalText(document(), locale()).content} />
           </>
         )}
       </Show>

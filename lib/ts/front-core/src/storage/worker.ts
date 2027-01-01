@@ -104,22 +104,37 @@ const getAwsClient = (env: StorageRuntimeEnv) => {
   });
 };
 
-function sanitizePath(path?: string | null) {
-  const value = (path ?? "").trim();
-  if (!value) return "";
-  return value.replace(/^\/+|\/+$/g, "").replace(/\.\./g, "");
+/** Keeps only plain folder names: dots or escapes could lead out of the bucket. */
+function sanitizePath(path: string) {
+  return path
+    .split("/")
+    .map((folder) => folder.replace(/[^\w-]/g, ""))
+    .filter(Boolean)
+    .join("/");
 }
 
-function buildStorageKey(
-  filename: string,
-  path?: string | null,
-  idempotencyKey?: string | null,
-) {
-  const cleanPath = sanitizePath(path);
-  const cleanFilename = filename.replace(/\s+/g, "-").replace(/[^\w.-]/g, "");
-  const cleanIdempotencyKey = (idempotencyKey ?? "").replace(/[^\w-]/g, "");
-  const baseName = `${cleanIdempotencyKey || Date.now()}-${cleanFilename}`;
-  return cleanPath ? `${cleanPath}/${baseName}` : baseName;
+function inFolder(path: string, name: string) {
+  const folder = sanitizePath(path);
+  return folder ? `${folder}/${name}` : name;
+}
+
+/** A signed write replaces whatever is at its key, so the key is always new. */
+function signedUploadKey({ filename }: StorageUploadRequest) {
+  const slash = filename.lastIndexOf("/");
+  const name = filename.slice(slash + 1).replace(/\s+/g, "-").replace(/[^\w.-]/g, "");
+  return inFolder(filename.slice(0, slash + 1), `${crypto.randomUUID()}-${name}`);
+}
+
+/**
+ * The hash of the bytes is in the key: a retry lands on the same object, and a
+ * different image never replaces one already stored.
+ */
+async function moderatedUploadKey(file: File, path: string, idempotencyKey: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
+  const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const id = idempotencyKey.replace(/[^\w-]/g, "") || crypto.randomUUID();
+  const extension = file.type.replace(/^image\//, "").replace(/\W/g, "");
+  return inFolder(path, `${id}-${hash}.${extension}`);
 }
 
 export const moderateFileBytesEffect = (
@@ -174,6 +189,39 @@ export const putFileToStorageEffect = (
       }),
   });
 
+export const deleteFromStorageEffect = (
+  key: string,
+  env: StorageRuntimeEnv,
+): Effect.Effect<void, StorageUploadError> =>
+  Effect.tryPromise({
+    try: async () => {
+      const res = await getAwsClient(env).fetch(getS3Url(key, env).toString(), { method: "DELETE" });
+      if (!res.ok) throw new Error(`Falha ao apagar imagem do storage (${res.status})`);
+    },
+    catch: (cause) =>
+      new StorageUploadError({
+        message: cause instanceof Error ? cause.message : "Falha ao apagar imagem",
+        cause,
+      }),
+  });
+
+export const validateImageEffect = (
+  file: File,
+  env: StorageRuntimeEnv,
+): Effect.Effect<void, StorageValidationError> => {
+  const allowedTypes = resolveImageAllowedTypes(env.STORAGE_IMAGE_ALLOWED_TYPES);
+  if (!allowedTypes.includes(file.type))
+    return Effect.fail(
+      new StorageValidationError({ message: buildAllowedTypesErrorMessage(allowedTypes), allowedTypes }),
+    );
+  const maxSize = getMaxSize(env);
+  if (file.size > maxSize)
+    return Effect.fail(
+      new StorageValidationError({ message: `File exceeds ${maxSize} byte limit` }),
+    );
+  return Effect.void;
+};
+
 const readImageFormDataEffect = (
   request: Request,
 ): Effect.Effect<
@@ -211,7 +259,7 @@ const readImageFormDataEffect = (
 export const handleStorageUploadEffect = (
   request: Request,
   env: StorageRuntimeEnv,
-  keyFromUpload?: (upload: StorageUploadRequest) => string,
+  keyFromUpload: (upload: StorageUploadRequest) => string = signedUploadKey,
 ): Effect.Effect<Response, never> =>
   Effect.gen(function* () {
     yield* validateEnvEffect(env);
@@ -224,7 +272,7 @@ export const handleStorageUploadEffect = (
         }),
     });
 
-    const { filename, contentType, size } = upload;
+    const { contentType, size } = upload;
     const allowedTypes = resolveImageAllowedTypes(env.STORAGE_IMAGE_ALLOWED_TYPES);
     const maxSize = getMaxSize(env);
 
@@ -245,7 +293,7 @@ export const handleStorageUploadEffect = (
     }
 
     const aws = getAwsClient(env);
-    const key = (keyFromUpload ? keyFromUpload(upload) : filename).replace(/^\/+/, "");
+    const key = keyFromUpload(upload).replace(/^\/+/, "");
     const uploadUrl = getS3Url(key, env);
     uploadUrl.searchParams.set(
       "X-Amz-Expires",
@@ -300,7 +348,7 @@ export const handleStorageUploadEffect = (
 export async function handleStorageUpload(
   request: Request,
   env: StorageRuntimeEnv,
-  keyFromUpload?: (upload: StorageUploadRequest) => string,
+  keyFromUpload: (upload: StorageUploadRequest) => string = signedUploadKey,
 ): Promise<Response> {
   return Effect.runPromise(handleStorageUploadEffect(request, env, keyFromUpload));
 }
@@ -324,50 +372,16 @@ export const handleStorageImagePreprocessEffect = (
       yield* readImageFormDataEffect(request);
 
     const moderationFile = options.moderateStoredFile ? file : preview;
-    const allowedTypes = resolveImageAllowedTypes(env.STORAGE_IMAGE_ALLOWED_TYPES);
-    const maxSize = getMaxSize(env);
-
-    if (!allowedTypes.includes(file.type)) {
-      yield* Effect.fail(
-        new StorageValidationError({
-          message: buildAllowedTypesErrorMessage(allowedTypes),
-          allowedTypes,
-        }),
-      );
-    }
-
-    if (file.size > maxSize) {
-      yield* Effect.fail(
-        new StorageValidationError({
-          message: `File exceeds ${maxSize} byte limit`,
-        }),
-      );
-    }
-
-    if (!allowedTypes.includes(moderationFile.type)) {
-      yield* Effect.fail(
-        new StorageValidationError({
-          message: buildAllowedTypesErrorMessage(allowedTypes),
-          allowedTypes,
-        }),
-      );
-    }
-
-    if (moderationFile.size > maxSize) {
-      yield* Effect.fail(
-        new StorageValidationError({
-          message: `File exceeds ${maxSize} byte limit`,
-        }),
-      );
-    }
+    yield* validateImageEffect(file, env);
+    yield* validateImageEffect(moderationFile, env);
 
     const { keyFromFile } = options;
-    const key = keyFromFile
-      ? yield* Effect.tryPromise({
-        try: () => keyFromFile(file),
-        catch: () => new StorageValidationError({ message: "Invalid image file" }),
-      })
-      : buildStorageKey(file.name, path, idempotencyKey);
+    const key = yield* Effect.tryPromise({
+      try: () => keyFromFile
+        ? keyFromFile(file)
+        : moderatedUploadKey(file, path, idempotencyKey),
+      catch: () => new StorageValidationError({ message: "Invalid image file" }),
+    });
     const approved = yield* moderateFileBytesEffect(moderationFile, env);
     if (!approved) {
       return privateJsonResponse({ approved: false });
@@ -412,7 +426,8 @@ export async function handleStorageImagePreprocess(
 }
 
 interface StorageUploadRouteOptions {
-  authorize?: (upload: () => Promise<Response>) => Promise<Response>;
+  /** Decides who may upload: without it, anyone on the internet could. */
+  authorize: (upload: () => Promise<Response>) => Promise<Response>;
   moderated?: ModeratedUploadOptions;
   signedKey?: (upload: StorageUploadRequest) => string;
 }
@@ -421,7 +436,7 @@ interface StorageUploadRouteOptions {
 export function routeStorageUpload(
   request: Request,
   env: StorageRuntimeEnv,
-  options: StorageUploadRouteOptions = {},
+  options: StorageUploadRouteOptions,
 ): Promise<Response> | undefined {
   if (request.method !== "POST") return;
   const { pathname } = new URL(request.url);
@@ -431,5 +446,5 @@ export function routeStorageUpload(
     ? handleStorageImagePreprocess(request, env, options.moderated)
     : handleStorageUpload(request, env, options.signedKey);
 
-  return options.authorize ? options.authorize(upload) : upload();
+  return options.authorize(upload);
 }

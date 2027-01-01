@@ -1,21 +1,19 @@
-import type { Answer, Step, SubmitAnswer, SubmitRequest } from "@trieoh/informd-api/schemas";
+import type {
+  AnswerableForm,
+  AnswerableFormPagesItem,
+  AnswerableFormPagesItemQuestionsItem,
+} from "@trieoh/informd-api/schemas";
 import type { FieldI, FieldSelectConfigI } from "@/features/fields/model";
 import type { FormI } from "@/features/forms/model";
 import type { RawJSON } from "@/shared/lib/raw-json";
 
 // The steps model belongs to the form editor (features/steps); the generated
 // `Step` is all this feature reads, so it is used directly.
-export type SubmissionStepI = Step;
+export type SubmissionStepI = import("@/features/steps/model").StepI;
 
-export interface AnswerCreateI extends Omit<SubmitAnswer, "answer"> {
-  answer: RawJSON;
-}
-
-export interface SubmitRequestI extends Omit<SubmitRequest, "answers"> {
-  answers: AnswerCreateI[];
-}
-
-export interface AnswerI extends Omit<Answer, "answer"> {
+export interface AnswerI {
+  field_id: string;
+  answered_at: string;
   answer?: RawJSON;
 }
 
@@ -63,7 +61,9 @@ export function deriveSubmissions(fullForm: FullFormI): SubmissionSummaryI[] {
   const submissions: SubmissionSummaryI[] = [];
 
   for (const [responder, answers] of byResponder) {
-    const timestamps = answers.map((a) => new Date(a.answer.answered_at).getTime());
+    const timestamps = answers.map((a) =>
+      new Date(a.answer.answered_at).getTime(),
+    );
     const completedAt = new Date(Math.max(...timestamps)).toISOString();
 
     let lastStepId = "";
@@ -100,7 +100,8 @@ export function deriveSubmissions(fullForm: FullFormI): SubmissionSummaryI[] {
   }
 
   return submissions.sort(
-    (a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime(),
+    (a, b) =>
+      new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime(),
   );
 }
 
@@ -108,15 +109,21 @@ export function deriveSubmissions(fullForm: FullFormI): SubmissionSummaryI[] {
 
 export interface FieldAnswerableI {
   field: FieldI;
+  showIf?: AnswerableFormPagesItemQuestionsItem["show_if"];
   field_select_config?: FieldSelectConfigI;
 }
 
 export interface StepAnswerableI {
   step: SubmissionStepI;
+  next?: AnswerableFormPagesItem["next"];
+  paths?: AnswerableFormPagesItem["paths"];
   fields: FieldAnswerableI[];
 }
 
 export interface FormAnswerableI {
-  form: FormI;
+  version: number;
+  alreadyAnswered: boolean;
+  settings: AnswerableForm["settings"];
+  hidden: NonNullable<AnswerableForm["hidden"]>;
   steps: StepAnswerableI[];
 }

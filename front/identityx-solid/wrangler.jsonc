@@ -45,7 +45,6 @@
     "run_worker_first": [
       "/auth/bff",
       "/storage/*",
-      "/avatars/*",
       "/api/traces/ingest"
     ]
   },
