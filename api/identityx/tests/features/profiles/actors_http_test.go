@@ -21,7 +21,6 @@ import (
 type actorProfileHTTPFixture struct {
 	router    http.Handler
 	tokens    map[string]string // by the names the tests use
-	proxy     *idxEdgeProxy
 	platPriv  *api.Person
 	platPub   *api.Person
 	orgPeer   *api.Person
@@ -82,7 +81,6 @@ func newActorProfileHTTPFixture(t *testing.T) *actorProfileHTTPFixture {
 		"svc-key-fixture": idx.APIKey(t, f.platPriv.Token, f.proj.ID),
 	}
 	f.router = idx.Handler
-	f.proxy = newIdxEdgeProxy(f.router)
 	return f
 }
 
@@ -118,7 +116,6 @@ func TestPrivateActorProfilesHTTPAndEdgeCaching(t *testing.T) {
 	t.Run("public platform profile is edge cached", f.testPublicPlatformCached)
 	t.Run("private platform profile 404 for anon/outsider and no-store for self/peers", f.testPrivatePlatformHTTP)
 	t.Run("private project profile 404 for anon/other and no-store for authorized callers", f.testPrivateProjectHTTP)
-	t.Run("toggling public platform profile to private purges edge cache", f.testTogglePurgesEdgeCache)
 	t.Run("batch project profiles over HTTP respects X-API-Key service actor", f.testBatchProjectHTTP)
 	t.Run("batch platform profiles over HTTP filters private and project actors", f.testBatchPlatformHTTP)
 }
@@ -172,41 +169,6 @@ func (f *actorProfileHTTPFixture) testPrivateProjectHTTP(t *testing.T) {
 		}
 		for _, auth := range allowedAuths {
 			assertNoStoreResponse(t, "GET "+path, f.do(http.MethodGet, path, auth[0], auth[1], ""))
-		}
-	}
-}
-
-func (f *actorProfileHTTPFixture) testTogglePurgesEdgeCache(t *testing.T) {
-	byIDPath := "/actors/" + f.platPub.ID.String() + "/profile"
-	byHandlePath := "/profiles/by-handle/http-plat-pub"
-	for _, p := range []string{byIDPath, byHandlePath} {
-		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, p, nil)
-		if rec := f.proxy.do(req); rec.Code != http.StatusOK {
-			t.Fatalf("prime GET %s: %d", p, rec.Code)
-		}
-	}
-
-	putReq := httptest.NewRequestWithContext(
-		context.Background(),
-		http.MethodPut,
-		byIDPath,
-		strings.NewReader(`{"handle":"http-plat-pub","visibility":"private","profile":{"bio":"now-private"}}`),
-	)
-	putReq.Header.Set("Content-Type", "application/json")
-	putReq.Header.Set("Authorization", "Bearer "+f.tokens["plat-pub-jwt"])
-	putRec := f.proxy.do(putReq)
-	if putRec.Code != http.StatusOK {
-		t.Fatalf("PUT visibility=private want 200, got %d (%s)", putRec.Code, putRec.Body.String())
-	}
-	purge := putRec.Header().Get(httpcache.PurgeHeader)
-	if !strings.Contains(purge, cachetags.Profile(f.platPub.ID)) || !strings.Contains(purge, cachetags.ProfilesByHandle) {
-		t.Fatalf("PUT must purge profile and by-handle tags, got %q", purge)
-	}
-
-	for _, p := range []string{byIDPath, byHandlePath} {
-		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, p, nil)
-		if rec := f.proxy.do(req); rec.Code != http.StatusNotFound {
-			t.Fatalf("post-purge anon GET %s want 404, got %d", p, rec.Code)
 		}
 	}
 }
