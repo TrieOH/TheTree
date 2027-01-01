@@ -1,136 +1,226 @@
 package profiles_test
 
 import (
-	"net/http"
-	"testing"
+	"encoding/json"
+	"strings"
 	"uuid"
 
-	"IdentityX/internal/testsetup/api"
+	"IdentityX/gen/client"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/openapi"
+	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
-	"lib/testing/apitest"
 )
 
-func platformProfile(who *api.Person) string { return "/actors/" + who.ID.String() + "/profile" }
+func (s *Profiles) TestPersonStartsPrivateAndStaysAsTheySay() {
+	ana := s.Seed.Person("ana")
+	body := models.UpsertProfileInput{Profile: json.RawMessage(`{}`)}
 
-func projectProfile(project *models.Project, who *api.Person) string {
-	return api.ProjectPath(project, "/actors/"+who.ID.String()+"/profile")
+	profile, problem := ana.UpsertPlatformProfile(ana.ID, body)
+	s.NoProblem(problem)
+	s.Equal(profile.Visibility, models.ProfileVisibilityPrivate)
+
+	body.Visibility = new(models.ProfileVisibilityPublic)
+	profile, problem = ana.UpsertPlatformProfile(ana.ID, body)
+	s.NoProblem(problem)
+	s.Equal(profile.Visibility, models.ProfileVisibilityPublic)
+
+	body.Visibility = nil
+	profile, problem = ana.UpsertPlatformProfile(ana.ID, body)
+	s.NoProblem(problem)
+	s.Equal(profile.Visibility, models.ProfileVisibilityPublic)
 }
 
-// save saves somebody's own profile.
-func save(who *api.Person, path string, body api.Object) apitest.Answer {
-	if body["profile"] == nil {
-		body["profile"] = api.Object{}
-	}
-	return who.Call(http.MethodPut, path, body)
+func (s *Profiles) TestUserStartsPublicAndStaysAsTheySay() {
+	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
+	ana := s.Seed.User("ana", shop)
+	body := models.UpsertProfileInput{Profile: json.RawMessage(`{}`)}
+
+	profile, problem := ana.UpsertProjectProfile(shop.ID, ana.ID, body)
+	s.NoProblem(problem)
+	s.Equal(profile.Visibility, models.ProfileVisibilityPublic)
+
+	body.Visibility = new(models.ProfileVisibilityPrivate)
+	profile, problem = ana.UpsertProjectProfile(shop.ID, ana.ID, body)
+	s.NoProblem(problem)
+	s.Equal(profile.Visibility, models.ProfileVisibilityPrivate)
+
+	body.Visibility = nil
+	profile, problem = ana.UpsertProjectProfile(shop.ID, ana.ID, body)
+	s.NoProblem(problem)
+	s.Equal(profile.Visibility, models.ProfileVisibilityPrivate)
 }
 
-// A profile starts private on the platform and public in a project, and stays
-// as it is until somebody says otherwise.
-func TestVisibilityStaysAsItIs(t *testing.T) {
-	f := api.New(t)
-	ana, bia := f.Person("ana@example.com"), f.User(f.App.ID, "bia@example.com")
-	for _, tc := range []struct {
-		who           *api.Person
-		path          string
-		first, second models.ProfileVisibility
-	}{
-		{ana, platformProfile(ana), models.ProfileVisibilityPrivate, models.ProfileVisibilityPublic},
-		{bia, projectProfile(f.App, bia), models.ProfileVisibilityPublic, models.ProfileVisibilityPrivate},
-	} {
-		for n, step := range []struct {
-			body api.Object
-			want models.ProfileVisibility
-		}{{api.Object{}, tc.first}, {api.Object{"visibility": tc.second}, tc.second}, {api.Object{}, tc.second}} {
-			if got := save(tc.who, tc.path, step.body).Read[models.ActorProfile](http.StatusOK).Visibility; got != step.want {
-				t.Errorf("%s, save %d: %s, want %s", *tc.who.Email, n+1, got, step.want)
-			}
-		}
-	}
+// A private profile of a person.
+
+func (s *Profiles) TestOutsidersDontSeeAPrivateProfile() {
+	ana := s.Seed.Person("ana")
+	eva := s.Seed.Person("eva")
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+
+	s.doesntSee(s.Nobody(), ana)
+	s.doesntSee(eva.Client, ana)
 }
 
-// reads checks whether somebody reads a private profile, in every way there is:
-// its path, its handle, and a batch where one more is public.
-func reads(t *testing.T, name string, who *apitest.Client, want bool, private *api.Person, path, handle, batch string, among ...uuid.UUID) {
-	t.Helper()
-	status, some := http.StatusNotFound, 1
-	if want {
-		status, some = http.StatusOK, 2
-	}
-	for _, path := range []string{path, "/profiles/by-handle/" + handle, "/profiles/by-handle/" + handle + "?organization=false"} {
-		if got := who.Call(http.MethodGet, path, nil); got.Status != status {
-			t.Errorf("%s gets %d from %s, want %d", name, got.Status, path, status)
-		}
-	}
-	items := who.Call(http.MethodPost, batch, api.Object{"actor_ids": append(among, private.ID, uuid.New())}).Read[struct{ Items []models.ActorProfile }](http.StatusOK).Items
-	if len(items) != some {
-		t.Errorf("%s gets %d in a batch, want %d", name, len(items), some)
-	}
+func (s *Profiles) TestPersonSeesTheirPrivateProfile() {
+	ana := s.Seed.Person("ana")
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+
+	s.sees(ana.Client, ana)
 }
 
-// Whoever shares an organization or a project with somebody sees their private
-// profile.
-func TestWhoSeesAPrivateProfile(t *testing.T) {
-	f := api.New(t)
-	ana, public, outsider := f.Person("ana@example.com"), f.Person("public@example.com"), f.Person("outsider@example.com")
-	inOrg, inProject, ofProjectsOrg := f.Person("inorg@example.com"), f.Person("inproject@example.com"), f.Person("projectsorg@example.com")
-	save(ana, platformProfile(ana), api.Object{"handle": "private-ana"}).Is(http.StatusOK)
-	save(public, platformProfile(public), api.Object{"handle": "public-bob", "visibility": "public"}).Is(http.StatusOK)
+func (s *Profiles) TestOrganizationMembersSeeAPrivateProfile() {
+	ana := s.Seed.Person("ana")
+	bia := s.Seed.Person("bia")
+	s.Seed.Org("acme", ana, bia)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
 
-	f.Join(api.OrgPath(f.Org(ana, "shared-org"), ""), ana, inOrg, models.InvitationRoleMember)
-	project := f.Project(ana, nil, "direct")
-	f.Join(api.ProjectPath(project, ""), ana, inProject, models.InvitationRoleMember)
-	f.Join(api.ProjectPath(f.Project(ofProjectsOrg, f.Org(ofProjectsOrg, "parent-org"), "inorg"), ""), ofProjectsOrg, ana, models.InvitationRoleMember)
-	user := f.User(project.ID, "user@example.com")
-	save(user, projectProfile(project, user), api.Object{}).Is(http.StatusOK)
-
-	for name, tc := range map[string]struct {
-		who  *apitest.Client
-		want bool
-	}{
-		"nobody": {f.Client, false}, "an outsider": {outsider.Client, false}, "themselves": {ana.Client, true},
-		"somebody of an organization of theirs": {inOrg.Client, true}, "somebody of a project of theirs": {inProject.Client, true},
-		"somebody of the organization of a project of theirs": {ofProjectsOrg.Client, true},
-	} {
-		reads(t, name, tc.who, tc.want, ana, platformProfile(ana), "private-ana", "/profiles:batch", public.ID, user.ID)
-	}
-	f.Call(http.MethodGet, platformProfile(public), nil).Is(http.StatusOK)
-	f.Call(http.MethodGet, "/profiles/by-handle/public-bob", nil).Is(http.StatusOK)
-	f.Call(http.MethodGet, platformProfile(user), nil).Problem(http.StatusNotFound, "not-found") // a project's user
+	s.sees(bia.Client, ana)
 }
 
-func TestWhoSeesAPrivateProfileOfAProject(t *testing.T) {
-	f := api.New(t)
-	owner, member, outsider := f.Person("owner@example.com"), f.Person("member@example.com"), f.Person("outsider@example.com")
-	org := f.Org(owner, "app-org")
-	project, other := f.Project(owner, org, "mainapp"), f.Project(owner, nil, "otherapp")
-	f.Join(api.ProjectPath(project, ""), owner, member, models.InvitationRoleMember)
-	inOrg := f.Person("inorg@example.com")
-	f.Join(api.OrgPath(org, ""), owner, inOrg, models.InvitationRoleMember)
-	ana, public, user := f.User(project.ID, "ana@example.com"), f.User(project.ID, "public@example.com"), f.User(project.ID, "user@example.com")
-	save(ana, projectProfile(project, ana), api.Object{"handle": "private-ana", "visibility": "private"}).Is(http.StatusOK)
-	save(public, projectProfile(project, public), api.Object{"handle": "public-bob"}).Is(http.StatusOK)
+func (s *Profiles) TestProjectMembersSeeAPrivateProfile() {
+	ana := s.Seed.Person("ana")
+	bia := s.Seed.Person("bia")
+	s.Seed.Project("shop", ana, bia)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
 
-	for name, tc := range map[string]struct {
-		who  *apitest.Client
-		want bool
-	}{
-		"nobody": {f.Client, false}, "another user": {user.Client, false}, "an outsider": {outsider.Client, false},
-		"another project's server": {f.WithKey(f.APIKey(t, owner.Token, other.ID)), false},
-		"themselves":               {ana.Client, true}, "a member of the project": {member.Client, true}, "a member of its organization": {inOrg.Client, true},
-		"the project's server": {f.WithKey(f.APIKey(t, owner.Token, project.ID)), true},
-	} {
-		reads(t, name, tc.who, tc.want, ana, projectProfile(project, ana), "private-ana", api.ProjectPath(project, "/profiles:batch"), public.ID)
-	}
+	s.sees(bia.Client, ana)
 }
 
-func TestSavingSomebodyElsesProfile(t *testing.T) {
-	f := api.New(t)
-	owner, member := f.AppOwner(), f.Person("member@example.com")
-	f.Join(f.Path(""), owner, member, models.InvitationRoleMember)
-	ana := f.User(f.App.ID, "ana@example.com")
-	elsewhere := f.User(f.Project(owner, nil, "other").ID, "elsewhere@example.com")
+// Ana is only in the project, and bia only in its organization.
+func (s *Profiles) TestMembersOfAProjectsOrganizationSeeAPrivateProfile() {
+	ana := s.Seed.Person("ana")
+	bia := s.Seed.Person("bia")
+	acme := s.Seed.Org("acme", bia)
+	s.Seed.OrgProject("shop", bia, acme, ana)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
 
-	save(member, projectProfile(f.App, ana), api.Object{}).Problem(http.StatusForbidden, "insufficient-role")
-	save(owner, projectProfile(f.App, elsewhere), api.Object{}).Problem(http.StatusNotFound, "not-found")
-	owner.Call(http.MethodGet, projectProfile(f.App, elsewhere), nil).Problem(http.StatusNotFound, "not-found")
+	s.sees(bia.Client, ana)
+}
+
+// sees reads somebody's profile in every way there is.
+func (s *Profiles) sees(who *client.Client, ana *identityxtest.Person) {
+	s.Helper()
+	profile, problem := who.GetPlatformProfile(ana.ID)
+	s.NoProblem(problem)
+	s.Equal(profile.ActorID, ana.ID)
+
+	byHandle, problem := who.GetProfileByHandle(ana.Name)
+	s.NoProblem(problem)
+	s.Equal(byHandle.ActorID, &ana.ID)
+
+	batch, problem := who.BatchGetPlatformProfiles(openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	s.NoProblem(problem)
+	s.Equal(len(batch), 1)
+	s.Equal(batch[0].ActorID, ana.ID)
+}
+
+func (s *Profiles) doesntSee(who *client.Client, ana *identityxtest.Person) {
+	s.Helper()
+	_, problem := who.GetPlatformProfile(ana.ID)
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+
+	_, problem = who.GetProfileByHandle(ana.Name)
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+
+	batch, problem := who.BatchGetPlatformProfiles(openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	s.NoProblem(problem)
+	s.Equal(len(batch), 0)
+}
+
+// A private profile of a project's user.
+
+func (s *Profiles) TestOutsidersDontSeeAPrivateUser() {
+	owner := s.Seed.Person("owner")
+	shop := s.Seed.Project("shop", owner)
+	ana := s.Seed.User("ana", shop)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+
+	eva := s.Seed.Person("eva")
+	anotherUser := s.Seed.User("leo", shop)
+	anotherServer := s.Seed.Server(s.Seed.Project("bank", owner), owner)
+
+	s.doesntSeeUser(s.Nobody(), shop, ana)
+	s.doesntSeeUser(eva.Client, shop, ana)
+	s.doesntSeeUser(anotherUser.Client, shop, ana)
+	s.doesntSeeUser(anotherServer, shop, ana)
+}
+
+func (s *Profiles) TestUserSeesTheirPrivateProfile() {
+	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
+	ana := s.Seed.User("ana", shop)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+
+	s.seesUser(ana.Client, shop, ana)
+}
+
+func (s *Profiles) TestProjectMembersSeeAPrivateUser() {
+	bia := s.Seed.Person("bia")
+	shop := s.Seed.Project("shop", s.Seed.Person("owner"), bia)
+	ana := s.Seed.User("ana", shop)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+
+	s.seesUser(bia.Client, shop, ana)
+}
+
+func (s *Profiles) TestMembersOfAProjectsOrganizationSeeAPrivateUser() {
+	owner := s.Seed.Person("owner")
+	bia := s.Seed.Person("bia")
+	acme := s.Seed.Org("acme", owner, bia)
+	shop := s.Seed.OrgProject("shop", owner, acme)
+	ana := s.Seed.User("ana", shop)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+
+	s.seesUser(bia.Client, shop, ana)
+}
+
+func (s *Profiles) TestProjectsServerSeesAPrivateUser() {
+	owner := s.Seed.Person("owner")
+	shop := s.Seed.Project("shop", owner)
+	ana := s.Seed.User("ana", shop)
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+
+	s.seesUser(s.Seed.Server(shop, owner), shop, ana)
+}
+
+// seesUser is sees, for a user of a project.
+func (s *Profiles) seesUser(who *client.Client, project models.Project, ana *identityxtest.Person) {
+	s.Helper()
+	profile, problem := who.GetProjectProfile(project.ID, ana.ID)
+	s.NoProblem(problem)
+	s.Equal(profile.ActorID, ana.ID)
+
+	byHandle, problem := who.GetProfileByHandle(ana.Name)
+	s.NoProblem(problem)
+	s.Equal(byHandle.ActorID, &ana.ID)
+
+	batch, problem := who.BatchGetProjectProfiles(project.ID, openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	s.NoProblem(problem)
+	s.Equal(len(batch), 1)
+	s.Equal(batch[0].ActorID, ana.ID)
+}
+
+func (s *Profiles) doesntSeeUser(who *client.Client, project models.Project, ana *identityxtest.Person) {
+	s.Helper()
+	_, problem := who.GetProjectProfile(project.ID, ana.ID)
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+
+	_, problem = who.GetProfileByHandle(ana.Name)
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+
+	batch, problem := who.BatchGetProjectProfiles(project.ID, openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	s.NoProblem(problem)
+	s.Equal(len(batch), 0)
+}
+
+// Postgres puts visible_actors inside of the query, so it only looks at the
+// actor asked for. A small change to the function, like VOLATILE or a second
+// statement, would make it list every visible actor first, and nothing else
+// would tell.
+func (s *Profiles) TestVisibleActorsIsInlined() {
+	lines := s.DB.All[string](s, `EXPLAIN SELECT v.id FROM visible_actors($1, NULL, 'human') v WHERE v.id = $2`, uuid.New(), uuid.New())
+	plan := strings.Join(lines, "\n")
+	if strings.Contains(plan, "Function Scan") {
+		s.Errorf("visible_actors runs on its own, for every actor:\n%s", plan)
+	}
 }

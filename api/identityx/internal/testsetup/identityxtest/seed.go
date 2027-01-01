@@ -1,0 +1,172 @@
+package identityxtest
+
+import (
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+	"uuid"
+
+	"IdentityX/gen/client"
+	"IdentityX/gen/db"
+	"IdentityX/models"
+	"lib/crypto"
+	"lib/testing/apitest"
+
+	"github.com/TrieOH/ts/kit/types"
+)
+
+// Seed puts in the database what a test starts from, with the queries of the
+// app. What a test is about goes through the API.
+//
+// Each method makes something whole, as the app would leave it.
+type Seed struct{ suite *Suite }
+
+func (s Seed) db() *db.DB { return db.NewDB(s.suite.DB.Pool) }
+
+func (s Seed) must(err error) {
+	s.suite.Helper()
+	if err != nil {
+		s.suite.Fatalf("seed: %v", err)
+	}
+}
+
+const password = "S3curePassw0rd!"
+
+// Hashing takes long, so everybody has the same hash.
+var passwordHash = sync.OnceValues(func() (string, error) { return crypto.Hash(password, crypto.Default) })
+
+// Person has a verified account on the platform, and is signed in. Their email
+// is name@example.com.
+func (s Seed) Person(name string) *Person {
+	s.suite.Helper()
+	return s.person(name, nil)
+}
+
+// User is a Person of a project's own.
+func (s Seed) User(name string, project models.Project) *Person {
+	s.suite.Helper()
+	return s.person(name, &project.ID)
+}
+
+func (s Seed) person(name string, project *uuid.UUID) *Person {
+	s.suite.Helper()
+	hash, err := passwordHash()
+	s.must(err)
+	email := name + "@example.com"
+	actor, err := s.db().RegisterActor(s.suite.Context(), db.RegisterActorParams{
+		Type: models.HumanActorType, AuthMethod: models.PasswordAuthMethod, ProjectID: project,
+		Email: &email, PasswordHash: &hash, VerifiedAt: new(time.Now()),
+	})
+	s.must(err)
+	body := models.IDXLoginInput{Email: types.Email(email), Password: password}
+	path := "/auth/login"
+	if project != nil {
+		path += "?project_id=" + project.String()
+	}
+	tokens, problem := s.suite.Call(http.MethodPost, path, body).Model[models.UserTokensOutput]()
+	s.suite.NoProblem(problem)
+	return &Person{Client: client.New(s.suite.As(tokens.AccessToken)), ID: actor.ID, Name: name}
+}
+
+// Admin is a Person who runs the platform.
+func (s Seed) Admin(name string) *Person {
+	s.suite.Helper()
+	return s.staff(name, models.PlatformRoleSuperAdmin)
+}
+
+// Support is a Person who helps on the platform, and only reads.
+func (s Seed) Support(name string) *Person {
+	s.suite.Helper()
+	return s.staff(name, models.PlatformRoleSupport)
+}
+
+func (s Seed) staff(name string, role models.PlatformRole) *Person {
+	s.suite.Helper()
+	who := s.Person(name)
+	_, err := s.db().GivePlatformRole(s.suite.Context(), db.GivePlatformRoleParams{ActorID: who.ID, Role: role})
+	s.must(err)
+	return who
+}
+
+// Org is a private organization, of an owner and the members it has.
+func (s Seed) Org(slug string, owner *Person, members ...*Person) models.Organization {
+	s.suite.Helper()
+	return s.org(slug, models.ProfileVisibilityPrivate, owner, members)
+}
+
+// PublicOrg is an Org that anybody sees.
+func (s Seed) PublicOrg(slug string, owner *Person, members ...*Person) models.Organization {
+	s.suite.Helper()
+	return s.org(slug, models.ProfileVisibilityPublic, owner, members)
+}
+
+func (s Seed) org(slug string, visibility models.ProfileVisibility, owner *Person, members []*Person) models.Organization {
+	s.suite.Helper()
+	org, err := s.db().CreateOrganization(s.suite.Context(), db.CreateOrganizationParams{
+		OwnerID: &owner.ID, Name: slug, Slug: slug, Visibility: visibility,
+	})
+	s.must(err)
+	s.member(org, owner, models.OrganizationRoleOwner)
+	for _, member := range members {
+		s.member(org, member, models.OrganizationRoleMember)
+	}
+	return *org
+}
+
+func (s Seed) member(org *models.Organization, who *Person, role models.OrganizationRole) {
+	s.suite.Helper()
+	s.must(s.db().AddOrganizationMember(s.suite.Context(), db.AddOrganizationMemberParams{
+		OrganizationID: org.ID, ActorID: who.ID, Role: role,
+	}))
+}
+
+// Project is a project of somebody's own, and the members it has. The app makes
+// it, because it also makes the keys that its users sign in with.
+func (s Seed) Project(slug string, owner *Person, members ...*Person) models.Project {
+	s.suite.Helper()
+	return s.project(slug, owner, nil, members)
+}
+
+// OrgProject is a project of an organization, with members besides the
+// organization's.
+func (s Seed) OrgProject(slug string, owner *Person, org models.Organization, members ...*Person) models.Project {
+	s.suite.Helper()
+	return s.project(slug, owner, &org.ID, members)
+}
+
+func (s Seed) project(slug string, owner *Person, org *uuid.UUID, members []*Person) models.Project {
+	s.suite.Helper()
+	body := models.CreateProjectInput{Name: slug, BrandSlug: models.BrandSlug(slug), OrganizationID: org}
+	project, problem := owner.CreateProject(body)
+	s.suite.NoProblem(problem)
+	for _, member := range members {
+		s.must(s.db().AddProjectMember(s.suite.Context(), db.AddProjectMemberParams{
+			ProjectID: project.ID, ActorID: member.ID, Role: models.ProjectRoleMember, Metadata: json.RawMessage(`{}`),
+		}))
+	}
+	return project
+}
+
+// Server is the server of a project: it sends an API key.
+func (s Seed) Server(project models.Project, owner *Person) *client.Client {
+	s.suite.Helper()
+	service, err := s.db().RegisterActor(s.suite.Context(), db.RegisterActorParams{
+		Type: models.ServiceActorType, AuthMethod: models.APIKeyAuthMethod, ProjectID: &project.ID,
+	})
+	s.must(err)
+	path := "/projects/" + project.ID.String() + "/api_keys"
+	body := apitest.Object{"subject_id": service.ID, "name": "server", "env": "live"}
+	key, problem := owner.Call(http.MethodPost, path, body).Model[models.CreateAPIKeyResponse]()
+	s.suite.NoProblem(problem)
+	return client.New(s.suite.WithKey(key.RawKey))
+}
+
+// Profile is an empty profile of somebody's. Its handle is their name.
+func (s Seed) Profile(who *Person, visibility models.ProfileVisibility) {
+	s.suite.Helper()
+	_, err := s.db().UpsertActorProfile(s.suite.Context(), db.UpsertActorProfileParams{
+		ActorID: &who.ID, Profile: json.RawMessage(`{}`), SchemaVersion: 1, Handle: &who.Name, Visibility: new(string(visibility)),
+	})
+	s.must(err)
+}

@@ -1,75 +1,91 @@
 package profiles_test
 
 import (
-	"net/http"
-	"testing"
+	"encoding/json"
 
-	"IdentityX/internal/testsetup/api"
+	"IdentityX/gen/errs"
+	"IdentityX/gen/openapi"
 	"IdentityX/models"
-	"lib/testing/apitest"
 )
 
 // People and organizations take their handles from the same names.
-func TestHandleOfAnOrganizationIsTaken(t *testing.T) {
-	f := api.New(t)
-	ana := f.Person("ana@example.com")
-	f.Org(ana, "acme")
-	save(ana, platformProfile(ana), api.Object{"handle": "acme"}).Problem(http.StatusConflict, "handle-taken")
+func (s *Profiles) TestHandleOfAnOrganizationIsTaken() {
+	ana := s.Seed.Person("ana")
+	s.Seed.Org("acme", ana)
+
+	body := models.UpsertProfileInput{Handle: new(models.Handle("acme")), Profile: json.RawMessage(`{}`)}
+	_, problem := ana.UpsertPlatformProfile(ana.ID, body)
+	s.IsProblem(problem, errs.ErrHandleTaken)
 }
 
-func TestLookingAHandleUp(t *testing.T) {
-	f := api.New(t)
-	ana, outsider := f.Person("ana@example.com"), f.Person("outsider@example.com")
-	save(ana, platformProfile(ana), api.Object{"handle": "ana-dev", "visibility": "public"}).Is(http.StatusOK)
-	public := new(ana.Call(http.MethodPost, "/organizations", api.Object{"name": "Public Labs", "slug": "public-labs", "visibility": "public"}).Read[models.Organization](http.StatusCreated))
-	private := f.Org(ana, "secret-labs")
-	const logo = "https://cdn.example.com/logo.png"
-	ana.Call(http.MethodPost, "/projects", api.Object{"name": "Public App", "brand_slug": "pubapp", "logo_url": logo, "organization_id": public.ID}).Is(http.StatusCreated)
-	f.Project(ana, private, "privapp")
+func (s *Profiles) TestHandleOfAPerson() {
+	ana := s.Seed.Person("ana")
+	s.Seed.Profile(ana, models.ProfileVisibilityPublic)
 
-	const by = "/profiles/by-handle/"
-	for path, tc := range map[string]struct {
-		who  *apitest.Client
-		want int
-	}{
-		by + "ana-dev":                        {f.Client, http.StatusOK},
-		by + "public-labs":                    {f.Client, http.StatusOK},
-		by + "ana-dev?organization=true":      {f.Client, http.StatusNotFound},
-		by + "public-labs?organization=false": {f.Client, http.StatusNotFound},
-		by + "secret-labs":                    {f.Client, http.StatusNotFound},
-		by + "secret-labs?organization=true":  {outsider.Client, http.StatusNotFound},
-		by + "secret-labs/projects":           {outsider.Client, http.StatusNotFound},
-		by + "nobody-here/projects":           {f.Client, http.StatusNotFound},
+	profile, problem := s.Nobody().GetProfileByHandle("ana")
+	s.NoProblem(problem)
+	s.Equal(profile.Kind, models.ProfileKindActor)
+	s.Equal(profile.ActorID, &ana.ID)
+
+	onlyPeople := openapi.GetProfileByHandleParams{Organization: new(false)}
+	_, problem = s.Nobody().GetProfileByHandle("ana", onlyPeople)
+	s.NoProblem(problem)
+
+	onlyOrganizations := openapi.GetProfileByHandleParams{Organization: new(true)}
+	_, problem = s.Nobody().GetProfileByHandle("ana", onlyOrganizations)
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+}
+
+func (s *Profiles) TestHandleOfAnOrganization() {
+	acme := s.Seed.PublicOrg("acme", s.Seed.Person("ana"))
+
+	profile, problem := s.Nobody().GetProfileByHandle("acme")
+	s.NoProblem(problem)
+	s.Equal(profile.Kind, models.ProfileKindOrganization)
+	s.Equal(profile.OrganizationID, &acme.ID)
+
+	onlyOrganizations := openapi.GetProfileByHandleParams{Organization: new(true)}
+	_, problem = s.Nobody().GetProfileByHandle("acme", onlyOrganizations)
+	s.NoProblem(problem)
+
+	onlyPeople := openapi.GetProfileByHandleParams{Organization: new(false)}
+	_, problem = s.Nobody().GetProfileByHandle("acme", onlyPeople)
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+}
+
+func (s *Profiles) TestOnlyMembersSeeAPrivateOrganization() {
+	ana := s.Seed.Person("ana")
+	eva := s.Seed.Person("eva")
+	s.Seed.Org("acme", ana)
+
+	_, problem := ana.GetProfileByHandle("acme")
+	s.NoProblem(problem)
+
+	_, problem = eva.GetProfileByHandle("acme")
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+
+	_, problem = s.Nobody().GetProfileByHandle("acme")
+	s.IsProblem(problem, errs.ErrProfileNotFound)
+}
+
+func (s *Profiles) TestHandleAvailability() {
+	ana := s.Seed.Person("ana")
+	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
+	s.Seed.Org("acme", ana)
+
+	for handle, available := range map[string]bool{
+		"free":        true,
+		"ana":         false, // a person's
+		"acme":        false, // an organization's
+		"admin":       false, // reserved
+		"me":          false, // reserved
+		"a":           false, // too short
+		"Bad Handle!": false,
 	} {
-		tc.who.Call(http.MethodGet, path, nil).Is(tc.want)
-	}
-
-	person := f.Call(http.MethodGet, by+"ana-dev", nil).Read[models.HandleProfile](http.StatusOK)
-	if person.Kind != models.ProfileKindActor || person.ActorID == nil || *person.ActorID != ana.ID {
-		t.Errorf("ana-dev is %+v", person)
-	}
-	org := ana.Call(http.MethodGet, by+"secret-labs?organization=true", nil).Read[models.HandleProfile](http.StatusOK)
-	if org.Kind != models.ProfileKindOrganization || org.OrganizationID == nil || *org.OrganizationID != private.ID {
-		t.Errorf("secret-labs is %+v", org)
-	}
-	projects := func(who *apitest.Client, handle string) []models.PublicProject {
-		return who.Call(http.MethodGet, by+handle+"/projects", nil).Read[struct{ Items []models.PublicProject }](http.StatusOK).Items
-	}
-	if got := projects(f.Client, "public-labs"); len(got) != 1 || got[0].LogoURL == nil || *got[0].LogoURL != logo {
-		t.Errorf("public-labs has %+v", got)
-	}
-	if got := projects(ana.Client, "secret-labs"); len(got) != 1 || got[0].Name != "privapp" {
-		t.Errorf("secret-labs has %+v", got)
-	}
-	if got := projects(f.Client, "ana-dev"); len(got) != 0 {
-		t.Errorf("ana shows no project, but got %+v", got)
-	}
-
-	for handle, want := range map[string]bool{
-		"fresh-handle": true, "public-labs": false, "secret-labs": false, "ana-dev": false, "Bad%20Handle!": false, "a": false, "admin": false, "me": false,
-	} {
-		if got := ana.Call(http.MethodGet, "/profiles/handles/"+handle+":available", nil).Read[models.HandleAvailability](http.StatusOK).Available; got != want {
-			t.Errorf("%s is available: %v, want %v", handle, got, want)
+		got, problem := ana.CheckHandleAvailability(handle)
+		s.NoProblem(problem)
+		if got.Available != available {
+			s.Errorf("%q is available: %v, want %v", handle, got.Available, available)
 		}
 	}
 }

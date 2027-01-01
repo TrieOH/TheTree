@@ -3,6 +3,7 @@ package apitest
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 
 	"github.com/TrieOH/ts/kit/testclient"
 )
@@ -43,5 +44,14 @@ func (s *Suite) JSONEqual(got json.RawMessage, want string) {
 	var a, b any
 	if json.Unmarshal(got, &a) != nil || json.Unmarshal([]byte(want), &b) != nil || !reflect.DeepEqual(a, b) {
 		s.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+// HasNoField checks that a field is nowhere in an answer. A model can't tell: it
+// drops what it doesn't have.
+func (s *Suite) HasNoField(res testclient.Answer, field string) {
+	s.Helper()
+	if strings.Contains(string(res.Body), `"`+field+`":`) {
+		s.Fatalf("%s has %q: %s", res.Request(), field, res.Body)
 	}
 }
