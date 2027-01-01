@@ -3,7 +3,6 @@ package legal_documents_test
 import (
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -84,15 +83,6 @@ func (f *fixture) tryAccept(who *apitest.Client, version string) apitest.Answer 
 func (f *fixture) accept(who *apitest.Client, version string) {
 	f.T.Helper()
 	f.tryAccept(who, version).Is(http.StatusOK)
-}
-
-// refused checks that a request was, and what the answer says.
-func (f *fixture) refused(answer apitest.Answer, status int, slug, saying string) {
-	f.T.Helper()
-	answer.Problem(status, slug)
-	if !strings.Contains(string(answer.Body), saying) {
-		f.T.Errorf("want the answer to say %q: %s", saying, answer.Body)
-	}
 }
 
 // unchangeable checks that the database refuses each of these.
