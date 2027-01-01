@@ -3,14 +3,15 @@
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web",
     "target": "ESNext",
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
     "isolatedModules": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@gen/*": [
+        "./gen/identityx/*"
       ]
     },
     "noEmit": true,

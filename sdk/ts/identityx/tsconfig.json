@@ -6,10 +6,8 @@
     "declaration": true,
     "declarationDir": "dist",
     "outDir": "dist",
-    "jsx": "react-jsx",
     "moduleResolution": "bundler",
     "types": ["node"],
-    "esModuleInterop": true,
     "skipLibCheck": true,
     "strict": true,
     "resolveJsonModule": true,
@@ -20,8 +18,5 @@
     "src",
     "global.d.ts",
     "env.d.ts"
-  ],
-  "exclude": [
-    "src/stories"
   ]
 }
