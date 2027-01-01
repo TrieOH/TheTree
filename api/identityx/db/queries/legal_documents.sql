@@ -201,7 +201,7 @@ WHERE account_deleted_at <= @deleted_before;
 
 -- name: ListExportLegalAcceptancesByActorID :many
 -- @returns models.ExportedLegalAcceptance
-SELECT ld.kind, ld.project_id, ld.major, ld.revision, la.language, la.content_hash, la.source, la.accepted_at
+SELECT ld.kind, ld.project_id, ld.major, ld.revision, la.language, la.content_hash, la.source, la.accepted_at, la.ip, la.user_agent
 FROM legal_acceptances la
 JOIN legal_documents ld ON ld.id = la.document_id
 WHERE la.actor_id = @actor_id
