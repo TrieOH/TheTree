@@ -11,16 +11,21 @@ import (
 	"lib/testing/mailtest"
 )
 
-// send sends an email as a backend does, by SMTP and with a login.
+// send sends an email that has to arrive.
 func send(t *testing.T, inbox *mailtest.Inbox, to []string, lines ...string) {
 	t.Helper()
-	address := net.JoinHostPort(inbox.Host, strconv.Itoa(inbox.Port))
-	auth := smtp.PlainAuth("", inbox.Username, inbox.Password, inbox.Host)
-	message := append([]string{"From: Informd <informd@informd.test>", "To: " + strings.Join(to, ", ")}, lines...)
-	err := smtp.SendMail(address, auth, "informd@informd.test", to, []byte(strings.Join(message, "\r\n")))
+	err := trySend(inbox, to, lines...)
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// trySend sends an email as a backend does, by SMTP and with a login.
+func trySend(inbox *mailtest.Inbox, to []string, lines ...string) error {
+	address := net.JoinHostPort(inbox.Host, strconv.Itoa(inbox.Port))
+	auth := smtp.PlainAuth("", inbox.Username, inbox.Password, inbox.Host)
+	message := append([]string{"From: Informd <informd@informd.test>", "To: " + strings.Join(to, ", ")}, lines...)
+	return smtp.SendMail(address, auth, "informd@informd.test", to, []byte(strings.Join(message, "\r\n")))
 }
 
 func TestEachTestHasItsOwnInbox(t *testing.T) {
@@ -88,5 +93,24 @@ func TestAllAndToAreInOrder(t *testing.T) {
 	send(t, inbox, []string{"bob@people.test"}, "Subject: 4", "", "hi")
 	if got := inbox.One(t).Subject; got != "4" {
 		t.Errorf("after Clean it has %q, want 4", got)
+	}
+}
+
+func TestDownIsOnlyForThisTest(t *testing.T) {
+	inbox, others := mailtest.Start(t).Inbox(t), mailtest.Start(t).Inbox(t)
+	to := []string{"ana@people.test"}
+	send(t, inbox, to, "Subject: 1", "", "hi")
+
+	inbox.Down()
+	err := trySend(inbox, to, "Subject: 2", "", "hi")
+	if err == nil {
+		t.Error("an email was sent with the server down")
+	}
+	send(t, others, to, "Subject: 1", "", "hi")
+
+	inbox.Up()
+	send(t, inbox, to, "Subject: 3", "", "hi")
+	if got := len(inbox.All(t)); got != 2 {
+		t.Errorf("%d emails arrived, want the 2 sent while it was up", got)
 	}
 }

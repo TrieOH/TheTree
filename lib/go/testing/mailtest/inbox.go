@@ -21,6 +21,7 @@ type Inbox struct {
 	Password string
 
 	server  *Mailpit
+	line    *line
 	cleaned int // how many of the oldest emails Clean left out
 }
 

@@ -15,7 +15,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -97,11 +96,9 @@ func (m *Mailpit) URL() string { return "http://" + net.JoinHostPort(m.Host, m.P
 // username, to any address.
 func (m *Mailpit) Inbox(tb testing.TB) *Inbox {
 	tb.Helper()
-	port, err := strconv.Atoi(m.Port(smtpPort))
-	if err != nil {
-		tb.Fatalf("mailtest: %v", err)
-	}
-	return &Inbox{Host: m.Host, Port: port, Username: rand.Text(), Password: "any", server: m}
+	line := newLine(tb, net.JoinHostPort(m.Host, m.Port(smtpPort)))
+	address := line.listener.Addr().(*net.TCPAddr) //nolint:forcetypeassert // it listens on TCP
+	return &Inbox{Host: address.IP.String(), Port: address.Port, Username: rand.Text(), Password: "any", server: m, line: line}
 }
 
 // get asks Mailpit's API, and reads the JSON into answer unless it's nil.
