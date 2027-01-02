@@ -52,6 +52,11 @@ func (g *Google) As(id, email string) {
 	g.account.Store(&googleAccount{ID: id, Email: email, VerifiedEmail: true})
 }
 
+// AsUnverified is As, when Google doesn't know whether the email is theirs.
+func (g *Google) AsUnverified(id, email string) {
+	g.account.Store(&googleAccount{ID: id, Email: email})
+}
+
 // Secret is the client's, in the last sign-in.
 func (g *Google) Secret() string {
 	secret, _ := g.secret.Load().(string)
@@ -88,7 +93,18 @@ func (s *Suite) SignInWithGoogle(project ...models.Project) (models.UserTokensOu
 // GoToGoogle starts a sign-in, and returns its state.
 func (s *Suite) GoToGoogle(project ...models.Project) string {
 	s.Helper()
-	path := "/auth/google/connect"
+	return s.goTo("google", project)
+}
+
+// BackFromGoogle finishes the sign-in of a state.
+func (s *Suite) BackFromGoogle(state string) (models.UserTokensOutput, *testclient.Problem) {
+	s.Helper()
+	return s.backFrom("google", state)
+}
+
+func (s *Suite) goTo(provider string, project []models.Project) string {
+	s.Helper()
+	path := "/auth/" + provider + "/connect"
 	if len(project) > 0 {
 		path += "?project_id=" + project[0].ID.String()
 	}
@@ -101,10 +117,10 @@ func (s *Suite) GoToGoogle(project ...models.Project) string {
 	return page.Query().Get("state")
 }
 
-// BackFromGoogle finishes the sign-in of a state.
-func (s *Suite) BackFromGoogle(state string) (models.UserTokensOutput, *testclient.Problem) {
+func (s *Suite) backFrom(provider, state string) (models.UserTokensOutput, *testclient.Problem) {
 	s.Helper()
-	return s.Call(http.MethodGet, "/auth/google/callback?code=code&state="+state, nil).Model[models.UserTokensOutput]()
+	path := "/auth/" + provider + "/callback?code=code&state=" + state
+	return s.Call(http.MethodGet, path, nil).Model[models.UserTokensOutput]()
 }
 
 func answer(w http.ResponseWriter, body any) {
