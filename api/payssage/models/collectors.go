@@ -69,10 +69,10 @@ type CollectorKeys struct {
 // UpdateCollectorInput changes only what is set.
 type UpdateCollectorInput struct {
 	CollectorID   uuid.UUID           `json:"-"`
-	Name          *string             `json:"name"           validate:"omitempty,min=1,max=100"`
-	ClientSecret  *string             `json:"client_secret"  validate:"omitempty,min=1,max=500" example:"the app's new client secret"`
-	WebhookSecret *string             `json:"webhook_secret" validate:"omitempty,min=1,max=500"`
-	PublicKey     patch.Field[string] `json:"public_key"     validate:"omitempty,max=500"`
+	Name          *string             `json:"name"                validate:"omitempty,min=1,max=100"`
+	ClientSecret  *string             `json:"client_secret"       validate:"omitempty,min=1,max=500" example:"the app's new client secret"`
+	WebhookSecret *string             `json:"webhook_secret"      validate:"omitempty,min=1,max=500"`
+	PublicKey     patch.Field[string] `json:"public_key,omitzero" validate:"omitempty,max=500"`
 	Sandbox       *CollectorKeys      `json:"sandbox"`
 }
 

@@ -105,9 +105,9 @@ type PatchProductVariantInput struct {
 	VariantID   uuid.UUID           `json:"-"`
 	VendorCode  *VendorCode         `json:"vendor_code,omitempty"`
 	Name        *string             `json:"name,omitempty"        validate:"omitempty,min=2"`
-	Description patch.Field[string] `json:"description"`
+	Description patch.Field[string] `json:"description,omitzero"`
 	Price       *Cents              `json:"price,omitempty"`
-	Stock       patch.Field[int]    `json:"stock"                 validate:"omitempty,min=0"`
+	Stock       patch.Field[int]    `json:"stock,omitzero"        validate:"omitempty,min=0"`
 	GalleryURLs *[]types.Image      `json:"gallery_urls"` // nil keeps them
 }
 

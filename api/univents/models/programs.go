@@ -121,12 +121,12 @@ type CreateProgramInput struct {
 // @ Request body for program updates.
 type PatchProgramInput struct {
 	ProgramID      uuid.UUID                `json:"-"`
-	Kind           *ProgramKind             `json:"kind,omitempty"       validate:"omitempty,oneof=activity checkpoint"`
-	Name           *string                  `json:"name,omitempty"       validate:"omitempty,min=2"`
-	Description    patch.Field[string]      `json:"description"`
-	MinAccessLevel patch.Field[AccessLevel] `json:"min_access_level"`
+	Kind           *ProgramKind             `json:"kind,omitempty"            validate:"omitempty,oneof=activity checkpoint"`
+	Name           *string                  `json:"name,omitempty"            validate:"omitempty,min=2"`
+	Description    patch.Field[string]      `json:"description,omitzero"`
+	MinAccessLevel patch.Field[AccessLevel] `json:"min_access_level,omitzero"`
 	StaffOnly      *bool                    `json:"staff_only,omitempty"`
-	BannerURL      patch.Field[types.Image] `json:"banner_url"`
+	BannerURL      patch.Field[types.Image] `json:"banner_url,omitzero"`
 }
 
 // @ Request body for occurrence creation.
@@ -143,5 +143,5 @@ type PatchProgramOccurrenceInput struct {
 	OccurrenceID uuid.UUID        `json:"-"`
 	StartsAt     *time.Time       `json:"starts_at,omitempty"`
 	EndsAt       *time.Time       `json:"ends_at,omitempty"`
-	MaxCapacity  patch.Field[int] `json:"max_capacity"`
+	MaxCapacity  patch.Field[int] `json:"max_capacity,omitzero"`
 }

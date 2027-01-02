@@ -84,13 +84,13 @@ type CreateEventInput struct {
 // @ Request body for event updates.
 type PatchEventInput struct {
 	EventID      uuid.UUID                `json:"-"`
-	FullName     *string                  `json:"full_name,omitempty" validate:"omitempty,min=2"`
-	Acronym      patch.Field[string]      `json:"acronym"`
+	FullName     *string                  `json:"full_name,omitempty"    validate:"omitempty,min=2"`
+	Acronym      patch.Field[string]      `json:"acronym,omitzero"`
 	Slug         *Slug                    `json:"slug,omitempty"`
-	Description  patch.Field[string]      `json:"description"`
-	LogoURL      patch.Field[types.Image] `json:"logo_url"`
-	BannerURL    patch.Field[types.Image] `json:"banner_url"`
-	ContactEmail patch.Field[types.Email] `json:"contact_email"`
+	Description  patch.Field[string]      `json:"description,omitzero"`
+	LogoURL      patch.Field[types.Image] `json:"logo_url,omitzero"`
+	BannerURL    patch.Field[types.Image] `json:"banner_url,omitzero"`
+	ContactEmail patch.Field[types.Email] `json:"contact_email,omitzero"`
 }
 
 // @ Request body for adding an event member.

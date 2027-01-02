@@ -76,10 +76,10 @@ type CreateOrganizationInput struct {
 // @ Request body for updating organization metadata.
 type UpdateOrganizationInput struct {
 	OrganizationID uuid.UUID                `json:"-"`
-	Name           *string                  `json:"name"       validate:"omitempty,min=3"`
+	Name           *string                  `json:"name"             validate:"omitempty,min=3"`
 	Slug           *Handle                  `json:"slug"`
 	Visibility     *ProfileVisibility       `json:"visibility"`
-	PfpURL         patch.Field[types.Image] `json:"pfp_url"`
+	PfpURL         patch.Field[types.Image] `json:"pfp_url,omitzero"`
 }
 
 // @ Request body for updating an organization's profile document.
