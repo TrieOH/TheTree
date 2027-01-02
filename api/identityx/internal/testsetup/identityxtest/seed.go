@@ -57,6 +57,19 @@ func (s Seed) User(name string, project models.Project) *Person {
 	return s.person(name, &project.ID)
 }
 
+// Users adds that many users to a project, for a test of how many it has. They
+// have no password, and nobody is signed in.
+func (s Seed) Users(project models.Project, count int) {
+	s.suite.Helper()
+	for range count {
+		_, err := s.db().RegisterActor(s.suite.Context(), db.RegisterActorParams{
+			Type: models.HumanActorType, AuthMethod: models.GoogleAuthMethod, ProjectID: &project.ID,
+			Email: new(uuid.New().String() + "@example.com"), VerifiedAt: new(time.Now()),
+		})
+		s.must(err)
+	}
+}
+
 func (s Seed) person(name string, project *uuid.UUID) *Person {
 	s.suite.Helper()
 	hash, err := passwordHash()
