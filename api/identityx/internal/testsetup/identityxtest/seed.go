@@ -15,8 +15,6 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 	"lib/testing/apitest"
-
-	"github.com/TrieOH/ts/kit/types"
 )
 
 // Seed puts in the database what a test starts from, with the queries of the
@@ -57,24 +55,33 @@ func (s Seed) User(name string, project models.Project) *Person {
 	return s.person(name, &project.ID)
 }
 
+// Users adds that many users to a project, for a test of how many it has. They
+// have no password, and nobody is signed in.
+func (s Seed) Users(project models.Project, count int) {
+	s.suite.Helper()
+	for range count {
+		_, err := s.db().RegisterActor(s.suite.Context(), db.RegisterActorParams{
+			Type: models.HumanActorType, AuthMethod: models.GoogleAuthMethod, ProjectID: &project.ID,
+			Email: new(uuid.New().String() + "@example.com"), VerifiedAt: new(time.Now()),
+		})
+		s.must(err)
+	}
+}
+
 func (s Seed) person(name string, project *uuid.UUID) *Person {
 	s.suite.Helper()
 	hash, err := passwordHash()
 	s.must(err)
-	email := name + "@example.com"
 	actor, err := s.db().RegisterActor(s.suite.Context(), db.RegisterActorParams{
 		Type: models.HumanActorType, AuthMethod: models.PasswordAuthMethod, ProjectID: project,
-		Email: &email, PasswordHash: &hash, VerifiedAt: new(time.Now()),
+		Email: new(name + "@example.com"), PasswordHash: &hash, VerifiedAt: new(time.Now()),
 	})
 	s.must(err)
-	body := models.IDXLoginInput{Email: types.Email(email), Password: Password}
-	path := "/auth/login"
-	if project != nil {
-		path += "?project_id=" + project.String()
-	}
-	tokens, problem := s.suite.Call(http.MethodPost, path, body).Model[models.UserTokensOutput]()
+	who := &Person{ID: actor.ID, Name: name, suite: s.suite, project: project}
+	tokens, problem := who.LogIn()
 	s.suite.NoProblem(problem)
-	return &Person{Client: client.New(s.suite.As(tokens.AccessToken)), ID: actor.ID, Name: name}
+	who.Client = s.suite.SignedIn(tokens)
+	return who
 }
 
 // Admin is a Person who runs the platform.
@@ -122,6 +129,18 @@ func (s Seed) org(slug string, visibility models.ProfileVisibility, owner *Perso
 	return *org
 }
 
+// OrgAdmin makes somebody an admin of an organization.
+func (s Seed) OrgAdmin(org models.Organization, who *Person) {
+	s.suite.Helper()
+	s.member(&org, who, models.OrganizationRoleAdmin)
+}
+
+// OrgOwner makes somebody another owner of an organization.
+func (s Seed) OrgOwner(org models.Organization, who *Person) {
+	s.suite.Helper()
+	s.member(&org, who, models.OrganizationRoleOwner)
+}
+
 func (s Seed) member(org *models.Organization, who *Person, role models.OrganizationRole) {
 	s.suite.Helper()
 	s.must(s.db().AddOrganizationMember(s.suite.Context(), db.AddOrganizationMemberParams{
@@ -164,6 +183,12 @@ func (s Seed) ProjectAdmin(project models.Project, who *Person) {
 	s.projectMember(project, who, models.ProjectRoleAdmin)
 }
 
+// ProjectOwner makes somebody another owner of a project.
+func (s Seed) ProjectOwner(project models.Project, who *Person) {
+	s.suite.Helper()
+	s.projectMember(project, who, models.ProjectRoleOwner)
+}
+
 func (s Seed) projectMember(project models.Project, who *Person, role models.ProjectRole) {
 	s.suite.Helper()
 	s.must(s.db().AddProjectMember(s.suite.Context(), db.AddProjectMemberParams{
@@ -189,6 +214,25 @@ func (s Seed) APIKey(project models.Project, owner *Person) string {
 	key, problem := owner.Call(http.MethodPost, path, body).Model[models.CreateAPIKeyResponse]()
 	s.suite.NoProblem(problem)
 	return key.RawKey
+}
+
+// UnverifiedDomain gives a project a domain that nobody proved yet.
+func (s Seed) UnverifiedDomain(project models.Project, domain string) {
+	s.suite.Helper()
+	_, err := s.db().SetProjectDomain(s.suite.Context(), db.SetProjectDomainParams{
+		ID: project.ID, Domain: &domain, DomainToken: new("token"),
+	})
+	s.must(err)
+}
+
+// VerifiedDomain gives a project a domain, without the DNS that proves it.
+func (s Seed) VerifiedDomain(project models.Project, domain string) {
+	s.suite.Helper()
+	s.UnverifiedDomain(project, domain)
+	_, err := s.db().MarkProjectDomainVerified(s.suite.Context(), db.MarkProjectDomainVerifiedParams{
+		ID: project.ID, Domain: &domain, Now: new(time.Now()),
+	})
+	s.must(err)
 }
 
 // GoogleLogin lets the users of a project sign in with Google.
