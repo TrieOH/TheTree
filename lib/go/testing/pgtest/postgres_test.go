@@ -1,11 +1,13 @@
 package pgtest_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
+	"uuid"
 
 	"lib/testing/pgtest"
 
@@ -112,6 +114,39 @@ func TestCleanEmptiesATable(t *testing.T) {
 	db.Exec(t, `INSERT INTO notes (text) VALUES ('c')`)
 	if id := db.One[int](t, `SELECT id FROM notes`); id != 1 {
 		t.Errorf("the first note after Clean is %d, want 1", id)
+	}
+}
+
+func TestStillNames(t *testing.T) {
+	db := pgtest.Start(t).Migrated(t, folder(t))
+	db.Exec(t, `CREATE TABLE people (id UUID, friend UUID, more JSONB)`)
+	ana, leo := uuid.New(), uuid.New()
+	db.Exec(t, `INSERT INTO people VALUES ($1, NULL, NULL), ($2, $1, jsonb_build_object('boss', $1::uuid))`, ana, leo)
+	db.Exec(t, `INSERT INTO notes (text) VALUES ('of ' || $1::text), ('about ' || $1::text), ('of nobody')`, ana)
+
+	for name, c := range map[string]struct {
+		id     uuid.UUID
+		except []string
+		want   map[string]int
+	}{
+		"everywhere":         {ana, nil, map[string]int{"people.id": 1, "people.friend": 1, "people.more": 1, "notes.text": 2}},
+		"but in one table":   {ana, []string{"notes"}, map[string]int{"people.id": 1, "people.friend": 1, "people.more": 1}},
+		"only their own row": {leo, nil, map[string]int{"people.id": 1}},
+		"nobody":             {uuid.New(), nil, map[string]int{}},
+	} {
+		if got := db.StillNames(t, c.id, c.except...); !maps.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+
+	// A table that was renamed would otherwise stay left out in the test forever.
+	tb := &failure{}
+	func() {
+		defer func() { _ = recover() }()
+		db.StillNames(tb, ana, "nots")
+	}()
+	if !tb.failed {
+		t.Error("it left out a table that doesn't exist")
 	}
 }
 
