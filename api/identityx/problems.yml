@@ -96,6 +96,11 @@ components:
         status: 410
         description: "Email change request has expired."
         detail: "this email change confirmation link has expired; request a new email change"
+    ProjectHasNoDomain:
+      x-problem:
+        status: 409
+        description: "The project has no domain yet, so it can't send the emails that this needs."
+        detail: "this project can't send the emails that confirm a new address, because it has no domain yet; ask the people behind the project"
     ActorOwnsActiveOrganizations:
       x-problem:
         status: 409

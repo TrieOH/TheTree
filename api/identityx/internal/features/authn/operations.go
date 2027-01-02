@@ -382,6 +382,10 @@ func (o *Operations) PostChangeEmail(ctx context.Context, caller *models.Identit
 		if err != nil {
 			return err
 		}
+		// The links in the emails are to the project's own site.
+		if project.Domain == nil {
+			return errs.ErrProjectHasNoDomain
+		}
 	}
 
 	oldRawToken, oldTokenHash, err := GenerateEmailChangeToken()
