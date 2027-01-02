@@ -150,7 +150,6 @@ func (r *erasure) accounts() { r.each("account", r.DB.ListAccountsToErase, r.acc
 // deleted goes through the projects first: an organization waits for its own.
 func (r *erasure) deleted() {
 	r.each("project", r.DB.ListProjectsToErase, r.project)
-	r.failed("users of erased projects", uuid.Nil(), r.orphans())
 	r.each("organization", r.DB.ListOrganizationsToErase, r.organization)
 }
 
@@ -321,30 +320,6 @@ func (r *erasure) deleteProject(ctx context.Context, project *db.LockProjectToEr
 		return err
 	}
 	return r.DB.HardDeleteProject(ctx, project.ID)
-}
-
-// orphans erases the users that projects erased before this job left behind.
-func (r *erasure) orphans() error {
-	for !r.stop() {
-		var batch int
-		err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
-			rows, err := r.DB.ListOrphanedActorsToErase(ctx, r.batch)
-			if err != nil || len(rows) == 0 {
-				return err
-			}
-			users := make([]user, len(rows))
-			for i, row := range rows {
-				users[i] = user{id: row.ID, email: row.Email}
-			}
-			batch = len(users)
-			return r.deleteUsers(ctx, users)
-		})
-		if err != nil || batch == 0 {
-			return err
-		}
-		r.users += batch
-	}
-	return nil
 }
 
 func (r *erasure) organization(id uuid.UUID) error {

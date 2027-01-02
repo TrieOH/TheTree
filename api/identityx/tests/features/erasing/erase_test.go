@@ -365,9 +365,6 @@ func TestPurgeAccounts(t *testing.T) {
 		f.ago(t, "actors", "deactivated_at", account, d)
 		f.Exec(`UPDATE projects SET deactivated_at = NOW() WHERE owner_id = $1`, account)
 	}
-	// Left behind by a purge from before the job took a project's users.
-	lost := new(uuid.New())
-	orphan := f.human(t, lost)
 
 	f.purgeAccounts(t)
 	for what, row := range map[string]struct {
@@ -383,7 +380,6 @@ func TestPurgeAccounts(t *testing.T) {
 		"that one's user":                    {"actors", almostUser, 1},
 		"a project it was an admin of":       {"projects", shared, 1},
 		"that project's user, too":           {"actors", sharedUser, 1},
-		"a user whose project was erased":    {"actors", orphan, 0},
 	} {
 		f.wantRows(t, what, row.table, row.id, row.want)
 	}
