@@ -3,12 +3,14 @@ package apitest_test
 import (
 	"context"
 	"net/http"
+	"sync"
 	"testing"
 
 	"lib/testing/apitest"
 	"lib/testing/pgtest"
 
 	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/testclient"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -38,7 +40,7 @@ var ran []string
 func TestRun(t *testing.T) {
 	ran = nil
 	apitest.Run(t, new(Notes))
-	want := []string{"before all", "before", "A", "after", "before", "B", "after", "after all"}
+	want := []string{"before all", "before", "A", "after", "before", "AtOnce", "after", "before", "B", "after", "after all"}
 	if t.Failed() || t.Skipped() {
 		return
 	}
@@ -72,4 +74,20 @@ func (s *Notes) deletes(name string) {
 	s.Deploy()
 	_, problem := s.Call("GET", "/hello", nil).Model[string]()
 	s.NoProblem(problem)
+}
+
+func (s *Notes) TestAtOnce() {
+	ran = append(ran, "AtOnce")
+	var mu sync.Mutex
+	places := 3
+	refused := s.AtOnce(10, func(int) *testclient.Problem {
+		mu.Lock()
+		defer mu.Unlock()
+		if places == 0 {
+			return &testclient.Problem{}
+		}
+		places--
+		return nil
+	})
+	s.Equal(len(refused), 7)
 }
