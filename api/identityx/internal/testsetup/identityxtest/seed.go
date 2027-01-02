@@ -122,6 +122,18 @@ func (s Seed) org(slug string, visibility models.ProfileVisibility, owner *Perso
 	return *org
 }
 
+// OrgAdmin makes somebody an admin of an organization.
+func (s Seed) OrgAdmin(org models.Organization, who *Person) {
+	s.suite.Helper()
+	s.member(&org, who, models.OrganizationRoleAdmin)
+}
+
+// OrgOwner makes somebody another owner of an organization.
+func (s Seed) OrgOwner(org models.Organization, who *Person) {
+	s.suite.Helper()
+	s.member(&org, who, models.OrganizationRoleOwner)
+}
+
 func (s Seed) member(org *models.Organization, who *Person, role models.OrganizationRole) {
 	s.suite.Helper()
 	s.must(s.db().AddOrganizationMember(s.suite.Context(), db.AddOrganizationMemberParams{
@@ -162,6 +174,12 @@ func (s Seed) project(slug string, owner *Person, org *uuid.UUID, members []*Per
 func (s Seed) ProjectAdmin(project models.Project, who *Person) {
 	s.suite.Helper()
 	s.projectMember(project, who, models.ProjectRoleAdmin)
+}
+
+// ProjectOwner makes somebody another owner of a project.
+func (s Seed) ProjectOwner(project models.Project, who *Person) {
+	s.suite.Helper()
+	s.projectMember(project, who, models.ProjectRoleOwner)
 }
 
 func (s Seed) projectMember(project models.Project, who *Person, role models.ProjectRole) {
