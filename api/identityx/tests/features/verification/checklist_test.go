@@ -70,7 +70,7 @@ func (s *Verification) TestTheAgreementOfAnOlderProject() {
 }
 
 func (s *Verification) TestASuperAdminNeedsNoAgreement() {
-	boss := s.Seed.Admin("boss")
+	boss := s.Seed.SuperAdmin("boss")
 	shop := s.Seed.Project("shop", boss)
 
 	s.Equal(s.missing(shop, boss), requirements[:len(requirements)-1])
@@ -90,7 +90,7 @@ func (s *Verification) TestWhoSeesTheChecklist() {
 	s.IsProblem(problem, authz.ErrInsufficientRole)
 	_, problem = s.Seed.Person("stranger").GetProjectVerification(shop.ID)
 	s.IsProblem(problem, authz.ErrInsufficientRole)
-	_, problem = s.Seed.Admin("boss").GetProjectVerification(shop.ID)
+	_, problem = s.Seed.SuperAdmin("boss").GetProjectVerification(shop.ID)
 	s.IsProblem(problem, authz.ErrInsufficientRole)
 	_, problem = user.GetProjectVerification(shop.ID)
 	s.IsProblem(problem, errs.ErrPlatformOnly)

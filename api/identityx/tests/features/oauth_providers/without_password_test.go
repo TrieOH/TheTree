@@ -12,7 +12,7 @@ import (
 
 func (s *OAuthProviders) TestWithoutAPassword() {
 	google := s.WithGoogle(s.Config())
-	s.Seed.Admin("admin")
+	s.Seed.SuperAdmin("admin")
 	google.As("ana", "ana@example.com")
 	tokens, problem := s.SignInWithGoogle()
 	s.NoProblem(problem)
@@ -46,7 +46,7 @@ func (s *OAuthProviders) TestWithoutAPassword() {
 // Setting one asks for the legal documents, and nobody accepts those to leave.
 func (s *OAuthProviders) TestLeavingWithoutAPassword() {
 	google := s.WithGoogle(s.Config())
-	s.Seed.Admin("admin")
+	s.Seed.SuperAdmin("admin")
 	google.As("ana", "ana@example.com")
 	tokens, problem := s.SignInWithGoogle()
 	s.NoProblem(problem)
@@ -62,7 +62,7 @@ func (s *OAuthProviders) TestLeavingWithoutAPassword() {
 // Setting it on one device is enough for the others.
 func (s *OAuthProviders) TestAPasswordSetOnAnotherDevice() {
 	google := s.WithGoogle(s.Config())
-	s.Seed.Admin("admin")
+	s.Seed.SuperAdmin("admin")
 	google.As("ana", "ana@example.com")
 	onThePhone, problem := s.SignInWithGoogle()
 	s.NoProblem(problem)

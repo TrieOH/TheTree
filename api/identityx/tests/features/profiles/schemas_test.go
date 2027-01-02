@@ -112,7 +112,7 @@ func (s *Profiles) TestOnlyAdminsListThePlatformsOutdatedProfiles() {
 // The platform's schema is in the binary. A deploy puts it back in the
 // database, and brings the profiles saved with another one up to it.
 func (s *Profiles) TestDeployUpdatesProfiles() {
-	admin := s.Seed.Admin("admin")
+	admin := s.Seed.SuperAdmin("admin")
 	ana := s.Seed.Person("ana")
 	bia := s.Seed.Person("bia")
 

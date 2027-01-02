@@ -219,7 +219,7 @@ func (s *LegalRequired) TestLeavingAClosedProject() {
 }
 
 func (s *LegalRequired) TestASuperAdminsProjectIsNeverClosed() {
-	boss := s.Seed.Admin("boss")
+	boss := s.Seed.SuperAdmin("boss")
 	shop := s.Seed.Project("shop", boss)
 	s.Seed.User("ana", shop)
 	login := models.IDXLoginInput{Email: "ana@example.com", Password: identityxtest.Password}

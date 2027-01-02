@@ -92,7 +92,7 @@ func (s *Verification) TestOnlyADeletedAccountMakesRoom() {
 }
 
 func (s *Verification) TestASuperAdminsProjectHasTheLimit() {
-	shop := s.Seed.Project("shop", s.Seed.Admin("boss"))
+	shop := s.Seed.Project("shop", s.Seed.SuperAdmin("boss"))
 	s.Seed.Users(shop, 50)
 
 	register := models.IDXRegisterInput{Email: "ana@example.com", Password: identityxtest.Password}
@@ -104,7 +104,7 @@ func (s *Verification) TestASuperAdminsProjectHasTheLimit() {
 func (s *Verification) TestABanComesBeforeTheLimit() {
 	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
 	s.Seed.Users(shop, 50)
-	_, problem := s.Seed.Admin("boss").BanProject(shop.ID, client.BanRequest{Reason: "Fraud."})
+	_, problem := s.Seed.SuperAdmin("boss").BanProject(shop.ID, client.BanRequest{Reason: "Fraud."})
 	s.NoProblem(problem)
 
 	register := models.IDXRegisterInput{Email: "ana@example.com", Password: identityxtest.Password}
