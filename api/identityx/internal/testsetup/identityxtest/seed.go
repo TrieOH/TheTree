@@ -209,6 +209,25 @@ func (s Seed) APIKey(project models.Project, owner *Person) string {
 	return key.RawKey
 }
 
+// UnverifiedDomain gives a project a domain that nobody proved yet.
+func (s Seed) UnverifiedDomain(project models.Project, domain string) {
+	s.suite.Helper()
+	_, err := s.db().SetProjectDomain(s.suite.Context(), db.SetProjectDomainParams{
+		ID: project.ID, Domain: &domain, DomainToken: new("token"),
+	})
+	s.must(err)
+}
+
+// VerifiedDomain gives a project a domain, without the DNS that proves it.
+func (s Seed) VerifiedDomain(project models.Project, domain string) {
+	s.suite.Helper()
+	s.UnverifiedDomain(project, domain)
+	_, err := s.db().MarkProjectDomainVerified(s.suite.Context(), db.MarkProjectDomainVerifiedParams{
+		ID: project.ID, Domain: &domain, Now: new(time.Now()),
+	})
+	s.must(err)
+}
+
 // GoogleLogin lets the users of a project sign in with Google.
 func (s Seed) GoogleLogin(project models.Project) {
 	s.suite.Helper()
