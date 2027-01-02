@@ -57,17 +57,6 @@ ORDER BY id
 LIMIT @lim::int
 FOR UPDATE;
 
--- name: ListOrphanedActorsToErase :many
--- The users of projects that are gone. actors.project_id has no foreign key,
--- so until ADR-0035 the purge of an owner left them behind.
-SELECT a.id, a.email
-FROM actors a
-WHERE a.project_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = a.project_id)
-ORDER BY a.id
-LIMIT @lim::int
-FOR UPDATE SKIP LOCKED;
-
 -- name: DeleteProjectLegalNotices :exec
 -- The documents stay, the emails about them don't.
 DELETE FROM legal_notices n
