@@ -1,9 +1,9 @@
 package legal_documents_test
 
 import (
+	"IdentityX/gen/client"
 	"strings"
 
-	"IdentityX/gen/openapi"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/authz"
@@ -15,7 +15,7 @@ func (s *LegalDocuments) TestHowManyAccepted() {
 	ana := s.Seed.User("ana", shop)
 	s.Seed.User("leo", shop)
 	s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 
@@ -32,7 +32,7 @@ func (s *LegalDocuments) TestExportingWhoAccepted() {
 	shop := s.Seed.Project("shop", owner)
 	ana := s.Seed.User("ana", shop)
 	s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 

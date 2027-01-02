@@ -1,12 +1,12 @@
 package legal_documents_test
 
 import (
+	"IdentityX/gen/client"
 	"strings"
 	"sync"
 	"time"
 	"uuid"
 
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 
@@ -35,7 +35,7 @@ func (s *LegalDocuments) TestAMajorIsAnnounced() {
 	}
 
 	// Before the emails go out, one leaves and one comes.
-	problem = leo.PostDeactivate(openapi.DeactivateAccountRequest{})
+	problem = leo.PostDeactivate(client.DeactivateAccountRequest{})
 	s.NoProblem(problem)
 	late := s.Seed.User("late", shop)
 	s.Jobs.Work(s)
@@ -98,10 +98,10 @@ func (s *LegalDocuments) TestReminding() {
 	s.Jobs.Work(s)
 	s.Mail.Clean(s)
 
-	accept := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	accept := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem = accepted.AcceptProjectLegalDocument(shop.ID, "terms", accept)
 	s.NoProblem(problem)
-	problem = paused.PostDeactivate(openapi.DeactivateAccountRequest{})
+	problem = paused.PostDeactivate(client.DeactivateAccountRequest{})
 	s.NoProblem(problem)
 
 	s.DB.TimePasses(s, 25*day)
@@ -133,7 +133,7 @@ func (s *LegalDocuments) TestReminding() {
 // told is what somebody was told of a kind.
 func (s *LegalDocuments) told(who *identityxtest.Person, kind string) []models.Notification {
 	s.Helper()
-	list, problem := who.ListMyNotifications(openapi.ListMyNotificationsParams{Kind: &kind})
+	list, problem := who.ListMyNotifications(client.ListMyNotificationsParams{Kind: &kind})
 	s.NoProblem(problem)
 	return list.Items
 }

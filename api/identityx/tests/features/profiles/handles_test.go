@@ -1,10 +1,10 @@
 package profiles_test
 
 import (
+	"IdentityX/gen/client"
 	"encoding/json"
 
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/models"
 )
 
@@ -27,11 +27,11 @@ func (s *Profiles) TestHandleOfAPerson() {
 	s.Equal(profile.Kind, models.ProfileKindActor)
 	s.Equal(profile.ActorID, &ana.ID)
 
-	onlyPeople := openapi.GetProfileByHandleParams{Organization: new(false)}
+	onlyPeople := client.GetProfileByHandleParams{Organization: new(false)}
 	_, problem = s.Nobody().GetProfileByHandle("ana", onlyPeople)
 	s.NoProblem(problem)
 
-	onlyOrganizations := openapi.GetProfileByHandleParams{Organization: new(true)}
+	onlyOrganizations := client.GetProfileByHandleParams{Organization: new(true)}
 	_, problem = s.Nobody().GetProfileByHandle("ana", onlyOrganizations)
 	s.IsProblem(problem, errs.ErrProfileNotFound)
 }
@@ -44,11 +44,11 @@ func (s *Profiles) TestHandleOfAnOrganization() {
 	s.Equal(profile.Kind, models.ProfileKindOrganization)
 	s.Equal(profile.OrganizationID, &acme.ID)
 
-	onlyOrganizations := openapi.GetProfileByHandleParams{Organization: new(true)}
+	onlyOrganizations := client.GetProfileByHandleParams{Organization: new(true)}
 	_, problem = s.Nobody().GetProfileByHandle("acme", onlyOrganizations)
 	s.NoProblem(problem)
 
-	onlyPeople := openapi.GetProfileByHandleParams{Organization: new(false)}
+	onlyPeople := client.GetProfileByHandleParams{Organization: new(false)}
 	_, problem = s.Nobody().GetProfileByHandle("acme", onlyPeople)
 	s.IsProblem(problem, errs.ErrProfileNotFound)
 }

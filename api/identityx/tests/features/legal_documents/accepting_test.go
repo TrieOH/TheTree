@@ -6,7 +6,6 @@ import (
 
 	"IdentityX/gen/client"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
@@ -19,7 +18,7 @@ func (s *LegalDocuments) TestUserAcceptsTheTerms() {
 	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
 	ana := s.Seed.User("ana", shop)
 	terms := s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 
 	acceptance, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
@@ -42,7 +41,7 @@ func (s *LegalDocuments) TestAnOlderMajorIsOutdated() {
 	s.Seed.Terms(shop, "2.0")
 	s.Seed.Terms(shop, "2.1")
 
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.IsProblem(problem, &errs.LegalVersionOutdatedError{Document: "terms", CurrentVersion: "2.1"})
 
@@ -57,7 +56,7 @@ func (s *LegalDocuments) TestOnlyTheProjectsUsersAcceptItsTerms() {
 	shop := s.Seed.Project("shop", owner)
 	ana := s.Seed.User("ana", shop)
 	s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 
 	_, problem := owner.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.IsProblem(problem, errs.ErrActorNotInProject)
@@ -84,7 +83,7 @@ func (s *LegalDocuments) TestAcceptingInALanguage() {
 	portuguese, _ := agreement.In(models.LegalPortuguese)
 	english, _ := agreement.In(models.LegalEnglish)
 
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0", Language: new(openapi.LegalLanguage("en"))}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0", Language: new(models.LegalLanguage("en"))}
 	acceptance, problem := ana.AcceptPlatformLegalDocument("project_agreement", body)
 	s.NoProblem(problem)
 	s.Equal(acceptance.Language, models.LegalEnglish)
@@ -122,7 +121,7 @@ func (s *LegalDocuments) TestAnAcceptanceKeepsWhereItCameFrom() {
 	ana := s.Seed.User("ana", shop)
 	leo := s.Seed.User("leo", shop)
 	s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 
 	phone := client.New(ana.With("User-Agent", "Phone").With("X-Client-IP", "198.51.100.4").With("X-Client-IP-Key", s.Seed.APIKey(shop, owner)))
 	_, problem := phone.AcceptProjectLegalDocument(shop.ID, "terms", body)
@@ -152,7 +151,7 @@ func (s *LegalDocuments) TestAnAcceptanceNeverChanges() {
 	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
 	ana := s.Seed.User("ana", shop)
 	s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 
@@ -184,7 +183,7 @@ func (s *LegalDocuments) TestAnAcceptanceNeverChanges() {
 // that are theirs.
 func (s *LegalDocuments) leave(who *identityxtest.Person, projects ...string) {
 	s.Helper()
-	body := openapi.DeactivateAccountRequest{ConfirmProjectNames: &projects}
+	body := client.DeactivateAccountRequest{ConfirmProjectNames: &projects}
 	problem := who.PostDeactivate(body)
 	s.NoProblem(problem)
 	s.DB.TimePasses(s, 31*day)
@@ -196,7 +195,7 @@ func (s *LegalDocuments) TestAcceptancesOutliveTheAccount() {
 	shop := s.Seed.Project("shop", owner)
 	ana := s.Seed.User("ana", shop)
 	terms := s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 
@@ -219,7 +218,7 @@ func (s *LegalDocuments) TestAcceptancesOutliveTheProject() {
 	shop := s.Seed.Project("shop", owner)
 	ana := s.Seed.User("ana", shop)
 	terms := s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 
@@ -237,7 +236,7 @@ func (s *LegalDocuments) TestAcceptancesAreForgotten() {
 	ana := s.Seed.User("ana", shop)
 	bia := s.Seed.User("bia", shop)
 	s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 	_, problem = bia.AcceptProjectLegalDocument(shop.ID, "terms", body)

@@ -5,7 +5,6 @@ import (
 
 	"IdentityX/gen/client"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 )
@@ -58,7 +57,7 @@ func (s *LegalRequired) TestWhoMissedTheDeadlineIsHeld() {
 	s.NoProblem(problem)
 	s.Equal(mine.Blocked, true)
 
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem = ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 	_, problem = ana.ListMyNotifications()
@@ -83,7 +82,7 @@ func (s *LegalRequired) TestWhoIsHeldStillReadsTakesTheirDataAndLeaves() {
 	s.NoProblem(problem)
 	_, problem = ana.GetMyDataExport()
 	s.NoProblem(problem)
-	problem = ana.PostDeactivate(openapi.DeactivateAccountRequest{})
+	problem = ana.PostDeactivate(client.DeactivateAccountRequest{})
 	s.NoProblem(problem)
 
 	problem = s.Seed.Person("bia").PostLogout()
@@ -113,7 +112,7 @@ func (s *LegalRequired) TestRefreshingDoesntGetAroundIt() {
 	s.DB.TimePasses(s, 31*day)
 	s.Seed.User("ana", shop)
 	body := models.IDXLoginInput{Email: "ana@example.com", Password: identityxtest.Password}
-	tokens, problem := s.Nobody().PostLogin(body, openapi.PostLoginParams{ProjectId: &shop.ID})
+	tokens, problem := s.Nobody().PostLogin(body, client.PostLoginParams{ProjectID: &shop.ID})
 	s.NoProblem(problem)
 
 	refreshed, problem := s.Nobody().PostRefresh(tokens.RefreshToken)
@@ -128,7 +127,7 @@ func (s *LegalRequired) TestTheFirstMissedDeadlineCounts() {
 	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
 	ana := s.Seed.User("ana", shop)
 	s.Seed.Terms(shop, "1.0")
-	body := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := ana.AcceptProjectLegalDocument(shop.ID, "terms", body)
 	s.NoProblem(problem)
 	s.DB.TimePasses(s, 31*day)
