@@ -7,7 +7,6 @@ import (
 
 	"IdentityX/gen/client"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 )
@@ -109,7 +108,7 @@ func (s *Profiles) sees(who *client.Client, ana *identityxtest.Person) {
 	s.NoProblem(problem)
 	s.Equal(byHandle.ActorID, &ana.ID)
 
-	batch, problem := who.BatchGetPlatformProfiles(openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	batch, problem := who.BatchGetPlatformProfiles(client.BatchGetProfilesRequest{ActorIDs: []uuid.UUID{ana.ID}})
 	s.NoProblem(problem)
 	s.Equal(len(batch), 1)
 	s.Equal(batch[0].ActorID, ana.ID)
@@ -123,7 +122,7 @@ func (s *Profiles) doesntSee(who *client.Client, ana *identityxtest.Person) {
 	_, problem = who.GetProfileByHandle(ana.Name)
 	s.IsProblem(problem, errs.ErrProfileNotFound)
 
-	batch, problem := who.BatchGetPlatformProfiles(openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	batch, problem := who.BatchGetPlatformProfiles(client.BatchGetProfilesRequest{ActorIDs: []uuid.UUID{ana.ID}})
 	s.NoProblem(problem)
 	s.Equal(len(batch), 0)
 }
@@ -194,7 +193,7 @@ func (s *Profiles) seesUser(who *client.Client, project models.Project, ana *ide
 	s.NoProblem(problem)
 	s.Equal(byHandle.ActorID, &ana.ID)
 
-	batch, problem := who.BatchGetProjectProfiles(project.ID, openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	batch, problem := who.BatchGetProjectProfiles(project.ID, client.BatchGetProfilesRequest{ActorIDs: []uuid.UUID{ana.ID}})
 	s.NoProblem(problem)
 	s.Equal(len(batch), 1)
 	s.Equal(batch[0].ActorID, ana.ID)
@@ -208,7 +207,7 @@ func (s *Profiles) doesntSeeUser(who *client.Client, project models.Project, ana
 	_, problem = who.GetProfileByHandle(ana.Name)
 	s.IsProblem(problem, errs.ErrProfileNotFound)
 
-	batch, problem := who.BatchGetProjectProfiles(project.ID, openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID}})
+	batch, problem := who.BatchGetProjectProfiles(project.ID, client.BatchGetProfilesRequest{ActorIDs: []uuid.UUID{ana.ID}})
 	s.NoProblem(problem)
 	s.Equal(len(batch), 0)
 }

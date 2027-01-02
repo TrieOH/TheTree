@@ -1,9 +1,9 @@
 package profiles_test
 
 import (
+	"IdentityX/gen/client"
 	"uuid"
 
-	"IdentityX/gen/openapi"
 	"IdentityX/models"
 )
 
@@ -15,7 +15,7 @@ func (s *Profiles) TestBatchOfPeople() {
 	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
 	s.Seed.Profile(bia, models.ProfileVisibilityPublic)
 	s.Seed.Profile(leo, models.ProfileVisibilityPublic)
-	body := openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID, bia.ID, leo.ID, uuid.New()}}
+	body := client.BatchGetProfilesRequest{ActorIDs: []uuid.UUID{ana.ID, bia.ID, leo.ID, uuid.New()}}
 
 	profiles, problem := s.Nobody().BatchGetPlatformProfiles(body)
 	s.NoProblem(problem)
@@ -29,7 +29,7 @@ func (s *Profiles) TestBatchOfUsers() {
 	bia := s.Seed.User("bia", shop)
 	s.Seed.Profile(ana, models.ProfileVisibilityPrivate)
 	s.Seed.Profile(bia, models.ProfileVisibilityPublic)
-	body := openapi.BatchGetProfilesRequest{ActorIds: []uuid.UUID{ana.ID, bia.ID, uuid.New()}}
+	body := client.BatchGetProfilesRequest{ActorIDs: []uuid.UUID{ana.ID, bia.ID, uuid.New()}}
 
 	profiles, problem := s.Nobody().BatchGetProjectProfiles(shop.ID, body)
 	s.NoProblem(problem)

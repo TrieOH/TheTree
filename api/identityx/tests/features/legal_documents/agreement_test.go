@@ -5,7 +5,6 @@ import (
 
 	"IdentityX/gen/client"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 )
@@ -31,7 +30,7 @@ func (s *LegalDocuments) TestAProjectWhoseOwnerDidntAccept() {
 	shop := s.Seed.Project("shop", owner)
 	s.Seed.User("ana", shop)
 	login := models.IDXLoginInput{Email: "ana@example.com", Password: identityxtest.Password}
-	in := openapi.PostLoginParams{ProjectId: &shop.ID}
+	in := client.PostLoginParams{ProjectID: &shop.ID}
 
 	agreement, problem := owner.GetProjectAgreement(shop.ID)
 	s.NoProblem(problem)
@@ -82,7 +81,7 @@ func (s *LegalRequired) TestALateOwnerClosesTheProject() {
 	shop := s.Seed.Project("shop", owner)
 	s.Seed.User("ana", shop)
 	login := models.IDXLoginInput{Email: "ana@example.com", Password: identityxtest.Password}
-	in := openapi.PostLoginParams{ProjectId: &shop.ID}
+	in := client.PostLoginParams{ProjectID: &shop.ID}
 	session, problem := s.Nobody().PostLogin(login, in)
 	s.NoProblem(problem)
 	s.Seed.Agreement("2.0")
@@ -98,7 +97,7 @@ func (s *LegalRequired) TestALateOwnerClosesTheProject() {
 	_, problem = s.Nobody().PostRefresh(session.RefreshToken)
 	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
 	register := models.IDXRegisterInput{Email: "leo@example.com", Password: identityxtest.Password}
-	problem = s.Nobody().PostRegister(register, openapi.PostRegisterParams{ProjectId: &shop.ID})
+	problem = s.Nobody().PostRegister(register, client.PostRegisterParams{ProjectID: &shop.ID})
 	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
 
 	// Without the password, nobody learns that.
@@ -106,7 +105,7 @@ func (s *LegalRequired) TestALateOwnerClosesTheProject() {
 	_, problem = s.Nobody().PostLogin(wrong, in)
 	s.IsProblem(problem, errs.ErrInvalidCredentials)
 
-	body := openapi.AcceptLegalDocumentRequest{Version: "2.0"}
+	body := client.AcceptLegalDocumentRequest{Version: "2.0"}
 	_, problem = owner.AcceptPlatformLegalDocument("project_agreement", body)
 	s.NoProblem(problem)
 	agreement, problem = owner.GetProjectAgreement(shop.ID)
@@ -118,7 +117,7 @@ func (s *LegalRequired) TestALateOwnerClosesTheProject() {
 	s.NoProblem(problem)
 	_, problem = s.Nobody().PostRefresh(session.RefreshToken)
 	s.NoProblem(problem)
-	problem = s.Nobody().PostRegister(register, openapi.PostRegisterParams{ProjectId: &shop.ID})
+	problem = s.Nobody().PostRegister(register, client.PostRegisterParams{ProjectID: &shop.ID})
 	s.NoProblem(problem)
 }
 
@@ -131,23 +130,23 @@ func (s *LegalRequired) TestAClosedProjectTakesNoSocialLogin() {
 	s.Seed.GoogleLogin(shop)
 	s.Seed.User("leo", shop)
 	google.As("ana", "ana@example.com")
-	_, problem := s.signInWithGoogle(shop)
+	_, problem := s.SignInWithGoogle(shop)
 	s.NoProblem(problem)
 	s.Seed.Agreement("2.0")
 	s.DB.TimePasses(s, 31*day)
 
 	// Who has an account gets a token to take their data and leave.
-	_, problem = s.signInWithGoogle(shop)
+	_, problem = s.SignInWithGoogle(shop)
 	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
 	s.JSONEqual(problem.Extensions["data_access_expires_in"], `900`)
 	google.As("leo", "leo@example.com")
-	_, problem = s.signInWithGoogle(shop)
+	_, problem = s.SignInWithGoogle(shop)
 	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
 	s.JSONEqual(problem.Extensions["data_access_expires_in"], `900`)
 
 	// Somebody new has nothing to take, and gets no account.
 	google.As("bia", "bia@example.com")
-	_, problem = s.signInWithGoogle(shop)
+	_, problem = s.SignInWithGoogle(shop)
 	s.IsProblem(problem, &errs.ProjectAgreementOverdueError{})
 	s.JSONEqual(problem.Extensions["data_access_token"], `""`)
 	s.Equal(s.DB.Count(s, `actors WHERE email = 'bia@example.com'`), 0)
@@ -157,7 +156,7 @@ func (s *LegalRequired) TestAClosedProjectTakesNoSocialLogin() {
 func (s *LegalRequired) TestALateOwnerStillSignsIn() {
 	owner := s.Seed.Person("owner")
 	s.Seed.Project("shop", owner)
-	accept := openapi.AcceptLegalDocumentRequest{Version: "1.0"}
+	accept := client.AcceptLegalDocumentRequest{Version: "1.0"}
 	_, problem := owner.AcceptPlatformLegalDocument("terms", accept)
 	s.NoProblem(problem)
 	_, problem = owner.AcceptPlatformLegalDocument("privacy_policy", accept)
@@ -188,7 +187,7 @@ func (s *LegalRequired) TestLeavingAClosedProject() {
 	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
 	s.Seed.User("ana", shop)
 	login := models.IDXLoginInput{Email: "ana@example.com", Password: identityxtest.Password}
-	in := openapi.PostLoginParams{ProjectId: &shop.ID}
+	in := client.PostLoginParams{ProjectID: &shop.ID}
 	s.Seed.Agreement("2.0")
 	s.DB.TimePasses(s, 31*day)
 	_, problem := s.Nobody().PostLogin(login, in)
@@ -208,7 +207,7 @@ func (s *LegalRequired) TestLeavingAClosedProject() {
 	export, problem := ana.GetMyDataExport()
 	s.NoProblem(problem)
 	s.Equal(export.Actor.Email, new("ana@example.com"))
-	problem = ana.PostDeactivate(openapi.DeactivateAccountRequest{})
+	problem = ana.PostDeactivate(client.DeactivateAccountRequest{})
 	s.NoProblem(problem)
 	_, problem = ana.GetMyDataExport()
 	s.IsProblem(problem, errs.ErrInvalidToken)
@@ -224,7 +223,7 @@ func (s *LegalRequired) TestASuperAdminsProjectIsNeverClosed() {
 	shop := s.Seed.Project("shop", boss)
 	s.Seed.User("ana", shop)
 	login := models.IDXLoginInput{Email: "ana@example.com", Password: identityxtest.Password}
-	in := openapi.PostLoginParams{ProjectId: &shop.ID}
+	in := client.PostLoginParams{ProjectID: &shop.ID}
 	s.Seed.Agreement("2.0")
 	s.DB.TimePasses(s, 31*day)
 

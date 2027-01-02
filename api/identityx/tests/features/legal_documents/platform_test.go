@@ -1,12 +1,12 @@
 package legal_documents_test
 
 import (
+	"IdentityX/gen/client"
 	"testing/fstest"
 	"time"
 
 	"IdentityX/gen/cachetags"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 
@@ -98,7 +98,7 @@ func (s *LegalDocuments) TestAReleasePurgesTheCachedPage() {
 
 	terms, problem := s.Nobody().GetPlatformLegalDocument("terms")
 	s.NoProblem(problem)
-	log, problem := admin.ListPlatformAuditLog(openapi.ListPlatformAuditLogParams{TargetId: &terms.ID})
+	log, problem := admin.ListPlatformAuditLog(client.ListPlatformAuditLogParams{TargetID: &terms.ID})
 	s.NoProblem(problem)
 	s.Equal(len(log.Items), 1)
 	s.Equal(log.Items[0].Action, models.AuditLegalDocumentPublished)
@@ -197,7 +197,7 @@ func (s *NothingPublished) TestTheFirstDocumentsSendNoEmail() {
 	s.DeployApp(s.App(s.Config()))
 	s.Jobs.Work(s)
 
-	told, problem := ana.ListMyNotifications(openapi.ListMyNotificationsParams{Kind: new(models.NotificationLegalPublished)})
+	told, problem := ana.ListMyNotifications(client.ListMyNotificationsParams{Kind: new(models.NotificationLegalPublished)})
 	s.NoProblem(problem)
 	s.Equal(len(told.Items), 2) // the terms and the privacy policy: she has no project
 	s.Mail.Empty(s)

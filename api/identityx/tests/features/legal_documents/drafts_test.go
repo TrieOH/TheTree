@@ -1,12 +1,12 @@
 package legal_documents_test
 
 import (
+	"IdentityX/gen/client"
 	"strings"
 	"sync"
 	"time"
 
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 
@@ -94,7 +94,7 @@ func (s *LegalDocuments) TestWhatCantBeScheduled() {
 	}
 
 	// Who tried to approve what is on record.
-	action := openapi.ListProjectAuditLogParams{Action: new(models.AuditLegalDraftScheduled)}
+	action := client.ListProjectAuditLogParams{Action: new(models.AuditLegalDraftScheduled)}
 	log, problem := owner.ListProjectAuditLog(shop.ID, action)
 	s.NoProblem(problem)
 	s.Equal(len(log.Items), 3)
@@ -146,7 +146,7 @@ func (s *LegalDocuments) TestWhatHappensToADraftIsAudited() {
 	for _, action := range []models.AuditAction{
 		models.AuditLegalDraftSaved, models.AuditLegalDraftScheduled, models.AuditLegalDraftUnscheduled, models.AuditLegalDraftDeleted,
 	} {
-		log, problem := owner.ListProjectAuditLog(shop.ID, openapi.ListProjectAuditLogParams{Action: new(action)})
+		log, problem := owner.ListProjectAuditLog(shop.ID, client.ListProjectAuditLogParams{Action: new(action)})
 		s.NoProblem(problem)
 		s.Equal(len(log.Items), 1)
 		s.Equal(log.Items[0].Outcome, models.AuditSuccess)
@@ -204,7 +204,7 @@ func (s *LegalDocuments) TestAScheduledDraftIsPublishedOnItsDay() {
 	s.Equal(len(s.Mail.To(s, "ana@example.com")), 1)
 
 	// The system published it, for who scheduled it.
-	log, problem := owner.ListProjectAuditLog(shop.ID, openapi.ListProjectAuditLogParams{TargetId: &versions[0].ID})
+	log, problem := owner.ListProjectAuditLog(shop.ID, client.ListProjectAuditLogParams{TargetID: &versions[0].ID})
 	s.NoProblem(problem)
 	s.Equal(len(log.Items), 1)
 	s.Equal(log.Items[0].Action, models.AuditLegalDocumentPublished)
@@ -233,7 +233,7 @@ func (s *LegalDocuments) TestAScheduledDraftOfWhoIsntTheOwnerAnymore() {
 	s.Equal(draft.PublishOn, (*string)(nil))
 
 	// The new owner is told once.
-	told, problem := heir.ListMyNotifications(openapi.ListMyNotificationsParams{Kind: new(models.NotificationLegalUnscheduled)})
+	told, problem := heir.ListMyNotifications(client.ListMyNotificationsParams{Kind: new(models.NotificationLegalUnscheduled)})
 	s.NoProblem(problem)
 	s.Equal(len(told.Items), 1)
 	s.Equal(strings.Contains(string(told.Items[0].Payload), "not_allowed"), true)

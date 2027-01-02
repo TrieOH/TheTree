@@ -1,8 +1,8 @@
 package legal_documents_test
 
 import (
+	"IdentityX/gen/client"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 )
@@ -15,7 +15,7 @@ func (s *LegalDocuments) TestSigningUpWithoutATick() {
 	s.Seed.Terms(shop, "1.0")
 
 	body := models.IDXRegisterInput{Email: "ana@example.com", Password: identityxtest.Password}
-	problem := s.Nobody().PostRegister(body, openapi.PostRegisterParams{ProjectId: &shop.ID})
+	problem := s.Nobody().PostRegister(body, client.PostRegisterParams{ProjectID: &shop.ID})
 	s.NoProblem(problem)
 }
 
@@ -25,7 +25,7 @@ func (s *LegalDocuments) TestATickIsRecorded() {
 	s.Seed.Terms(shop, "1.0")
 	s.Seed.Terms(shop, "2.0")
 	s.Seed.Terms(shop, "2.1")
-	in := openapi.PostRegisterParams{ProjectId: &shop.ID}
+	in := client.PostRegisterParams{ProjectID: &shop.ID}
 
 	outdated := []models.DocumentTick{{Document: models.LegalTerms, Version: "1.0", Accepted: true}}
 	body := models.IDXRegisterInput{Email: "ana@example.com", Password: identityxtest.Password, Documents: outdated}
@@ -52,7 +52,7 @@ func (s *LegalRequired) TestSigningUpTakesATickForEachDocument() {
 	policy := models.PublishLegalDocumentInput{Change: models.LegalMajor, Summary: "Changed.", Content: "one", AffectedUsers: new(0)}
 	_, problem := owner.PublishProjectLegalDocument(shop.ID, "privacy_policy", policy)
 	s.NoProblem(problem)
-	in := openapi.PostRegisterParams{ProjectId: &shop.ID}
+	in := client.PostRegisterParams{ProjectID: &shop.ID}
 
 	body := models.IDXRegisterInput{Email: "ana@example.com", Password: identityxtest.Password}
 	problem = s.Nobody().PostRegister(body, in)

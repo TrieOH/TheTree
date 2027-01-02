@@ -3,7 +3,6 @@ package legal_documents_test
 import (
 	"IdentityX/gen/client"
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 )
@@ -22,7 +21,7 @@ func (s *LegalRequired) TestAFirstPasswordTakesATickForEachDocument() {
 	s.NoProblem(problem)
 
 	google.As("ana", "ana@example.com")
-	tokens, problem := s.signInWithGoogle(shop)
+	tokens, problem := s.SignInWithGoogle(shop)
 	s.NoProblem(problem)
 	ana := client.New(s.As(tokens.AccessToken))
 	export, problem := ana.GetMyDataExport()
@@ -60,11 +59,11 @@ func (s *LegalRequired) TestTheEmailsOwnerAcceptsForThemselves() {
 	s.Seed.Terms(shop, "1.0")
 	ticks := []models.DocumentTick{{Document: models.LegalTerms, Version: "1.0", Accepted: true}}
 	register := models.IDXRegisterInput{Email: "ana@example.com", Password: identityxtest.Password, Documents: ticks}
-	problem := s.Nobody().PostRegister(register, openapi.PostRegisterParams{ProjectId: &shop.ID})
+	problem := s.Nobody().PostRegister(register, client.PostRegisterParams{ProjectID: &shop.ID})
 	s.NoProblem(problem)
 
 	google.As("ana", "ana@example.com")
-	tokens, problem := s.signInWithGoogle(shop)
+	tokens, problem := s.SignInWithGoogle(shop)
 	s.NoProblem(problem)
 	ana := client.New(s.As(tokens.AccessToken))
 
@@ -90,13 +89,13 @@ func (s *LegalRequired) TestLeavingWithoutAccepting() {
 	s.Seed.Terms(shop, "1.0")
 	s.DB.TimePasses(s, 31*day)
 	google.As("ana", "ana@example.com")
-	tokens, problem := s.signInWithGoogle(shop)
+	tokens, problem := s.SignInWithGoogle(shop)
 	s.NoProblem(problem)
 	ana := client.New(s.As(tokens.AccessToken))
 
 	export, problem := ana.GetMyDataExport()
 	s.NoProblem(problem)
 	s.Equal(export.Actor.Email, new("ana@example.com"))
-	problem = ana.PostDeactivate(openapi.DeactivateAccountRequest{})
+	problem = ana.PostDeactivate(client.DeactivateAccountRequest{})
 	s.NoProblem(problem)
 }

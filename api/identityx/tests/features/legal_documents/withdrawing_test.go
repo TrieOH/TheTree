@@ -1,10 +1,10 @@
 package legal_documents_test
 
 import (
+	"IdentityX/gen/client"
 	"strings"
 
 	"IdentityX/gen/errs"
-	"IdentityX/gen/openapi"
 	"IdentityX/internal/testsetup/identityxtest"
 	"IdentityX/models"
 
@@ -80,12 +80,12 @@ func (s *LegalDocuments) TestNobodyAcceptsAgainAfterAWithdrawal() {
 	early := s.Seed.User("early", shop)
 	s.Seed.Terms(shop, "1.0")
 	s.Seed.Terms(shop, "2.0")
-	_, problem := early.AcceptProjectLegalDocument(shop.ID, "terms", openapi.AcceptLegalDocumentRequest{Version: "2.0"})
+	_, problem := early.AcceptProjectLegalDocument(shop.ID, "terms", client.AcceptLegalDocumentRequest{Version: "2.0"})
 	s.NoProblem(problem)
 
 	_, problem = owner.WithdrawProjectLegalDocument(shop.ID, "terms", "2.0")
 	s.NoProblem(problem)
-	_, problem = ana.AcceptProjectLegalDocument(shop.ID, "terms", openapi.AcceptLegalDocumentRequest{Version: "1.0"})
+	_, problem = ana.AcceptProjectLegalDocument(shop.ID, "terms", client.AcceptLegalDocumentRequest{Version: "1.0"})
 	s.NoProblem(problem)
 
 	for _, who := range []*identityxtest.Person{ana, early} {
