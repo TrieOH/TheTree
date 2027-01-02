@@ -135,8 +135,8 @@ type ReportList struct {
 // @ Request body for handling a report.
 type HandleReportInput struct {
 	ReportID uuid.UUID           `json:"-"`
-	Status   ReportStatus        `json:"status" validate:"required,oneof=open reviewing resolved dismissed"`
-	Note     patch.Field[string] `json:"note"   validate:"omitempty,max=4000"`
+	Status   ReportStatus        `json:"status"        validate:"required,oneof=open reviewing resolved dismissed"`
+	Note     patch.Field[string] `json:"note,omitzero" validate:"omitempty,max=4000"`
 }
 
 // @ Request body for a report. One of `project_id` and `website` is required.

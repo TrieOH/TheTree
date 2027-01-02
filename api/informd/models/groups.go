@@ -30,8 +30,8 @@ type CreateGroupInput struct {
 
 // @ The body of updateGroup. What is left out stays as it is.
 type UpdateGroupInput struct {
-	Name       *string             `json:"name,omitempty" validate:"omitempty,min=1,max=255"`
-	ExternalID patch.Field[string] `json:"external_id"    validate:"omitempty,min=1,max=200"`
+	Name       *string             `json:"name,omitempty"       validate:"omitempty,min=1,max=255"`
+	ExternalID patch.Field[string] `json:"external_id,omitzero" validate:"omitempty,min=1,max=200"`
 }
 
 // @ The body of moveGroup.

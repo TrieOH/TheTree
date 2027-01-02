@@ -35,6 +35,6 @@ type CreateNamespaceInput struct {
 
 // @ The body of updateNamespace. What is left out stays as it is.
 type UpdateNamespaceInput struct {
-	Name       *string             `json:"name,omitempty" validate:"omitempty,min=1,max=255"`
-	ExternalID patch.Field[string] `json:"external_id"    validate:"omitempty,min=1,max=200"`
+	Name       *string             `json:"name,omitempty"       validate:"omitempty,min=1,max=255"`
+	ExternalID patch.Field[string] `json:"external_id,omitzero" validate:"omitempty,min=1,max=200"`
 }

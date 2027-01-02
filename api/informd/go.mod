@@ -6,7 +6,7 @@ require (
 	github.com/MintzyG/problematic v1.1.0
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.3.0
 	github.com/TrieOH/TheTree/sdk/go/Informd v0.0.0
-	github.com/TrieOH/ts/kit v0.25.0
+	github.com/TrieOH/ts/kit v0.26.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oapi-codegen/runtime v1.10.0

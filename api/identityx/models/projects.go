@@ -192,10 +192,10 @@ type CreateProjectInput struct {
 // @ Request body for updating a project.
 type UpdateProjectInput struct {
 	ProjectID uuid.UUID                `json:"-"`
-	Name      *string                  `json:"name"     validate:"omitempty,min=3"`
-	LogoURL   patch.Field[types.Image] `json:"logo_url"`
+	Name      *string                  `json:"name"              validate:"omitempty,min=3"`
+	LogoURL   patch.Field[types.Image] `json:"logo_url,omitzero"`
 	// @ What the project is, in public.
-	Description patch.Field[string] `json:"description" validate:"omitempty,max=500"`
+	Description patch.Field[string] `json:"description,omitzero" validate:"omitempty,max=500"`
 	// @ Where the project's users can write to.
 	SupportEmail *string `json:"support_email"`
 	// @ Whether a personal project is on its owner's public profile.

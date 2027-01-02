@@ -79,11 +79,11 @@ func (s *Verification) publish(project models.Project, owner *identityxtest.Pers
 	s.NoProblem(problem)
 }
 
-// setSupportEmail changes only that. UpdateProject can't leave a field out.
+// setSupportEmail changes only that.
 func (s *Verification) setSupportEmail(project models.Project, owner *identityxtest.Person, email string) {
 	s.Helper()
-	body := apitest.Object{"support_email": email}
-	problem := owner.Call(http.MethodPatch, "/projects/"+project.ID.String(), body).Done()
+	body := models.UpdateProjectInput{SupportEmail: &email}
+	_, problem := owner.UpdateProject(project.ID, body)
 	s.NoProblem(problem)
 }
 

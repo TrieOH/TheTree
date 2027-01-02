@@ -84,7 +84,7 @@ type CreateGroupInput struct {
 
 In a request, a field is required when its tag says `required`, or when it isn't a pointer and has no `omitempty`. The `required` tag also refuses `0`, `false` and `""`, so leave it out of a price that can be zero.
 
-In a `PATCH`, a field left out stays as it is. Use `patch.Field[T]` for a field that `null` clears, like a description, and a pointer for one that can't be empty, like a name.
+In a `PATCH`, a field left out stays as it is. Use `patch.Field[T]` for a field that `null` clears, like a description, and a pointer for one that can't be empty, like a name. Write `omitzero` in the `json` tag of every `patch.Field`, or `ts gen` refuses it: without it, a Go client would clear the field by leaving it out.
 
 An edit to a struct can change the API. `just ts contract api/informd` lists what your branch changes for clients, and the commit hook prints it too. `just ts help models` has every rule.
 

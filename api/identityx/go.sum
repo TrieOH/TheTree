@@ -3,8 +3,8 @@ github.com/MintzyG/boxd v0.5.0/go.mod h1:pRElLkLkhoyh1q9ztEz4kK73R4CQmNGkbTH/onp
 github.com/MintzyG/problematic v1.1.0 h1:QLCjIOoL4unwDFzSfExLAlML88vxv9VHsCCKO0QaIT8=
 github.com/MintzyG/problematic v1.1.0/go.mod h1:k1uy9WZxSNVwb8h6+2Wj4jG9knn2/nHLcgD9WLXVNow=
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=
-github.com/TrieOH/ts/kit v0.25.0 h1:0McMhyMTToA2H98FM+Q3BZhuLDQ8FzG0HYstzMilLI8=
-github.com/TrieOH/ts/kit v0.25.0/go.mod h1:xe+bzidpNIu/YzyrXKIdBagPR7R2Atm4muViFKnwpmw=
+github.com/TrieOH/ts/kit v0.26.0 h1:UewN5yZ3elX/XgXifHRVwBpUFahQWRrHbOkUFGRwmQo=
+github.com/TrieOH/ts/kit v0.26.0/go.mod h1:xe+bzidpNIu/YzyrXKIdBagPR7R2Atm4muViFKnwpmw=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0/go.mod h1:lvDnEdqiQrp0O42VQGgmlKpxL1AP2+08jFMw88y4klk=
 github.com/aymerick/douceur v0.2.0 h1:Mv+mAeH1Q+n9Fr+oyamOlAkUNPWPlA8PPGR0QAaYuPk=

@@ -50,16 +50,16 @@ type CreateEditionInput struct {
 // @ Request body for edition updates.
 type PatchEditionInput struct {
 	EditionID           uuid.UUID                `json:"-"`
-	Name                *string                  `json:"name,omitempty"        validate:"omitempty,min=2"`
+	Name                *string                  `json:"name,omitempty"                 validate:"omitempty,min=2"`
 	Slug                *Slug                    `json:"slug,omitempty"`
-	Tagline             patch.Field[string]      `json:"tagline"`
-	Description         patch.Field[string]      `json:"description"`
-	RegistrationOpensAt patch.Field[time.Time]   `json:"registration_opens_at"`
+	Tagline             patch.Field[string]      `json:"tagline,omitzero"`
+	Description         patch.Field[string]      `json:"description,omitzero"`
+	RegistrationOpensAt patch.Field[time.Time]   `json:"registration_opens_at,omitzero"`
 	StartsAt            *time.Time               `json:"starts_at,omitempty"`
 	EndsAt              *time.Time               `json:"ends_at,omitempty"`
-	LocationName        patch.Field[string]      `json:"location_name"`
-	LocationDescription patch.Field[string]      `json:"location_description"`
-	LogoURL             patch.Field[types.Image] `json:"logo_url"`
-	BannerURL           patch.Field[types.Image] `json:"banner_url"`
-	ContactEmail        patch.Field[types.Email] `json:"contact_email"`
+	LocationName        patch.Field[string]      `json:"location_name,omitzero"`
+	LocationDescription patch.Field[string]      `json:"location_description,omitzero"`
+	LogoURL             patch.Field[types.Image] `json:"logo_url,omitzero"`
+	BannerURL           patch.Field[types.Image] `json:"banner_url,omitzero"`
+	ContactEmail        patch.Field[types.Email] `json:"contact_email,omitzero"`
 }
