@@ -45,8 +45,6 @@ type API struct {
 	DNS      *FakeDNS
 	// App is a project with its own Google login.
 	App *models.Project
-	// Now is the clock of the verification.
-	Now func() time.Time
 }
 
 // New starts IdentityX over an empty database.
@@ -55,7 +53,7 @@ func New(t *testing.T) *API {
 	ctx, database := context.Background(), testsetup.Postgres(t)
 	f := &API{
 		T: t, Database: database, Pool: database.Pool, DB: db.NewDB(database.Pool), Jobs: jobstest.New(), Mail: mailtest.Start(t).Inbox(t),
-		Provider: NewFakeProvider(t), DNS: newFakeDNS(t), Now: time.Now,
+		Provider: NewFakeProvider(t), DNS: newFakeDNS(t),
 	}
 	cfg := app.Config{
 		Postgres: f.Database.Config(), SMTP: f.Mail.Config(),
@@ -78,7 +76,6 @@ func New(t *testing.T) *API {
 	f.Client, f.Handler = running.Client, running.Handler
 	f.Authn.DisableLoginLimit = false // only the limit per address is off
 	f.OAuthProviders.Meta = f.Provider.Meta()
-	f.Verification.Now = func() time.Time { return f.Now() }
 
 	// A test publishes the documents it needs.
 	f.Exec(`TRUNCATE legal_documents CASCADE`)
