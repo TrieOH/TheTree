@@ -285,6 +285,14 @@ func (s Seed) BeforeTheAgreement(project models.Project) {
 	s.suite.DB.Exec(s.suite, `UPDATE projects SET agreement_migrated_at = NOW() WHERE id = $1`, project.ID)
 }
 
+// BeforeTheUserLimit makes a project older than the limit of users, with the 60
+// days that the migration gave to those.
+func (s Seed) BeforeTheUserLimit(project models.Project) {
+	s.suite.Helper()
+	s.suite.DB.Exec(s.suite, `INSERT INTO project_verifications (project_id, grace_reason, grace_ends_at)
+		VALUES ($1, 'existing_project', NOW() + INTERVAL '60 days')`, project.ID)
+}
+
 // Profile is an empty profile of somebody's. Its handle is their name.
 func (s Seed) Profile(who *Person, visibility models.ProfileVisibility) {
 	s.suite.Helper()

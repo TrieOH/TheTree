@@ -41,8 +41,6 @@ type Deps struct {
 	AppName      string
 	// AppURL is where the link that confirms a support email leads.
 	AppURL string
-	// Now overrides time.Now when non-nil, in tests.
-	Now func() time.Time
 }
 
 // Operations does nothing to a project's verification when it's nil, for the
@@ -54,9 +52,6 @@ type Operations struct {
 }
 
 func New(d Deps) *Operations {
-	if d.Now == nil {
-		d.Now = time.Now
-	}
 	return &Operations{Deps: d, links: newLinkLimit()}
 }
 
@@ -87,7 +82,7 @@ func (o *Operations) GetProjectVerification(ctx context.Context, projectID uuid.
 		Verified: standing.Verified(), Requirements: standing.Requirements,
 		Users: people, UserLimit: models.UserLimit, SignUpsOpen: exempt || people < models.UserLimit,
 	}
-	if !out.Verified && state.InGrace(o.Now()) {
+	if !out.Verified && state.InGrace(time.Now()) {
 		out.Grace = &models.VerificationGrace{Reason: *state.GraceReason, EndsAt: *state.GraceEndsAt}
 	}
 	return out, nil
@@ -285,7 +280,7 @@ func (o *Operations) RefreshIn(ctx context.Context, projectID uuid.UUID, since *
 	}
 
 	before, met := *state, standing.Verified()
-	notice := state.Advance(met, people, since, o.Now())
+	notice := state.Advance(met, people, since, time.Now())
 	if *state == before {
 		return false, nil
 	}
@@ -323,7 +318,7 @@ func (o *Operations) record(ctx context.Context, standing *models.ProjectStandin
 	if !state.Verified {
 		event.Action = models.AuditProjectVerificationLost
 		event.After = audit_log.Fields{"missing": joinRequirements(standing.Missing())}
-		if state.InGrace(o.Now()) {
+		if state.InGrace(time.Now()) {
 			event.After["grace_ends_at"] = state.GraceEndsAt.UTC().Format(time.RFC3339)
 		}
 	}
@@ -351,7 +346,7 @@ var inApp = map[models.VerificationNotice]string{
 // the next refresh tries again.
 func (o *Operations) tell(ctx context.Context, notice models.VerificationNotice, standing *models.ProjectStanding, state *models.VerificationState, people int) error {
 	var graceEndsAt *time.Time
-	if state.InGrace(o.Now()) {
+	if state.InGrace(time.Now()) {
 		graceEndsAt = state.GraceEndsAt
 	}
 	missing := standing.Missing()
@@ -398,7 +393,7 @@ func (o *Operations) SendSupportEmailConfirmation(ctx context.Context, caller *m
 		return errs.ErrSupportEmailNotSet
 	case project.SupportEmailConfirmedAt != nil:
 		return nil
-	case !o.links.take(projectID, o.Now()):
+	case !o.links.take(projectID, time.Now()):
 		return httpserver.ErrRateLimited
 	}
 	token, ttl, err := o.ActionTokens.MintSupportEmail(ctx, caller.Sub.ID, projectID, *project.SupportEmail)
