@@ -249,7 +249,7 @@ paths:
       security:
         - bearerAuth: []
       requestBody: !body ChangeEmailRequest
-      x-problems: [human-only, same-email, invalid-email-change-token, email-change-already-pending, email-change-token-conflict, not-found]
+      x-problems: [human-only, same-email, project-has-no-domain, invalid-email-change-token, email-change-already-pending, email-change-token-conflict, not-found]
       responses:
         204: !empty
 

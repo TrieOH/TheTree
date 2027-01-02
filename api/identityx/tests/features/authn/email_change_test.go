@@ -104,6 +104,15 @@ func TestChangingTheEmailTooLate(t *testing.T) {
 	}
 }
 
+func TestChangingTheEmailInAProjectWithoutADomain(t *testing.T) {
+	f := api.New(t)
+	ana := f.User(f.App.ID, "ana@example.com")
+	ana.Call(http.MethodPost, "/auth/change-email", api.Object{"new_email": "new@example.com"}).Problem(http.StatusConflict, "project-has-no-domain")
+	if n := f.Database.Count(t, `email_change_requests`); n != 0 {
+		t.Error("a request was saved that nobody can confirm")
+	}
+}
+
 func TestTheEmailsLinkToTheProject(t *testing.T) {
 	a := newAPI(t)
 	f := &changing{a, a.User(a.App.ID, "ana@example.com")}
