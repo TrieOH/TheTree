@@ -159,7 +159,7 @@ func (s *LegalRequired) TestWhoHasNothingToAccept() {
 	shop := s.Seed.Project("shop", owner)
 	server := s.Seed.Server(shop, owner)
 	s.Seed.Terms(shop, "1.0")
-	s.Seed.Admin("admin")
+	s.Seed.SuperAdmin("admin")
 	s.DB.TimePasses(s, 31*day)
 
 	_, problem := server.ListActors(shop.ID)

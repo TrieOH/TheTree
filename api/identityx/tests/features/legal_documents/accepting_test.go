@@ -77,7 +77,7 @@ func (s *LegalDocuments) TestOnlyTheProjectsUsersAcceptItsTerms() {
 func (s *LegalDocuments) TestAcceptingInALanguage() {
 	ana := s.Seed.Person("ana")
 	bia := s.Seed.Person("bia")
-	admin := s.Seed.Admin("admin")
+	admin := s.Seed.SuperAdmin("admin")
 	agreement, problem := ana.GetPlatformLegalDocument("project_agreement")
 	s.NoProblem(problem)
 	portuguese, _ := agreement.In(models.LegalPortuguese)

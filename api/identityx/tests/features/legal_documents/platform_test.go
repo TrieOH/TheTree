@@ -88,7 +88,7 @@ func (s *LegalDocuments) TestAReleaseThatSkipsAMajor() {
 
 // Nobody asked for it, so the edge hears of it from a job.
 func (s *LegalDocuments) TestAReleasePurgesTheCachedPage() {
-	admin := s.Seed.Admin("admin")
+	admin := s.Seed.SuperAdmin("admin")
 	s.Jobs.Take()
 	s.deploy(release(file("1.1", "revision", "false", "one and a bit")))
 
@@ -139,7 +139,7 @@ func (s *LegalDocuments) TestAReleaseInTwoLanguages() {
 
 func (s *LegalDocuments) TestAReleaseWithAMajorIsAnnounced() {
 	ana := s.Seed.Person("ana")
-	admin := s.Seed.Admin("admin")
+	admin := s.Seed.SuperAdmin("admin")
 	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
 	user := s.Seed.User("user", shop)
 
@@ -159,7 +159,7 @@ func (s *LegalDocuments) TestAReleaseWithAMajorIsAnnounced() {
 // A withdrawn major stays gone, whatever the next release carries.
 func (s *LegalDocuments) TestAReleaseAfterAWithdrawal() {
 	ana := s.Seed.Person("ana")
-	admin := s.Seed.Admin("admin")
+	admin := s.Seed.SuperAdmin("admin")
 	s.deploy(release(file("2.0", "major", "false", "two")))
 	_, problem := ana.WithdrawPlatformLegalDocument("terms", "2.0")
 	s.IsProblem(problem, authz.ErrInsufficientRole)

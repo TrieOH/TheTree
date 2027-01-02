@@ -84,10 +84,16 @@ func (s Seed) person(name string, project *uuid.UUID) *Person {
 	return who
 }
 
-// Admin is a Person who runs the platform.
-func (s Seed) Admin(name string) *Person {
+// SuperAdmin is a Person who runs the platform, and can do everything on it.
+func (s Seed) SuperAdmin(name string) *Person {
 	s.suite.Helper()
 	return s.staff(name, models.PlatformRoleSuperAdmin)
+}
+
+// Admin is an admin of the platform who isn't a super admin.
+func (s Seed) Admin(name string) *Person {
+	s.suite.Helper()
+	return s.staff(name, models.PlatformRoleAdmin)
 }
 
 // Support is a Person who helps on the platform, and only reads.

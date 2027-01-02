@@ -12,7 +12,7 @@ import (
 
 func (s *OAuthProviders) TestSigningUp() {
 	google := s.WithGoogle(s.Config())
-	s.Seed.Admin("admin")
+	s.Seed.SuperAdmin("admin")
 	google.As("ana", "ana@example.com")
 
 	first, problem := s.SignInWithGoogle()
@@ -194,7 +194,7 @@ func (s *OAuthProviders) TestAStateIsForOneSignIn() {
 
 func (s *OAuthProviders) TestAStateIsForOneProvider() {
 	s.WithGitHub(s.Config())
-	s.Seed.Admin("admin")
+	s.Seed.SuperAdmin("admin")
 
 	_, problem := s.BackFromGoogle(s.GoToGitHub())
 	s.IsProblem(problem, errs.ErrOAuthStateMismatch)
@@ -204,7 +204,7 @@ func (s *OAuthProviders) TestAStateIsForOneProvider() {
 // the list, and takes the main one.
 func (s *OAuthProviders) TestAPrivateEmailOnGitHub() {
 	github := s.WithGitHub(s.Config())
-	s.Seed.Admin("admin")
+	s.Seed.SuperAdmin("admin")
 
 	github.Emails(oauth.GitHubEmail{Email: "old@example.com", Verified: true}, oauth.GitHubEmail{Email: "ana@example.com", Primary: true})
 	_, problem := s.SignInWithGitHub()

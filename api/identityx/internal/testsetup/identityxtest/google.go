@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"IdentityX/gen/client"
 	"IdentityX/internal/app"
 	"IdentityX/models"
 	"lib/oauth"
@@ -100,6 +101,26 @@ func (s *Suite) GoToGoogle(project ...models.Project) string {
 func (s *Suite) BackFromGoogle(state string) (models.UserTokensOutput, *testclient.Problem) {
 	s.Helper()
 	return s.backFrom("google", state)
+}
+
+// GoLinkGoogle starts linking their Google account, and returns its state.
+func (p *Person) GoLinkGoogle() string {
+	p.suite.Helper()
+	connect, problem := p.GetIdentityLinkConnect("google")
+	p.suite.NoProblem(problem)
+	page, err := url.Parse(connect.URL)
+	if err != nil {
+		p.suite.Fatal(err)
+	}
+	return page.Query().Get("state")
+}
+
+// LinkGoogle links their Google account, which is whoever Google says.
+func (p *Person) LinkGoogle() *testclient.Problem {
+	p.suite.Helper()
+	back := client.LinkIdentityRequest{Code: "code", State: p.GoLinkGoogle()}
+	_, problem := p.PostIdentityLinkCallback("google", back)
+	return problem
 }
 
 func (s *Suite) goTo(provider string, project []models.Project) string {

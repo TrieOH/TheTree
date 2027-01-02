@@ -100,7 +100,7 @@ func (s *Profiles) TestHidingAProfilePurgesItsPages() {
 }
 
 func (s *Profiles) TestChangingASchemaPurgesItsPage() {
-	admin := s.Seed.Admin("admin")
+	admin := s.Seed.SuperAdmin("admin")
 	owner := s.Seed.Person("owner")
 	shop := s.Seed.Project("shop", owner)
 	anyone := s.Nobody()
