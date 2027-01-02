@@ -10,11 +10,14 @@ import (
 	"IdentityX/gen/client"
 	"IdentityX/internal/app"
 	"IdentityX/internal/testsetup"
+	"IdentityX/models"
 	"lib/testing/apitest"
 	"lib/testing/pgtest"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/backend/jobs"
+	"github.com/TrieOH/ts/kit/testclient"
+	"github.com/TrieOH/ts/kit/types"
 )
 
 // Suite is embedded in the suite of each feature.
@@ -59,6 +62,22 @@ type Person struct {
 
 	ID   uuid.UUID
 	Name string
+
+	suite   *Suite
+	project *uuid.UUID // nil on the platform
+}
+
+// LogIn logs in with Password, as from another device. The person goes on with
+// the session they had.
+func (p *Person) LogIn() (models.UserTokensOutput, *testclient.Problem) {
+	p.suite.Helper()
+	body := models.IDXLoginInput{Email: types.Email(p.Name + "@example.com"), Password: Password}
+	return p.suite.Nobody().PostLogin(body, client.PostLoginParams{ProjectID: p.project})
+}
+
+// SignedIn is whoever these tokens are of.
+func (s *Suite) SignedIn(tokens models.UserTokensOutput) *client.Client {
+	return client.New(s.As(tokens.AccessToken))
 }
 
 // Nobody isn't signed in.

@@ -15,8 +15,6 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 	"lib/testing/apitest"
-
-	"github.com/TrieOH/ts/kit/types"
 )
 
 // Seed puts in the database what a test starts from, with the queries of the
@@ -74,20 +72,16 @@ func (s Seed) person(name string, project *uuid.UUID) *Person {
 	s.suite.Helper()
 	hash, err := passwordHash()
 	s.must(err)
-	email := name + "@example.com"
 	actor, err := s.db().RegisterActor(s.suite.Context(), db.RegisterActorParams{
 		Type: models.HumanActorType, AuthMethod: models.PasswordAuthMethod, ProjectID: project,
-		Email: &email, PasswordHash: &hash, VerifiedAt: new(time.Now()),
+		Email: new(name + "@example.com"), PasswordHash: &hash, VerifiedAt: new(time.Now()),
 	})
 	s.must(err)
-	body := models.IDXLoginInput{Email: types.Email(email), Password: Password}
-	path := "/auth/login"
-	if project != nil {
-		path += "?project_id=" + project.String()
-	}
-	tokens, problem := s.suite.Call(http.MethodPost, path, body).Model[models.UserTokensOutput]()
+	who := &Person{ID: actor.ID, Name: name, suite: s.suite, project: project}
+	tokens, problem := who.LogIn()
 	s.suite.NoProblem(problem)
-	return &Person{Client: client.New(s.suite.As(tokens.AccessToken)), ID: actor.ID, Name: name}
+	who.Client = s.suite.SignedIn(tokens)
+	return who
 }
 
 // Admin is a Person who runs the platform.
