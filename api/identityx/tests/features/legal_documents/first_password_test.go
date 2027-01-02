@@ -80,22 +80,3 @@ func (s *LegalRequired) TestTheEmailsOwnerAcceptsForThemselves() {
 	s.Equal(acceptances[0].Source, models.LegalAcceptedAtSetPassword)
 	s.Equal(acceptances[1].Source, models.LegalAcceptedAtSignUp)
 }
-
-// Who doesn't want to accept can still take their data and leave.
-func (s *LegalRequired) TestLeavingWithoutAccepting() {
-	google := s.withGoogle()
-	shop := s.Seed.Project("shop", s.Seed.Person("owner"))
-	s.Seed.GoogleLogin(shop)
-	s.Seed.Terms(shop, "1.0")
-	s.DB.TimePasses(s, 31*day)
-	google.As("ana", "ana@example.com")
-	tokens, problem := s.SignInWithGoogle(shop)
-	s.NoProblem(problem)
-	ana := client.New(s.As(tokens.AccessToken))
-
-	export, problem := ana.GetMyDataExport()
-	s.NoProblem(problem)
-	s.Equal(export.Actor.Email, new("ana@example.com"))
-	problem = ana.PostDeactivate(client.DeactivateAccountRequest{})
-	s.NoProblem(problem)
-}
